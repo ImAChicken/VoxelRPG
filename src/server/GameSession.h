@@ -11,6 +11,8 @@
 #include "../world/Woodcutting.h"
 #include "../world/WorldEditor.h"
 #include "../world/PlanManager.h"
+#include "../world/Farms.h"
+#include "../world/VillageEconomy.h"
 #include "../world/WorldSaveManager.h"
 #include "../world/TerrainOps.h"
 #include "../game/Village.h"
@@ -75,6 +77,8 @@ public:
     std::unique_ptr<WorldEditor>      editor;
     std::unique_ptr<StructureManager> structs;
     std::unique_ptr<PlanManager>      plans;      // buildings kept as plans (the hammer's Build tab; plans.dat)
+    std::unique_ptr<FarmStore>        farms;      // what grows in the plans' farms (world/Farms.h; farms.dat)
+    economy::Economy                  economy;    // road villages' daily work (world/VillageEconomy.h; economy.dat)
     ChestStore                        chests;
     PortalLinks                       portals;     // this world's portals (world/PortalLinks.h)
     std::unique_ptr<Woodcutting>      wood;
@@ -123,6 +127,9 @@ public:
         structs->load(path);
         plans = std::make_unique<PlanManager>(*world, *editor, structs.get());
         plans->load(path + "/plans.dat");
+        farms = std::make_unique<FarmStore>(*plans, *editor);
+        farms->load(path + "/farms.dat");
+        economy.load(path + "/economy.dat");
         editor->onEdit = [this](glm::ivec3 p, uint16_t id, const std::string& label) { if (plans) plans->noteEdit(p, id, label); };
         chests.worldSeed = (uint32_t)info.getSeed();
         chests.load(path);
@@ -220,6 +227,7 @@ public:
         }
         std::ifstream tf(path + "/time.txt");
         float t; sim.day.time = (tf >> t) ? std::fmod(std::fabs(t), 1.0f) : 0.35f;
+        int d; sim.day.day = (tf >> d) ? std::max(0, d) : 0;
     }
 
     // A server's world, mirrored (client/ClientWorld.h builds gen,
@@ -331,6 +339,18 @@ public:
     // client: its server builds them. 'say' hears what was built.
     static constexpr float SITE_NEAR = 420.0f;
     static constexpr int   SITE_REACH = 200;   // ground that must be loaded round the square
+    // Farms (world/Farms.h): a new day's growth at midnight, and the
+    // plots' crops and wet soil drawn where their chunks are loaded
+    float farmSync = 0.0f;
+    void tickFarms(float dt) {
+        if (!farms) return;
+        farms->advanceTo(sim.day.day);
+        if (structs) economy.work(sim.day.day, *farms, *plans, *structs, chests);   // each village's day: farms, baker, innkeeper
+        if ((farmSync -= dt) > 0.0f) return;
+        farmSync = 0.25f;
+        farms->sync();
+    }
+
     void tickVillages(const std::vector<glm::vec3>& players, const std::function<void(const std::string&)>& say = nullptr) {
         if (!world || !structs || !editor || !gen) return;
         for (size_t i = 0; i < sites.size(); i++) {
@@ -465,8 +485,10 @@ public:
         ok = chests.save(stage) && ok;
         if (wood) ok = wood->save(stage) && ok;
         sim.npcs().save(stage + "/npcs.dat");
-        { std::ofstream tf(stage + "/time.txt"); tf << sim.day.time << "\n"; }
+        { std::ofstream tf(stage + "/time.txt"); tf << sim.day.time << " " << sim.day.day << "\n"; }
         if (plans) plans->save(stage + "/plans.dat");          // buildings kept as plans
+        if (farms) farms->save(stage + "/farms.dat");          // what grows in their farms
+        economy.save(stage + "/economy.dat");                   // road villages' daily work
         if (dynamic_cast<const SkyGenerator*>(gen.get())) {   // the sky world's bowl
             std::ofstream sf(stage + "/sky.dat");
             if (sky.bonfire) sf << "bonfire\n";

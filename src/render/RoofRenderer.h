@@ -35,7 +35,9 @@
 //     on (along the ridge, or down the slope) there's no overhang
 // Roofs of the hammer's Build tab (world/PlanManager.h, plan::Roof) are
 // drawn the same way: each of their slopes a plane, cut where it meets
-// the others (ridge, hips), edged with a fascia all round.
+// the others (ridge, hips), edged with a fascia all round. Where two of
+// a plan's roofs overlap, each is cut away under the other (2026-11-27),
+// so an L's roofs meet in a valley.
 // Only drawn: the voxels are as they were (the plain setting shows
 // them). Lit like props: the world's baked light per vertex (block
 // RGB, sky, canopy), sampled just off the surface.
@@ -316,6 +318,9 @@ private:
                 for (int v : { r.a.x, r.a.y, r.b.x, r.b.y, (int)r.style, r.axis, r.peak, r.overhang, r.thick, p.roofBase(r), p.levelY(r.level),
                                p.origin.x, p.origin.z, (int)block })
                     sig = (sig ^ (uint64_t)(uint32_t)v) * 1099511628211ull;
+                for (const plan::Roof& o : p.roofs)            // (the others cut it)
+                    for (int v : { o.a.x, o.a.y, o.b.x, o.b.y, (int)o.style, o.axis, o.peak, o.overhang, p.roofBase(o), p.levelY(o.level) })
+                        sig = (sig ^ (uint64_t)(uint32_t)v) * 1099511628211ull;
                 Mesh& m = planMeshes[key];
                 if (m.count && m.sig == sig) continue;
                 m.sig = sig;
@@ -358,12 +363,43 @@ private:
             out.push_back({ w.x, w.y, w.z, uv.x, uv.y, n.x, n.y, n.z, edge ? ex : tx, edge ? ey : ty, st, 0, 0, 0, 0, 255, 0.0f });
         };
         const std::vector<glm::vec2> rect = { lo, { hi.x, lo.y }, hi, { lo.x, hi.y } };
+        // the plan's other roofs: where one is higher than this, this one
+        // isn't drawn (they meet in a valley; BuildPlan.h's voxels do the same)
+        struct Other { std::vector<glm::vec3> F; float dy; glm::vec2 lo, hi; };
+        std::vector<Other> others;
+        for (const plan::Roof& o : p.roofs) {
+            if (&o == &r) continue;
+            Other q;
+            q.F = o.facets();
+            q.dy = (float)(p.levelY(o.level) + p.roofBase(o)) - O.y;
+            q.lo = glm::vec2(o.lo() - glm::ivec2(o.overhang)); q.hi = glm::vec2(o.hi() + glm::ivec2(o.overhang + 1));
+            others.push_back(std::move(q));
+        }
         for (size_t i = 0; i < F.size(); i++) {
             // this slope's part: where it's the lowest
-            std::vector<glm::vec2> poly = rect;
-            for (size_t j = 0; j < F.size() && poly.size() >= 3; j++)
-                if (j != i) poly = clipPoly(poly, F[i] - F[j]);
-            if (poly.size() < 3) continue;
+            std::vector<glm::vec2> poly0 = rect;
+            for (size_t j = 0; j < F.size() && poly0.size() >= 3; j++)
+                if (j != i) poly0 = clipPoly(poly0, F[i] - F[j]);
+            if (poly0.size() < 3) continue;
+            // less where another roof is over it: that region is convex (inside
+            // its rectangle, over each of its slopes), so what's left is pieces
+            std::vector<std::vector<glm::vec2>> pieces = { poly0 };
+            for (const Other& o : others) {
+                std::vector<glm::vec3> Hs;   // inside the other's higher region: every one <= 0
+                for (const glm::vec3& g : o.F) Hs.push_back(F[i] - g - glm::vec3(0, 0, o.dy));
+                Hs.push_back({ -1, 0, o.lo.x }); Hs.push_back({ 1, 0, -o.hi.x });
+                Hs.push_back({ 0, -1, o.lo.y }); Hs.push_back({ 0, 1, -o.hi.y });
+                std::vector<std::vector<glm::vec2>> next;
+                for (const auto& pc : pieces)
+                    for (size_t k = 0; k < Hs.size(); k++) {
+                        std::vector<glm::vec2> q = pc;
+                        for (size_t m2 = 0; m2 < k && q.size() >= 3; m2++) q = clipPoly(q, Hs[m2]);
+                        if (q.size() >= 3) q = clipPoly(q, -Hs[k]);
+                        if (q.size() >= 3) next.push_back(std::move(q));
+                    }
+                pieces.swap(next);
+            }
+            for (const std::vector<glm::vec2>& poly : pieces) {
             const glm::vec3 f = F[i];
             const glm::vec2 g(f.x, f.y);
             const float k = glm::length(g);
@@ -408,6 +444,7 @@ private:
                     put(A, nn, { ua, 0 }, 3, true); put(C, nn, { ub, th }, 3, true); put(D, nn, { ua, th }, 3, true);
                 }
             }
+            }   // pieces
         }
         m.centre = O + glm::vec3((lo.x + hi.x) * 0.5f, r.peak * 0.5f, (lo.y + hi.y) * 0.5f);
         upload(m);

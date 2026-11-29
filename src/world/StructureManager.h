@@ -154,6 +154,102 @@ public:
         return &add(s);
     }
 
+    // ── Clearing generated trees from an area ─────────────
+    // Generated trees live only in the seed until someone chops one,
+    // so a tool that clears ground can't find them among the
+    // instances. This asks the generator for every tree whose trunk
+    // stands in [lo, hi] (x, z), and for each one `want` says yes to
+    // takes it out: its voxels only where the world still holds them
+    // (a player's build in its place stays), nothing below its base
+    // (roots stay buried), and its cell marked so it never comes back.
+    // Trees already made instances (chopped at) go the same way.
+    // Returns how many went.
+    template <class Want>
+    int clearTrees(glm::ivec2 lo, glm::ivec2 hi, Want want, EditSource src, const std::string& label = "clear trees",
+                   std::vector<glm::ivec3>* kept = nullptr) {
+        const int C = TerrainGenerator::treeCell();
+        auto floorDiv = [](int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); };
+        EditBatch b; b.source = src; b.label = label; b.undoable = src == EditSource::Dev;
+        int n = 0;
+        // (counted only if it was really there: the world may have been
+        // edited, or never had the generator's trees)
+        auto present = [&](glm::ivec3 b) {
+            for (int y = b.y; y <= b.y + 2; y++) if (gRegistry.get(world.typeAtVoxel(b.x, y, b.z)).material == "wood") return true;
+            return false;
+        };
+        static const uint16_t GRASS = gRegistry.getIDByName("grass"), DIRT = gRegistry.getIDByName("dirt");
+        auto erase = [&](const StructureInstance& s) {
+            const StructureType* t = typeOf(s);
+            if (!t) return;
+            const VoxelVolume& v = shapeOf(s, s.state);
+            glm::ivec3 o = s.origin - v.anchor;
+            for (int y = 0; y < v.size.y; y++)
+            for (int z = 0; z < v.size.z; z++)
+            for (int x = 0; x < v.size.x; x++) {
+                uint16_t id = v.at(x, y, z);
+                if (id == BLOCK_AIR) continue;
+                glm::ivec3 p = o + glm::ivec3(x, y, z);
+                if (world.typeAtVoxel(p.x, p.y, p.z) != id) continue;
+                // the roots stay buried; the top of their flare, at the ground, back to soil
+                if (p.y < s.origin.y) { if (p.y >= s.origin.y - 2) b.set(p.x, p.y, p.z, p.y == s.origin.y - 1 ? (GRASS ? GRASS : DIRT) : DIRT); continue; }
+                b.set(p.x, p.y, p.z, BLOCK_AIR);
+            }
+        };
+        // instances first (trees someone has already started on)
+        std::vector<uint32_t> made;
+        std::unordered_set<int64_t> live;
+        for (auto& [id, s] : instances) if (s.natural) live.insert(cellKey(s.cellX, s.cellZ));
+        for (auto& [id, s] : instances)
+            if (s.natural && s.origin.x >= lo.x && s.origin.x <= hi.x && s.origin.z >= lo.y && s.origin.z <= hi.y) {
+                if (want(s.origin)) made.push_back(id);
+                else if (kept) kept->push_back(s.origin);
+            }
+        for (uint32_t id : made) {
+            StructureInstance s = instances[id];
+            erase(s);
+            feltNatural.insert(cellKey(s.cellX, s.cellZ));
+            unindex(s); instances.erase(id);
+            n++;
+        }
+        for (int cz = floorDiv(lo.y, C); cz <= floorDiv(hi.y, C); cz++)
+        for (int cx = floorDiv(lo.x, C); cx <= floorDiv(hi.x, C); cx++) {
+            if (feltNatural.count(cellKey(cx, cz)) || live.count(cellKey(cx, cz))) continue;
+            TerrainGenerator::NaturalTree nt;
+            if (!gen.naturalTreeInCell(cx, cz, nt)) continue;
+            if (nt.base.x < lo.x || nt.base.x > hi.x || nt.base.z < lo.y || nt.base.z > hi.y) continue;
+            if (!present(nt.base)) continue;
+            if (!want(nt.base)) { if (kept) kept->push_back(nt.base); continue; }
+            uint16_t type = gStructures.find(nt.typeName);
+            if (!gStructures.get(type)) continue;
+            StructureInstance s; s.type = type; s.origin = nt.base; s.natural = true; s.cellX = cx; s.cellZ = cz;
+            erase(s);
+            feltNatural.insert(cellKey(cx, cz));
+            n++;
+        }
+        // the bushes, fallen logs and stones stamped in (large decor): their
+        // voxels where the world still holds them
+        lastDecorCleared = 0;
+        const int DC = decor::LARGE_CELL;
+        for (int cz = floorDiv(lo.y, DC); cz <= floorDiv(hi.y, DC); cz++)
+        for (int cx = floorDiv(lo.x, DC); cx <= floorDiv(hi.x, DC); cx++) {
+            const decor::Shape* shape = nullptr; glm::ivec3 at;
+            if (!gen.largeDecorInCell(cx, cz, shape, at)) continue;
+            if (at.x < lo.x || at.x > hi.x || at.z < lo.y || at.z > hi.y) continue;
+            if (!want(at)) continue;
+            int gone = 0;
+            for (const decor::Vox& v : shape->v) {
+                if (v.replace) continue;
+                const glm::ivec3 p = at + glm::ivec3(v.dx, v.dy, v.dz);
+                if (p.y < at.y || world.typeAtVoxel(p.x, p.y, p.z) != v.id) continue;
+                b.set(p.x, p.y, p.z, BLOCK_AIR); gone++;
+            }
+            if (gone) lastDecorCleared++;
+        }
+        if (n || lastDecorCleared) { editor.submit(std::move(b)); ++rev; }
+        return n;
+    }
+    int lastDecorCleared = 0;    // bushes, logs and stones the last clearTrees took out
+
     // The type of an untouched natural tree at p (no instance
     // is created), or nullptr
     const StructureType* naturalTreeTypeAt(glm::ivec3 p) const {

@@ -948,6 +948,31 @@ layers = [
 ]
 
 [[structure]]
+name = "oven"
+display = "Bread Oven"
+part = "station"
+kind = "station"
+station = "oven"
+title = "Oven"
+tags = ["light", "bakery"]
+menu = true
+cost = { bricks = 60 }
+# a domed brick oven on a stone base, its mouth (fire inside) on the front (-z)
+legend = { b = "bricks", s = "stone_bricks", e = "ember", f = "fire" }
+layers = [
+  [ "sssssssss", "sssssssss", "sssssssss", "sssssssss", "sssssssss", "sssssssss" ],
+  { rows = [ "sssssssss", "sssssssss", "sssssssss", "sssssssss", "sssssssss", "sssssssss" ], repeat = 5 },
+  [ "bbbbbbbbb", "beeeeeeeb", "beeeeeeeb", "beeeeeeeb", "bbbbbbbbb", "bbbbbbbbb" ],
+  [ "bb.....bb", "b.f.f.f.b", "b..f.f..b", "b.......b", "b.......b", "bbbbbbbbb" ],
+  { rows = [ "bb.....bb", "b.......b", "b.......b", "b.......b", "b.......b", "bbbbbbbbb" ], repeat = 2 },
+  [ "bbbbbbbbb", "b.......b", "b.......b", "b.......b", "b.......b", "bbbbbbbbb" ],
+  [ ".bbbbbbb.", "bb.....bb", "b.......b", "b.......b", "bb.....bb", ".bbbbbbb." ],
+  [ "", ".bbbbbbb.", ".bb...bb.", ".bb...bb.", ".bbbbbbb.", "" ],
+  [ "", "", "..bbbbb..", "..bbbbb..", "", "" ],
+  { rows = [ "", "", "", "....b....", "", "" ], repeat = 6 },
+]
+
+[[structure]]
 name = "anvil"
 display = "Anvil"
 part = "station"

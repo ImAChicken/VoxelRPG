@@ -630,3 +630,138 @@ held_model = "spellbook_nature"
 weight = 0.6
 color = [0.50, 0.90, 0.60]
 
+
+# ── Farming and food (game/Farms.h, crops.toml; 2026-11-28) ─────
+# Seeds are planted in a farm's plots (interact with them in hand).
+# food = { heal (health back over time s), time, buff (a status:
+# vigor = stamina back faster, haste, regen), amount, buff_time (s) }:
+# use with it in hand to eat one.
+[[item]]
+id = 1600
+name = "watering_can"
+display = "Watering Can"
+categories = ["tool"]
+water_can = 8          # plots watered a fill; fill it at water or a well
+held_model = "watering_can"
+weight = 1.2
+color = [0.45, 0.55, 0.62]
+
+[[item]]
+id = 1601
+name = "wheat_seeds"
+display = "Wheat Seeds"
+max_stack = 64
+color = [0.80, 0.70, 0.40]
+
+[[item]]
+id = 1602
+name = "carrot_seeds"
+display = "Carrot Seeds"
+max_stack = 64
+color = [0.75, 0.55, 0.30]
+
+[[item]]
+id = 1603
+name = "seed_potato"
+display = "Seed Potato"
+max_stack = 64
+color = [0.70, 0.58, 0.38]
+
+[[item]]
+id = 1604
+name = "cabbage_seeds"
+display = "Cabbage Seeds"
+max_stack = 64
+color = [0.55, 0.65, 0.40]
+
+[[item]]
+id = 1605
+name = "berry_seeds"
+display = "Berry Seeds"
+max_stack = 64
+color = [0.55, 0.30, 0.35]
+
+[[item]]
+id = 1610
+name = "wheat"
+display = "Wheat"
+max_stack = 64
+color = [0.88, 0.76, 0.40]
+
+[[item]]
+id = 1611
+name = "carrot"
+display = "Carrot"
+max_stack = 64
+food = { heal = 6, time = 3 }
+color = [0.92, 0.50, 0.15]
+
+[[item]]
+id = 1612
+name = "potato"
+display = "Potato"
+max_stack = 64
+color = [0.75, 0.62, 0.40]
+
+[[item]]
+id = 1613
+name = "cabbage"
+display = "Cabbage"
+max_stack = 64
+food = { heal = 5, time = 3 }
+color = [0.55, 0.78, 0.45]
+
+[[item]]
+id = 1614
+name = "berry"
+display = "Berries"
+max_stack = 64
+food = { heal = 4, time = 2 }
+color = [0.78, 0.15, 0.25]
+
+[[item]]
+id = 1620
+name = "flour"
+display = "Flour"
+max_stack = 64
+color = [0.95, 0.93, 0.88]
+
+[[item]]
+id = 1621
+name = "bread"
+display = "Bread"
+max_stack = 32
+food = { heal = 20, time = 4 }
+color = [0.78, 0.55, 0.28]
+
+[[item]]
+id = 1622
+name = "berry_pie"
+display = "Berry Pie"
+max_stack = 16
+food = { heal = 30, time = 5, buff = "vigor", amount = 0.4, buff_time = 120 }
+color = [0.62, 0.20, 0.30]
+
+[[item]]
+id = 1623
+name = "baked_potato"
+display = "Baked Potato"
+max_stack = 32
+food = { heal = 15, time = 4 }
+color = [0.70, 0.52, 0.30]
+
+[[item]]
+id = 1624
+name = "vegetable_stew"
+display = "Vegetable Stew"
+max_stack = 16
+food = { heal = 40, time = 6, buff = "regen", amount = 1.0, buff_time = 60 }
+color = [0.70, 0.45, 0.25]
+
+[[item]]
+id = 1625
+name = "carrot_soup"
+display = "Carrot Soup"
+max_stack = 16
+food = { heal = 30, time = 5, buff = "haste", amount = 0.15, buff_time = 90 }
+color = [0.90, 0.55, 0.20]

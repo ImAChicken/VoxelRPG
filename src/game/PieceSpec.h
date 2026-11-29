@@ -27,6 +27,8 @@ inline const std::vector<PieceRole>& pieceRoles() {
         { "door",  "Door",   "d"  },
         { "roof",  "Roof",   "r"  },   // roof slopes: thatch, tiles, slate
         { "floor", "Floor",  "f"  },   // floors and ceilings
+        { "road",  "Road",   "v"  },   // a village's road (2026-11-28; game/RoadVillage.h)
+        { "curb",  "Road edge", "v" }, // … the stones along its edges
     };
     return r;
 }

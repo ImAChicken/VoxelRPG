@@ -179,6 +179,26 @@ public:
         const char* typeName = "";  // structure registry name
     };
 
+    // The tree the generator grows in grid cell (cellX, cellZ), if any
+    // (cells are TREE_CELL voxels): for tools that clear an area
+    bool naturalTreeInCell(int cellX, int cellZ, NaturalTree& out) const {
+        int wx, wz, type;
+        if (!treeInCell(cellX, cellZ, wx, wz, type)) return false;
+        out.cellX = cellX; out.cellZ = cellZ;
+        out.base = { wx, getSurfaceY(wx, wz), wz };
+        out.typeName = treeNames[(size_t)type].c_str();
+        return true;
+    }
+    static constexpr int treeCell() { return TREE_CELL; }
+    // The bush, fallen log or stone the generator stamps in decor cell
+    // (cellX, cellZ), if any (cells are decor::LARGE_CELL voxels)
+    bool largeDecorInCell(int cellX, int cellZ, const decor::Shape*& shape, glm::ivec3& at) const {
+        DecorPlace dp;
+        if (!decorInCell(cellX, cellZ, dp) || !dp.shape) return false;
+        shape = dp.shape; at = { dp.wx, dp.wy, dp.wz };
+        return true;
+    }
+
     // Is world voxel p part of the wood of a generated tree?
     // (Leaves are not checked: chopping is done on wood.)
     bool naturalTreeAt(glm::ivec3 p, NaturalTree& out) const {

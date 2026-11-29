@@ -19,6 +19,8 @@
 #   door    door boards
 #   roof    roof slopes (thatch, tiles, slate)
 #   floor   floors and ceilings
+#   road    a village's roads (road villages: game/RoadVillage.h)
+#   curb    the stones along a road's edges
 # Finish (plain walls only: the timber, plinth and inlay walls keep
 # their own, in the palette's blocks):
 #   outside  plain | timber | plinth | inlay | frame
@@ -42,6 +44,8 @@ glass = ["leaded_glass", "glass", "stained_glass_amber", "stained_glass_red", "s
 door  = ["dark_planks", "planks", "wainscot", "timber_beam"]
 roof  = ["thatch", "roof_tiles", "slate", "dark_planks", "planks"]
 floor = ["planks", "dark_planks", "herringbone_bricks", "stone_bricks", "slate", "fieldstone", "limestone", "sandstone_cream"]
+road  = ["gravel", "cobblestone", "fieldstone", "stone_bricks", "mud", "sandstone_cream", "limestone"]
+curb  = ["cobblestone", "stone_bricks", "fieldstone", "limestone", "slate", "sandstone_red", "dark_planks"]
 
 # ── The curated palettes ──────────────────────────────────
 [[palette]]
@@ -60,6 +64,8 @@ glass   = "leaded_glass"
 door    = "dark_planks"
 roof    = "thatch"
 floor   = "planks"
+road    = "gravel"
+curb    = "cobblestone"
 
 [[palette]]
 name    = "ochre_farmhouse"
@@ -77,6 +83,8 @@ glass   = "glass"
 door    = "planks"
 roof    = "roof_tiles"
 floor   = "planks"
+road    = "gravel"
+curb    = "fieldstone"
 
 [[palette]]
 name    = "fieldstone_cottage"
@@ -94,6 +102,8 @@ glass   = "leaded_glass"
 door    = "dark_planks"
 roof    = "thatch"
 floor   = "dark_planks"
+road    = "fieldstone"
+curb    = "cobblestone"
 
 [[palette]]
 name    = "brick_townhouse"
@@ -111,6 +121,8 @@ glass   = "glass"
 door    = "dark_planks"
 roof    = "roof_tiles"
 floor   = "herringbone_bricks"
+road    = "cobblestone"
+curb    = "stone_bricks"
 
 [[palette]]
 name    = "birch_lodge"
@@ -128,6 +140,8 @@ glass   = "glass"
 door    = "planks"
 roof    = "slate"
 floor   = "planks"
+road    = "gravel"
+curb    = "fieldstone"
 
 [[palette]]
 name    = "desert_sandstone"
@@ -145,6 +159,8 @@ glass   = "none"
 door    = "planks"
 roof    = "roof_tiles"
 floor   = "sandstone_cream"
+road    = "sandstone_cream"
+curb    = "sandstone_red"
 
 [[palette]]
 name    = "slate_keep"
@@ -162,6 +178,8 @@ glass   = "leaded_glass"
 door    = "dark_planks"
 roof    = "slate"
 floor   = "stone_bricks"
+road    = "stone_bricks"
+curb    = "slate"
 
 # ── Special palettes ──────────────────────────────────────
 # tags: a village gives each kind of building a palette with that
@@ -184,3 +202,5 @@ glass   = "stained_glass_blue"
 door    = "dark_planks"
 roof    = "slate"
 floor   = "stone_bricks"
+road    = "limestone"
+curb    = "stone_bricks"

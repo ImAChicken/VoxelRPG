@@ -1,11 +1,11 @@
-Starting VoxelRPG... (2026-11-27 14:36:00, network version 11)
+Starting VoxelRPG... (2026-11-28 23:45:39, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
-Registry loaded: 149 block types from data/registry/blocks.toml
-Item registry: 162 items (blocks + data/registry/items.toml)
+Registry loaded: 170 block types from data/registry/blocks.toml
+Item registry: 200 items (blocks + data/registry/items.toml)
 Movesets: 8 (27 attacks) from data/registry/movesets.toml
 Spells: 17 from data/registry/spells.toml
-Held models: 33 from data/models/held
+Held models: 34 from data/models/held
 Factions: 7 from data/registry/factions.toml
 Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
 Loot tables: 10
@@ -14,7 +14,7 @@ Dungeons: 1 from data/registry/portals.toml
 Animations: 85 clips in 2 pack(s)
 Monster models: 4 from data/models/monsters
 Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
-Structure registry: 204 types from data/registry/structures.toml
+Structure registry: 205 types from data/registry/structures.toml
 Blueprints: 9 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -28,46 +28,31 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Creating world: grabtest seed=42
-Mushroom Islands world, 48 x 48 chunks
+Creating world: testvillage seed=42
+Island world, 96 x 96 chunks
+Canyon mesa: 174 cells around 5312 8128, village placed
+River banks: 363 dips became ponds, 154 built up
+Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 2698 ms (guided rivers)
 VoxelPhysics initialized
 Shaders loaded OK
 Game mode: Survival
 World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 Game mode: Spectator
-Registry loaded: 149 block types from data/registry/blocks.toml
-Item registry: 162 items (blocks + data/registry/items.toml)
-Movesets: 8 (27 attacks) from data/registry/movesets.toml
-Spells: 17 from data/registry/spells.toml
-Held models: 33 from data/models/held
-Factions: 7 from data/registry/factions.toml
-Loot tables: 10
-NPC types: 13, looks: 7
-Dungeons: 1 from data/registry/portals.toml
-Animations: 85 clips in 2 pack(s)
-Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
-Structure registry: 204 types from data/registry/structures.toml
-Blueprints: 9 from data/blueprints
-Palettes: 8
-VoxelPhysics initialized
-blocks and items reloaded
+village2 41 (birch_lodge): 6 x 6 chunks at 3072 3456, 4 landmarks (0 not joined), 12 road cells, 47 plots (14 with homes), 5 farms (59 plots planted), a storehouse stocked, 15 homes, 1 landmark buildings, 15 paths, 47 lanterns, 25 trees cleared (46 kept) and 386 bushes, logs and stones, 257164 columns smoothed, 0 skipped; steepest road 1 in 3.2
+its work: no bakery, an inn, 5 farms
 Game mode: Test Play
 Game mode: Survival
-Game mode: Spectator
-Game mode: Test Play
-Game mode: Survival
-enemy killed
-enemy killed
-enemy killed
-Saved 2 chunks
-Save committed: saves/grabtest
+Saved 41 chunks
+Save committed: saves/testvillage
 world saved
-Game mode: Spectator
-Game mode: Test Play
-Game mode: Survival
 enemy killed
 enemy killed
-enemy killed
-Save committed: saves/grabtest
+you were parried
+You died
+Saved 3 chunks
+Save committed: saves/testvillage
+world saved
+Saved 2 chunks
+Save committed: saves/testvillage
 world saved

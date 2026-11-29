@@ -339,6 +339,30 @@ def grappling_hook():
     m.write("grappling_hook", "Grappling hook: thrown at grapple points and enemies (game/Grapple.h)")
 
 
+def watering_can():
+    """The watering can (items.toml watering_can; world/Farms.h): held by
+    its handle, a round tin body past the fist and a long spout reaching
+    forward with a rose on its end. (Claude, 2026-11-28)"""
+    m = Model("Watering can: a tin body on a handle, a long spout", grip_back=2)
+    TIN, DARKTIN = 11, 12
+    m.palette[TIN] = (120, 150, 160)
+    m.palette[DARKTIN] = (78, 98, 108)
+    m.rod(0, 7, 1.0, DARKTIN)                    # the handle
+    for i in range(7, 23):                       # the body: a drum across the flat side
+        for j in range(-5, 5):
+            for k in range(-3, 7):
+                if (j - (CJ - 4.5)) ** 2 / 25.0 + (k - CK) ** 2 / 16.0 <= 1.0:
+                    m.put(i, j, k, TIN if 8 < i < 22 else DARKTIN)
+    for s in range(0, 16):                       # the spout: up and forward from the body's foot
+        i, j = 22 + s * 0.8, CJ - 7 + s * 0.55
+        for dk in (0, 1):
+            m.put(round(i), round(j), round(CK - 0.5 + dk), DARKTIN)
+    for dj in range(-1, 3):                      # the rose
+        for dk in range(-1, 3):
+            m.put(35, round(CJ + 1.8 + dj), round(CK - 0.5 + dk), BRIGHT)
+    m.write("watering_can", "Watering can: waters farm plots, filled at water or a well (world/Farms.h)")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     pickaxe("wooden_pickaxe", DARKWOOD, DARKWOOD, "Wooden pickaxe")
@@ -355,6 +379,7 @@ if __name__ == "__main__":
     dagger()
     greatsword()
     grappling_hook()
+    watering_can()
     for name, gem in [("dev_wand", (90, 200, 255)), ("dev_fill", (90, 220, 120)), ("dev_replace", (240, 200, 70)),
                       ("dev_brush", (230, 120, 220)), ("dev_copy", (120, 150, 255)), ("dev_paste", (150, 120, 255)),
                       ("dev_explode", (255, 110, 60)), ("dev_breaker", (220, 70, 70)), ("dev_cube", (240, 240, 240)),

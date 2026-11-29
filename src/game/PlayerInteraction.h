@@ -145,6 +145,31 @@ public:
         breakProgress = 0.0f;
     }
 
+    // ── Farms: interact on a plot plants, waters, harvests ─
+    // (on a server's client there are no plans here: anything that looks
+    // like a plot is sent, the server knows). True when it's a plot or the
+    // can can be filled here
+    bool farmKeys(Player& player, WorldEditor& editor, StructureManager& structs, const ItemDef& held, const StructureInstance* aimed) {
+        if (!target.hit || aimed) return false;
+        std::string label;
+        bool onPlot = false;
+        if (farms && plans) {
+            label = farms->describe(target.blockPos, held.id, player.canWater);
+            onPlot = !label.empty();
+        } else if (remote) {
+            const uint16_t id = (uint16_t)target.blockID;
+            static const uint16_t dry = gRegistry.getIDByName("farmland"), wet = gRegistry.getIDByName("farmland_wet");
+            onPlot = id == dry || id == wet || gCrops.isCropBlock(id);
+            if (onPlot) label = "a farm plot   {interact}: tend it";
+        }
+        const bool fill = held.waterCan > 0 && fillsCan(editor, structs, target.blockPos, player.position);
+        if (fill) label = "{interact}: fill the can (" + std::to_string(player.canWater) + " of " + std::to_string(held.waterCan) + ")";
+        if (!label.empty()) aimLabel = label;
+        if ((onPlot || fill) && gInput.isPressed(InputAction::Interact))
+            submit(request(WorldRequest::Op::Farm, held.id), player, editor, structs);
+        return onPlot || fill;
+    }
+
     // ── E: doors, chests, stations ────────────────────────
     // (also in a fight: interactOnly, the hands' other uses off)
     void interactAimed(Player& player, WorldEditor& editor, StructureManager& structs, StructureInstance* aimed) {
@@ -187,6 +212,14 @@ public:
         describeAim(structs, aimed);
 
         interactAimed(player, editor, structs, aimed);
+
+        // ── Farm plots and the watering can (world/Farms.h) ─
+        const bool onPlot = farmKeys(player, editor, structs, held, aimed);
+        // ── Food in hand: right click eats one ───────────────
+        if (held.food() && !onPlot && gInput.isPressed(InputAction::UseRight)) {
+            submit(request(WorldRequest::Op::Eat, held.id), player, editor, structs);
+            return;
+        }
 
         // ── Middle click: pick block ──────────────────────
         if (gInput.isPressed(InputAction::PickBlock) && target.hit) {
@@ -763,6 +796,7 @@ private:
         const int level = build.planLevel;
         const bool placing = build.planTool == PlanTool::Foundation || build.planTool == PlanTool::Room || build.planTool == PlanTool::Wall ||
                              build.planTool == PlanTool::Pillar || build.planTool == PlanTool::Stair || build.planTool == PlanTool::Fence ||
+                             build.planTool == PlanTool::Farm ||
                              (build.planTool == PlanTool::Roof && build.planDrag);
         // upstairs the tools place on the level's floor: where the aim's ray
         // crosses it over a building (not where it hits the ground under)
@@ -841,6 +875,25 @@ private:
                     say("foundation " + std::to_string(n.x * 3) + " x " + std::to_string(n.y * 3) + " ft");
             }
             aimLabel = lvName + (build.planDrag ? "let go: lay it" : level > 0 ? "{use_left} drag: a floor" : "{use_left} drag: a foundation") + undoHint;
+            break;
+        }
+        case PlanTool::Farm: {
+            // a fenced farm on the ground; its gate on the side facing you
+            build.planCursor = PlanManager::cell(hp);
+            if (level > 0) { aimLabel = "farms go on the ground (Page Down)"; break; }
+            if (press) { build.planDrag = true; build.planA = build.planCursor; build.planY = groundY; }
+            if (build.planDrag) build.planB = build.planCursor;
+            if (up && build.planDrag) {
+                build.planDrag = false;
+                const glm::ivec2 lo = glm::min(build.planA, build.planB), hi = glm::max(build.planA, build.planB), n = hi - lo + glm::ivec2(1);
+                const glm::vec2 mid = (glm::vec2(lo) + glm::vec2(hi + glm::ivec2(1))) * 0.5f * (float)plan::GRID;
+                const glm::vec2 to(lookFrom.x - mid.x, lookFrom.z - mid.y);   // (the camera: where you stand)
+                const int gate = std::fabs(to.x) * n.y > std::fabs(to.y) * n.x ? (to.x > 0 ? 1 : 3) : (to.y > 0 ? 2 : 0);
+                if (n.x * n.y > PlanManager::FARM_MAX_CELLS) say("a farm of at most 400 plots (60 x 60 ft)");
+                else if (plans->addFarm(build.planA, build.planB, build.planY, gate, build.palette))
+                    say("farm " + std::to_string(n.x * 3) + " x " + std::to_string(n.y * 3) + " ft, " + std::to_string(n.x * n.y) + " plots");
+            }
+            aimLabel = std::string(build.planDrag ? "let go: lay the farm" : "{use_left} drag: a farm") + undoHint;
             break;
         }
         case PlanTool::Room:

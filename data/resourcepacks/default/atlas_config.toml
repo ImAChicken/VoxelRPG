@@ -915,3 +915,135 @@ name    = "grapple_point"
 top     = [10, 2]
 side    = [10, 2]
 bottom  = [10, 2]
+
+# ── crops (tools/gen_crop_textures.py) ──
+[[face_map]]
+name    = "farmland_wet"
+top     = [13, 1]
+side    = [14, 1]
+bottom  = [0, 1]
+
+[[face_map]]
+name    = "wheat_0"
+top     = [15, 1]
+side    = [15, 1]
+bottom  = [15, 1]
+
+[[face_map]]
+name    = "wheat_1"
+top     = [11, 2]
+side    = [11, 2]
+bottom  = [11, 2]
+
+[[face_map]]
+name    = "wheat_2"
+top     = [11, 7]
+side    = [11, 7]
+bottom  = [11, 7]
+span    = [1, 2]
+
+[[face_map]]
+name    = "wheat_3"
+top     = [12, 7]
+side    = [12, 7]
+bottom  = [12, 7]
+span    = [1, 2]
+
+[[face_map]]
+name    = "carrot_0"
+top     = [12, 2]
+side    = [12, 2]
+bottom  = [12, 2]
+
+[[face_map]]
+name    = "carrot_1"
+top     = [13, 2]
+side    = [13, 2]
+bottom  = [13, 2]
+
+[[face_map]]
+name    = "carrot_2"
+top     = [14, 2]
+side    = [14, 2]
+bottom  = [14, 2]
+
+[[face_map]]
+name    = "carrot_3"
+top     = [15, 2]
+side    = [15, 2]
+bottom  = [15, 2]
+
+[[face_map]]
+name    = "potato_0"
+top     = [14, 4]
+side    = [14, 4]
+bottom  = [14, 4]
+
+[[face_map]]
+name    = "potato_1"
+top     = [15, 4]
+side    = [15, 4]
+bottom  = [15, 4]
+
+[[face_map]]
+name    = "potato_2"
+top     = [7, 7]
+side    = [7, 7]
+bottom  = [7, 7]
+
+[[face_map]]
+name    = "potato_3"
+top     = [8, 7]
+side    = [8, 7]
+bottom  = [8, 7]
+
+[[face_map]]
+name    = "cabbage_0"
+top     = [9, 7]
+side    = [9, 7]
+bottom  = [9, 7]
+
+[[face_map]]
+name    = "cabbage_1"
+top     = [10, 7]
+side    = [10, 7]
+bottom  = [10, 7]
+
+[[face_map]]
+name    = "cabbage_2"
+top     = [13, 7]
+side    = [13, 7]
+bottom  = [13, 7]
+
+[[face_map]]
+name    = "cabbage_3"
+top     = [14, 7]
+side    = [14, 7]
+bottom  = [14, 7]
+
+[[face_map]]
+name    = "berries_0"
+top     = [15, 7]
+side    = [15, 7]
+bottom  = [15, 7]
+
+[[face_map]]
+name    = "berries_1"
+top     = [13, 8]
+side    = [13, 8]
+bottom  = [13, 8]
+
+[[face_map]]
+name    = "berries_2"
+top     = [14, 8]
+side    = [14, 8]
+bottom  = [14, 8]
+
+[[face_map]]
+name    = "berries_3"
+top     = [2, 11]
+side    = [2, 11]
+bottom  = [2, 11]
+span    = [1, 2]
+
+# ── end of crops ──

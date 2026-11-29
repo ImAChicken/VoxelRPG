@@ -27,6 +27,7 @@
 #include "../game/Palettes.h"
 #include "../chunk/ChunkManager.h"
 #include "WorldEditor.h"
+#include "TerrainOps.h"
 #include "StructureManager.h"
 #include <fstream>
 #include <map>
@@ -135,6 +136,20 @@ public:
         clearOver(*p, f);
         rebuild(*p);
         return p->id;
+    }
+    // A whole plan made elsewhere (game/HomeGen.h: a generated home),
+    // its origin already on the world's 3 ft grid. The ground over its
+    // foundations is cleared up to its top. One undo step. Returns its id
+    uint32_t addPlan(plan::Plan np) {
+        if (np.empty()) return 0;
+        snapshot();
+        np.id = ++nextId;
+        for (plan::Wall& w : np.walls) for (plan::Opening& o : w.openings) o.doorId = 0;
+        plans.push_back(std::move(np));
+        plan::Plan& p = plans.back();
+        for (const plan::Foundation& f : p.foundations) clearOver(p, f, p.topY() - p.floorY() + 2);
+        rebuild(p);
+        return p.id;
     }
     // A wall between world voxel columns a and b (the tools snap them:
     // the grid, or a part) on the plan under it, or a new plan on the
@@ -297,6 +312,71 @@ public:
         p->fences.push_back(f);
         rebuild(*p);
         return p->id;
+    }
+
+    // ── Farms (game/Farms.h keeps what grows in them) ─────
+    // A fenced farm over grid cells a to b, on the ground at groundY (the
+    // ground under it levelled to that), its gate on side `gate` (0 N,
+    // 1 E, 2 S, 3 W). Always a plan of its own. Returns its plan id.
+    static constexpr int FARM_MAX_CELLS = 400;
+    uint32_t addFarm(glm::ivec2 cellA, glm::ivec2 cellB, int groundY, int gate, const std::string& palette = "") {
+        glm::ivec2 lo = glm::min(cellA, cellB), hi = glm::max(cellA, cellB);
+        glm::ivec2 n = hi - lo + glm::ivec2(1);
+        if (n.x * n.y > FARM_MAX_CELLS || n.x < 1 || n.y < 1) return 0;
+        // not over another farm
+        for (const plan::Plan& q : plans)
+            for (const plan::Farm& f : q.farms) {
+                const glm::ivec2 qlo = f.lo() + glm::ivec2(q.origin.x, q.origin.z) / plan::GRID, qhi = f.hi() + glm::ivec2(q.origin.x, q.origin.z) / plan::GRID;
+                if (lo.x <= qhi.x && hi.x >= qlo.x && lo.y <= qhi.y && hi.y >= qlo.y) return 0;
+            }
+        snapshot();
+        plan::Plan np;
+        np.id = ++nextId;
+        np.origin = glm::ivec3(lo.x * plan::GRID, groundY, lo.y * plan::GRID);
+        np.palette = palette;
+        plan::Farm f;
+        f.a = glm::ivec2(0); f.b = hi - lo; f.gate = gate & 3;
+        np.farms.push_back(f);
+        plans.push_back(np);
+        plan::Plan& p = plans.back();
+        // the ground: level under it (and a little round), clear above
+        terrain::FlattenOptions fo;
+        fo.surface = 0; fo.clearAbove = 20; fo.maxFill = 16; fo.feather = 4;
+        if (structs) fo.keep = [this](glm::ivec3 q) { const StructureInstance* s = structs->instanceAt(q); return s && !s->natural; };
+        EditBatch b = terrain::flatten(world, glm::ivec2(p.origin.x, p.origin.z) + f.vlo(), glm::ivec2(p.origin.x, p.origin.z) + f.vhi(), groundY, fo, EditSource::Command, LEVEL_LABEL);
+        b.undoable = false;
+        if (!b.empty()) editor.apply(std::move(b));
+        rebuild(p);
+        return p.id;
+    }
+    // The farm plot under a point, if any: its plan, farm and cell, and
+    // the world voxel at its soil's first corner (the plot's key)
+    struct PlotHit { const plan::Plan* plan = nullptr; int farm = -1; glm::ivec2 cell{ 0 }; glm::ivec3 corner{ 0 }; };
+    PlotHit plotAt(glm::ivec3 pos) const {
+        PlotHit out;
+        for (const plan::Plan& p : plans) {
+            if (p.farms.empty()) continue;
+            if (pos.y < p.origin.y - 3 || pos.y > p.origin.y + 12) continue;
+            const glm::ivec2 v(pos.x - p.origin.x, pos.z - p.origin.z);
+            for (size_t i = 0; i < p.farms.size(); i++) {
+                const plan::Farm& f = p.farms[i];
+                if (!f.covers(v)) continue;
+                out.plan = &p; out.farm = (int)i; out.cell = f.cellOf(v);
+                out.corner = glm::ivec3(p.origin.x + out.cell.x * plan::GRID + 1, p.origin.y - 1, p.origin.z + out.cell.y * plan::GRID + 1);
+                return out;
+            }
+        }
+        return out;
+    }
+    // every plot of every farm (its soil's first corner)
+    template <class F> void forEachPlot(F fn) const {
+        for (const plan::Plan& p : plans)
+            for (size_t i = 0; i < p.farms.size(); i++) {
+                const plan::Farm& f = p.farms[i];
+                for (int cz = f.lo().y; cz <= f.hi().y; cz++)
+                    for (int cx = f.lo().x; cx <= f.hi().x; cx++)
+                        fn(glm::ivec3(p.origin.x + cx * plan::GRID + 1, p.origin.y - 1, p.origin.z + cz * plan::GRID + 1), p, (int)i);
+            }
     }
 
     // ── Snapping (the tools' cursor) ──────────────────────
@@ -565,6 +645,15 @@ public:
                     rebuild(*q); dropIfEmpty(q->id);
                     return true;
                 }
+                for (size_t i = 0; i < p.farms.size(); i++) {
+                    const plan::Farm& f = p.farms[i];
+                    if (!f.covers(v) || y < p.origin.y - 2 || y > p.origin.y + 12) continue;
+                    snapshot();
+                    plan::Plan* q = get(p.id);
+                    q->farms.erase(q->farms.begin() + (long)i);
+                    rebuild(*q); dropIfEmpty(q->id);
+                    return true;
+                }
                 for (size_t i = 0; i < p.fences.size(); i++) {
                     const plan::Fence& f = p.fences[i];
                     bool on = false;
@@ -652,6 +741,7 @@ public:
     void noteEdit(glm::ivec3 pos, uint16_t id, const std::string& label) {
         if (label == LABEL || label == LEVEL_LABEL) return;
         if (label == "open door" || label == "close door" || quiet.count(label)) return;   // the plan's doors
+        if (label == "crop" || label == "plot") return;                                     // what grows in a farm (game/Farms.h)
         for (plan::Plan& p : plans) {
             glm::ivec2 lo, hi;
             p.bounds(lo, hi, 0);
@@ -682,6 +772,8 @@ public:
         L.roof = pick("roof", "roof_tiles");
         std::string g = pal ? pal->spec.block("glass") : std::string("glass");
         L.glass = g == "none" ? 0 : (gRegistry.getIDByName(g.empty() ? "glass" : g));
+        L.farmland = gRegistry.getIDByName("farmland");
+        L.path = gRegistry.getIDByName("dirt");
         return L;
     }
     // What the plan stands as: its voxels with what hands did laid over
@@ -854,7 +946,7 @@ private:
     }
     // a new foundation's ground cleared above its floor (hills inside
     // the house), once; not part of the plan
-    void clearOver(const plan::Plan& p, const plan::Foundation& f) {
+    void clearOver(const plan::Plan& p, const plan::Foundation& f, int height = LEVEL_CLEAR) {
         glm::ivec2 lo = f.vlo(), hi = f.vhi();
         EditBatch b;
         b.source = EditSource::Command;
@@ -863,7 +955,7 @@ private:
         int y0 = p.floorY();
         for (int z = lo.y; z <= hi.y; z++)
             for (int x = lo.x; x <= hi.x; x++)
-                for (int y = y0; y < y0 + LEVEL_CLEAR; y++) {
+                for (int y = y0; y < y0 + height; y++) {
                     int wx = p.origin.x + x, wz = p.origin.z + z;
                     if (world.typeAtVoxel(wx, y, wz) != BLOCK_AIR) b.set(wx, y, wz, BLOCK_AIR);
                 }

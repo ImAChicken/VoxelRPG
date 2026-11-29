@@ -173,7 +173,8 @@ inline void regainStamina(Human& h, float dt) {
     if (h.attack.active() || h.move != Human::Move::None) return;
     h.staminaWait -= dt;
     if (h.staminaWait > 0.0f) return;
-    h.stamina = std::min(h.maxStamina, h.stamina + STAMINA_REGEN * dt * (h.guarding ? 0.4f : 1.0f));
+    const float vigor = h.has(spell::Status::Vigor) ? 1.0f + h.statusAmount(spell::Status::Vigor) : 1.0f;   // (food)
+    h.stamina = std::min(h.maxStamina, h.stamina + STAMINA_REGEN * vigor * dt * (h.guarding ? 0.4f : 1.0f));
 }
 
 } // namespace combat

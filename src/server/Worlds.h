@@ -215,6 +215,7 @@ public:
             if (!s.sim.players().empty() || !e.watched.empty() || e.streamed) e.idle = 0.0f;
             else e.idle += dt;
             s.syncSpawners();
+            s.tickFarms(dt);                                   // a new day's growth; crops drawn
             std::vector<Human*> ps;
             for (auto& p : s.sim.players()) ps.push_back(p.get());
             s.tickDungeon(ps, dt);

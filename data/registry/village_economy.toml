@@ -1,0 +1,71 @@
+# A village's daily work (world/VillageEconomy.h; Eddie, 2026-11-28: "I
+# just want the villagers to self organize for now like a factory").
+#
+# Each morning (a new day on the world's clock) every village built by
+# village2:
+#   farms      each farm's plots tended: ripe ones harvested into the
+#              storehouse (the produce and seeds back), empty ones
+#              replanted with what grew there last (a seed from the
+#              storehouse; none left: it stays empty), every planted plot
+#              watered for the day
+#   recipes    then each job's recipes, in order, as many times as it can
+#              up to `most` a day: the ingredients taken from the
+#              storehouse (and the job's own building), what it makes put
+#              in its own building's chests, kept to at most `keep` there
+#   eating     each home eats `per_home` food a day from the bakery and the
+#              inn (bread first), so the shelves move
+# Nothing walks yet: villagers acting this out comes with road villages'
+# villagers. Neglected (no seeds, no wheat) means empty shelves.
+
+[eating]
+per_home = 1
+
+# the baker (the bakery: a home with an oven)
+[[recipe]]
+job = "baker"
+name = "mill flour"
+takes = { wheat = 2 }
+makes = { flour = 1 }
+most = 8
+keep = 16
+
+[[recipe]]
+job = "baker"
+name = "bake bread"
+takes = { flour = 1 }
+makes = { bread = 2 }
+most = 6
+keep = 24
+
+[[recipe]]
+job = "baker"
+name = "bake a berry pie"
+takes = { flour = 1, berry = 3 }
+makes = { berry_pie = 1 }
+most = 2
+keep = 8
+
+# the innkeeper (the inn: the village's tavern hall)
+[[recipe]]
+job = "innkeeper"
+name = "vegetable stew"
+takes = { potato = 1, carrot = 1, cabbage = 1 }
+makes = { vegetable_stew = 1 }
+most = 4
+keep = 12
+
+[[recipe]]
+job = "innkeeper"
+name = "carrot soup"
+takes = { carrot = 2 }
+makes = { carrot_soup = 1 }
+most = 3
+keep = 10
+
+[[recipe]]
+job = "innkeeper"
+name = "baked potatoes"
+takes = { potato = 1 }
+makes = { baked_potato = 1 }
+most = 3
+keep = 12

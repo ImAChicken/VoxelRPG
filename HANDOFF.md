@@ -48,6 +48,13 @@ notes are in docs/handoff-history.md.
 - Done 2026-11-25 (Claude): the grapple and the Hywirl flier, Mushroom Islands phases 2-3 (CHANGELOG): `game/Grapple.h`,
   `VoxelPhysics::grappleTick / flierTick`, `Simulation::grappleOk`, `Combat::flyerFight`. Next: others' ropes over the
   network, grapple points along the rim road, the village island (phase 4).
+- Done 2026-11-27 (Claude): smooth far view (surface nets, world/SurfaceNets.h); generated homes as plans (game/HomeGen.h,
+  world/HomeBuild.h, console `home`), overlapping plan roofs joined. Browser labs: Village Road Lab, Home Plan Lab (artifacts).
+  Then (same day) road villages: game/RoadVillage.h + world/RoadVillageBuild.h, console `village2` (old `village` kept).
+  Next: villagers for road villages, alleys, more homes per cell.
+  2026-11-28 (evening): farms (plan::Farm, world/Farms.h, crops.toml), food, the day counter; village2 farms, storehouse, bakery (oven), inn; the village's daily work on paper (world/VillageEconomy.h). Next: villagers in road villages, then farmers / the baker / the innkeeper acting it out.
+  2026-11-28 (later): plots by recursive split in game (game/RoadPlots.h), generated trees culled (StructureManager::clearTrees), the ground smoothed first (terrain::smoothArea); console cleartrees / smooth.
+  2026-11-28: roads 13 wide with curbs from the palette's new road / curb roles; door path ground probe fixed; frames drawn over crossing walls. The Village Road Lab has a plots pass (recursive split vs Lloyd) for Eddie to choose from before plots go in game.
 - Done 2026-11-26 (Claude): the grapple is equipped like a spellbook (ability slot / quick option / off hand; no G key)
   and aims itself at the point or enemy nearest the view in reach (`grapple::aim`, `scanPoints`, `CombatKit::grappleReady`).
 - Done 2026-11-25 (Claude): Mushroom Islands phase 1 (CHANGELOG): the sky world type (`worldgen/SkyGenerator.h`,

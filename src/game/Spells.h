@@ -40,7 +40,8 @@ namespace spell {
 enum class Delivery : uint8_t { Self, Touch, Cone, Projectile, Beam, Area, Wall, Rune, Summon };
 enum class Use : uint8_t { Tap, Cast, Charge, Channel, Toggle };
 enum class EffectKind : uint8_t { Damage, Push, Poise, Status, Heal, Ward, Place, Blink, Light };
-enum class Status : uint8_t { None, Burn, Slow, Freeze, Poison, Silence, Haste, COUNT };
+enum class Status : uint8_t { None, Burn, Slow, Freeze, Poison, Silence, Haste, Regen, Vigor, COUNT };
+// (Regen: amount health a second; Vigor: stamina comes back 1 + amount times as fast. Food gives them: game/Farms.h)
 // who its effects reach
 enum class Targets : uint8_t { Enemies, Allies, All, Self };
 
@@ -69,10 +70,12 @@ inline Status statusFrom(const std::string& s) {
     if (s == "poison") return Status::Poison;
     if (s == "silence") return Status::Silence;
     if (s == "haste") return Status::Haste;
+    if (s == "regen") return Status::Regen;
+    if (s == "vigor") return Status::Vigor;
     return Status::None;
 }
 inline const char* statusName(Status s) {
-    static const char* N[] = { "none", "burn", "slow", "freeze", "poison", "silence", "haste" };
+    static const char* N[] = { "none", "burn", "slow", "freeze", "poison", "silence", "haste", "regen", "vigor" };
     return N[(int)s < (int)Status::COUNT ? (int)s : 0];
 }
 

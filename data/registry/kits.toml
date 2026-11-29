@@ -38,4 +38,8 @@ items = [
 items = [
   "dev_wand", "dev_fill", "dev_brush", "dev_copy",
   "dev_paste", "dev_cube", "dev_explode", "builders_hammer", "dev_portal_gun",
+  # farming, for testing farms in Test Play (in Survival seeds come only from villages)
+  "watering_can", { item = "wheat_seeds", count = 32 }, { item = "carrot_seeds", count = 16 },
+  { item = "seed_potato", count = 16 }, { item = "cabbage_seeds", count = 16 }, { item = "berry_seeds", count = 16 },
+  { item = "bread", count = 8 }, { item = "berry_pie", count = 4 }, { item = "vegetable_stew", count = 4 },
 ]

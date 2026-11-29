@@ -54,9 +54,9 @@ enum class HammerMode : uint8_t { Piece, Blueprint, Copy, Plan };
 //   Fence       drag: a fence or railing, one voxel wide (styles in the menu)
 // Levels: Page Up / Page Down (or the menu) pick the storey the tools
 // build on; above the ground floor, Foundation lays a floor (a deck)
-enum class PlanTool : uint8_t { Foundation, Room, Wall, Pillar, Frame, Roof, Stair, Fence, Paint, Height, Remove, COUNT };
+enum class PlanTool : uint8_t { Foundation, Room, Wall, Pillar, Frame, Roof, Stair, Fence, Paint, Height, Remove, Farm, COUNT };
 inline const char* planToolName(PlanTool t) {
-    static const char* N[] = { "Foundation", "Room", "Wall", "Pillar", "Frame", "Roof", "Stair", "Fence", "Paint", "Height", "Remove" };
+    static const char* N[] = { "Foundation", "Room", "Wall", "Pillar", "Frame", "Roof", "Stair", "Fence", "Paint", "Height", "Remove", "Farm" };
     return N[(int)t < (int)PlanTool::COUNT ? (int)t : 0];
 }
 

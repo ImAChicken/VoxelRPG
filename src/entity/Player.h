@@ -193,6 +193,9 @@ public:
         combatStance = false;
     }
 
+    // Water in the watering can (plots it can still water: world/Farms.h)
+    int canWater = 0;
+
     // ── Save / load ───────────────────────────────────────
     // Plain "key=value" lines, written to saves/<world>/
     // player.dat by WorldSaveManager. Unknown keys are
@@ -216,6 +219,7 @@ public:
         appearance.write(out);
         kit.write(out);
         for (const auto& [f, v] : reputation) out << "rep." << f << "=" << v << "\n";
+        if (canWater) out << "can_water=" << canWater << "\n";
     }
 
     bool read(const std::string& key, const std::string& value) {
@@ -231,6 +235,8 @@ public:
             if (std::sscanf(value.c_str(), "%f %f %f", &spawnPoint.x, &spawnPoint.y, &spawnPoint.z) == 3) spawnChosen = true;
         } else if (key == "health") {
             health = (float)std::atof(value.c_str());
+        } else if (key == "can_water") {
+            canWater = std::max(0, std::atoi(value.c_str()));
         } else if (key.rfind("rep.", 0) == 0) {
             reputation[key.substr(4)] = (float)std::atof(value.c_str());
         } else {

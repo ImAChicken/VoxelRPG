@@ -124,6 +124,8 @@ struct ConsoleInput {
 bool loadData() {
     if (!gRegistry.load("data/registry/blocks.toml")) return false;
     gItems.load(gRegistry, "data/registry/items.toml");
+    gCrops.load();                                   // crops.toml (needs the items and blocks)
+    economy::gRules.load();                          // village_economy.toml
     gMovesets.load("data/registry/movesets.toml");
     gSpells.load();
     gHeldModels.loadDir("data/models/held");

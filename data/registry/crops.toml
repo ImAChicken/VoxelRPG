@@ -1,0 +1,80 @@
+# Crops grown in farm plots (game/Farms.h; Eddie, 2026-11-28).
+#
+# A farm is a fenced area laid with the build hammer (Build tab: Farm);
+# each 3 ft square inside is a plot. Interact with seeds in hand to
+# plant one, with the watering can to water it, again when it's ripe to
+# harvest it. A crop grows one day for each day its plot was watered
+# (the day counts at midnight); a dry day it just waits.
+#
+#   id, name     its key, and how it's shown
+#   days         watered days from planting to ripe
+#   seed         the item planted (items.toml)
+#   produce      what a harvest gives, and how many (yield)
+#   seeds_back   seeds a harvest gives back as well
+#   spacing      voxels between plants in the plot's 7 x 7 soil (2: 16
+#                plants, 3: 9)
+#   stages       the blocks it shows as it grows (blocks.toml: crop
+#                sprites), sprout to ripe; heights: how many voxels tall
+#                each stage stands (a stack of one sprite block is one
+#                picture)
+# Stage pictures: tools/gen_crop_textures.py (every resource pack).
+
+[[crop]]
+id = "wheat"
+name = "Wheat"
+days = 4
+seed = "wheat_seeds"
+produce = "wheat"
+yield = 3
+seeds_back = 2
+spacing = 2
+stages = ["wheat_0", "wheat_1", "wheat_2", "wheat_3"]
+heights = [1, 2, 4, 5]
+
+[[crop]]
+id = "carrot"
+name = "Carrots"
+days = 3
+seed = "carrot_seeds"
+produce = "carrot"
+yield = 3
+seeds_back = 1
+spacing = 2
+stages = ["carrot_0", "carrot_1", "carrot_2", "carrot_3"]
+heights = [1, 1, 2, 2]
+
+[[crop]]
+id = "potato"
+name = "Potatoes"
+days = 5
+seed = "seed_potato"
+produce = "potato"
+yield = 4
+seeds_back = 1
+spacing = 3
+stages = ["potato_0", "potato_1", "potato_2", "potato_3"]
+heights = [1, 2, 3, 3]
+
+[[crop]]
+id = "cabbage"
+name = "Cabbages"
+days = 4
+seed = "cabbage_seeds"
+produce = "cabbage"
+yield = 2
+seeds_back = 1
+spacing = 3
+stages = ["cabbage_0", "cabbage_1", "cabbage_2", "cabbage_3"]
+heights = [1, 1, 2, 2]
+
+[[crop]]
+id = "berries"
+name = "Berry bushes"
+days = 6
+seed = "berry_seeds"
+produce = "berry"
+yield = 4
+seeds_back = 1
+spacing = 3
+stages = ["berries_0", "berries_1", "berries_2", "berries_3"]
+heights = [1, 2, 3, 4]

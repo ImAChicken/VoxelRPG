@@ -101,6 +101,14 @@ struct ItemDef {
     // grapple = { range = 120, speed = 90 }: a grapple (game/Grapple.h):
     // how far it reaches (vox), how fast it pulls (vox/s). 0: not one
     float       grappleRange = 0.0f, grappleSpeed = 90.0f;
+    // food = { heal = 20, time = 4, buff = "vigor", amount = 0.5, buff_time = 90 }:
+    // eaten (use with it in hand): heal health back over time s, and a
+    // status (spell::Status: vigor, haste, regen) for buff_time s
+    float       foodHeal = 0.0f, foodTime = 4.0f, foodBuffAmount = 0.0f, foodBuffTime = 0.0f;
+    std::string foodBuff;
+    bool        food() const { return foodHeal > 0.0f || !foodBuff.empty(); }
+    // water_can = 8: a watering can, watering this many plots a fill (game/Farms.h)
+    int         waterCan = 0;
 
     int         decor       = -1;           // decoration items: index in decor::Set
 
@@ -292,6 +300,14 @@ private:
                     d.shieldParry = (float)(*sh)["parry"].value_or(0.22);
                 }
                 d.cubeSize  = (int)(*t)["cube"].value_or((int64_t)0);
+                if (auto* fd = (*t)["food"].as_table()) {             // food (game/Farms.h eat)
+                    d.foodHeal = (float)(*fd)["heal"].value_or(0.0);
+                    d.foodTime = std::max(0.5f, (float)(*fd)["time"].value_or(4.0));
+                    d.foodBuff = (*fd)["buff"].value_or(std::string());
+                    d.foodBuffAmount = (float)(*fd)["amount"].value_or(0.0);
+                    d.foodBuffTime = (float)(*fd)["buff_time"].value_or(0.0);
+                }
+                d.waterCan = (int)(*t)["water_can"].value_or((int64_t)0);
                 if (auto* g = (*t)["grapple"].as_table()) {           // a grapple (game/Grapple.h)
                     d.grappleRange = (float)(*g)["range"].value_or(120.0);
                     d.grappleSpeed = (float)(*g)["speed"].value_or(90.0);

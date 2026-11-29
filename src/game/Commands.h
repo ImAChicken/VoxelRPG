@@ -9,6 +9,8 @@
 #include "../world/StructureManager.h"
 #include "../world/Chests.h"
 #include "../world/TerrainOps.h"
+#include "../world/Farms.h"
+#include "../world/VillageEconomy.h"
 #include "Blueprint.h"
 #include "Village.h"
 #include "Villagers.h"
@@ -24,6 +26,8 @@
 #include "../physics/IPhysics.h"
 #include "../render/Sky.h"
 #include "../world/WorldSaveManager.h"
+#include "../world/HomeBuild.h"
+#include "../world/RoadVillageBuild.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -65,6 +69,9 @@ struct CommandContext {
     std::function<void(const std::vector<std::string>&)> portal;   // the game's portals (game/Portals.h)
     WorldSaveManager*    info = nullptr;  // the world's settings (world.vxrp; nullptr outside a world)
     std::function<void(const std::vector<std::string>&)> portalGun;   // the portal gun (game/PortalGun.h)
+    PlanManager*         plans = nullptr; // the world's buildings kept as plans (nullptr outside a world)
+    FarmStore*           farms = nullptr; // what grows in their farms (world/Farms.h)
+    economy::Economy*    economy = nullptr; // road villages' daily work (world/VillageEconomy.h)
 };
 
 class CommandRegistry {
@@ -394,6 +401,35 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
                                                              std::clamp(r, 1.0f, 48.0f), level, o, EditSource::Command));
             c.log("levelled to " + std::to_string(level));
         });
+    reg.add("cleartrees", "cleartrees [radius 4-256]",
+        "take the generated trees out of a square around you (a player's build where one stood stays; they don't grow back)",
+        [](C& c, const Args& a) {
+            if (!c.structs || !c.dev.worldEditor()) { c.log("needs a world"); return; }
+            int r = std::clamp(a.empty() ? 32 : std::atoi(a[0].c_str()), 4, 256);
+            glm::ivec3 p = glm::ivec3(glm::floor(c.player.position));
+            int n = c.structs->clearTrees({ p.x - r, p.z - r }, { p.x + r, p.z + r }, [](glm::ivec3) { return true; }, EditSource::Command);
+            c.log(std::to_string(n) + " trees cleared within " + std::to_string(r));
+        });
+    reg.add("smooth", "smooth [radius 8-256] [most change 1-16] [blur 2-32]",
+        "soften the ground in a square around you without flattening it: bumps, pits and steps go, hills stay (water and buildings are left)",
+        [](C& c, const Args& a) {
+            if (!c.dev.worldEditor()) { c.log("needs a world"); return; }
+            int r = std::clamp(a.empty() ? 32 : std::atoi(a[0].c_str()), 8, 256);
+            terrain::SmoothOptions o;
+            if (a.size() > 1) o.maxChange = std::clamp(std::atoi(a[1].c_str()), 1, 16);
+            if (a.size() > 2) o.radius = std::clamp(std::atoi(a[2].c_str()), 2, 32);
+            o.ease = std::min(32, r / 2);
+            glm::ivec3 p = glm::ivec3(glm::floor(c.player.position));
+            o.probe = p.y + 64;
+            if (c.structs) {
+                StructureManager* sm = c.structs;
+                o.keep = [sm](glm::ivec3 q) { const StructureInstance* s = sm->instanceAt(q); return s != nullptr; };
+            }
+            terrain::SmoothResult res = terrain::smoothArea(c.dev.worldEditor()->worldRef(), { p.x - r, p.z - r }, { p.x + r, p.z + r }, o, EditSource::Command);
+            const int n = res.columns, up = res.raised, down = res.lowered;
+            c.dev.worldEditor()->submit(std::move(res.batch));
+            c.log("smoothed " + std::to_string(n) + " columns (" + std::to_string(up) + " raised, " + std::to_string(down) + " lowered)");
+        });
     reg.add("village", "village [seed] [roads 1-4] [length] [palette]",
         "lay out a village around you from the blueprints (game/Village.h)",
         [](C& c, const Args& a) {
@@ -413,6 +449,167 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
                   std::to_string(b.roads) + " roads, " + std::to_string(pop.villagers) + " villagers (" + std::to_string(pop.jobs) +
                   " with jobs)" + (b.failed ? ", " + std::to_string(b.failed) + " didn't fit" : ""));
             for (const std::string& s : pop.who) c.log("  " + s);
+        });
+
+    // ── A generated home (game/HomeGen.h, world/HomeBuild.h) ──
+    reg.add("farm", "farm [cells across 1-20] [cells deep 1-20] [crop]",
+        "lay a fenced farm ahead of you, its gate towards you; a crop (crops.toml: wheat, carrot ...) plants every plot",
+        [](C& c, const Args& a) {
+            if (!c.plans || !c.farms) { c.log("needs your own world"); return; }
+            const int nx = std::clamp(a.size() > 0 ? std::atoi(a[0].c_str()) : 4, 1, 20), nz = std::clamp(a.size() > 1 ? std::atoi(a[1].c_str()) : 3, 1, 20);
+            glm::vec3 fwd(c.player.facing.x, 0.0f, c.player.facing.z);
+            int face = std::fabs(fwd.x) > std::fabs(fwd.z) ? (fwd.x > 0 ? 1 : 3) : (fwd.z > 0 ? 2 : 0);
+            static const int FX[4] = { 0, 1, 0, -1 }, FZ[4] = { -1, 0, 1, 0 };
+            const int G = plan::GRID;
+            // its near edge 2 cells ahead, centred across your view
+            glm::vec2 at = glm::vec2(c.player.position.x, c.player.position.z) + glm::vec2((float)FX[face], (float)FZ[face]) * (float)(G * 2 + (face % 2 ? nx : nz) * G / 2);
+            glm::ivec2 mid((int)std::floor(at.x / G), (int)std::floor(at.y / G));
+            glm::ivec2 lo = mid - glm::ivec2(nx / 2, nz / 2), hi = lo + glm::ivec2(nx - 1, nz - 1);
+            int gy = !c.dev.worldEditor() ? -1 : terrain::groundLevel(c.dev.worldEditor()->worldRef(), (int)at.x, (int)at.y, (int)c.player.position.y + 40, 120);
+            if (gy < 0) gy = (int)std::floor(c.player.position.y);
+            uint32_t id = c.plans->addFarm(lo, hi, gy, (face + 2) & 3);
+            if (!id) { c.log("farm: couldn't lay it there"); return; }
+            int planted = 0;
+            if (a.size() > 2) {
+                if (!gCrops.find(a[2])) { c.log("farm: no crop '" + a[2] + "'"); }
+                else c.plans->forEachPlot([&](glm::ivec3 corner, const plan::Plan& p, int) { if (p.id == id) planted += c.farms->plant(corner, a[2]); });
+            }
+            c.log("farm " + std::to_string(nx * 3) + " x " + std::to_string(nz * 3) + " ft (" + std::to_string(nx * nz) + " plots)" +
+                  (planted ? ", " + std::to_string(planted) + " planted with " + a[2] : std::string()));
+        });
+    reg.add("farmday", "farmday [days 1-30]",
+        "water every farm plot and let days pass (for trying crops): each day watered, then the clock on to the next morning",
+        [](C& c, const Args& a) {
+            if (!c.plans || !c.farms || !c.sim) { c.log("needs your own world"); return; }
+            const int n = std::clamp(a.empty() ? 1 : std::atoi(a[0].c_str()), 1, 30);
+            int grew = 0;
+            for (int i = 0; i < n; i++) {
+                c.plans->forEachPlot([&](glm::ivec3 corner, const plan::Plan&, int) { c.farms->water(corner); });
+                c.sim->day.day++; c.sim->day.time = 0.32f;
+                grew += c.farms->advanceTo(c.sim->day.day);
+            }
+            c.log(std::to_string(n) + " day" + (n > 1 ? "s" : "") + " passed (day " + std::to_string(c.sim->day.day) + "), " + std::to_string(grew) + " plot-days of growth");
+        });
+    reg.add("home", "home [single|family|smith|town] [seed] [small|medium|large] [palette]",
+        "build a generated villager home as a plan ahead of you, its street side facing you (the hammer edits it; undo takes it away)",
+        [](C& c, const Args& a) {
+            if (!c.plans || !c.dev.worldEditor()) { c.log("needs your own world"); return; }
+            homegen::Options o;
+            o.kind = homegen::Kind::Family;
+            if (a.size() > 0 && !homegen::kindFrom(a[0], o.kind)) { c.log("home: single, family, smith or town"); return; }
+            o.seed = a.size() > 1 ? (uint32_t)std::atoi(a[1].c_str()) : (uint32_t)std::rand() % 100000;
+            if (a.size() > 2) o.lot = a[2] == "small" ? 0 : a[2] == "large" ? 2 : 1;
+            homegen::Result res = homegen::generate(o);
+            if (res.homes.empty()) { c.log("home: no layout worked for seed " + std::to_string(o.seed) + "; try another"); return; }
+            // ahead of you, the street side towards you
+            glm::vec3 fwd(c.player.facing.x, 0.0f, c.player.facing.z);
+            int face = std::fabs(fwd.x) > std::fabs(fwd.z) ? (fwd.x > 0 ? 1 : 3) : (fwd.z > 0 ? 2 : 0);   // the way you look (N E S W)
+            int front = (face + 2) & 3;
+            homegen::Home h = homegen::turned(res.homes[0], (front - 2 + 4) & 3);
+            const int G = plan::GRID;
+            static const int FX[4] = { 0, 1, 0, -1 }, FZ[4] = { -1, 0, 1, 0 };
+            glm::vec2 size((float)(h.W * G), (float)(h.H * G));
+            glm::vec2 F((float)FX[face], (float)FZ[face]);
+            float depth = (face & 1) ? size.x : size.y;
+            glm::vec2 centre = glm::vec2(c.player.position.x, c.player.position.z) + F * (12.0f + depth * 0.5f);
+            glm::ivec2 o2 = glm::ivec2(glm::floor(centre - size * 0.5f));
+            // the ground: the middle height under its squares (a hill inside is cleared)
+            const ChunkManager& w = c.dev.worldEditor()->worldRef();
+            std::vector<int> gy;
+            for (int y = 0; y < h.H; y++) for (int x = 0; x < h.W; x++) {
+                if (!h.fp(x, y)) continue;
+                int wx = o2.x + x * G + G / 2, wz = o2.y + y * G + G / 2;
+                int top = (int)c.player.position.y + 40;
+                while (top > 1 && w.typeAtVoxel(wx, top, wz) == BLOCK_AIR) top--;
+                gy.push_back(top + 1);
+            }
+            std::sort(gy.begin(), gy.end());
+            int ground = gy.empty() ? (int)c.player.position.y : gy[gy.size() / 2];
+            // a palette: the one asked for, else one of the curated ones by the seed
+            std::string pal = a.size() > 3 ? a[3] : std::string();
+            if (pal.empty()) {
+                std::vector<const BuildPalette*> cur;
+                for (const BuildPalette& p : gBuildPalettes.list()) if (p.curated && p.tags.empty()) cur.push_back(&p);
+                if (!cur.empty()) pal = cur[(o.seed * 2654435761u >> 8) % cur.size()]->name;
+            }
+            int furn = 0;
+            uint32_t id = homegen::build(h, glm::ivec3(o2.x, ground, o2.y), pal, *c.plans, c.structs, &furn);
+            if (!id) { c.log("home: couldn't place it"); return; }
+            const homegen::Home& b = res.homes[0];
+            int rooms = 0, doors = 0, windows = 0;
+            for (const homegen::Floor& f : b.floors) { rooms += (int)f.rooms.size(); doors += (int)f.doors.size(); windows += (int)f.windows.size(); }
+            int bad = 0; for (auto& [k, v] : res.bad) bad += v;
+            char line[256];
+            std::snprintf(line, sizeof(line), "home %s %u (%s) at %d %d %d: %d x %d ft, %d storey%s, %d rooms, %d doors, %d windows, %d furniture; penalty %.1f (candidate #%d, %d of %d usable)",
+                          homegen::kindName(o.kind), o.seed, pal.empty() ? "default" : pal.c_str(), o2.x, ground, o2.y, b.W * 3, b.H * 3, (int)b.floors.size(),
+                          b.floors.size() > 1 ? "s" : "", rooms, doors, windows, furn, b.score.total, b.n, (int)res.homes.size(), o.tries);
+            c.log(line);
+        });
+
+    // ── The second kind of village (game/RoadVillage.h) ──
+    reg.add("village2", "village2 [seed] [size 4-12] [palette|-] [extra 0-100] [road width 5-21] [curb 0/1] [diagonal cuts 0-100] [fill blocks 0/1]",
+        "build a road village round you: landmarks, main roads on the chunk grid (palette road / curb blocks), plots cut between them with a generated home in each, trees cleared, the ground softened (the old kind: village)",
+        [](C& c, const Args& a) {
+            if (!c.plans || !c.dev.worldEditor() || !c.structs) { c.log("needs your own world"); return; }
+            roadvillage::Options o;
+            o.seed = a.size() > 0 ? (uint32_t)std::atoi(a[0].c_str()) : (uint32_t)std::rand() % 100000;
+            if (a.size() > 1) o.size = std::clamp(std::atoi(a[1].c_str()), 4, 12); else o.size = 6;
+            std::string pal = a.size() > 2 && a[2] != "-" ? a[2] : "";
+            if (a.size() > 3) o.extra = std::clamp(std::atoi(a[3].c_str()), 0, 100);
+            if (a.size() > 4) o.roadWidth = std::clamp(std::atoi(a[4].c_str()), 5, 21) | 1;   // odd: a middle column
+            if (a.size() > 5) o.curb = std::atoi(a[5].c_str()) != 0;
+            if (a.size() > 6) o.diagonal = std::clamp(std::atoi(a[6].c_str()), 0, 100) / 100.0f;
+            if (a.size() > 7) o.fillBlocks = std::atoi(a[7].c_str()) != 0;
+            WorldEditor& ed = *c.dev.worldEditor();
+            const ChunkManager& w = ed.worldRef();
+            roadvillage::Sampler smp;
+            smp.ground = [&w](int x, int z) { return terrain::groundLevel(w, x, z, 400, 400); };
+            smp.water = [&w](int x, int z) {
+                int g = terrain::groundLevel(w, x, z, 400, 400);
+                return g >= 0 && w.typeAtVoxel(x, g, z) == BLOCK_WATER;
+            };
+            glm::ivec2 at((int)c.player.position.x, (int)c.player.position.z);
+            roadvillage::Layout L = roadvillage::layout(smp, at, o);
+            if (!L.ok) { c.log("village2 " + std::to_string(o.seed) + ": " + (L.why.empty() ? std::string("no layout") : L.why)); return; }
+            roadvillage::Built b = roadvillage::build(L, o, pal, ed, *c.structs, *c.plans, gBlueprints, c.chests, EditSource::Command, c.farms);
+            int roadCells = 0; for (uint8_t mm : L.mask) if (mm) roadCells++;
+            char line[640];
+            std::snprintf(line, sizeof(line), "village2 %u (%s): %d x %d chunks at %d %d, %d landmarks (%d not joined), %d road cells, %d plots (%d with homes), %d farms (%d plots planted), a storehouse %s, %d homes, %d landmark buildings, %d paths, %d lanterns, %d trees cleared (%d kept) and %d bushes, logs and stones, %d columns smoothed, %d skipped; steepest road 1 in %.1f%s%s",
+                          o.seed, b.palette.c_str(), L.S, L.S, L.origin.x, L.origin.y, (int)L.marks.size(), (int)L.failed.size(), roadCells,
+                          b.plots, b.plotHomes, b.farms, b.plots_planted, b.storeBuilt ? "stocked" : b.storehouse ? "not built" : "none", b.homes, b.landmarks, b.paths, b.lanterns, b.trees, b.treesKept, b.decorCleared, b.smoothed, b.skipped, L.maxGrade > 0 ? 1.0f / L.maxGrade : 99.0f,
+                          b.why.empty() ? "" : "; ", b.why.c_str());
+            c.log(line);
+            // its daily work (farms tended, the baker and innkeeper at it), the first day now
+            if (c.economy && c.farms && c.chests && c.sim) {
+                economy::Village v;
+                v.name = "village2 " + std::to_string(o.seed);
+                v.center = b.center; v.farms = b.farmPlans; v.store = b.storeChests; v.bakery = b.bakeryChests; v.inn = b.innChests;
+                v.homes = b.homes;
+                c.economy->villages.push_back(v);
+                c.economy->workDay(c.economy->villages.back(), c.sim->day.day, *c.farms, *c.plans, *c.structs, *c.chests);
+                c.log(std::string("its work: ") + (b.bakery ? "a bakery" : "no bakery") + (b.bakeryChests.empty() ? "" : " (with a chest)") +
+                      ", " + (b.inn ? "an inn" : "no inn") + ", " + std::to_string(b.farms) + " farms");
+            }
+        });
+    reg.add("economy", "economy",
+        "what each road village did on its last day: plots harvested, replanted and watered, food made and eaten, and what its storehouse, bakery and inn hold",
+        [](C& c, const Args&) {
+            if (!c.economy || !c.structs || !c.chests) { c.log("needs your own world"); return; }
+            if (c.economy->villages.empty()) { c.log("no road villages here (village2 builds one)"); return; }
+            for (const economy::Village& v : c.economy->villages) {
+                c.log(v.name + " (day " + std::to_string(v.lastDay) + "): " + std::to_string(v.harvested) + " harvested, " + std::to_string(v.replanted) + " replanted, " +
+                      std::to_string(v.watered) + " watered, " + std::to_string(v.made) + " made, " + std::to_string(v.eaten) + " eaten");
+                auto show = [&](const char* what, const std::vector<uint32_t>& ids) {
+                    economy::Economy::Store s = economy::Economy::storeOf(ids, *c.structs, *c.chests);
+                    std::map<std::string, int> n;
+                    for (const Inventory* inv : s.boxes) for (const ItemStack& st : inv->slots) if (!st.empty()) n[gItems.get(st.itemID).name] += st.count;
+                    std::string t = std::string("  ") + what + ":";
+                    if (n.empty()) t += " (empty)";
+                    for (auto& [k, cnt] : n) t += " " + k + " " + std::to_string(cnt);
+                    c.log(t);
+                };
+                show("storehouse", v.store); show("bakery", v.bakery); show("inn", v.inn);
+            }
         });
 
     // ── The combat layout (game/CombatKit.h) ─────────────

@@ -70,6 +70,7 @@ struct Looks {
     uint16_t frame = 0;          // round a door or window (the palette's beam)
     uint16_t glass = 0;          // a window's pane (0: none, left open)
     uint16_t roof = 0;           // roofs
+    uint16_t farmland = 0, path = 0;   // farms: plots' soil, the paths between
 };
 
 struct Foundation {
@@ -81,6 +82,27 @@ struct Foundation {
     glm::ivec2 vlo() const { return lo() * GRID - glm::ivec2(THICK / 2); }
     glm::ivec2 vhi() const { return (hi() + glm::ivec2(1)) * GRID + glm::ivec2(THICK / 2); }
     bool covers(glm::ivec2 v) const { glm::ivec2 l = vlo(), h = vhi(); return v.x >= l.x && v.x <= h.x && v.y >= l.y && v.y <= h.y; }
+};
+
+// A farm (2026-11-28, Eddie: "The build hammer will designate a fenced
+// area with interactive farm plots"): grid cells a to b, on the ground
+// (the plan's origin height). Each cell is a plot: its 7 x 7 middle is
+// farmland, a path voxel round it; a picket fence runs round the whole
+// with a gap for a gate in the middle of side `gate` (0 north -z,
+// 1 east +x, 2 south +z, 3 west -x). What grows in the plots is kept
+// by game/Farms.h, not here.
+struct Farm {
+    glm::ivec2 a{ 0 }, b{ 0 };   // grid cells, both corners (inclusive)
+    int gate = 2;
+    glm::ivec2 lo() const { return glm::min(a, b); }
+    glm::ivec2 hi() const { return glm::max(a, b); }
+    glm::ivec2 vlo() const { return lo() * GRID; }
+    glm::ivec2 vhi() const { return (hi() + glm::ivec2(1)) * GRID - glm::ivec2(1); }
+    bool covers(glm::ivec2 v) const { glm::ivec2 l = vlo(), h = vhi(); return v.x >= l.x && v.x <= h.x && v.y >= l.y && v.y <= h.y; }
+    // the plot (cell) a plan-local column is in
+    glm::ivec2 cellOf(glm::ivec2 v) const { return glm::ivec2((int)std::floor(v.x / (float)GRID), (int)std::floor(v.y / (float)GRID)); }
+    // a column of a cell: on its path ring, or in its soil
+    static bool soil(glm::ivec2 v) { int x = ((v.x % GRID) + GRID) % GRID, z = ((v.y % GRID) + GRID) % GRID; return x >= 1 && x <= GRID - 2 && z >= 1 && z <= GRID - 2; }
 };
 
 // A hole in a wall (a frame): 'along' voxels from the wall's first end
@@ -444,12 +466,13 @@ struct Plan {
     std::vector<Deck> decks;
     std::vector<Stair> stairs;
     std::vector<Fence> fences;
+    std::vector<Farm> farms;
     std::vector<int> levelH;     // each storey's wall height (0 or missing: WALL_H); [0] the ground floor
     bool rails = true;           // railings of their own round stairwells and along open deck edges
     static constexpr int RAIL_H = 10;
     bool hasFoundation() const { return !foundations.empty(); }
     int floorY() const { return origin.y + (hasFoundation() ? floor : 0); }
-    bool empty() const { return foundations.empty() && walls.empty() && pillars.empty() && roofs.empty() && decks.empty() && stairs.empty() && fences.empty(); }
+    bool empty() const { return foundations.empty() && walls.empty() && pillars.empty() && roofs.empty() && decks.empty() && stairs.empty() && fences.empty() && farms.empty(); }
 
     // ── Storeys ───────────────────────────────────────────
     int levelHeight(int k) const { return k >= 0 && k < (int)levelH.size() && levelH[(size_t)k] > 0 ? levelH[(size_t)k] : WALL_H; }
@@ -563,6 +586,7 @@ struct Plan {
         for (const Roof& r : roofs) { lo = glm::min(lo, r.lo() - glm::ivec2(r.overhang)); hi = glm::max(hi, r.hi() + glm::ivec2(r.overhang)); }
         for (const Deck& d : decks) { lo = glm::min(lo, d.vlo()); hi = glm::max(hi, d.vhi()); }
         for (const Fence& f : fences) { lo = glm::min(lo, glm::min(f.a, f.b)); hi = glm::max(hi, glm::max(f.a, f.b)); }
+        for (const Farm& f : farms) { lo = glm::min(lo, f.vlo()); hi = glm::max(hi, f.vhi()); }
         for (const Stair& t : stairs) {
             glm::ivec2 l, h;
             t.box(stairRise(t.level), l, h);
@@ -613,6 +637,7 @@ struct Plan {
                                          << (int)t.shape << " " << t.turn << "\n";
         for (const Fence& f : fences)
             o << " n " << f.a.x << " " << f.a.y << " " << f.b.x << " " << f.b.y << " " << f.level << " " << (int)f.style << " " << f.height << " " << f.block << "\n";
+        for (const Farm& f : farms) o << " F " << f.a.x << " " << f.a.y << " " << f.b.x << " " << f.b.y << " " << f.gate << "\n";
         if (!levelH.empty()) { o << " L"; for (int h : levelH) o << " " << h; o << "\n"; }
         if (!rails) o << " R 0\n";
         o << "end\n";
@@ -647,6 +672,7 @@ struct Plan {
                 f.style = (FenceStyle)std::clamp(st, 0, (int)FenceStyle::COUNT - 1);
                 p.fences.push_back(f);
             }
+            else if (t == "F") { Farm f; l >> f.a.x >> f.a.y >> f.b.x >> f.b.y >> f.gate; f.gate &= 3; p.farms.push_back(f); }
             else if (t == "R") { int on = 1; l >> on; p.rails = on != 0; }
             else if (t == "L") { int h; p.levelH.clear(); while (l >> h) p.levelH.push_back(h); }
             else if (t == "h") {
@@ -793,7 +819,9 @@ inline Voxels voxels(const Plan& p, const Looks& L) {
                 }
         }
         // openings: their holes cut through their own wall (not a wall
-        // crossing it), a frame round each, glass in a window's middle
+        // crossing it), a frame round each, glass in a window's middle.
+        // A frame shows over a wall crossing it too: the crossing wall's
+        // plain voxels never cut a frame short (2026-11-28)
         for (size_t wi = 0; wi < p.walls.size(); wi++) {
             const Wall& wl = p.walls[wi];
             if (wl.level != lv || wl.openings.empty()) continue;
@@ -804,7 +832,6 @@ inline Voxels voxels(const Plan& p, const Looks& L) {
                     if (!wl.covers(c)) continue;
                     bool other = false;
                     for (size_t j = 0; j < p.walls.size() && !other; j++) other = j != wi && p.walls[j].level == lv && p.walls[j].covers(c);
-                    if (other) continue;
                     float t = wl.along(c);
                     if (wl.openingAt(t) < 0) continue;
                     bool middle = wl.distance(c) <= 0.51f;
@@ -813,6 +840,7 @@ inline Voxels voxels(const Plan& p, const Looks& L) {
                             if (y < 0 || y >= p.wallTop(wl, { x, z })) continue;
                             int64_t k = key(o.x + x, wy + y, o.z + z);
                             if (h.holds(t, y)) {
+                                if (other) continue;                     // (not through the wall crossing it)
                                 if (h.fill == Fill::Window && middle && L.glass) out[k] = L.glass;
                                 else out.erase(k);
                             } else if (h.frames(t, y) && L.frame) out[k] = L.frame;
@@ -860,6 +888,35 @@ inline Voxels voxels(const Plan& p, const Looks& L) {
             }
         }
     }
+    // farms: the plots' soil and paths at the ground, a picket fence round
+    // them with a gate gap (posts either side of it)
+    for (const Farm& fm : p.farms) {
+        const glm::ivec2 lo = fm.vlo(), hi = fm.vhi();
+        const int gy = o.y - 1;
+        const uint16_t soilB = L.farmland ? L.farmland : L.base, pathB = L.path ? L.path : L.base;
+        for (int z = lo.y; z <= hi.y; z++) for (int x = lo.x; x <= hi.x; x++) {
+            out[key(o.x + x, gy, o.z + z)] = Farm::soil({ x, z }) ? soilB : pathB;
+            out[key(o.x + x, gy - 1, o.z + z)] = pathB;
+        }
+        const uint16_t board = L.frame ? L.frame : L.fill, post = L.post ? L.post : board;
+        // the ring, corner to corner; the gate: 3 voxels open in the middle of its side
+        const glm::ivec2 c[4] = { lo, { hi.x, lo.y }, hi, { lo.x, hi.y } };
+        const int sideOf[4] = { 0, 1, 2, 3 };   // edge k runs c[k] -> c[k+1]: N, E, S, W
+        for (int k = 0; k < 4; k++) {
+            Fence f; f.a = c[k]; f.b = c[(k + 1) & 3]; f.style = FenceStyle::Picket; f.height = 9;
+            const std::vector<glm::ivec2> cols = f.columns();
+            const int n = (int)cols.size(), mid = n / 2;
+            for (int i = 0; i < n; i++) {
+                const bool gap = sideOf[k] == fm.gate && std::abs(i - mid) <= 1;
+                const bool gatePost = sideOf[k] == fm.gate && std::abs(i - mid) == 2;
+                if (gap) continue;
+                for (int y = 0; y <= f.height; y++) {
+                    int kind = gatePost ? (y <= f.height ? 1 : 0) : f.at(i, n, y);
+                    if (kind) out[key(o.x + cols[(size_t)i].x, o.y + y, o.z + cols[(size_t)i].y)] = kind == 1 ? post : board;
+                }
+            }
+        }
+    }
     // the plan's own railings (posts at ends and corners, balusters with a gap between)
     for (int lv = 1; lv < p.levelCount(); lv++) {
         const int wy = p.levelY(lv), h = Plan::RAIL_H;
@@ -874,16 +931,32 @@ inline Voxels voxels(const Plan& p, const Looks& L) {
             }
     }
     // roofs: a slab over each column, thick enough to close the steps
-    // between it and its neighbours
-    for (const Roof& rf : p.roofs) {
+    // between it and its neighbours. Where two roofs overlap (a wing's
+    // running into the main one) only the higher shows there, so they
+    // meet in valleys instead of one poking through the other
+    // (Claude, 2026-11-27)
+    std::vector<int> roofBy;
+    std::vector<std::vector<glm::vec3>> roofF;
+    for (const Roof& rf : p.roofs) { roofBy.push_back(p.levelY(rf.level) + p.roofBase(rf)); roofF.push_back(rf.facets()); }
+    for (size_t ri = 0; ri < p.roofs.size(); ri++) {
+        const Roof& rf = p.roofs[ri];
         const uint16_t id = rf.block ? rf.block : (L.roof ? L.roof : L.fill);
-        const int by = p.levelY(rf.level) + p.roofBase(rf);
+        const int by = roofBy[ri];
         glm::ivec2 lo = rf.lo() - glm::ivec2(rf.overhang), hi = rf.hi() + glm::ivec2(rf.overhang);
-        const std::vector<glm::vec3> F = rf.facets();
+        const std::vector<glm::vec3>& F = roofF[ri];
         auto topOf = [&](glm::ivec2 v) { return (int)std::floor(Roof::at(F, glm::vec2(v) + 0.5f) + 1e-3f); };
+        auto under = [&](glm::ivec2 v, int worldTop) {
+            for (size_t rj = 0; rj < p.roofs.size(); rj++) {
+                if (rj == ri || !p.roofs[rj].over(v)) continue;
+                int t2 = roofBy[rj] + (int)std::floor(Roof::at(roofF[rj], glm::vec2(v) + 0.5f) + 1e-3f);
+                if (t2 > worldTop) return true;
+            }
+            return false;
+        };
         for (int z = lo.y; z <= hi.y; z++)
             for (int x = lo.x; x <= hi.x; x++) {
                 int t = topOf({ x, z });
+                if (under({ x, z }, by + t)) continue;
                 int low = t - rf.thick + 1;
                 for (glm::ivec2 n : N) {
                     glm::ivec2 q(x + n.x, z + n.y);

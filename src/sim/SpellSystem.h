@@ -645,6 +645,7 @@ private:
         for (Human::StatusOn& x : h.statuses) {
             x.left -= dt;
             if (h.dead()) continue;
+            if (x.kind == spell::Status::Regen) { h.health = std::min(Human::MAX_HEALTH, h.health + x.amount * dt); continue; }
             if (x.kind == spell::Status::Burn || x.kind == spell::Status::Poison) {
                 x.tick -= dt;
                 if (x.tick <= 0.0f && x.left > -dt) {

@@ -283,6 +283,8 @@ int main() {
 
     // Items: every block, plus tools / weapons / dev tools
     gItems.load(gRegistry, "data/registry/items.toml");
+    gCrops.load();                                   // crops.toml (needs the items and blocks)
+    economy::gRules.load();                          // village_economy.toml
     gMovesets.load("data/registry/movesets.toml");
     gSpells.load();
     gHeldModels.loadDir("data/models/held");
@@ -778,6 +780,7 @@ int main() {
         skyFar.reset();
         dev.attach(nullptr);
         hands.wood = nullptr;
+        hands.farms = nullptr;
         hands.remote = nullptr;
         dropWoodMeshes();
         npcBodies.clear();
@@ -965,6 +968,7 @@ int main() {
         dropWoodMeshes();
         hands.wood = here->wood.get();
         hands.chests = &here->chests;
+        hands.farms = here->farms.get();
         build.reset();
         dev.resetForNewWorld();
         dev.attach(here->editor.get());
@@ -1108,6 +1112,7 @@ int main() {
         dropWoodMeshes();
         hands.wood = here->wood.get();
         hands.chests = &here->chests;
+        hands.farms = here->farms.get();
         dev.attach(here->editor.get());
         hands.clearTarget();
         portalGun = PortalGun();
@@ -1236,6 +1241,7 @@ int main() {
         dropWoodMeshes();
         hands.wood = here->wood.get();
         hands.chests = &here->chests;
+        hands.farms = here->farms.get();
         build.reset();
         dev.resetForNewWorld();
         dev.attach(nullptr);
@@ -2186,7 +2192,7 @@ int main() {
             glm::mat4 vp = glm::perspective(glm::radians(Camera::FOV_DEG), aspect, Camera::NEAR_PLANE, Camera::FAR_PLANE) * glr->getViewMatrix();
             const glm::vec3 GRIDC(0.55f, 0.6f, 0.7f), DRAG(1.0f, 0.85f, 0.35f), PART(0.35f, 0.95f, 1.0f), FREE(1.0f, 1.0f, 1.0f);
             const float G = (float)plan::GRID;
-            const bool cells = build.planTool == PlanTool::Foundation;
+            const bool cells = build.planTool == PlanTool::Foundation || build.planTool == PlanTool::Farm;
             float y = (build.planDrag ? (float)build.planY : build.planHoverY) + 0.15f;
             glm::ivec2 c = build.planCursor;
             if (build.planTool != PlanTool::Frame) {
@@ -2595,6 +2601,9 @@ int main() {
             say, &here->sim.npcs(), &here->sim, &here->chests };
         ctx.gen = here->gen.get();
         ctx.info = here->world ? &here->info : nullptr;
+        ctx.plans = remote ? nullptr : here->plans.get();
+        ctx.farms = remote ? nullptr : here->farms.get();
+        ctx.economy = remote ? nullptr : &here->economy;
         ctx.portalGun = [&](const std::vector<std::string>& a) {
             if (remote || !here->world) { say("needs your own world"); return; }
             if (!a.empty() && a[0] == "clear") { portalGun.clear(here->portals); say("portal gone"); return; }
@@ -3043,6 +3052,8 @@ int main() {
                 sound::gMaterials.load("data/audio/materials.toml");
                 sound::gMaterials.bind();
                 gItems.load(gRegistry, "data/registry/items.toml");
+                gCrops.load();
+                economy::gRules.load();
                 gMovesets.load("data/registry/movesets.toml");
                 gSpells.load();
                 gHeldModels.loadDir("data/models/held");
@@ -3582,6 +3593,7 @@ int main() {
                         }
                 // the world's village sites, built when a player first comes near
                 if (!remote) here->tickVillages({ player.position }, [&](const std::string& s) { say("a village: " + s); });
+                if (!remote) here->tickFarms(dt);                           // farms: a new day's growth, crops drawn
                 if (!remote) here->tickSky({ player.position }, [&](const std::string& s) { say(s); });
                 if (!remote)
                     for (const auto& fx : here->tickDungeon({ &player }, dt)) {      // a Dungeon world's markers coming alive

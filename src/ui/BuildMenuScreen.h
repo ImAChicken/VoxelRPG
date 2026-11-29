@@ -328,7 +328,8 @@ private:
             "drag: a fence or railing, one voxel wide; over a stair it follows the steps",
             "click a wall's side or a roof: paint it",
             "click a wall: its level 1 ft taller (crouch: lower; sprint: that wall only); a roof: its peak; a foundation: the floor",
-            "click a roof, frame, pillar, wall or foundation: take it away",
+            "click a roof, frame, pillar, wall, foundation or farm: take it away",
+            "drag a rectangle on the ground: a fenced farm, each 3 ft cell a plot; its gate faces you (seeds and a watering can to work it)",
         };
         // the tools in rows of five; the help for the one pointed at (else the one chosen)
         int shown = (int)build->planTool;
@@ -682,13 +683,15 @@ private:
         ry += 36;
         ui.drawText("plain walls only: timber, stone-based, inlaid walls keep theirs", ex, ry, theme.textDim, 1);
         ry += 16;
+        // the rows close up to fit them all (13 roles since road and curb, 2026-11-28)
+        const float rowH = std::clamp((bottom - 48 - ry) / (float)pieceRoles().size(), 24.0f, 38.0f);
         for (const PieceRole& r : pieceRoles()) {
-            if (ry + 34 > bottom - 44) break;
+            if (ry + rowH - 4 > bottom - 44) break;
             std::string b = p.spec.block(r.id);
-            if ((d = arrows(ui, ex, ry, colW, r.label, b.empty() ? std::string("as it comes") : blockName(b), b.empty() ? std::string() : b))) {
+            if ((d = arrows(ui, ex, ry, colW, r.label, b.empty() ? std::string("as it comes") : blockName(b), b.empty() ? std::string() : b, rowH - 4))) {
                 p.spec.blocks[r.id] = cycle(gBuildPalettes.options(r.id), b, d); changed = true;
             }
-            ry += 38;
+            ry += rowH;
         }
         if (changed) gBuildPalettes.save(p);
         // reset an edited curated one, or delete one of the player's
@@ -832,19 +835,20 @@ private:
     // A < value > row: the left half steps back, the right half on (the
     // pad's left / right too). block: a swatch beside the value
     int arrows(UIRenderer& ui, float x, float y, float w, const std::string& label, const std::string& value,
-               const std::string& block) {
+               const std::string& block, float h = 34.0f) {
         const auto& theme = gResourcePacks.getTheme();
-        bool hov = hovered(x, y, w, 34);
-        gNav.setKind(x, y, w, 34, PadNav::Kind::Choice);
-        ui.drawRect(x, y, w, 34, hov ? theme.bgHover : theme.inputBg);
-        ui.drawBorder(x, y, w, 34, theme.border, 1.0f);
-        ui.drawText(label, x + 10, y + 9, theme.text, 2);
+        bool hov = hovered(x, y, w, h);
+        gNav.setKind(x, y, w, h, PadNav::Kind::Choice);
+        ui.drawRect(x, y, w, h, hov ? theme.bgHover : theme.inputBg);
+        ui.drawBorder(x, y, w, h, theme.border, 1.0f);
+        const float ty = y + (h - 16) * 0.5f, sw = std::min(20.0f, h - 6);
+        ui.drawText(label, x + 10, ty, theme.text, 2);
         float vw = (float)ui.textWidth(value, 2);
         float vx = x + w - 26 - vw;
-        ui.drawText("<", vx - (block.empty() ? 22 : 48), y + 9, theme.textDim, 2);
-        if (!block.empty()) swatch(ui, block, vx - 28, y + 7, 20);
-        ui.drawText(value, vx, y + 9, hov ? theme.textHover : theme.accent, 2);
-        ui.drawText(">", x + w - 18, y + 9, theme.textDim, 2);
+        ui.drawText("<", vx - (block.empty() ? 22 : 48), ty, theme.textDim, 2);
+        if (!block.empty()) swatch(ui, block, vx - 28, y + (h - sw) * 0.5f, sw);
+        ui.drawText(value, vx, ty, hov ? theme.textHover : theme.accent, 2);
+        ui.drawText(">", x + w - 18, ty, theme.textDim, 2);
         if (hov && clicked()) return mx < x + w * 0.5f ? -1 : 1;
         return 0;
     }

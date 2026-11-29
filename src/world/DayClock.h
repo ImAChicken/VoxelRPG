@@ -9,9 +9,20 @@ struct DayClock {
     float time = 0.35f;              // 0..1 through the day; starts mid-morning
     float dayLengthSeconds = 1200.0f; // 20 minutes
     bool  frozen = false;
+    // which day it is (0 the world's first): crops count days by it
+    // (game/Farms.h); a new one starts at midnight
+    int   day = 0;
     void update(float dt) {
         if (frozen || dayLengthSeconds <= 0) return;
-        time = std::fmod(time + dt / dayLengthSeconds, 1.0f);
+        float t = time + dt / dayLengthSeconds;
+        while (t >= 1.0f) { t -= 1.0f; day++; }
+        time = t;
+    }
+    // set the time of day; going back past midnight is the next day
+    void set(float t) {
+        t = std::fmod(std::fabs(t), 1.0f);
+        if (t < time) day++;
+        time = t;
     }
 };
 

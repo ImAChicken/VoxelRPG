@@ -9,6 +9,7 @@
 #include "../world/StructureManager.h"
 #include "../world/Woodcutting.h"
 #include "../world/Chests.h"
+#include "../world/Farms.h"
 #include "../world/TerrainOps.h"
 #include <glm/glm.hpp>
 #include <algorithm>
@@ -51,6 +52,8 @@ struct WorldRequest {
         Hoe,            // mode (HoeMode) round pos
         Blast,          // an explosion at pos; mode 1: the big one
         AxeHit,         // the blade met voxel pos at point, going dir, speed
+        Farm,           // a farm plot at pos: plant, water, harvest (world/Farms.h); the can filled at water or a well
+        Eat,            // eat one of the item in hand (its food)
         COUNT
     };
     Op          op = Op::Break;
@@ -65,7 +68,7 @@ struct WorldRequest {
     float       speed = 0.0f;
 
     static const char* opName(Op o) {
-        static const char* N[] = { "?", "break", "cube", "place", "door", "piece", "blueprint", "hoe", "blast", "axe" };
+        static const char* N[] = { "?", "break", "cube", "place", "door", "piece", "blueprint", "hoe", "blast", "axe", "farm", "eat" };
         return (int)o < (int)Op::COUNT ? N[(int)o] : "?";
     }
 };
@@ -94,6 +97,7 @@ public:
     // world is open; a server leaves it unset)
     Woodcutting* wood = nullptr;
     ChestStore*  chests = nullptr;     // a chest's label in the aim text; blueprints keep chest contents
+    FarmStore*   farms = nullptr;      // farm plots (world/Farms.h)
     // Each say() also goes here (a server sends it to the player)
     std::function<void(const std::string&)> onSay;
 
@@ -131,6 +135,8 @@ public:
             else if (held.is(IC_BLOCK)) place(player, editor, held.blockID, src);
             break;
         case Op::Door:      toggleDoor(player, structs, src); break;
+        case Op::Farm:      farmUse(player, editor, structs, r.item); break;
+        case Op::Eat:       eat(player, r.item); break;
         case Op::Piece:     placePiece(player, structs, r, survival, src); break;
         case Op::Blueprint: pasteBlueprint(player, editor, structs, r, survival, src); break;
         case Op::Hoe:       if (held.tool == ToolKind::Hoe) hoe(player, editor, structs, held, (HoeMode)r.mode); break;
@@ -151,6 +157,40 @@ public:
     }
 
     // ── Doors ─────────────────────────────────────────────
+    // ── Farms and food ────────────────────────────────────
+    // Is this where a watering can is filled: water, or a well
+    static bool fillsCan(const WorldEditor& editor, const StructureManager& structs, glm::ivec3 at, glm::vec3 feet = glm::vec3(-1e9f)) {
+        for (int dy = 0; dy <= 1; dy++) if (editor.typeAt(at + glm::ivec3(0, dy, 0)) == BLOCK_WATER) return true;
+        // standing in it or at its edge (the aim's ray goes through water)
+        if (feet.x > -1e8f) {
+            const glm::ivec3 f = glm::ivec3(glm::floor(feet));
+            for (int dy = -2; dy <= 1; dy++) for (int dz = -3; dz <= 3; dz++) for (int dx = -3; dx <= 3; dx++)
+                if (editor.typeAt(f + glm::ivec3(dx, dy, dz)) == BLOCK_WATER) return true;
+        }
+        if (const StructureInstance* s = structs.instanceAt(at))
+            if (const StructureType* t = structs.typeOf(*s)) return t->name == "well" || t->hasTag("well");
+        return false;
+    }
+    void farmUse(Player& player, WorldEditor& editor, StructureManager& structs, uint16_t item) {
+        const ItemDef& held = gItems.get(item);
+        if (item && player.activeInventory().count(item) <= 0) return;   // not carried
+        if (held.waterCan > 0 && fillsCan(editor, structs, target.blockPos, player.position)) {
+            player.canWater = held.waterCan;
+            say("filled the watering can");
+            return;
+        }
+        if (!farms) return;
+        FarmStore::Result r = farms->use(target.blockPos, player.activeInventory(), item, player.canWater);
+        if (!r.say.empty()) say(r.say);
+    }
+    void eat(Player& player, uint16_t item) {
+        const ItemDef& d = gItems.get(item);
+        if (!d.food() || player.dead()) return;
+        if (!player.activeInventory().take(item, 1)) return;
+        foodEffects(player, d);
+        say("ate the " + d.displayName);
+    }
+
     void toggleDoor(Player& player, StructureManager& structs, EditSource src) {
         StructureInstance* s = structs.instanceAt(target.blockPos);
         const StructureType* t = s ? structs.typeOf(*s) : nullptr;

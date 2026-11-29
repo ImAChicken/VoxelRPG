@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-11-25 20:09:52, network version 11)
+Starting VoxelRPG... (2026-11-28 13:30:35, network version 11)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 149 block types from data/registry/blocks.toml
@@ -28,40 +28,17 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Creating world: mushtest seed=42
-Mushroom Islands world, 48 x 48 chunks
+Creating world: test seed=42
+One biome world, 32 x 32 chunks
+River banks: 62 dips became ponds, 90 built up
+Terrain baked: 513^2 samples, 1 lakes, 0 waterfalls, 32 streams, 302 ms (guided rivers)
 VoxelPhysics initialized
 Shaders loaded OK
 Game mode: Survival
 World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 Game mode: Spectator
-Game mode: Test Play
-material: mycelium
-material: mycelium
-material: mycelium
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-Game mode: Survival
-Game mode: Spectator
-Game mode: Test Play
-Saved 2 chunks
-Save committed: saves/mushtest
-world saved
-Game mode: Survival
-Game mode: Spectator
-Game mode: Test Play
-Game mode: Survival
-Game mode: Spectator
-Game mode: Test Play
-Game mode: Survival
-Game mode: Spectator
-Game mode: Test Play
-Game mode: Survival
-Game mode: Spectator
-Game mode: Test Play
-Game mode: Survival
-Game mode: Spectator
-Save committed: saves/mushtest
+village2 41 (birch_lodge): 6 x 6 chunks at 1664 2048, 5 landmarks (0 not joined), 11 road cells, 15 homes, 1 landmark buildings, 14 paths, 41 lanterns, 0 trees cleared, 2 skipped; steepest road 1 in 3.0
+Saved 29 chunks
+Save committed: saves/test
 world saved

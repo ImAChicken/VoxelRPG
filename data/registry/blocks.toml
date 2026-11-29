@@ -1635,3 +1635,259 @@ flags = ["solid", "destructible", "emits_light", "grapple"]
 on_destroy = 0
 color = [0.85, 0.70, 0.35]
 light = [8, 6, 2]
+
+# ── crops (tools/gen_crop_textures.py) ──
+# Wet farmland: a watered plot's soil (game/Farms.h); crop stages: the plants
+# in farm plots, sprout to ripe (crops.toml). Written by tools/gen_crop_textures.py.
+
+[[block]]
+id = 149
+name = "farmland_wet"
+material = "dirt"
+hardness = 2
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 4
+color = [0.33, 0.21, 0.10]
+
+[[block]]
+id = 150
+name = "wheat_0"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 1
+
+[[block]]
+id = 151
+name = "wheat_1"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 152
+name = "wheat_2"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 153
+name = "wheat_3"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 154
+name = "carrot_0"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 1
+
+[[block]]
+id = 155
+name = "carrot_1"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 1
+
+[[block]]
+id = 156
+name = "carrot_2"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 157
+name = "carrot_3"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 158
+name = "potato_0"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 1
+
+[[block]]
+id = 159
+name = "potato_1"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 160
+name = "potato_2"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 161
+name = "potato_3"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 162
+name = "cabbage_0"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 1
+
+[[block]]
+id = 163
+name = "cabbage_1"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 1
+
+[[block]]
+id = 164
+name = "cabbage_2"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 165
+name = "cabbage_3"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 166
+name = "berries_0"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 1
+
+[[block]]
+id = 167
+name = "berries_1"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 168
+name = "berries_2"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 169
+name = "berries_3"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible"]
+on_destroy = 0
+color = [0.45, 0.62, 0.25]
+render = "sprite"
+sprite_width = 3
+
+# ── end of crops ──

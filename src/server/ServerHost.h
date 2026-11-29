@@ -219,6 +219,7 @@ public:
         c.held = HumanIntent(); c.lastUsed = 0;          // (its inputs sent while it watched: used now)
         c.invSent.clear();                          // (its inventory goes with the next snapshot)
         c.hands.chests = &session.chests;
+        c.hands.farms = session.farms.get();
         c.hands.wood = nullptr;
         auto conn = c.conn;
         c.hands.onSay = [conn](const std::string& s) { conn->send(proto::text(proto::Msg::Notice, s), net::Channel::Reliable); };
@@ -498,6 +499,8 @@ private:
         case Op::Blast:     if (d.tool != ToolKind::Blast) return "that needs the blast wand"; break;
         case Op::AxeHit:    if (d.tool != ToolKind::Axe) return "that needs an axe"; break;
         case Op::BreakCube: if (d.tool != ToolKind::Pickaxe || d.cubeSize <= 0) return "that needs a pickaxe"; break;
+        case Op::Eat:       if (!d.food()) return "that isn't food"; break;
+        case Op::Farm:      break;   // (what it does depends on the plot and the item: world/Farms.h)
         default: break;
         }
         // cooldowns the client keeps too
@@ -508,6 +511,7 @@ private:
         };
         if (q.op == Op::Hoe && !cool(c.lastHoe, WorldActions::HOE_EVERY)) return "";
         if (q.op == Op::Blast && !cool(c.lastBlast, WorldActions::BLAST_COOLDOWN)) return "";
+        if (q.op == Op::Eat) return "";                                // (eating reaches nothing)
         // in reach of the eyes
         bool survival = p.mode == GameMode::Survival;
         float reach = (survival ? WorldActions::SURVIVAL_REACH : WorldActions::DEV_REACH) + REACH_SLACK;
@@ -596,6 +600,7 @@ private:
         c.joined = true;
         // its requests: done for it, what's said sent back
         c.hands.chests = &session.chests;
+        c.hands.farms = session.farms.get();
         c.hands.wood = nullptr;                    // (clients don't see falling logs yet: the wood goes to the player)
         auto conn = c.conn;
         c.hands.onSay = [conn](const std::string& s) { conn->send(proto::text(proto::Msg::Notice, s), net::Channel::Reliable); };

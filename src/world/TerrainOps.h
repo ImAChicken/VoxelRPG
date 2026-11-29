@@ -103,6 +103,132 @@ inline EditBatch flatten(const ChunkManager& w, glm::ivec2 lo, glm::ivec2 hi, in
     return b;
 }
 
+// ── Smoothing an area ────────────────────────────────────
+// Softens the ground of the box [lo, hi] (x, z) without flattening it:
+// each column moves towards the average height around it (two box
+// blurs of `radius`, close to a gaussian), by at most `maxChange`, and
+// the change eases off to nothing over `ease` voxels inside the box's
+// edge so there's no rim. Hills stay hills; bumps, pits and little
+// steps go. Water and the ground within `shore` of it stay as they
+// are, and so does anything `keep` says (buildings). Columns keep
+// their own top block. For villages (before roads and lots, so they
+// need less cut and fill) and the console's `smooth`.
+struct SmoothOptions {
+    int   radius = 10, maxChange = 6, ease = 32, shore = 3;
+    // a column's weight 0..1 on top of the edge's ease (empty: 1)
+    std::function<float(int, int)> weight;
+    std::function<bool(glm::ivec3)> keep;
+    int   probe = -1;   // where to look down from for the first column (-1: the top of the world)
+    // top blocks turned into another wherever it smooths (weight > 0), moved
+    // or not: a village's leaf litter back to grass
+    std::vector<std::pair<uint16_t, uint16_t>> retop;
+};
+struct SmoothResult { EditBatch batch; int columns = 0, raised = 0, lowered = 0; };
+inline SmoothResult smoothArea(const ChunkManager& w, glm::ivec2 lo, glm::ivec2 hi, const SmoothOptions& o,
+                               EditSource src, const std::string& label = "smooth") {
+    SmoothResult out;
+    out.batch.source = src; out.batch.label = label;
+    out.batch.undoable = src == EditSource::Dev || src == EditSource::Command;
+    if (lo.x > hi.x) std::swap(lo.x, hi.x);
+    if (lo.y > hi.y) std::swap(lo.y, hi.y);
+    const int r = std::max(1, o.radius);
+    const glm::ivec2 a = lo - glm::ivec2(r * 2), b = hi + glm::ivec2(r * 2);
+    const int W = b.x - a.x + 1, D = b.y - a.y + 1;
+    std::vector<float> h((size_t)W * D, -1.0f);
+    std::vector<uint8_t> fixedCol((size_t)W * D, 0);
+    // the ground's height per column: earth and stone only (a tree's
+    // trunk or a building's floor isn't the ground's height); looked for
+    // near the last column's, neighbours are close
+    auto natural = [&](int x, int y, int z) {
+        const uint16_t id = w.typeAtVoxel(x, y, z);
+        if (!isGround(id)) return false;
+        const std::string& m = gRegistry.get(id).material;
+        return m == "dirt" || m == "stone";
+    };
+    auto earth = [&](int x, int z, int from, int depth) {
+        for (int y = from; y >= std::max(0, from - depth); y--) if (natural(x, y, z)) return y + 1;
+        return -1;
+    };
+    int guess = o.probe > 0 ? o.probe : WORLD_HEIGHT - 1;
+    for (int z = 0; z < D; z++) {
+        int rowGuess = guess;
+        for (int x = 0; x < W; x++) {
+            const int wx = a.x + x, wz = a.y + z;
+            int g = earth(wx, wz, std::min(WORLD_HEIGHT - 1, rowGuess + 48), 112);
+            if (g < 0) g = earth(wx, wz, WORLD_HEIGHT - 1, WORLD_HEIGHT);
+            if (g < 0) { fixedCol[(size_t)z * W + x] = 1; continue; }
+            h[(size_t)z * W + x] = (float)g;
+            if (x == 0) guess = g;
+            rowGuess = g;
+            uint16_t on = w.typeAtVoxel(wx, g, wz), top = w.typeAtVoxel(wx, g - 1, wz);
+            if (on == BLOCK_WATER || top == BLOCK_WATER) fixedCol[(size_t)z * W + x] = 2;
+            else if (gRegistry.get(on).material == "wood") fixedCol[(size_t)z * W + x] = 1;   // a trunk (or a post) stands on it
+            else if (o.keep && (o.keep({ wx, g - 1, wz }) || o.keep({ wx, g, wz }))) fixedCol[(size_t)z * W + x] = 1;
+        }
+    }
+    // a missing column takes its row's last height (so the blur has something)
+    for (int z = 0; z < D; z++) { float last = -1;
+        for (int x = 0; x < W; x++) { float& v = h[(size_t)z * W + x]; if (v < 0) v = last; else last = v; }
+        for (int x = W - 1; x >= 0; x--) { float& v = h[(size_t)z * W + x]; if (v < 0) v = last; else last = v; } }
+    // (whole rows with none: past the world's edge, or not loaded) from the rows beside them
+    for (int x = 0; x < W; x++) { float last = -1;
+        for (int z = 0; z < D; z++) { float& v = h[(size_t)z * W + x]; if (v < 0) v = last; else last = v; }
+        for (int z = D - 1; z >= 0; z--) { float& v = h[(size_t)z * W + x]; if (v < 0) v = last; else last = v; } }
+    // two separable box blurs
+    std::vector<float> t((size_t)W * D), s = h;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int z = 0; z < D; z++) { double sum = 0; int n = 0;
+            for (int x = -r; x < W + r; x++) {
+                int add = x + r, sub = x - r - 1;
+                if (add >= 0 && add < W) { sum += s[(size_t)z * W + add]; n++; }
+                if (sub >= 0 && sub < W) { sum -= s[(size_t)z * W + sub]; n--; }
+                if (x >= 0 && x < W) t[(size_t)z * W + x] = (float)(sum / std::max(1, n));
+            } }
+        for (int x = 0; x < W; x++) { double sum = 0; int n = 0;
+            for (int z = -r; z < D + r; z++) {
+                int add = z + r, sub = z - r - 1;
+                if (add >= 0 && add < D) { sum += t[(size_t)add * W + x]; n++; }
+                if (sub >= 0 && sub < D) { sum -= t[(size_t)sub * W + x]; n--; }
+                if (z >= 0 && z < D) s[(size_t)z * W + x] = (float)(sum / std::max(1, n));
+            } }
+    }
+    // near water: left alone
+    const int sh = std::max(0, o.shore);
+    std::vector<uint8_t> nearWater((size_t)W * D, 0);
+    for (int z = 0; z < D; z++) for (int x = 0; x < W; x++) if (fixedCol[(size_t)z * W + x] == 2)
+        for (int dz = -sh; dz <= sh; dz++) for (int dx = -sh; dx <= sh; dx++) {
+            int nx = x + dx, nz = z + dz;
+            if (nx >= 0 && nz >= 0 && nx < W && nz < D) nearWater[(size_t)nz * W + nx] = 1;
+        }
+    for (int wz = lo.y; wz <= hi.y; wz++)
+    for (int wx = lo.x; wx <= hi.x; wx++) {
+        const size_t i = (size_t)(wz - a.y) * W + (wx - a.x);
+        if (fixedCol[i] || nearWater[i]) continue;
+        const int edgeD = std::min({ wx - lo.x, hi.x - wx, wz - lo.y, hi.y - wz });
+        float k = o.ease > 0 ? std::clamp((edgeD + 1) / (float)o.ease, 0.0f, 1.0f) : 1.0f;
+        k = k * k * (3 - 2 * k);
+        if (o.weight) k *= std::clamp(o.weight(wx, wz), 0.0f, 1.0f);
+        if (k <= 0.0f) continue;
+        const int old = (int)h[i];
+        uint16_t retopTo = 0;
+        if (!o.retop.empty()) {
+            const uint16_t top = w.typeAtVoxel(wx, old - 1, wz);
+            for (auto [from, to] : o.retop) if (top == from) { retopTo = to; break; }
+        }
+        const float delta = std::clamp(s[i] - (float)old, (float)-o.maxChange, (float)o.maxChange) * k;
+        const int to = (int)std::lround(old + delta);
+        if (to == old) { if (retopTo) out.batch.set(wx, old - 1, wz, retopTo); continue; }
+        FlattenOptions fo;
+        fo.clearAbove = std::max(2, old - to + 2);
+        fo.maxFill = o.maxChange + 2;
+        fo.keep = o.keep;
+        levelColumn(w, out.batch, wx, wz, to, fo);
+        if (retopTo) out.batch.set(wx, to - 1, wz, retopTo);
+        out.columns++; (to > old ? out.raised : out.lowered)++;
+    }
+    return out;
+}
+
 // A round flatten brush: level a disc of radius r around
 // (cx, cz) to level y (the hoe and the dev brush)
 inline EditBatch flattenDisc(const ChunkManager& w, int cx, int cz, float r, int y,

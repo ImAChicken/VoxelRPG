@@ -355,6 +355,29 @@ int main() {
     again.setWallHeight(off, 0, 15);
     check(again.lastWritten > 0 && again.lastWritten < 50 * 3 * 10, "  and change only what changes, after loading");
 
+    std::printf("a frame where a wall meets it\n");
+    {
+        // a window whose side post is where a wall across comes in: the
+        // post shows whole, not cut short by the wall's plain voxels
+        plan::Plan q; q.origin = glm::ivec3(0, 100, 0);
+        plan::Wall a; a.a = { 0, 0 }; a.b = { 36, 0 };
+        plan::Opening win; win.along = 18; win.width = 9; win.height = 12; win.sill = 9; win.fill = plan::Fill::Window;
+        a.openings.push_back(win);
+        plan::Wall c; c.a = { win.lo() - 1, 0 }; c.b = { win.lo() - 1, 27 };   // its end on the frame's side post
+        q.walls.push_back(a); q.walls.push_back(c);
+        plan::Voxels v = plan::voxels(q, L);
+        const int wy = q.levelY(0);
+        auto blk = [&](int x, int y, int z) { auto it = v.find(plan::key(x, wy + y, z)); return it == v.end() ? (uint16_t)BLOCK_AIR : it->second; };
+        int post = 0, cut = 0;
+        for (int y = win.sill; y < win.sill + win.height; y++) {
+            if (blk(win.lo() - 1, y, 0) == L.frame) post++;
+            if (blk(win.lo() + 2, y, 0) != L.glass) cut++;
+        }
+        check(post == win.height, "  the side post runs the window's height (" + std::to_string(post) + " of " + std::to_string(win.height) + ")");
+        check(cut == 0, "  the glass is whole beside it");
+        check(blk(win.lo() - 1, win.sill + win.height + 3, 1) != BLOCK_AIR, "  the wall across still stands above the frame");
+    }
+
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");
     return failures ? 1 : 0;
 }
