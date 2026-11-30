@@ -436,10 +436,10 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
     if (!ev.blocked) { a.comboHits++; a.comboIdle = 0.0f; if (ev.react == React::Launch) a.comboLaunched = true; }
     if (!ev.blocked && !ev.killed && !b.noRagdoll) {
         // a launch from the ground: a jump now leaps after it
-        if (ev.react == React::Launch && a.grounded) { a.chaseId = b.uuid; a.chaseAt = b.position; a.chaseTime = CHASE_WINDOW; }
+        if (ev.react == React::Launch && a.grounded && a.isPlayer()) { a.chaseId = b.uuid; a.chaseAt = b.position; a.chaseTime = CHASE_WINDOW; }
         // an air hit: the attacker rises with the body it hit, and has
         // its air swing back (the juggle's fade still ends it)
-        if (!a.grounded && !b.grounded && (a.attack.kind == AttackKind::AirLight)) {
+        if (a.isPlayer() && !a.grounded && !b.grounded && (a.attack.kind == AttackKind::AirLight)) {
             a.velocity.y = std::max(a.velocity.y, std::max(b.pendingLift, jugglePop(b.juggles)) * AIR_HIT_POP);
             a.hasAirAttack = true;
         }

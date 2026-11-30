@@ -577,7 +577,7 @@ private:
             // server.toml's starter_kit, or the game's kit (kits.toml)
             std::vector<KitEntry> kit;
             for (const std::string& item : starterKit) kit.push_back({ item, 1 });
-            Kits::give(p.inventory, kit.empty() ? gKits.player : kit, true);
+            Kits::give(p.inventory, kit.empty() ? gKits.playerFor(session.info.getWorldType() == WorldType::Starter) : kit, true);
         }
         welcome(c, p);
         log(name + (returning ? " joined (welcome back)" : " joined (new)") + ", " + std::to_string(players()) + " playing");

@@ -154,6 +154,12 @@ private:
     // The island map shown on the right, rebuilt whenever
     // the seed or size changes
     island::Chart preview;
+    // the Starter Island's preview (worldgen/StarterGenerator.h preview)
+    static constexpr int STARTER_N = 96;
+    std::unique_ptr<StarterGenerator> starterGen;
+    uint64_t starterSeed = ~0ull;
+    std::vector<uint32_t> starterCells;
+    float starterLo = 0.0f, starterBox = 1.0f;
     uint64_t      previewSeed = ~0ull;
     int           previewSize = 0;
     float         previewMs   = 0.0f;
@@ -449,10 +455,11 @@ private:
         // ── World type, and what it is ────────────────────
         rowLabel(ui, theme, "Type", lx, ly, bh, true);
         {
-            static const WorldType ORDER[] = { WorldType::Island, WorldType::Sky, WorldType::SingleBiome, WorldType::Classic, WorldType::Flat, WorldType::Dungeon };
+            static const WorldType ORDER[] = { WorldType::Starter, WorldType::Island, WorldType::Sky, WorldType::SingleBiome, WorldType::Classic, WorldType::Flat, WorldType::Dungeon };
+            constexpr int TYPES = (int)(sizeof(ORDER) / sizeof(ORDER[0]));
             std::vector<std::string> names;
             int sel = 0;
-            for (int k = 0; k < 6; k++) { names.push_back(worldTypeName(ORDER[k])); if (ORDER[k] == worldType) sel = k; }
+            for (int k = 0; k < TYPES; k++) { names.push_back(worldTypeName(ORDER[k])); if (ORDER[k] == worldType) sel = k; }
             int c = choiceRow(ui, theme, cx, ly, cw, names, sel);
             if (c >= 0) worldType = ORDER[c];
         }
@@ -809,6 +816,49 @@ private:
             }
             float ky = top + spanZ * s + 34;
             fitText(ui, "portal  path  side  stair  boss", x, ky, w, theme.textDim);
+            return;
+        }
+
+        if (worldType == WorldType::Starter) {
+            // the island from above, from its own generator: the same
+            // colours and hill shading as the island chart, its places marked
+            const uint64_t sseed = getNewWorldSeed();
+            if (!starterGen || sseed != starterSeed) {
+                starterSeed = sseed;
+                starterGen = std::make_unique<StarterGenerator>(sseed, SkyGenerator::sizeChunks(StarterGenerator::LAYOUT));
+                starterCells = starterGen->preview(STARTER_N, starterLo, starterBox);
+            }
+            const float side = std::min(w, h - 50.0f), cell = side / STARTER_N;
+            const float mx = x + (w - side) * 0.5f, my = y;
+            for (int j = 0; j < STARTER_N; j++)
+            for (int i = 0; i < STARTER_N; i++) {
+                const uint32_t c = starterCells[(size_t)j * STARTER_N + i];
+                float col[4] = { (float)((c >> 16) & 255), (float)((c >> 8) & 255), (float)(c & 255), 255.0f };
+                const float x0 = std::floor(mx + i * cell), y0 = std::floor(my + j * cell);
+                ui.drawRect(x0, y0, std::floor(mx + (i + 1) * cell) - x0, std::floor(my + (j + 1) * cell) - y0, col);
+            }
+            ui.drawBorder(mx, my, side, side, theme.border, 1.0f);
+            // the places (as the chart's markers: a square with a black edge)
+            const auto& P = starterGen->places();
+            const float zLo = starterGen->island("start") ? starterGen->island("start")->z - starterBox * 0.5f : 0.0f;
+            auto mark = [&](glm::vec2 at, float r, float g, float b, const char* label) {
+                const float cx = mx + (at.x - starterLo) / starterBox * side, cy = my + (at.y - zLo) / starterBox * side;
+                const float rr = std::max(3.0f, side / 90.0f);
+                float edge[4] = { 0, 0, 0, 255 }, c[4] = { r, g, b, 255 };
+                ui.drawRect(cx - rr - 1, cy - rr - 1, rr * 2 + 2, rr * 2 + 2, edge);
+                ui.drawRect(cx - rr, cy - rr, rr * 2, rr * 2, c);
+                if (label) ui.drawText(label, cx + rr + 3, cy - 6, theme.textHover, 1);
+            };
+            mark(P.bonfire, 255, 255, 255, "Spawn");
+            mark(P.home, 196, 106, 58, nullptr);
+            mark(P.gate, 143, 111, 224, "Portal");
+            const StarterGenerator::Island* is = starterGen->island("start");
+            const int across = is ? (int)std::lround(is->radius * 2.0f) : 0;
+            char buf[160];
+            std::snprintf(buf, sizeof(buf), "one island, about %d voxels (%d ft) across", across, across / 3);
+            fitText(ui, buf, mx, my + side + 8, side, theme.textDim);
+            fitText(ui, "A home, a dock, a bonfire and the portal; starts with a sword, a rod, two spells and a grappling hook",
+                    mx, my + side + 28, side, theme.textDim);
             return;
         }
 

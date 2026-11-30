@@ -6,6 +6,7 @@
 #include "worldgen/WorldType.h"
 #include "world/SkyCells.h"
 #include "world/SurfaceNets.h"
+#include "game/Kits.h"
 #include <map>
 #include <cstdio>
 
@@ -248,6 +249,74 @@ int main() {
         bool grass = !cm.verts.empty();
         for (const Vert& v : cm.verts) if (v.p.y > 1.4f && v.g != 200) grass = false;
         check(grass, "the top of a slab takes its top cells' colour");
+    }
+
+    std::printf("the starter island (worldgen/StarterGenerator.h)\n");
+    {
+        using K = StarterGenerator::Kind;
+        check(worldTypeFromKey("starter") == WorldType::Starter && std::string(worldTypeName(WorldType::Starter)) == "Starter Island",
+              "'starter' names the Starter Island type");
+        const int ss = worldSizeFor(WorldType::Starter, 0);
+        int offIsland = 0, badLot = 0, dry = 0, gateOff = 0, noEdge = 0, fewTrees = 0, treesOnPlaces = 0;
+        for (uint64_t seed = 1; seed <= 20; seed++) {
+            auto g = makeGenerator(WorldType::Starter, seed, ss);
+            auto* st = dynamic_cast<StarterGenerator*>(g.get());
+            if (!st || !st->places().ok) { offIsland++; continue; }
+            const auto& P = st->places();
+            // every place on the island, never off its edge
+            for (glm::vec2 q : { P.bonfire, P.gate, P.home, P.lookout, P.lake, P.home + glm::vec2(22, 22), P.home - glm::vec2(22, 22) }) {
+                K k = st->kindAt(q.x, q.y);
+                if (k == K::Void || k == K::Rim) offIsland++;
+            }
+            // the home's lot flat at the island's level
+            for (int dz = -20; dz <= 20; dz += 5) for (int dx = -20; dx <= 20; dx += 5)
+                if (st->column((int)P.home.x + dx, (int)P.home.y + dz).ground != P.level) badLot++;
+            // the lake holds water, deepest in the middle
+            TerrainColumn lc = st->column((int)P.lake.x, (int)P.lake.y);
+            if (lc.waterLevel - lc.ground < 4) dry++;
+            // the gate on the rise's top
+            glm::ivec3 ga; int ax = -1;
+            if (!st->gateSite(ga, ax) || st->kindAt((float)ga.x + 0.5f, (float)ga.z + 0.5f) != K::Rise || ga.y != P.level + (int)P.riseH) gateOff++;
+            // the stream runs to the edge
+            bool edge = false;
+            for (size_t seg = 1; seg < P.stream.size() && !edge; seg++)
+                for (float t = 0; t <= 1.0f && !edge; t += 0.01f) {
+                    glm::vec2 a2 = P.stream[seg - 1], b2 = P.stream[seg], q = a2 + (b2 - a2) * t;
+                    auto sp = st->spanAt(q.x, q.y);
+                    if (sp.island >= 0 && sp.in < 0.06f && st->kindAt(q.x, q.y) == K::Stream) edge = true;
+                }
+            if (!edge) noEdge++;
+            // trees round the rim, none on the places
+            int trees = 0;
+            for (int cz = 0; cz < ss * 4; cz++) for (int cx = 0; cx < ss * 4; cx++) {
+                int tx, tz, ty;
+                if (!st->treeInCell(cx, cz, tx, tz, ty)) continue;
+                trees++;
+                if (st->kindAt((float)tx + 0.5f, (float)tz + 0.5f) != K::Grass) treesOnPlaces++;
+            }
+            if (trees < 6) { fewTrees++; std::printf("    seed %d: %d trees\n", (int)seed, trees); }
+            if (seed == 7) {
+                std::printf("    seed 7: level %d, %d trees, gate at (%d %d %d), spawn (%d %d %d)\n", P.level, trees, ga.x, ga.y, ga.z,
+                            st->spawnPoint(0, 0).x, st->spawnPoint(0, 0).y, st->spawnPoint(0, 0).z);
+                glm::ivec3 sp = st->spawnPoint(0, 0);
+                check(glm::length(glm::vec2(sp.x, sp.z) - P.bonfire) < 8.0f && sp.y >= P.level, "you start by the bonfire, on the ground");
+                float lo, box; auto pv = st->preview(64, lo, box);
+                int lake = 0, land = 0;
+                for (uint32_t c : pv) { if (c != 0x9cc4e4) land++; if (((c >> 16) & 255) < 90 && (c & 255) > 150) lake++; }
+                check(land > 64 * 64 / 4 && lake > 40, "the New World preview draws it (" + std::to_string(land) + " cells of island, " + std::to_string(lake) + " of water)");
+            }
+        }
+        check(offIsland == 0, "over 20 seeds every place is on the island (" + std::to_string(offIsland) + " off)");
+        check(badLot == 0, "the home's lot is flat (" + std::to_string(badLot) + " uneven)");
+        check(dry == 0, "the lake holds water, 4+ deep in the middle");
+        check(gateOff == 0, "the portal gate stands on the stone rise");
+        check(noEdge == 0, "the stream runs off the edge");
+        check(fewTrees == 0 && treesOnPlaces == 0, "trees round the rim, none on the places (" + std::to_string(treesOnPlaces) + " misplaced)");
+        Kits kits; kits.load("data/registry/kits.toml");
+        std::string items;
+        for (const KitEntry& e : kits.playerFor(true)) items += e.item + " ";
+        check(items == "iron_sword fishing_rod book_mending book_firebolt grappling_hook ", "its kit: sword, rod, healing, Fire Bolt, grappling hook (" + items + ")");
+        check(kits.playerFor(false).size() > 5, "other worlds keep the player kit");
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");

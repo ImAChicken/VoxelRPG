@@ -83,6 +83,7 @@ public:
                 is.radius = std::max(6.0f, (float)(*it)["radius"].value_or(60.0));
                 is.rise = (float)(*it)["rise"].value_or((double)std::min(40.0f, is.radius * 0.12f));
                 is.depth = (float)(*it)["depth"].value_or(0.0);
+                is.wobble = (float)(*it)["wobble"].value_or((double)is.wobble);   // how far its outline wanders
                 // the seed nudges it (within 'jitter' voxels; the start island stays put)
                 float jitter = (float)(*it)["jitter"].value_or(is.role == "start" ? 0.0 : 40.0);
                 is.salt = (uint32_t)(seed * 2654435761u) ^ (++n * 0x9E3779B9u);

@@ -1449,9 +1449,12 @@ public:
             AttackState& a = h->attack;
             if (!a.active() || h->dead()) continue;
             const AttackDef& d = a.def();
-            // an air swing finds a body in a wide cone, high or low (a
-            // foe, or anyone up in the air: a juggle), and keeps homing
-            // in on it through its hit window (VoxelPhysics: the lurch)
+            // a player's air swing finds a body in a wide cone, high or
+            // low (a foe, or anyone up in the air: a juggle), and keeps
+            // homing in on it through its hit window (VoxelPhysics: the
+            // lurch). An NPC's lurches straight (it would chase a flying
+            // player round the sky, and never give up and go)
+            if (a.kind == AttackKind::AirLight && !h->isPlayer()) continue;
             if (a.kind == AttackKind::AirLight) {
                 if (a.t >= d.activeEnd) continue;
                 Human* best = nullptr; float bestScore = 1e9f;
@@ -1465,10 +1468,9 @@ public:
                     const float range = d.reach * h->scale + combat::AIR_AIM_RANGE;
                     for (Human* o : all) {
                         if (o == h || o->dead() || untouchable(*o)) continue;
-                        if (h->isPlayer() && o->isPlayer()) continue;
+                        if (o->isPlayer()) continue;
                         bool foe = !o->grounded;
-                        if (!foe && !o->isPlayer()) { const Npc& n = *static_cast<const Npc*>(o); foe = hostile(n, *h) || n.target == h->uuid; }
-                        if (!h->isPlayer()) { const Npc& n = *static_cast<const Npc*>(h); foe = o->uuid == n.target; }
+                        if (!foe) { const Npc& n = *static_cast<const Npc*>(o); foe = hostile(n, *h) || n.target == h->uuid; }
                         if (!foe) continue;
                         glm::vec2 to(o->position.x - h->position.x, o->position.z - h->position.z);
                         const float dist = glm::length(to), dy = std::fabs(o->position.y - h->position.y);

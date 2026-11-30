@@ -163,6 +163,11 @@ struct Moveset {
     const AttackDef* heavy = nullptr;
     const AttackDef* airLight = nullptr;
     const AttackDef* airHeavy = nullptr;
+    // a heavy started while running (Eddie, 2026-11-29): held, it charges
+    // as the run goes on; let go, it strikes and the run stops. Let go
+    // early (under RUN_CHARGE_MIN): the quick one, else the charged one
+    const AttackDef* runHeavy = nullptr;
+    const AttackDef* runHeavyCharged = nullptr;
     // attacks with no button: an NPC picks one by name
     // (HumanIntent::special: a boss's charge)
     std::vector<const AttackDef*> specials;
@@ -266,6 +271,12 @@ constexpr float AIR_HIT_POP    = 1.0f;     // × the body's pop: the attacker's 
 constexpr float CHASE_WINDOW   = 0.9f;     // s after a launch lands that a jump leaps after the body
 constexpr float CHASE_ABOVE    = 2.0f;     // vox the chase jump peaks above it
 inline bool gChaseJump = true;             // Settings > Chase jump (set by main.cpp)
+// The running heavy (Moveset::runHeavy): a heavy pressed while running
+// this fast charges instead (the run goes on); held under RUN_CHARGE_MIN
+// it's the quick one, past it the charged one (its charge from there,
+// to its charge time)
+constexpr float RUN_CHARGE_SPEED = 18.0f;  // vox/s along the ground, at least
+constexpr float RUN_CHARGE_MIN   = 0.35f;  // s
 // A juggle runs down: each air hit pops it up less, and it hangs less
 // (gravity climbs back toward 1× by JUGGLE_SINK a hit)
 constexpr float JUGGLE_FADE    = 0.85f;    // × the pop, per air hit taken
@@ -413,6 +424,8 @@ public:
                     m->heavy = ref(m->id, v["heavy"].value_or(std::string()));
                     m->airLight = ref(m->id, v["air_light"].value_or(std::string()));
                     m->airHeavy = ref(m->id, v["air_heavy"].value_or(std::string()));
+                    m->runHeavy = ref(m->id, v["run_heavy"].value_or(std::string()));
+                    m->runHeavyCharged = ref(m->id, v["run_heavy_charged"].value_or(std::string()));
                     if (auto l = v["specials"].as_array())
                         for (auto& x : *l) if (const AttackDef* a = ref(m->id, x.value_or(std::string()))) m->specials.push_back(a);
                     sets[m->id] = std::move(m);

@@ -144,10 +144,14 @@ ref_weight = 1.5
 # Cross Cut > Cleave, Sweeping Cut > Crushing Blow (knocks down).
 # Heavy from a stand: Heavy Slash (charges) > Cleave > Crushing Blow.
 # In the air: Air Slash > Air Cross, either > Plunge.
+# Running: hold heavy to charge as you run; let go: Dash Slash (quick)
+# or Rushing Cleave (held past 0.35 s, stronger the longer), stopping.
 light = ["sword_light1", "sword_light2", "sword_light3"]
 heavy = "sword_heavy"
 air_light = "sword_air_light"
 air_heavy = "sword_plunge"
+run_heavy = "sword_run_heavy"
+run_heavy_charged = "sword_run_charged"
 
 [[attack]]
 id = "sword_light1"
@@ -311,6 +315,52 @@ lunge_time = [0.20, 0.56]
 step = 14
 cancel_from = 0.95
 armor_from = 0.10
+
+[[attack]]
+id = "sword_run_heavy"
+display = "Dash Slash"
+desc = "Running, tap heavy: a quick cut out of the run."
+pose = "sword_light1"
+duration = 0.70
+active = [0.12, 0.22]
+react = "stumble"
+damage = 1.3
+poise = 18
+stamina = 18
+reach = 10
+arc = [-60, 60]
+band = [2, 16]
+knock = 18
+lift = 0.15
+lunge = 16
+lunge_time = [0.00, 0.22]
+step = 12
+cancel_from = 0.40
+
+[[attack]]
+id = "sword_run_charged"
+display = "Rushing Cleave"
+desc = "Running, hold heavy to charge as you go; let go to lunge in with a cleave. The longer held, the harder."
+pose = "sword_heavy"
+duration = 1.20
+active = [0.30, 0.46]
+react = "stumble"
+damage = 2.0
+poise = 30
+stamina = 28
+reach = 11
+arc = [-40, 40]
+band = [0, 18]
+knock = 30
+lift = 0.25
+lunge = 24
+lunge_time = [0.06, 0.46]
+step = 22
+charge = [0.0, 0.8]        # (held while running, past the quick one's 0.35 s: up to 0.8 s more)
+charge_damage = 1.8
+charge_poise = 1.8
+cancel_from = 0.90
+armor_from = 0.05
 
 [[attack]]
 id = "sword_air_light"

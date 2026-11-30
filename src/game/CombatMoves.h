@@ -29,7 +29,8 @@ inline bool beginAttack(Human& h, AttackKind k, int chain = 0, const AttackDef* 
     if (!h.spend(d->stamina * w.stamina)) return false;
     // sprinting into it: the run carries on into the swing (fading)
     glm::vec2 carry(0.0f);
-    if (h.sprinting && h.grounded && (k == AttackKind::Light || k == AttackKind::Heavy))
+    const bool runHeavy = d == h.moveset->runHeavy || d == h.moveset->runHeavyCharged;    // (it stops the run)
+    if (h.sprinting && h.grounded && !runHeavy && (k == AttackKind::Light || k == AttackKind::Heavy))
         carry = glm::vec2(h.velocity.x, h.velocity.z) * CARRY_KEEP;
     // the combo so far: a new chain starts it again, unless the last
     // attack ended only a moment ago (a juggle carried on)
@@ -104,6 +105,31 @@ inline void queueCombo(Human& h, const HumanIntent& in) {
     else if (in.attackLight) { a.queuedLight = true; a.queuedHeavy = false; }
 }
 
+// The running heavy (Moveset::runHeavy): held, it charges while the run
+// goes on; let go, it strikes (the quick one, or past RUN_CHARGE_MIN the
+// charged one) and the run stops. True while it has the buttons (no
+// other attack starts)
+inline bool runCharge(Human& h, const HumanIntent& in, float dt) {
+    if (h.runCharge < 0.0f) return false;
+    const Moveset* m = h.moveset;
+    if (!m || !m->runHeavy || !h.grounded || h.move != Human::Move::None || h.exposed > 0.0f || h.hitstun > 0.0f || h.dead()) {
+        h.runCharge = -1.0f; return false;            // knocked out of it, jumped, rolled
+    }
+    if (in.heavyHeld) {
+        const float most = RUN_CHARGE_MIN + (m->runHeavyCharged ? m->runHeavyCharged->chargeTime : 0.0f);
+        h.runCharge = std::min(h.runCharge + dt, most);
+        return true;
+    }
+    const float held = h.runCharge;
+    h.runCharge = -1.0f;
+    const bool full = held >= RUN_CHARGE_MIN && m->runHeavyCharged;
+    if (beginAttack(h, AttackKind::Heavy, 0, full ? m->runHeavyCharged : m->runHeavy)) {
+        h.attack.held = false;
+        if (full) h.attack.charged = held - RUN_CHARGE_MIN;
+    }
+    return true;
+}
+
 inline void startAttack(Human& h, const HumanIntent& in) {
     if (in.useItem) {
         const ItemDef& item = gItems.get(in.useItem);
@@ -123,6 +149,10 @@ inline void startAttack(Human& h, const HumanIntent& in) {
     if (h.flying) return;
     AttackState& a = h.attack;
     if (a.active()) { queueCombo(h, in); return; }
+    // a player's heavy while running: the running heavy's charge
+    // (runCharge; NPCs keep their own heavies, as their AI expects)
+    if (in.attackHeavy && h.isPlayer() && h.grounded && h.moveset && h.moveset->runHeavy &&
+        glm::length(glm::vec2(h.velocity.x, h.velocity.z)) >= RUN_CHARGE_SPEED) { h.runCharge = 0.0f; return; }
     AttackKind k = h.grounded ? (in.attackHeavy ? AttackKind::Heavy : AttackKind::Light)
                               : (in.attackHeavy ? AttackKind::AirHeavy : AttackKind::AirLight);
     // one air swing per jump, but the plunge any time: it's the way down

@@ -53,6 +53,7 @@ inline AnimInput animInputFor(const Human& h, bool combat, float pitch) {
         in.getUp = h.ragdoll.recoverProgress();
         in.facingYawDeg = h.ragdoll.upYawDeg();          // the clip lies feet first, head behind
     }
+    if (h.runCharge >= 0.0f && h.moveset) in.runCharge = h.moveset->runHeavyCharged ? h.moveset->runHeavyCharged : h.moveset->runHeavy;
     switch (h.move) {
     case Human::Move::Roll:
         in.move = AnimInput::Move::Roll;

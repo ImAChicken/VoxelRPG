@@ -4,6 +4,7 @@
 #include "FlatGenerator.h"
 #include "DungeonGenerator.h"
 #include "SkyGenerator.h"
+#include "StarterGenerator.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,19 +35,19 @@
 //             data/worlds/mushroom_islands.toml (worldgen/SkyGenerator.h,
 //             ROADMAP "Mushroom Islands"): you start on a small island
 //             by its portal. Falling into the void kills
-enum class WorldType : uint8_t { Classic = 0, Island = 1, SingleBiome = 2, Flat = 3, Dungeon = 4, Sky = 5, COUNT };
+enum class WorldType : uint8_t { Classic = 0, Island = 1, SingleBiome = 2, Flat = 3, Dungeon = 4, Sky = 5, Starter = 6, COUNT };
 
 inline const char* worldTypeKey(WorldType t) {
     return t == WorldType::Island ? "island" : t == WorldType::SingleBiome ? "single" : t == WorldType::Flat ? "flat" :
-           t == WorldType::Dungeon ? "dungeon" : t == WorldType::Sky ? "sky" : "classic";
+           t == WorldType::Dungeon ? "dungeon" : t == WorldType::Sky ? "sky" : t == WorldType::Starter ? "starter" : "classic";
 }
 inline const char* worldTypeName(WorldType t) {
     return t == WorldType::Island ? "Island" : t == WorldType::SingleBiome ? "One biome" : t == WorldType::Flat ? "Flat" :
-           t == WorldType::Dungeon ? "Dungeon" : t == WorldType::Sky ? "Mushroom Islands" : "Classic";
+           t == WorldType::Dungeon ? "Dungeon" : t == WorldType::Sky ? "Mushroom Islands" : t == WorldType::Starter ? "Starter Island" : "Classic";
 }
 inline WorldType worldTypeFromKey(const std::string& k) {
     return k == "island" ? WorldType::Island : k == "single" ? WorldType::SingleBiome : k == "flat" ? WorldType::Flat :
-           k == "dungeon" ? WorldType::Dungeon : k == "sky" ? WorldType::Sky : WorldType::Classic;
+           k == "dungeon" ? WorldType::Dungeon : k == "sky" ? WorldType::Sky : k == "starter" ? WorldType::Starter : WorldType::Classic;
 }
 // What a world type is, in a line (New World screen)
 inline const char* worldTypeBlurb(WorldType t) {
@@ -56,6 +57,7 @@ inline const char* worldTypeBlurb(WorldType t) {
     case WorldType::Flat:        return "A level field with no structures. A base for testing.";
     case WorldType::Dungeon:     return "An undead crypt grown from tiles, boxed in by rock. You start in its portal room.";
     case WorldType::Sky:         return "Floating mushroom islands over a void. You start by a portal on a small island.";
+    case WorldType::Starter:     return "A small floating island to start from: a lake, a home, a portal. The seed changes its shape, the trees and the lake.";
     default:                     return "Rolling hills and forest.";
     }
 }
@@ -81,6 +83,7 @@ inline const char* islandSizeName(int s) {
 inline int worldSizeFor(WorldType t, int requested) {
     if (t == WorldType::Dungeon) return DungeonGenerator::SIZE_CHUNKS;
     if (t == WorldType::Sky) return SkyGenerator::sizeChunks();
+    if (t == WorldType::Starter) return SkyGenerator::sizeChunks(StarterGenerator::LAYOUT);
     if (t != WorldType::Island) return CLASSIC_WORLD_SIZE;
     for (int s : ISLAND_SIZES) if (requested <= s) return s;
     return ISLAND_SIZES[2];
@@ -114,6 +117,8 @@ inline std::unique_ptr<TerrainGenerator> makeGenerator(WorldType t, uint64_t see
         return std::make_unique<DungeonGenerator>(seed, size, "crypt");
     if (t == WorldType::Sky)
         return std::make_unique<SkyGenerator>(seed, size);
+    if (t == WorldType::Starter)
+        return std::make_unique<StarterGenerator>(seed, size);
     IslandOptions opt;
     opt.bakeCache    = bakeCache;
     opt.params       = params;

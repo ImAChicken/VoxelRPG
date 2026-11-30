@@ -84,6 +84,11 @@ public:
     // its veil open while there's an instance to go to
     void tickMainGate(GameSession& s, bool wanted) {
         if (!wanted || !s.world || !s.gen || !s.editor) return;
+        glm::ivec3 site; int siteAxis = 0;
+        if (!realm.hasGate && s.gen->gateSite(site, siteAxis)) {        // the world type's own place for it
+            realm.gate = site; realm.gateAxis = siteAxis; realm.hasGate = true; realm.gateBuilt = false;
+            realm.save();
+        }
         if (!realm.hasGate) {
             glm::ivec3 sp = s.gen->spawnPoint(s.world->sizeX(), s.world->sizeZ());
             int sea = s.gen->seaLevel();

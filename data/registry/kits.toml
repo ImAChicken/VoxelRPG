@@ -2,6 +2,7 @@
 # Items go into the hotbar in order, then the pack. Change these
 # freely while testing (F6 reloads; it applies to NEW players only).
 #
+#   starter  the player's own inventory in a Starter Island world
 #   player   the player's own inventory (Survival and Test Play),
 #            also what a server gives a new player unless its
 #            server.toml has its own starter_kit
@@ -9,6 +10,18 @@
 #
 # Each entry is an item name, or { item = "name", count = n }.
 # Weapons equip into the first weapon slot, armour is worn.
+
+# The Starter Island world's own kit (in place of [player] there;
+# Eddie, 2026-11-29): a sword, a fishing rod, the healing spell, Fire
+# Bolt and the grappling hook. No building tools: the home is built.
+[starter]
+items = [
+  "iron_sword",
+  "fishing_rod",
+  "book_mending",     # the healing spell
+  "book_firebolt",
+  "grappling_hook",
+]
 
 [player]
 items = [

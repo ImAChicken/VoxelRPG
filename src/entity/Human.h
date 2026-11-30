@@ -363,6 +363,7 @@ public:
     // A launch to chase (game/Combat.h CHASE_*): the body just launched,
     // where it is (Simulation::trackChases), how long a jump still
     // leaps after it
+    float     runCharge = -1.0f;   // s a running heavy has been held (game/CombatMoves.h runCharge), -1: none
     uint64_t  chaseId = 0;
     glm::vec3 chaseAt{0.0f};
     float     chaseTime = 0.0f;

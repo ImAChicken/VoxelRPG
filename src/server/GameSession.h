@@ -11,6 +11,7 @@
 #include "../world/Woodcutting.h"
 #include "../world/WorldEditor.h"
 #include "../world/PlanManager.h"
+#include "../world/HomeBuild.h"
 #include "../world/Farms.h"
 #include "../world/VillageEconomy.h"
 #include "../world/WorldSaveManager.h"
@@ -217,6 +218,8 @@ public:
                 if (k == "bonfire") sky.bonfire = true;
                 else if (k == "king") { sf >> sky.kingId; sky.kingSpawned = true; }
                 else if (k == "king_down") sky.kingDown = true;
+                else if (k == "home") sky.home = true;
+                else if (k == "starter_bonfire") sky.starterBonfire = true;
             }
         }
         // a Dungeon world: its markers come alive as players get to them
@@ -400,7 +403,8 @@ public:
     // the mine's mouth. When he falls, the boards across the mine come
     // down (ROADMAP Mushroom Islands phase 1, steps 6 and 7). Kept in
     // sky.dat. Not on a client: its server does it.
-    struct SkyState { bool bonfire = false, kingSpawned = false, kingDown = false; uint64_t kingId = 0; };
+    struct SkyState { bool bonfire = false, kingSpawned = false, kingDown = false; uint64_t kingId = 0;
+                      bool home = false, starterBonfire = false; };   // (the starter island's: tickStarter)
     SkyState sky;
     void tickSky(const std::vector<glm::vec3>& players, const std::function<void(const std::string&)>& say = nullptr) {
         const auto* sg = dynamic_cast<const SkyGenerator*>(gen.get());
@@ -449,6 +453,41 @@ public:
             }
         }
     }
+    // ── The starter island (worldgen/StarterGenerator.h) ──
+    // Once its ground has loaded: the bonfire by the spawn, and the home
+    // by the lake (homegen: a small one, its door to the lake; built as
+    // a plan, so the hammer can change it later). Kept in sky.dat. Not
+    // on a client: its server does it.
+    void tickStarter() {
+        const auto* sg = dynamic_cast<const StarterGenerator*>(gen.get());
+        if (!sg || !world || !structs || !editor || !plans || !sg->places().ok) return;
+        if (sky.home && sky.starterBonfire) return;
+        auto loadedRound = [&](glm::ivec3 p, int r) {
+            return world->isColumnLoaded(p.x, p.z) && world->isColumnLoaded(p.x + r, p.z) && world->isColumnLoaded(p.x - r, p.z) &&
+                   world->isColumnLoaded(p.x, p.z + r) && world->isColumnLoaded(p.x, p.z - r);
+        };
+        const glm::ivec3 b = sg->bonfireAt(), h = sg->homeAt();
+        if (!sky.starterBonfire && loadedRound(b, 8)) {
+            if (uint16_t type = gStructures.find("bonfire"))
+                structs->place(type, glm::ivec3(b.x, b.y, b.z), 0, EditSource::Script, 0);
+            sky.starterBonfire = true;
+        }
+        if (!sky.home && loadedRound(h, 40)) {
+            homegen::Options ho;
+            ho.kind = homegen::Kind::Single; ho.lot = 0; ho.tries = 30;
+            ho.seed = (uint32_t)(info.getSeed() * 2654435761u) ^ 0x5EEDu;
+            homegen::Result res = homegen::generate(ho);
+            if (!res.homes.empty()) {
+                const homegen::Home home = homegen::turned(res.homes[0], 3);         // its front to the east: the lake
+                const int G = plan::GRID;
+                const glm::ivec3 origin(h.x - home.W * G / 2, h.y, h.z - home.H * G / 2);
+                int furniture = 0;
+                uint32_t id = homegen::build(home, origin, sg->places().palette, *plans, structs.get(), &furniture);
+                std::cout << "Starter island: the home " << (id ? "built" : "failed") << " (" << furniture << " furnishings)\n";
+            }
+            sky.home = true;
+        }
+    }
     // A Dungeon world's markers (dungeon/Run.h): spawners, coffins, the
     // boss, chests, secret walls. Every tick; not on a client. What it
     // returns is for the game to show (particles, a line)
@@ -494,6 +533,8 @@ public:
             if (sky.bonfire) sf << "bonfire\n";
             if (sky.kingSpawned) sf << "king " << sky.kingId << "\n";
             if (sky.kingDown) sf << "king_down\n";
+            if (sky.home) sf << "home\n";
+            if (sky.starterBonfire) sf << "starter_bonfire\n";
         }
         {   // the village sites built so far
             std::ofstream vf(stage + "/villages.dat");

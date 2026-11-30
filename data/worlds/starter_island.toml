@@ -1,0 +1,56 @@
+# The Starter Island: the first hub (worldgen/StarterGenerator.h;
+# ROADMAP "The main loop: a fishing adventure"; Eddie's mockup,
+# 2026-11-29: the canvas "Starter Island map").
+#
+# One small floating island (the sky world's island shapes,
+# worldgen/SkyGenerator.h) with what a hub needs always in the same
+# places: a lake with a dock, a home (built for you), the bonfire you
+# start and respawn at, a stone rise with the portal gate, paths
+# between them, trees round the rim, a meadow to build on, and the
+# lake's stream running off the edge. The seed changes the island's
+# outline, its trees and the lake's shore.
+#
+# The sky world's keys (see mushroom_islands.toml): size, void_y,
+# [[island]] (one, role "start"), [scatter] (small islands far off,
+# for the view). Then [starter]: where its places are, in voxels from
+# the island's middle (+x east, +z south; 1 voxel = 4 inches).
+
+size = 8
+void_y = 150
+
+[[island]]
+id = "start"
+role = "start"
+at = [512, 512]
+y = 400
+radius = 128
+rise = 5
+depth = 70
+wobble = 0.1                  # its outline wanders ±10% (its places stay on it)
+
+[scatter]
+count = 5
+radius = [8, 18]
+y = [330, 470]
+margin = 90
+
+[starter]
+palette = "birch_lodge"       # the home's look (palettes.toml)
+lake = [38, -4]               # its middle
+lake_radius = 44
+lake_depth = 7
+home = [-44, -18]             # the home's middle (its door faces the lake)
+dock = [[-14, -10], [14, -4]] # the dock's corners, over the water
+bonfire = [-50, 18]           # the spawn: arrive and respawn here
+gate = [0, -84]               # the portal gate, on the stone rise
+rise_radius = 18
+rise_height = 4
+lookout = [-4, 100]           # the south tip
+stream = [[62, 28], [76, 62], [84, 96], [88, 140]]   # from the lake off the south-east edge
+paths = [
+  [[-50, 18], [-62, -12], [-56, -46], [-30, -66], [0, -70]],   # the bonfire to the gate
+  [[-50, 18], [-32, 2]],                                       # to the home's door
+  [[-50, 18], [-28, 56], [-4, 96]],                            # to the lookout
+  [[-50, 18], [-62, 52]],                                      # into the meadow
+]
+meadow = [[-100, 36], [-24, 88]]   # left open to build on

@@ -192,7 +192,7 @@ public:
                      h.move == Human::Move::Backstep);
 
         // ── Attacks (game/Combat.h) ───────────────────────
-        combat::startAttack(h, in);
+        if (!combat::runCharge(h, in, dt)) combat::startAttack(h, in);
         bool attacking = h.attack.active();
         if (attacking) h.attack.held = h.attack.kind == AttackKind::Cast ? (in.castHeld || in.heavyHeld) : in.heavyHeld;
         h.guarding = in.guard && !attacking && h.grounded && h.move == Human::Move::None &&

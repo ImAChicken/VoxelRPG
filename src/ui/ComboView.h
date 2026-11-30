@@ -28,6 +28,7 @@ public:
 
     void draw(UIRenderer& ui, const Human& h, int mode) {
         if (mode == Off || !h.moveset) return;
+        if (mode == Full && h.runCharge >= 0.0f) { drawRunCharge(ui, h); return; }
         const AttackState& a = h.attack;
         const bool active = a.active() && a.kind != AttackKind::Cast && a.d;
         // fade out after the combo ends
@@ -100,6 +101,33 @@ public:
         ui.end();
     }
     void tick(float dt) { callout = std::max(0.0f, callout - dt); }
+
+    // a running heavy being held: which it will be if let go now, and
+    // how full the charge is (the quick one's part, then the charge)
+    void drawRunCharge(UIRenderer& ui, const Human& h) {
+        const Moveset& m = *h.moveset;
+        const AttackDef* weak = m.runHeavy;
+        const AttackDef* full = m.runHeavyCharged;
+        const bool past = full && h.runCharge >= combat::RUN_CHARGE_MIN;
+        const float most = combat::RUN_CHARGE_MIN + (full ? full->chargeTime : 0.0f);
+        const float sw = (float)ui.getWidth(), sh = (float)ui.getHeight();
+        const float x = std::max(24.0f, sw * 0.06f), y = sh * 0.40f;
+        ui.begin();
+        float c[4] = { 255, 236, 180, 255 };
+        ui.drawText(nameOf(past ? *full : *weak), x, y, c, 2);
+        const float W = 160.0f, H = 8.0f, by = y + 30.0f;
+        float back[4] = { 20, 22, 28, 170 }, part[4] = { 150, 160, 175, 230 }, fill[4] = { 255, 190, 80, 255 };
+        ui.drawRect(x, by, W, H, back);
+        const float f = std::clamp(h.runCharge / std::max(most, 1e-3f), 0.0f, 1.0f);
+        const float mark = combat::RUN_CHARGE_MIN / std::max(most, 1e-3f);
+        ui.drawRect(x, by, W * f, H, past ? fill : part);
+        float tick[4] = { 255, 255, 255, 200 };
+        ui.drawRect(x + W * mark - 1.0f, by - 2.0f, 2.0f, H + 4.0f, tick);      // where the charged one starts
+        float hint[4] = { 190, 190, 190, 170 };
+        padglyph::keyOrPad(ui, -1, InputAction::UseRight, x, by + 16.0f, 14.0f, hint, 1);
+        ui.drawText("let go to strike", x + 22.0f, by + 16.0f, hint, 1);
+        ui.end();
+    }
 
     // the name shown for an attack: its 'display', else its id tidied
     static std::string nameOf(const AttackDef& d) {

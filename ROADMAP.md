@@ -33,6 +33,84 @@ mark yours there.
   shaders/terrainlight.glsl); render scale Auto's steering; hidden
   chunk culling's one-frame pop-in coming round a hill.
 
+## The main loop: a fishing adventure (Eddie, 2026-11-29: short-term scope change)
+"I want our main loop to be a fishing game. We generate our new world. Fight through our
+procedurally generated sections to reach an ideal fishing spot ... Portals as a way of accessing
+everything." Talked through with Claude 2026-11-29. Decided so far:
+
+### The loop
+Hub (safe) > portal > a destination generated fresh each trip > fight up it, past camps > the spot
+at the top (its own fish, a rare one or two) > portal home with the catch > sell / cook / trade /
+display > better tackle and gear > the next destination. Anything rare sits at the top of a climb
+like this. Fish are the goal and what pays for the next trip.
+
+### Destinations: generated, climbed (first: the river valley)
+- The valley world type (another agent, 2026-11-29: a large valley, a river flowing down it).
+  Fresh generation every trip. Arrive at the bottom, fight up through the woods beside the river,
+  the spot at the head of the valley (a high lake, the spring). The first one: short, "not too
+  insane", homey.
+- Along the way:
+  - traders at the start (a trailhead camp);
+  - camps up the route to stop and deal with (traders, a cook, someone with a job);
+  - placed encounters (a bandit camp in a clearing, wolves on the path) rather than only random
+    roaming;
+  - fishable river stretches with common fish.
+- At the top: the spot (safe once there) and a portal home.
+- Bonfires: respawn points. Visiting one (lighting it) makes it where you come back; on death
+  you keep your inventory and respawn at the last bonfire visited (the trailhead's, at worst).
+  In a generated destination they belong to that trip.
+
+### Hubs: a few kinds, joined by portals
+- **The starting hub: a floating island** with a lake, a shack and a portal. Safe, small,
+  fishable from minute one (starter fish in its lake). A world type of its own, "Starter Island"
+  (Eddie approved the mockup 2026-11-29: canvas "Starter Island map", the top-down map and the
+  New World screen with its pixel preview). About 96 x 80 voxels; the seed varies the shape,
+  trees and lake; always there: the shack with a dock (pregenerated: no build tool needed for
+  now, Eddie), the bonfire at the spawn, the portal circle on a stone rise to the north (River
+  Valley lit, empty plinths for later destinations), a build meadow, a lookout, the lake's
+  stream falling off the south-east edge. Starting kit for this world type: sword, fishing
+  rod, healing spell, Fire Bolt spell, grappling hook. A trophy wall / aquarium later.
+  **Built 2026-11-29** (CHANGELOG; about 256 voxels across, not the mockup's 96: 1 voxel = 4 in).
+  Still to do: the waterfall itself (the stream ends at the edge), a chest in the home (homegen's
+  small single home has one furnishing), starter fish in the lake (fish.toml), the gate to the
+  River Valley (it opens the crypt for now), the lookout bench, a spawn facing the lake.
+- **A seaside village island:** villagers to talk to and trade with. Sculpted by hand, not
+  generated (built in the game's own tools, saved and shipped as a world in data/).
+- More hub kinds later. Hubs grow with progress (new NPCs, stock, decorations: ties into the
+  village roles work).
+
+### Money
+A **coin** item (stackable). Prices not set yet (Eddie: "not sure about set prices"): every
+item gets a `value` to start from; traders may mark up / down, and fish value scales with size.
+
+### Registries (draft: formats to settle when building)
+- **fish.toml** (exists; extend): where it lives (water kind + destination / spot tags),
+  rarity, size range (bigger: worth more, trophies), time of day it bites, bait it likes,
+  value, uses (food, ingredient), `legendary = true` (unlocks things). The reel numbers stay.
+- **destinations.toml** (new): id, name, theme; world type + its parameters (valley); fresh
+  each trip; difficulty; encounter groups and camps along the way; the spots with their fish
+  pools; what unlocks it; which hub portal it's reached from.
+- **hubs** (new, or in destinations.toml as kind = "hub"): floating island (generated from a
+  small fixed recipe), seaside village (a sculpted world save), what's there.
+- **tackle**: rods (tier, catch-arc bonus, reel speed, line strength = the biggest fish it
+  lands, cast distance) and bait (fish tags it draws, rarity boost) as items with stats.
+- **the fish journal** (player save): per fish caught or not, how many, biggest. The
+  collection screen, and what unlocks check.
+- **coins**: an item; `value` on every item.
+
+### Progression (three tracks)
+1. Destinations: each unlocked by the last one's legendary fish or journal milestones.
+2. Tackle: better line for bigger fish, bait to target them; bought or made with fish money.
+3. Combat gear: from drops and coins, so later climbs stay fair.
+
+### Still to decide
+- Prices (later, once there's something to buy).
+- Bonfires: per trip only, or also in hubs? Rest at one to heal / restock?
+- How the seaside village gets sculpted (in game with build mode, saved as a world).
+- Where the build HUD goes in the order now (Eddie's agenda had it next).
+- First slice proposed: the floating starter island + one valley trip (trailhead trader, two or
+  three fights, a camp, a bonfire, the spot) + coins and selling fish.
+
 ## Eddie's list (2026-11-28 / 29): animations, combos, fishing, tools, the build HUD
 Talked through with Claude on 2026-11-28 and 29. In order of priority (Eddie, 2026-11-29:
 build mode after fishing, "I want a working mini game in the game"):
@@ -71,7 +149,8 @@ The debug tools when tuning starts.
 - Done 2026-11-29: air homing, the launch straight up, rising together, the chase jump, button styles.
 - Tune by feel (Eddie): the timings, how strong the air homing is (AIR_AIM_*, AIR_HOME_*), the Rising Cut's height against a jump, whether air hits
   connect easily enough, the combo window lengths.
-- The other weapons' trees (club, spear, staff, axe) with next_light / next_heavy.
+- The other weapons' trees (club, spear, staff, axe) with next_light / next_heavy, and their running heavies
+  (run_heavy / run_heavy_charged; the sword's done 2026-11-29).
 - Victim: LiftAir_Fall_Impact on landing, KipUp as a quick get-up (a button?).
 - Sword_GroundPound for the plunge (no clear strike in the clip; the procedural plunge stays).
 - Light_A / Heavy_A: usable if the step is cut short against a close target (they lean past it).

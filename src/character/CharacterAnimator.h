@@ -51,6 +51,9 @@ struct AnimInput {
     int   activityClip = -1;           // an activity's clip (fishing), blended in from what was playing
     float activityTime = 0.0f;         // … at this time (s)
     float attackT = 0.0f;              // seconds into it
+    // a running heavy held (game/CombatMoves.h runCharge): the upper body
+    // holds the charged attack's wind-up while the legs run on
+    const AttackDef* runCharge = nullptr;
     bool  guard   = false;             // guarding (held)
     bool  shield  = false;             // … behind a shield (its own guard clip)
     float walkSpeed    = 30.0f;        // for scaling the stride
@@ -342,6 +345,22 @@ public:
             put(B_SHOULDER_L, {-70, -20, 25});
             put(B_ELBOW_L,    {-100, 0, 0});
             put(B_SPINE,      {10, 0, 0});
+        }
+        // a running heavy, charging: the charged attack's clip held just
+        // before its strike, on the upper body, eased in and out
+        runW += ((in.runCharge ? 1.0f : 0.0f) - runW) * (1.0f - std::exp(-dt * 14.0f));
+        if (in.runCharge) runChargeDef = in.runCharge;
+        if (runW > 0.01f && runChargeDef && !in.attack) {
+            const std::string& key = gAnimMap.attackKey(runChargeDef->id, runChargeDef->pose);
+            const int c = gAnimMap.attackClip(key);
+            if (c >= 0) {
+                auto st = gAnimMap.strikes.find(key);
+                const float u = st != gAnimMap.strikes.end() ? st->second.from * 0.85f : 0.4f;
+                std::array<glm::vec3, BONE_COUNT> g = shown.rot; glm::vec3 ro(0.0f);
+                gAnims.sample(c, gAnims.info(c).duration * u, model, g, ro);
+                for (int b = B_SPINE; b < BONE_COUNT; b++)
+                    if (b <= B_WRIST_R && gAnims.drives(b)) shown.rot[b] = blendRot(shown.rot[b], g[b], runW);   // upper body only
+            }
         }
         // a thrust turns the held item to point along it: in over
         // the wind-up, held through the hit window, out in recovery
@@ -673,6 +692,8 @@ private:
     React lastReact = React::None;
     float lastReactAge = 0.0f, lastGetUp = -1.0f;
     bool  wasSomersault = false;
+    float runW = 0.0f;                         // the running heavy's charge pose, eased
+    const AttackDef* runChargeDef = nullptr;
     bool  lastExposed = false;
 
     float cycleT = 0.0f, idleT = 0.0f, airT = 0.0f;

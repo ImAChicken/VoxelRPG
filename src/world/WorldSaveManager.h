@@ -233,7 +233,7 @@ public:
     // flat one or a dev world (a stage). Console `roaming on|off`
     bool getRoamingSpawns() const {
         if (worldRoaming >= 0) return worldRoaming == 1;
-        return !worldDev && worldType != WorldType::Flat && worldType != WorldType::Dungeon;
+        return !worldDev && worldType != WorldType::Flat && worldType != WorldType::Dungeon && worldType != WorldType::Starter;   // (the starter island: a safe hub)
     }
     bool setRoamingSpawns(bool on) { worldRoaming = on ? 1 : 0; return saveDescriptor(); }
     // A portal by the spawn (game/Gate.h, world/Realm.h): "portal=on|off"

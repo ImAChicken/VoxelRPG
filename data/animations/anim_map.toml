@@ -99,6 +99,8 @@ sword_crush      = { clip = "Sword_Heavy_C",  strike = [0.60, 0.83], rec = "Swor
 sword_rising     = { clip = "Sword_UpperCut", strike = [0.20, 0.45] }
 sword_air_light  = { clip = "Sword_Aerial_A", strike = [0.45, 0.70], rec = "Sword_Aerial_A_Rec" }
 sword_air_light2 = { clip = "Sword_Aerial_B", strike = [0.40, 0.65] }
+sword_run_heavy  = { clip = "Sword_Dash",     strike = [0.16, 0.26] }
+sword_run_charged = { clip = "Sword_Heavy_A", strike = [0.50, 0.75], rec = "Sword_Heavy_A_Rec" }   # (it leans far in: a lunge from a run)
 axe_light       = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }
 axe_heavy       = { clip = "Sword_Regular_C", strike = [0.30, 0.38] }
 club_light1     = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }

@@ -402,6 +402,10 @@ public:
     }
 
     // Where new players appear (world voxels, feet)
+    // Where the main world's portal gate stands, if this world type
+    // places it (game/Portals.h tickMainGate; else it picks a spot by
+    // the spawn): its base (the first air) and its axis
+    virtual bool gateSite(glm::ivec3& at, int& axis) const { (void)at; (void)axis; return false; }
     virtual glm::ivec3 spawnPoint(int worldSizeX, int worldSizeZ) const {
         int x = worldSizeX * VOXEL_DIM / 2, z = worldSizeZ * VOXEL_DIM / 2;
         return { x, getSurfaceY(x, z), z };

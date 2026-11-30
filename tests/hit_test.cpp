@@ -385,6 +385,61 @@ int main() {
         check(air2 >= 2, "without the chase jump, the air swings still home in (" + std::to_string(air2) + " in the air)");
     }
 
+    std::printf("the running heavy (Eddie: charge while running, let go to strike; a weaker one uncharged)\n");
+    {
+        // run at a dummy, press heavy, hold it 'hold' s, let go
+        struct Run { std::string id; float runWhileHeld = 0.0f, speedAfter = 99.0f, dealt = 0.0f, charge = 0.0f; bool charging = false; };
+        auto runAt = [](float hold, bool sprint) {
+            Run r;
+            World w;
+            glm::vec3 at(64.5f, (float)GROUND, 90.5f);
+            Player& p = w.player(at);
+            p.facing = glm::vec3(0, 0, -1);
+            p.inventory.setSlot(Inventory::FIRST_MAIN, gItems.find("iron_sword"), 1);
+            p.inventory.select(Inventory::FIRST_MAIN);
+            Npc& d = *w.sim.npcs().spawn("dummy", at + glm::vec3(30, 0, -70), glm::vec3(0, 0, 1));   // (off to the side until the strike)
+            d.health = d.maxHealth = 1000.0f;
+            w.run(0.3f);
+            w.sim.takeEvents();
+            const int pressAt = 30, letGo = pressAt + std::max(1, (int)std::lround(hold / DT));
+            float slowest = 1e9f;
+            for (int i = 0; i < 60 * 4; i++) {
+                HumanIntent in;
+                const bool running = i < letGo;
+                in.move = running ? glm::vec2(0, -1) : glm::vec2(0.0f); in.sprint = sprint && running;
+                in.attackHeavy = i == pressAt; in.heavyHeld = i >= pressAt && i < letGo;
+                if (i == letGo) d.position = p.position + glm::vec3(0, 0, -16);     // (in its step's reach as it goes)
+                w.sim.setIntent(p.uuid, in);
+                p.facing = glm::vec3(0, 0, -1);
+                w.sim.step(DT);
+                const float sp = glm::length(glm::vec2(p.velocity.x, p.velocity.z));
+                if (i > pressAt + 2 && i < letGo) { r.charging = r.charging || p.runCharge > 0.0f; slowest = std::min(slowest, sp); }
+                if (i == letGo + 1 && p.attack.active()) { r.id = p.attack.def().id; r.charge = p.attack.charge(); }
+                if (p.attack.active() && p.attack.t > p.attack.def().activeEnd) r.speedAfter = std::min(r.speedAfter, sp);
+                for (const SimEvent& e : w.sim.takeEvents()) if (e.kind == SimEvent::Kind::Hit && e.a == p.uuid) r.dealt += e.amount;
+            }
+            r.runWhileHeld = slowest > 1e8f ? 0.0f : slowest;
+            return r;
+        };
+        Run tap = runAt(0.1f, false), held = runAt(1.3f, false), sprinted = runAt(0.6f, true);
+        check(tap.id == "sword_run_heavy", "running, a tap of heavy: the Dash Slash (" + tap.id + ")");
+        check(held.charging && held.runWhileHeld > Human::WALK_SPEED * 0.7f, "held, it charges while the run goes on (" + std::to_string(held.runWhileHeld) + " vox/s at slowest)");
+        check(held.id == "sword_run_charged" && held.charge > 0.9f, "let go: the Rushing Cleave, fully charged (" + held.id + ", " + std::to_string(held.charge) + ")");
+        check(sprinted.id == "sword_run_charged" && sprinted.charge > 0.2f && sprinted.charge < 0.5f, "from a sprint too, charged as long as it was held (" + std::to_string(sprinted.charge) + ")");
+        check(held.speedAfter < 6.0f, "the run stops in it (" + std::to_string(held.speedAfter) + " vox/s after the strike)");
+        check(held.dealt > tap.dealt * 1.5f && tap.dealt > 0.0f, "both hit; the charged one much harder (" + std::to_string(tap.dealt) + " vs " + std::to_string(held.dealt) + ")");
+        // standing still: still the plain heavy
+        World w;
+        glm::vec3 at(64.5f, (float)GROUND, 64.5f);
+        Player& p = w.player(at);
+        p.inventory.setSlot(Inventory::FIRST_MAIN, gItems.find("iron_sword"), 1);
+        p.inventory.select(Inventory::FIRST_MAIN);
+        w.run(0.3f);
+        HumanIntent in; in.attackHeavy = true; in.heavyHeld = true;
+        w.sim.setIntent(p.uuid, in); w.sim.step(DT);
+        check(p.attack.active() && p.attack.def().id == "sword_heavy" && p.runCharge < 0.0f, "standing: the Heavy Slash as before");
+    }
+
     std::printf("reactions in the world (launch, hitstun, walls, slow-mo)\n");
     {
         // the sword's Rising Cut (Slash, then heavy) launches a plain

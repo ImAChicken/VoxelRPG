@@ -22,13 +22,18 @@ struct KitEntry {
 class Kits {
 public:
     std::vector<KitEntry> player, dev;
+    // a Starter Island world's (worldgen/StarterGenerator.h): the player's
+    // own kit there, in place of 'player' (empty: 'player')
+    std::vector<KitEntry> starter;
+    const std::vector<KitEntry>& playerFor(bool starterWorld) const { return starterWorld && !starter.empty() ? starter : player; }
 
     bool load(const char* path) {
-        player.clear(); dev.clear();
+        player.clear(); dev.clear(); starter.clear();
         try {
             auto t = toml::parse_file(path);
             read(t["player"]["items"].as_array(), player);
             read(t["dev"]["items"].as_array(), dev);
+            read(t["starter"]["items"].as_array(), starter);
             return true;
         } catch (const toml::parse_error& e) {
             std::cerr << path << ": " << e.description() << "\n";

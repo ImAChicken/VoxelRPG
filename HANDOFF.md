@@ -36,6 +36,11 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Direction (Eddie, 2026-11-29): the main loop is now a fishing adventure** — hubs, portals to destinations generated
+  fresh each trip (first: the river valley world type), fight up to the spot at the top, bonfires, coins. Read
+  ROADMAP "The main loop: a fishing adventure" before starting on worlds, NPC camps, fish or progression.
+  The Starter Island world type is built (Claude, 2026-11-29: worldgen/StarterGenerator.h, data/worlds/starter_island.toml,
+  GameSession::tickStarter, kits.toml [starter]). A destination world type (the valley) should hook into the gate there.
 - Claude (2026-11-29): the Quaternius Source packs imported, fishing built, sword combos with air combat and the combo
   display (CHANGELOG). Next from ROADMAP "Eddie's list (2026-11-28 / 29)": the build HUD. Combos touch game/Combat.h
   (next_light / next_heavy), CombatMoves.h (queueCombo, the chain), CombatHits.h (combo hits, juggle fade),

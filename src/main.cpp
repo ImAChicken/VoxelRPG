@@ -1182,7 +1182,7 @@ int main() {
                 (float)spawnX, (float)ground + above, (float)spawnZ);
             // The starting kits (data/registry/kits.toml): the
             // player's own, and the dev tools for Test Play
-            Kits::give(player.inventory, gKits.player, true);
+            Kits::give(player.inventory, gKits.playerFor(here->info.getWorldType() == WorldType::Starter), true);
             Kits::give(player.devInventory, gKits.dev, false);
         }
         changeMode(mode);
@@ -2853,9 +2853,10 @@ int main() {
                 enterWorld(true, name, 1, GameMode::Dev, WorldType::Flat, 32, -1, TerrainStyle::NoErosion, WorldGenParams(), fo, false);
             }
             changeMode(GameMode::Dev);
-        } else if (w == "newworld") {              // newworld <name> <seed> [island]: a new world (survival): classic, or an island
+        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter]: a new world (survival): classic, an island, the starter island
             std::string name, kind; uint64_t seed = 1; ls >> name >> seed >> kind;
             if (kind == "island") enterWorld(true, name, seed, GameMode::Survival, WorldType::Island, worldSizeFor(WorldType::Island, 0));
+            else if (kind == "starter") enterWorld(true, name, seed, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
             else enterWorld(true, name, seed, GameMode::Survival, WorldType::Classic, 32);
         } else if (w == "newsky") {                // newsky <name> <seed>: a new Mushroom Islands world (survival)
             std::string name; uint64_t seed = 1; ls >> name >> seed;
@@ -3812,6 +3813,7 @@ int main() {
                 if (!remote) here->tickVillages({ player.position }, [&](const std::string& s) { say("a village: " + s); });
                 if (!remote) here->tickFarms(dt);                           // farms: a new day's growth, crops drawn
                 if (!remote) here->tickSky({ player.position }, [&](const std::string& s) { say(s); });
+                if (!remote) here->tickStarter();
                 if (!remote)
                     for (const auto& fx : here->tickDungeon({ &player }, dt)) {      // a Dungeon world's markers coming alive
                         if (!fx.particle.empty()) gParticles.burst(fx.particle, fx.at, glm::vec3(0, 1, 0), 1.0f, fx.size, fx.size);
