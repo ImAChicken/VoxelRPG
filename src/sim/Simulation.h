@@ -388,7 +388,7 @@ public:
     // ── One fixed tick ────────────────────────────────────
     void step(float dt) {
         if (!physics) return;
-        aimAttacks();
+        aimAttacks(dt);
         // where every body's middle is before it moves (portals)
         if (portals && !portals->empty()) {
             for (auto& p : playerList) { p->portalPrev = p->position + glm::vec3(0.0f, p->height * 0.5f, 0.0f); p->portalPrevSet = true; }
@@ -1422,7 +1422,7 @@ public:
     // a cone in front (combat::AIM_CONE) within reach of its step. The
     // step stretches or shortens to stop just inside the attack's
     // reach of it, fixed once the step starts
-    void aimAttacks() {
+    void aimAttacks(float tickDt) {
         std::vector<Human*> all = bodies();
         // where o stood as h saw it: a remote player's view runs behind
         // (lag compensation, setViewDelay), so its step stops where the
@@ -1436,10 +1436,54 @@ public:
             }
             return o.position;
         };
+        // a launch's chase: where the launched body is now (a jump leaps
+        // after it: VoxelPhysics), for a moment
+        for (Human* h : all) {
+            if (h->chaseTime <= 0.0f) continue;
+            h->chaseTime -= tickDt;
+            Human* o = find(h->chaseId);
+            if (!o || o->dead() || o->grounded) { h->chaseTime = 0.0f; continue; }
+            h->chaseAt = o->position;
+        }
         for (Human* h : all) {
             AttackState& a = h->attack;
             if (!a.active() || h->dead()) continue;
             const AttackDef& d = a.def();
+            // an air swing finds a body in a wide cone, high or low (a
+            // foe, or anyone up in the air: a juggle), and keeps homing
+            // in on it through its hit window (VoxelPhysics: the lurch)
+            if (a.kind == AttackKind::AirLight) {
+                if (a.t >= d.activeEnd) continue;
+                Human* best = nullptr; float bestScore = 1e9f;
+                if (a.hasAim) {                                   // keep the one it has
+                    Human* o = find(a.aimId);
+                    if (o && !o->dead() && !untouchable(*o)) best = o;
+                }
+                glm::vec2 f(h->facing.x, h->facing.z);
+                if (!best && glm::length(f) > 1e-3f) {
+                    f = glm::normalize(f);
+                    const float range = d.reach * h->scale + combat::AIR_AIM_RANGE;
+                    for (Human* o : all) {
+                        if (o == h || o->dead() || untouchable(*o)) continue;
+                        if (h->isPlayer() && o->isPlayer()) continue;
+                        bool foe = !o->grounded;
+                        if (!foe && !o->isPlayer()) { const Npc& n = *static_cast<const Npc*>(o); foe = hostile(n, *h) || n.target == h->uuid; }
+                        if (!h->isPlayer()) { const Npc& n = *static_cast<const Npc*>(h); foe = o->uuid == n.target; }
+                        if (!foe) continue;
+                        glm::vec2 to(o->position.x - h->position.x, o->position.z - h->position.z);
+                        const float dist = glm::length(to), dy = std::fabs(o->position.y - h->position.y);
+                        if (dist > range || dy > combat::AIR_AIM_RISE) continue;
+                        const float c = dist > 2.0f ? glm::dot(to / dist, f) : 1.0f;     // (right above or below: fine)
+                        if (c < combat::AIR_AIM_CONE) continue;
+                        const float score = (dist + dy) * (2.0f - c);
+                        if (score < bestScore) { bestScore = score; best = o; }
+                    }
+                }
+                a.hasAim = best != nullptr;
+                a.aimId = best ? best->uuid : 0;
+                if (best) a.aim = seen(*h, *best);
+                continue;
+            }
             if (a.t >= d.activeStart) continue;               // locked
             if (a.kind != AttackKind::Light && a.kind != AttackKind::Heavy) continue;
             const float own = d.stepDistance() * h->scale;

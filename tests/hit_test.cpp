@@ -333,6 +333,58 @@ int main() {
         check(held > tap * 1.4f, "held, the heavy charges and hits harder (" + std::to_string(tap) + " -> " + std::to_string(held) + ")");
     }
 
+    std::printf("juggles (Eddie: easier to hit and juggle a body in the air)\n");
+    {
+        // Slash, Rising Cut, jump (the chase), then light at each combo
+        // window: Air Slash, Air Cross, Air Slash again (an air hit gives
+        // the air swing back) ... until the juggle fades
+        auto juggle = [](bool chase, int& hits, int& airHits, float& drift, std::string& inputs, float& gap) {
+            combat::gChaseJump = chase;
+            World w;
+            glm::vec3 at(64.5f, (float)GROUND, 64.5f);
+            Player& p = w.player(at);
+            p.facing = glm::vec3(0, 0, -1);
+            p.inventory.setSlot(Inventory::FIRST_MAIN, gItems.find("iron_sword"), 1);
+            p.inventory.select(Inventory::FIRST_MAIN);
+            Npc& d = *w.sim.npcs().spawn("dummy", at + glm::vec3(0, 0, -7), glm::vec3(0, 0, 1));
+            d.health = d.maxHealth = 1000.0f;
+            w.run(0.4f);
+            w.sim.takeEvents();
+            hits = airHits = 0; drift = 0.0f; gap = 0.0f;
+            bool jumped = false; int lastChain = -1; const AttackDef* lastDef = nullptr; int presses = 0;
+            const glm::vec3 d0 = d.position;
+            for (int i = 0; i < 60 * 5; i++) {
+                HumanIntent in;
+                in.attackLight = i == 0; in.attackHeavy = i == 14;
+                if (!jumped && p.grounded && p.attack.active() && p.attack.def().id == "sword_rising" && p.attack.t > 0.40f) { in.jump = true; jumped = true; }
+                if (jumped && !p.grounded && presses < 6) {
+                    // one press per swing, early in it (kept for its combo window)
+                    const bool fresh = !p.attack.active() || p.attack.d != lastDef || p.attack.chain != lastChain;
+                    if (fresh && (!p.attack.active() || p.attack.t > 0.05f)) {
+                        in.attackLight = true; presses++;
+                        lastDef = p.attack.active() ? p.attack.d : nullptr; lastChain = p.attack.active() ? p.attack.chain : -1;
+                    }
+                }
+                w.sim.setIntent(p.uuid, in);
+                w.sim.step(DT);
+                for (const SimEvent& e : w.sim.takeEvents())
+                    if (e.kind == SimEvent::Kind::Hit && e.a == p.uuid) { hits++; if (!p.grounded) airHits++; }
+                if (!d.grounded && !p.grounded) gap = std::max(gap, std::fabs(d.position.y - p.position.y));
+                if (!jumped) drift = std::max(drift, glm::length(glm::vec2(d.position.x - d0.x, d.position.z - d0.z)));   // (the launch's own push)
+            }
+            inputs = p.comboInputs;
+            combat::gChaseJump = true;
+        };
+        int hits, air; float drift, gap; std::string inputs;
+        juggle(true, hits, air, drift, inputs, gap);
+        check(drift < 12.0f, "the Rising Cut throws it up, not off (" + std::to_string(drift) + " voxels across by the jump)");
+        check(air >= 3, "launch, chase jump, then 3+ air hits land (" + std::to_string(hits) + " hits, " + std::to_string(air) + " in the air)");
+        check(inputs.rfind("LHJL", 0) == 0, "the combo display shows the jump (" + inputs + ")");
+        int hits2, air2; std::string in2; float drift2, gap2;
+        juggle(false, hits2, air2, drift2, in2, gap2);
+        check(air2 >= 2, "without the chase jump, the air swings still home in (" + std::to_string(air2) + " in the air)");
+    }
+
     std::printf("reactions in the world (launch, hitstun, walls, slow-mo)\n");
     {
         // the sword's Rising Cut (Slash, then heavy) launches a plain

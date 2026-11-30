@@ -3041,6 +3041,8 @@ int main() {
         // game time a frame however slowly it draws (software GL)
         static const float fixedDt = std::getenv("VOXELRPG_FIXED_DT") ? (float)std::atof(std::getenv("VOXELRPG_FIXED_DT")) : 0.0f;
         if (fixedDt > 0.0f) dt = fixedDt;
+        padglyph::choose(gSettings.padGlyphs, gInput.padName());   // the button pictures' style (Settings > Button pictures)
+        combat::gChaseJump = gSettings.chaseJump != 0;              // Settings > Chase jump
         Ragdoll::hitPhysics = (Ragdoll::HitPhysics)gSettings.hitPhysics;   // Settings > Hit physics
         // Settings → Glass changed: glass is meshed differently (panes or cubes)
         {

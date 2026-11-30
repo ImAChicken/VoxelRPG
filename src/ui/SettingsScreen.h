@@ -30,11 +30,13 @@ public:
         addChoice("Auto save", &gSettings.autosave, { "Off", "On" });
         addChoice("Control hints", &gSettings.controlHints, { "Off", "On" });
         addChoice("Controller rumble", &gSettings.rumble, { "Off", "Light", "Full" });
+        addChoice("Button pictures", &gSettings.padGlyphs, { "Auto", "Xbox", "PlayStation", "Positions" });
         addChoice("Fishing", &gSettings.fishingRelaxed, { "Normal", "Relaxed" });
         addChoice("Fishing reel", &gSettings.fishingEighths, { "Arc", "Eighths" });
         addSlider("Camera shake", &gSettings.cameraShake, 0.0f, 2.0f, [](float v) { return v < 0.01f ? std::string("off") : times(v); });
         addChoice("Damage numbers", &gSettings.damageNumbers, { "Off", "On" });
         addChoice("Combo display", &gSettings.comboDisplay, { "Full", "Counter only", "Off" });
+        addChoice("Chase jump", &gSettings.chaseJump, { "Off", "On" });
         addChoice("Hit physics", &gSettings.hitPhysics, { "Off", "Light", "Full" });
         // ── Graphics ──────────────────────────────────────
         page("Graphics");

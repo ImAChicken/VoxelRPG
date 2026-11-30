@@ -68,7 +68,8 @@ The debug tools when tuning starts.
 
 ### Combat: branching combos and air combat (done 2026-11-29; still to do)
 - Possible: BackFlip as the standing-still backstep (now procedural), JogToFlip from a sprint.
-- Tune by feel (Eddie): the timings, the Rising Cut's height against a jump, whether air hits
+- Done 2026-11-29: air homing, the launch straight up, rising together, the chase jump, button styles.
+- Tune by feel (Eddie): the timings, how strong the air homing is (AIR_AIM_*, AIR_HOME_*), the Rising Cut's height against a jump, whether air hits
   connect easily enough, the combo window lengths.
 - The other weapons' trees (club, spear, staff, axe) with next_light / next_heavy.
 - Victim: LiftAir_Fall_Impact on landing, KipUp as a quick get-up (a button?).

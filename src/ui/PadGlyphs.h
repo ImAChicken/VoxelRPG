@@ -4,13 +4,20 @@
 #include "../input/PadLayout.h"
 #include <glad/glad.h>
 #include <glm/glm.hpp>
+#include <algorithm>
+#include <cctype>
 #include <iostream>
 #include <string>
 
 // ══════════════════════════════════════════════════════════
 // PadGlyphs — pictures of controller buttons
 // ══════════════════════════════════════════════════════════
-// Switch style: each picture shows WHERE the button is (the
+// Three styles (Settings > Controls > Button pictures; Auto picks by
+// the controller's name): Xbox (data/ui/pad_glyphs_xbox.png: coloured
+// A B X Y, LB RB LT RT), PlayStation (pad_glyphs_ps.png: cross,
+// circle, square, triangle, L1 R1 L2 R2), and positions (below).
+//
+// Positions style: each picture shows WHERE the button is (the
 // diamond of face buttons with one filled in, the D-pad with one
 // arm, the shoulder meant), so it reads right on any controller,
 // whatever it calls its buttons. data/ui/pad_glyphs.png, made by
@@ -31,10 +38,31 @@ struct Sheet {
     int    w = 0, h = 0;
     bool   tried = false;
 };
-inline Sheet& sheet() { static Sheet s; return s; }
+// The styles: the setting's choices (Settings::padGlyphs) and the sheets
+enum Style : int { Auto = 0, Xbox = 1, PlayStation = 2, Positions = 3 };
+inline const char* sheetPath(int style) {
+    return style == Xbox ? "data/ui/pad_glyphs_xbox.png" : style == PlayStation ? "data/ui/pad_glyphs_ps.png" : "data/ui/pad_glyphs.png";
+}
+inline int& activeStyle() { static int s = Xbox; return s; }
+inline Sheet& sheetOf(int style) { static Sheet s[4]; return s[std::clamp(style, 0, 3)]; }
+inline Sheet& sheet() { return sheetOf(activeStyle()); }
+// Which style to draw: the setting, or with Auto the controller's own
+// (its name: a PlayStation pad, a Switch pad, else Xbox's)
+inline int styleFor(int setting, const char* padName) {
+    if (setting != Auto) return std::clamp(setting, 1, 3);
+    std::string n = padName ? padName : "";
+    for (char& c : n) c = (char)std::tolower((unsigned char)c);
+    auto has = [&](const char* k) { return n.find(k) != std::string::npos; };
+    if (has("ps3") || has("ps4") || has("ps5") || has("playstation") || has("dualshock") || has("dualsense") || has("sony")) return PlayStation;
+    if (has("switch") || has("pro controller") || has("joy-con") || has("nintendo")) return Positions;
+    return Xbox;
+}
+inline void choose(int setting, const char* padName) { activeStyle() = styleFor(setting, padName); }
 
-// Load it (once; GL must be up). False: no file, text is used instead
-inline bool load(const char* path = "data/ui/pad_glyphs.png") {
+// Load the active style's sheet (once; GL must be up). False: no file,
+// text is used instead
+inline bool load(const char* path = nullptr) {
+    if (!path) path = sheetPath(activeStyle());
     Sheet& s = sheet();
     if (s.tried) return s.tex != 0;
     s.tried = true;

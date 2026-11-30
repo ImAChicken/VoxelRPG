@@ -180,8 +180,10 @@ inline void advanceAttack(Human& h, float dt) {
             if (beginAttack(h, k, next, d.nextHeavy)) return;
         } else if (a.queuedLight && ground && (d.nextLight || a.kind == AttackKind::Light)) {
             if (beginAttack(h, AttackKind::Light, next, d.nextLight)) return;
-        } else if (a.queuedLight && air && d.nextLight) {
-            if (beginAttack(h, AttackKind::AirLight, next, d.nextLight)) return;
+        } else if (a.queuedLight && air && (d.nextLight || h.hasAirAttack)) {
+            // in the air: the next air light, or round to the first again
+            // when a hit has given the air swing back (a juggle goes on)
+            if (beginAttack(h, AttackKind::AirLight, d.nextLight ? next : 0, d.nextLight)) return;
         }
         a.queuedLight = a.queuedHeavy = false;
     }

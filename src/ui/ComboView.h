@@ -3,8 +3,9 @@
 // ComboView — what the player's combo is doing, so it can be learned
 // ══════════════════════════════════════════════════════════
 // Left of centre, while attacking and for a moment after:
-//   the chain so far    the buttons pressed, as the controller's
-//                       pictures (or the keys), newest brightest
+//   the chain so far    the buttons pressed (a jump too), as the
+//                       controller's pictures (or the keys), newest
+//                       brightest
 //   the move            its name (movesets.toml 'display')
 //   what's next         the light and the heavy follow-ups, dim while
 //                       they can be pressed, lit once one is queued
@@ -54,7 +55,8 @@ public:
             for (size_t i = from; i < n; i++) {
                 const bool newest = i + 1 == n;
                 float c[4] = { 255, 255, 255, 255 * alpha * (newest ? 1.0f : 0.55f) };
-                gx += padglyph::keyOrPad(ui, -1, h.comboInputs[i] == 'H' ? InputAction::UseRight : InputAction::UseLeft,
+                const char in = h.comboInputs[i];
+                gx += padglyph::keyOrPad(ui, -1, in == 'H' ? InputAction::UseRight : in == 'J' ? InputAction::Jump : InputAction::UseLeft,
                                          gx, row, g, c, 1);
                 if (i + 1 < n) { float d[4] = { 200, 200, 200, 140 * alpha }; ui.drawText(">", gx + 4.0f, row, d, 1); gx += 16.0f; }
             }
@@ -114,6 +116,7 @@ public:
         if (!a.d) return nullptr;
         if (a.d->nextLight) return a.d->nextLight;
         if (a.kind == AttackKind::Light && h.grounded && h.moveset) return h.moveset->get(AttackKind::Light, a.chain + 1);
+        if (a.kind == AttackKind::AirLight && !h.grounded && h.hasAirAttack && h.moveset) return h.moveset->get(AttackKind::AirLight, 0);
         return nullptr;
     }
 

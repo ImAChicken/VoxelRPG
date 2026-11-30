@@ -254,6 +254,18 @@ constexpr float LAUNCH_HEIGHT  = 16.0f;    // vox a launch throws a body up
 constexpr float JUGGLE_POP     = 14.0f;    // vox/s up when hit in the air (kept aloft)
 constexpr int   JUGGLE_MAX     = 5;        // air hits before it falls regardless
 constexpr float JUGGLE_GRAVITY = 0.55f;    // × gravity on a body stuck in the air
+// Juggling made easier (Eddie, 2026-11-29: "easier to hit and juggle
+// enemies put in the air"):
+constexpr float LAUNCH_SHOVE   = 0.15f;    // × the push away a launch gives (it goes up, not off)
+constexpr float AIR_AIM_RANGE  = 24.0f;    // vox beyond its reach an air swing looks for a body …
+constexpr float AIR_AIM_RISE   = 24.0f;    // … and up or down
+constexpr float AIR_AIM_CONE   = 0.25f;    // cos: ±75° of the facing
+constexpr float AIR_HOME_SPEED = 70.0f;    // vox/s at most, homing in on it (the lurch)
+constexpr float AIR_HOME_RISE  = 40.0f;    // vox/s at most, up or down to its height
+constexpr float AIR_HIT_POP    = 1.0f;     // × the body's pop: the attacker's own, on an air hit (rising together)
+constexpr float CHASE_WINDOW   = 0.9f;     // s after a launch lands that a jump leaps after the body
+constexpr float CHASE_ABOVE    = 2.0f;     // vox the chase jump peaks above it
+inline bool gChaseJump = true;             // Settings > Chase jump (set by main.cpp)
 // A juggle runs down: each air hit pops it up less, and it hangs less
 // (gravity climbs back toward 1× by JUGGLE_SINK a hit)
 constexpr float JUGGLE_FADE    = 0.85f;    // × the pop, per air hit taken

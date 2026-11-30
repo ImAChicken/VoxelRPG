@@ -357,9 +357,15 @@ public:
     bool        hasAirAttack = true;       // one per jump, back on landing
     AttackState attack;
     // The combo so far (the combo display, ui/ComboView.h): the buttons
-    // pressed in this chain ('L' light, 'H' heavy), the hits it has
+    // pressed in this chain ('L' light, 'H' heavy, 'J' a jump), the hits it has
     // landed, whether it has launched one, and how long since the last
     // attack ended (a pause of COMBO_DROP ends the combo)
+    // A launch to chase (game/Combat.h CHASE_*): the body just launched,
+    // where it is (Simulation::trackChases), how long a jump still
+    // leaps after it
+    uint64_t  chaseId = 0;
+    glm::vec3 chaseAt{0.0f};
+    float     chaseTime = 0.0f;
     std::string comboInputs;
     int   comboHits = 0;
     bool  comboLaunched = false;

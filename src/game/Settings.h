@@ -57,6 +57,8 @@ struct GameSettings {
     int controlHints = 1;    // 0 off, 1 on: what the buttons do now, bottom right (out of combat)
     float cameraShake = 1.0f; // 0 off .. 2 double: hits shake the camera (render/CameraShake.h)
     int damageNumbers = 1;   // 0 off, 1 on: damage pops up where a hit lands (yours and on you)
+    int padGlyphs = 0;       // the controller's button pictures: 0 auto (by the controller), 1 Xbox, 2 PlayStation, 3 positions (ui/PadGlyphs.h)
+    int chaseJump = 1;       // 0 off, 1 on: a jump just after a launch leaps after the body (game/CombatMoves.h)
     int comboDisplay = 0;    // 0 full, 1 counter only, 2 off: the combo so far, the move, what's next (ui/ComboView.h)
     int hitPhysics    = 1;   // 0 off, 1 light, 2 full: how much a hit that doesn't knock the body down shakes its ragdoll (physics/Ragdoll.h)
     int fishingRelaxed = 0;  // 0 normal, 1 relaxed: bites hook themselves, a wider arc, a faster catch bar, no drain when you let go (game/Fishing.h)
@@ -91,7 +93,7 @@ struct GameSettings {
         plantStyle = 1; waterStyle = 1; roofStyle = 1; glassStyle = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
-        fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0;
+        fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
         rumble = 2; particles = 2; lightCurve = 1; occlusion = 1; renderScale = 0; sunShading = 1; terrainShadows = 1; cloudShadows = 0; cameraShake = 1.0f; damageNumbers = 1; hitPhysics = 1;
         masterVolume = 0.8f; effectsVolume = 1.0f; voiceVolume = 1.0f; ambienceVolume = 0.7f; soundWalls = 1;
     }
@@ -117,6 +119,8 @@ struct GameSettings {
         rumble        = std::clamp(rumble, 0, 2);
         fishingRelaxed = std::clamp(fishingRelaxed, 0, 1);
         comboDisplay = std::clamp(comboDisplay, 0, 2);
+        padGlyphs = std::clamp(padGlyphs, 0, 3);
+        chaseJump = std::clamp(chaseJump, 0, 1);
         fishingEighths = std::clamp(fishingEighths, 0, 1);
         cameraShake   = std::clamp(cameraShake, 0.0f, 2.0f);
         damageNumbers = std::clamp(damageNumbers, 0, 1);
@@ -159,6 +163,8 @@ struct GameSettings {
             cameraShake   = (float)t["game"]["camera_shake"].value_or((double)cameraShake);
             damageNumbers = (int)t["game"]["damage_numbers"].value_or((int64_t)damageNumbers);
             comboDisplay  = (int)t["game"]["combo_display"].value_or((int64_t)comboDisplay);
+            chaseJump     = (int)t["game"]["chase_jump"].value_or((int64_t)chaseJump);
+            padGlyphs     = (int)t["controls"]["pad_glyphs"].value_or((int64_t)padGlyphs);
             hitPhysics    = (int)t["game"]["hit_physics"].value_or((int64_t)hitPhysics);
             particles     = (int)t["game"]["particles"].value_or((int64_t)particles);
             lightCurve    = (int)t["game"]["light_fade"].value_or((int64_t)lightCurve);
@@ -188,7 +194,8 @@ struct GameSettings {
           << "toolbar_scale   = " << toolbarScale   << "   # 0.5 - 2.0\n"
           << "toolbar_opacity = " << toolbarOpacity << "   # 0.1 - 1.0\n\n"
           << "[controls]\n"
-          << "mouse_sensitivity = " << mouseSensitivity << "   # 0.02 - 0.4\n\n"
+          << "mouse_sensitivity = " << mouseSensitivity << "   # 0.02 - 0.4\n"
+          << "pad_glyphs = " << padGlyphs << "   # button pictures: 0 auto (by the controller), 1 Xbox, 2 PlayStation, 3 positions\n\n"
           << "[view]\n"
           << "chunk_distance  = " << chunkDistanceInt() << "   # chunks drawn as voxels, 2 - 16\n"
           << "render_distance = " << (int)std::lround(renderDistance) << "   # distant terrain, chunks, 16 - 160 (160 = whole world)\n"
@@ -218,6 +225,7 @@ struct GameSettings {
           << "camera_shake = " << cameraShake << "   # 0 off .. 2 double: hits shake the camera\n"
           << "damage_numbers = " << damageNumbers << "   # 0 off, 1 on: damage pops up where a hit lands\n"
           << "combo_display = " << comboDisplay << "   # 0 full, 1 counter only, 2 off: the combo, the move, what's next\n"
+          << "chase_jump = " << chaseJump << "   # 0 off, 1 on: a jump just after a launch leaps after the body\n"
           << "hit_physics = " << hitPhysics << "   # 0 off, 1 light, 2 full: how much a hit that doesn't knock you down shakes the body\n"
           << "particles = " << particles << "   # 0 off, 1 fewer, 2 all: sparks, dust and splats\n"
           << "light_fade = " << lightCurve << "   # 0 classic (squared), 1 gentle: how torch light fades\n\n"

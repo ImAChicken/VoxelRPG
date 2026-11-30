@@ -277,6 +277,7 @@ inline float startReaction(Human& b, React r, glm::vec3 push, glm::vec3 point, f
     case React::Launch:
         lift = air ? jugglePop(b.juggles) * 1.6f : std::sqrt(2.0f * Human::GRAVITY * LAUNCH_HEIGHT);
         if (air) b.juggles++;
+        else shove *= LAUNCH_SHOVE;                          // up, not off: it hangs where a jump meets it
         break;
     case React::Slam:
         lift = -SLAM_DOWN; shove *= 0.3f;
@@ -412,7 +413,8 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
         b.attack = AttackState();
         b.ragdoll.stayDown = true;
     }
-    knockBody(b, ev.point - push * 1.0f, push, d.lift, knock);
+    // (a launch's knock is mostly up: the reaction throws it, not away)
+    knockBody(b, ev.point - push * 1.0f, push, d.lift, ev.react == React::Launch && !ev.blocked ? knock * LAUNCH_SHOVE : knock);
     // the lean spring: how big a hit it looks (a fall is the ragdoll's)
     if (!ev.knockedDown && !ev.killed)
         b.hurt(ev.point, push, ev.blocked && !ev.guardBroken ? HURT_BLOCKED : HURT_SIZE[(int)ev.react]);
@@ -432,6 +434,16 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
     }
     // the combo's hit count (the combo display: ui/ComboView.h)
     if (!ev.blocked) { a.comboHits++; a.comboIdle = 0.0f; if (ev.react == React::Launch) a.comboLaunched = true; }
+    if (!ev.blocked && !ev.killed && !b.noRagdoll) {
+        // a launch from the ground: a jump now leaps after it
+        if (ev.react == React::Launch && a.grounded) { a.chaseId = b.uuid; a.chaseAt = b.position; a.chaseTime = CHASE_WINDOW; }
+        // an air hit: the attacker rises with the body it hit, and has
+        // its air swing back (the juggle's fade still ends it)
+        if (!a.grounded && !b.grounded && (a.attack.kind == AttackKind::AirLight)) {
+            a.velocity.y = std::max(a.velocity.y, std::max(b.pendingLift, jugglePop(b.juggles)) * AIR_HIT_POP);
+            a.hasAirAttack = true;
+        }
+    }
     return ev;
 }
 

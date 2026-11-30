@@ -404,6 +404,12 @@ public:
     bool padConnected() const { return padState.connected; }
     // the HUD shows pad buttons. VOXELRPG_SHOW_PAD=1: always (to look
     // at the button pictures with no controller: screenshots, Xvfb)
+    // The first controller's name (for its button pictures), or null
+    const char* padName() const {
+        for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++)
+            if (glfwJoystickIsGamepad(j)) return glfwGetGamepadName(j);
+        return nullptr;
+    }
     bool padLastUsed() const {
         static const bool forced = std::getenv("VOXELRPG_SHOW_PAD") != nullptr;
         return forced || (padLast && padState.connected);

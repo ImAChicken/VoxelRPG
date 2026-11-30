@@ -217,6 +217,19 @@ public:
             if (h.grounded) {
                 h.velocity.y = launchSpeed(Human::JUMP_HEIGHT);
                 h.grounded   = false;
+                // just after a launch: leap after it, to peak beside it
+                // (Settings > Chase jump)
+                if (combat::gChaseJump && h.chaseTime > 0.0f) {
+                    const float rise = std::clamp(h.chaseAt.y + combat::CHASE_ABOVE - h.position.y, Human::JUMP_HEIGHT * 0.6f, Human::JUMP_HEIGHT * 2.0f);
+                    h.velocity.y = launchSpeed(rise);
+                    const float up = h.velocity.y / Human::GRAVITY;          // s to the peak
+                    glm::vec2 to(h.chaseAt.x - h.position.x, h.chaseAt.z - h.position.z);
+                    const float dist = glm::length(to), stop = Human::RADIUS * 2.0f + 3.0f;
+                    if (dist > stop) { glm::vec2 v = to / dist * ((dist - stop) / up); h.velocity.x = v.x; h.velocity.z = v.y; }
+                    h.chaseTime = 0.0f;
+                }
+                // a jump in a combo shows in the combo display
+                if (!h.comboInputs.empty() && h.comboIdle < Human::COMBO_DROP && h.comboInputs.size() < 12) { h.comboInputs += 'J'; h.comboIdle = 0.0f; }
             } else if (h.canDoubleJump && h.hasDoubleJump) {
                 h.hasDoubleJump = false;
                 startFreeze(h, Human::Freeze::DoubleJump,
@@ -290,7 +303,15 @@ public:
             const AttackDef& d = h.attack.def();
             glm::vec2 dir2(h.attack.dir.x, h.attack.dir.z);
             if (h.attack.kind == AttackKind::AirLight) {
-                if (h.attack.t < d.activeEnd + 0.05f && !h.grounded) vh = dir2 * combat::LURCH_SPEED;   // the lurch
+                if (h.attack.t < d.activeEnd + 0.05f && !h.grounded && h.attack.hasAim) {
+                    // homing in on a body (Simulation::aimAttacks): to the
+                    // blade's reach of it, and level with it
+                    glm::vec2 to(h.attack.aim.x - h.position.x, h.attack.aim.z - h.position.z);
+                    const float dist = glm::length(to), stop = Human::RADIUS * 2.0f + d.reach * h.scale * 0.35f;
+                    const float left = std::max(d.activeStart - h.attack.t, 0.08f);       // arrive as the blade does
+                    vh = dist > stop ? to / dist * std::min((dist - stop) / left, combat::AIR_HOME_SPEED) : glm::vec2(0.0f);
+                    h.velocity.y = std::clamp((h.attack.aim.y - h.position.y) / left, -combat::AIR_HOME_RISE, combat::AIR_HOME_RISE);
+                } else if (h.attack.t < d.activeEnd + 0.05f && !h.grounded) vh = dir2 * combat::LURCH_SPEED;   // the lurch
                 else vh *= std::exp(-dt * (h.grounded ? 12.0f : 3.0f));                             // then it slows
             } else if (h.attack.kind == AttackKind::AirHeavy) {
                 vh = glm::vec2(0.0f);                                                   // straight down
