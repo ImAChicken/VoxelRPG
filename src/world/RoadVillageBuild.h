@@ -143,6 +143,7 @@ inline int stockStore(const std::vector<uint32_t>& made, StructureManager& sm, C
     auto put = [&](const char* item, int n) { uint16_t id = gItems.find(item); if (id && n > 0) { boxes[k % boxes.size()]->add(id, n); k++; } };
     for (const CropDef& c : gCrops.crops) put(gItems.get(c.seed).name.c_str(), 16 + (int)(R() * 16.0f));
     put("watering_can", 2);
+    put("fishing_rod", 1);
     put("wheat", 8 + (int)(R() * 12.0f));
     put("potato", (int)(R() * 10.0f));
     put("carrot", (int)(R() * 10.0f));

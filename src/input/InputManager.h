@@ -363,7 +363,11 @@ public:
             s.connected = true;
             std::ifstream f(fake);
             std::string name;
-            while (f >> name) { int b = pad::buttonFromName(name); if (b >= 0) { s.down[b] = true; s.any = true; } }
+            while (f >> name) {
+                // "L:x,y": the left stick (tests steering the fishing reel)
+                if (name.rfind("L:", 0) == 0) { float x = 0, y = 0; if (std::sscanf(name.c_str() + 2, "%f,%f", &x, &y) == 2) { s.left = { x, y }; s.any = true; } continue; }
+                int b = pad::buttonFromName(name); if (b >= 0) { s.down[b] = true; s.any = true; }
+            }
             return s;
         }
         for (int j = GLFW_JOYSTICK_1; j <= GLFW_JOYSTICK_LAST; j++) {

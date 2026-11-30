@@ -128,6 +128,95 @@ int main() {
         check(!c.attack.active(), "a press during the wind-up doesn't chain");
     }
 
+    std::printf("branching combos (next_light / next_heavy)\n");
+    {
+        // play a chain: each press once the swing's hit window has opened
+        auto chainOf = [](std::vector<bool> heavies, Human& a, Human& b) {
+            std::vector<std::string> ids;
+            tick({&a, &b}, {press(!heavies[0], heavies[0])});
+            ids.push_back(a.attack.def().id);
+            for (size_t k = 1; k < heavies.size(); k++) {
+                while (a.attack.active() && a.attack.t < a.attack.def().activeStart) tick({&a, &b});
+                tick({&a, &b}, {press(!heavies[k], heavies[k])});
+                const int was = a.attack.chain;
+                for (int i = 0; i < 200 && a.attack.active() && a.attack.chain == was; i++) tick({&a, &b});
+                ids.push_back(a.attack.active() ? a.attack.def().id : std::string("-"));
+            }
+            return ids;
+        };
+        auto join = [](const std::vector<std::string>& v) { std::string o; for (auto& x : v) o += (o.empty() ? "" : " ") + x; return o; };
+        {
+            Human a, b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F); b.health = b.maxHealth = 1000.0f;
+            auto ids = chainOf({false, false, false, false}, a, b);
+            check(join(ids) == "sword_light1 sword_light2 sword_light3 sword_light1", "L L L L: three cuts, then round again (" + join(ids) + ")");
+            check(a.comboInputs == "LLLL", "the combo display's inputs follow it (" + a.comboInputs + ")");
+        }
+        {
+            Human a, b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F); b.health = b.maxHealth = 1000.0f;
+            auto ids = chainOf({false, true}, a, b);
+            check(join(ids) == "sword_light1 sword_rising", "L H: the Rising Cut (" + join(ids) + ")");
+            runFor(1.0f, {&a, &b});
+            check(b.react == React::Launch || b.pendingLift > 10.0f, "which launches");
+            check(a.comboHits == 2 && a.comboLaunched, "two hits counted, the launch noted (" + std::to_string(a.comboHits) + ")");
+        }
+        {
+            Human a, b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F); b.health = b.maxHealth = 1000.0f;
+            auto ids = chainOf({false, false, true}, a, b);
+            check(join(ids) == "sword_light1 sword_light2 sword_cleave", "L L H: Cleave (" + join(ids) + ")");
+        }
+        {
+            Human a, b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F); b.health = b.maxHealth = 1000.0f;
+            auto ids = chainOf({true, true, true}, a, b);
+            check(join(ids) == "sword_heavy sword_cleave sword_crush", "H H H: Heavy Slash, Cleave, Crushing Blow (" + join(ids) + ")");
+            check(a.comboInputs == "HHH", "inputs HHH (" + a.comboInputs + ")");
+        }
+        {
+            Human a, b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F); b.health = b.maxHealth = 1000.0f;
+            auto ids = chainOf({false, true, false}, a, b);
+            check(ids.size() == 3 && ids[2] == "-", "the Rising Cut ends the ground chain (jump to follow) (" + join(ids) + ")");
+            runFor(2.0f, {&a, &b});
+            tick({&a, &b}, {press(true)});
+            check(a.comboInputs == "L", "after a pause, a new combo starts (" + a.comboInputs + ")");
+        }
+        {
+            // in the air: Air Slash > Air Cross > Plunge
+            Human a; stand(a, {0, 0, 0}, F); a.grounded = false; a.hasAirAttack = true;
+            tick({&a}, {press(true)});
+            check(a.attack.active() && a.attack.def().id == "sword_air_light", "in the air: the Air Slash");
+            while (a.attack.active() && a.attack.t < a.attack.def().activeStart) tick({&a});
+            tick({&a}, {press(true)});
+            for (int i = 0; i < 200 && a.attack.active() && a.attack.chain == 0; i++) tick({&a});
+            check(a.attack.active() && a.attack.def().id == "sword_air_light2", "light again: the Air Cross");
+            while (a.attack.active() && a.attack.t < a.attack.def().activeStart) tick({&a});
+            tick({&a}, {press(false, true)});
+            for (int i = 0; i < 200 && a.attack.active() && a.attack.chain == 1; i++) tick({&a});
+            check(a.attack.active() && a.attack.kind == AttackKind::AirHeavy, "heavy: the plunge");
+        }
+        {
+            // Eddie: no plunge after an air light. The air swing is spent
+            // once its chain is over, but heavy still plunges
+            Human a; stand(a, {0, 0, 0}, F); a.grounded = false; a.hasAirAttack = true;
+            tick({&a}, {press(true)});
+            for (int i = 0; i < 200 && a.attack.active(); i++) { a.grounded = false; tick({&a}); }
+            a.grounded = false;
+            tick({&a}, {press(true)});
+            check(!a.attack.active(), "a second air light in one jump: no");
+            tick({&a}, {press(false, true)});
+            check(a.attack.active() && a.attack.kind == AttackKind::AirHeavy, "but heavy after the air chain is over: the plunge");
+        }
+        {
+            // an early press (before the hit window) is kept
+            Human a, b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F); b.health = b.maxHealth = 1000.0f;
+            tick({&a, &b}, {press(true)});
+            tick({&a, &b});
+            tick({&a, &b}, {press(false, true)});
+            check(a.attack.t < a.attack.def().activeStart && a.attack.queuedHeavy, "a heavy pressed early in the Slash is kept");
+            for (int i = 0; i < 200 && a.attack.active() && a.attack.chain == 0; i++) tick({&a, &b});
+            check(a.attack.active() && a.attack.def().id == "sword_rising", "and goes: the Rising Cut");
+        }
+        check(gMovesets.attack("sword_rising") && gMovesets.attack("sword_rising")->display == "Rising Cut", "attacks carry their display names");
+    }
+
     std::printf("heavy\n");
     {
         Human a, b;
@@ -135,8 +224,8 @@ int main() {
         auto ev = runFor(1.3f, {&a, &b}, {press(false, true)});
         check(a.attack.kind == AttackKind::None && ev.size() == 1, "one heavy, one hit");
         check(std::fabs(b.health - (100.0f - 12.0f * atk(AttackKind::Heavy).damage)) < 0.01f, "hits harder");
-        check(b.react == React::Launch && b.pendingLift > 10.0f && hitSpeed(b) < Ragdoll::KNOCKDOWN_DV,
-              "the sword's heavy launches a plain body (" + std::to_string(b.pendingLift) + " vox/s up)");
+        check(b.react == React::Stumble && hitSpeed(b) < Ragdoll::KNOCKDOWN_DV,
+              "the sword's heavy staggers a plain body (the launch is Slash > heavy)");
         Human c, t;
         stand(c, {0, 0, 0}, F); stand(t, {0, 0, -8}, -F);
         t.poise = t.maxPoise = 60.0f;                      // a tough one, armored against stumbles

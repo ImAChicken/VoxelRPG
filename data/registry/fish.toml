@@ -1,0 +1,245 @@
+# ══════════════════════════════════════════════════════════
+# Fish, and what else comes up on the line (game/Fishing.h)
+# ══════════════════════════════════════════════════════════
+# A bite picks one of the entries that fit the water the bobber is
+# in and the time of day, by weight. A fish opens the reel window
+# (a round pool with the fish swimming in it: steer the arc onto it
+# and hold reel to fill the catch bar); junk comes straight up.
+#
+#   item       the item caught (items.toml)
+#   water      where: sea, lake, river, swamp, spring, pool (the sky
+#              world's), any
+#   time       day, night or any
+#   weight     how often, against the others that fit
+#   rarity     common, uncommon, rare, legendary (the catch card)
+#   size       inches, smallest and biggest; a big one fills slower
+#
+#   How it fights in the reel window (left out: [reel] below)
+#   speed      how fast it swims (pool widths a second)
+#   dart       0..1: how often it darts off in a new direction
+#   pause      0..1: how often it stops still (an easy moment)
+#   arc        degrees: the arc it needs (narrower is harder)
+#   fill       catch bar filled per second, reeling on it
+#   drain      … lost per second, reeling off it
+#   pull       0..1: how hard it drags your arc about
+#
+# F6 reloads this file. Tuned with Eddie's prototype (ROADMAP
+# "Fishing mini-game", 2026-11-28).
+
+# The defaults every fish starts from (the prototype's "felt right")
+[reel]
+speed = 0.54
+dart  = 0.25
+pause = 0.15
+arc   = 60
+fill  = 0.22
+drain = 0.18
+pull  = 0.0
+
+[bite]
+wait   = [4.0, 14.0]   # seconds from the bobber landing to a bite
+window = 1.0           # seconds to hook it once it bites
+nibbles = 3            # little false tugs at most before the bite
+
+# ── The sea ───────────────────────────────────────────────
+[[fish]]
+item = "sardine"
+water = ["sea"]
+weight = 30
+rarity = "common"
+size = [5, 9]
+speed = 0.40
+dart = 0.05
+arc = 70
+fill = 0.26
+drain = 0.14
+
+[[fish]]
+item = "mackerel"
+water = ["sea"]
+weight = 20
+rarity = "common"
+size = [10, 16]
+speed = 0.70
+dart = 0.55
+
+[[fish]]
+item = "sea_bass"
+water = ["sea"]
+weight = 12
+rarity = "uncommon"
+size = [14, 28]
+speed = 0.60
+dart = 0.30
+pull = 0.25
+
+[[fish]]
+item = "red_snapper"
+water = ["sea"]
+time = "day"
+weight = 8
+rarity = "uncommon"
+size = [12, 30]
+
+[[fish]]
+item = "pufferfish"
+water = ["sea"]
+weight = 4
+rarity = "rare"
+size = [6, 12]
+speed = 0.80
+dart = 0.75
+pause = 0.30
+arc = 55
+
+[[fish]]
+item = "tuna"
+water = ["sea"]
+weight = 2
+rarity = "legendary"
+size = [40, 90]
+speed = 0.85
+dart = 0.40
+arc = 50
+fill = 0.14
+drain = 0.16
+pull = 0.4
+
+# ── Lakes ─────────────────────────────────────────────────
+[[fish]]
+item = "bluegill"
+water = ["lake", "swamp"]
+weight = 30
+rarity = "common"
+size = [4, 9]
+speed = 0.38
+dart = 0.10
+arc = 70
+fill = 0.26
+drain = 0.14
+
+[[fish]]
+item = "perch"
+water = ["lake", "river"]
+weight = 22
+rarity = "common"
+size = [6, 13]
+
+[[fish]]
+item = "carp"
+water = ["lake", "swamp"]
+weight = 12
+rarity = "uncommon"
+size = [14, 32]
+speed = 0.42
+dart = 0.10
+pause = 0.25
+fill = 0.16
+pull = 0.35
+
+[[fish]]
+item = "pike"
+water = ["lake", "river"]
+weight = 7
+rarity = "rare"
+size = [18, 40]
+speed = 0.85
+dart = 0.65
+arc = 50
+
+[[fish]]
+item = "moonfish"
+water = ["lake", "pool"]
+time = "night"
+weight = 3
+rarity = "legendary"
+size = [10, 20]
+speed = 0.75
+dart = 0.50
+pause = 0.35
+arc = 48
+fill = 0.16
+
+# ── Rivers ────────────────────────────────────────────────
+[[fish]]
+item = "chub"
+water = ["river"]
+weight = 26
+rarity = "common"
+size = [6, 14]
+speed = 0.45
+dart = 0.15
+
+[[fish]]
+item = "trout"
+water = ["river", "spring"]
+weight = 20
+rarity = "common"
+size = [8, 20]
+speed = 0.62
+dart = 0.35
+
+[[fish]]
+item = "salmon"
+water = ["river"]
+weight = 7
+rarity = "rare"
+size = [20, 40]
+speed = 0.82
+dart = 0.45
+arc = 50
+fill = 0.15
+pull = 0.45
+
+# ── Swamps ────────────────────────────────────────────────
+[[fish]]
+item = "catfish"
+water = ["swamp", "river"]
+time = "night"
+weight = 14
+rarity = "uncommon"
+size = [16, 40]
+speed = 0.40
+dart = 0.15
+pause = 0.25
+fill = 0.14
+drain = 0.20
+pull = 0.55
+
+[[fish]]
+item = "eel"
+water = ["swamp", "sea"]
+time = "night"
+weight = 8
+rarity = "rare"
+size = [20, 44]
+speed = 0.90
+dart = 0.70
+pause = 0.05
+arc = 52
+
+# ── The sky world's pools ─────────────────────────────────
+[[fish]]
+item = "glowfin"
+water = ["pool"]
+weight = 20
+rarity = "uncommon"
+size = [6, 14]
+speed = 0.60
+dart = 0.40
+
+# ── Anywhere ──────────────────────────────────────────────
+[[junk]]
+item = "old_boot"
+water = ["any"]
+weight = 6
+
+[[junk]]
+item = "driftwood"
+water = ["sea", "river", "lake"]
+weight = 7
+
+[[junk]]
+item = "seaweed"
+water = ["sea", "swamp"]
+weight = 8

@@ -140,6 +140,7 @@ public:
         if (h.hitStop > 0.0f) {
             h.hitStop -= dt;
             if (h.attack.active()) h.attack.held = h.attack.kind == AttackKind::Cast ? (in.castHeld || in.heavyHeld) : in.heavyHeld;
+            combat::queueCombo(h, in);                   // (a press as the hit lands: kept)
             if (h.hitStop > 0.0f) return;
             h.hitStop = 0.0f;
         }
@@ -181,7 +182,7 @@ public:
         // An attack breaks the freeze (the window it was made for)
         if (h.freeze != Human::Freeze::None) {
             h.freezeTimer -= dt;
-            bool attack = (in.attackLight || in.attackHeavy) && h.moveset && h.hasAirAttack;
+            bool attack = h.moveset && ((in.attackLight && h.hasAirAttack) || in.attackHeavy);   // (the plunge: any time)
             if (h.freezeTimer > TIMER_EPSILON && !attack) return;
             releaseFreeze(h);
         }
@@ -240,6 +241,10 @@ public:
                     h.move      = Human::Move::Roll;
                     h.moveTimer = Human::ROLL_TIME;
                     h.moveDir   = glm::vec3(wish.x, 0, wish.y);
+                    // across where it faces: a side hop; else a somersault
+                    const glm::vec2 f = horizontal(h.facing), w = glm::normalize(wish);
+                    const float ahead = glm::dot(w, f), side = glm::dot(w, glm::vec2(-f.y, f.x));
+                    h.dodgeSide = std::abs(side) > std::abs(ahead) * 1.2f ? (side > 0.0f ? 1 : -1) : 0;
                 } else {
                     // Standing still → hop straight back
                     glm::vec2 back = -horizontal(h.facing);
@@ -309,10 +314,13 @@ public:
             }
         } else if (h.move == Human::Move::Roll ||
             h.move == Human::Move::Backstep) {
-            // Committed: fixed speed, fixed direction
-            float moveSpeed = (h.move == Human::Move::Roll)
-                ? Human::ROLL_DISTANCE     / Human::ROLL_TIME
-                : Human::BACKSTEP_DISTANCE / Human::BACKSTEP_TIME;
+            // Committed: fixed direction and distance. A roll bursts
+            // off and eases out (the same distance on average)
+            float moveSpeed = Human::BACKSTEP_DISTANCE / Human::BACKSTEP_TIME;
+            if (h.move == Human::Move::Roll) {
+                const float u = std::clamp(1.0f - h.moveTimer / Human::ROLL_TIME, 0.0f, 1.0f);
+                moveSpeed = Human::ROLL_DISTANCE / Human::ROLL_TIME * (Human::ROLL_EASE + 1.0f) * std::pow(1.0f - u, Human::ROLL_EASE);
+            }
             vh = glm::vec2(h.moveDir.x, h.moveDir.z) * moveSpeed;
 
         } else if (h.grounded) {
@@ -344,7 +352,7 @@ public:
         if (h.attack.kind == AttackKind::AirLight && h.attack.t < h.attack.def().activeEnd + 0.05f)
             gravity *= combat::LURCH_GRAVITY;                   // the lurch carries
         if (h.hitstun > 0.0f && !h.grounded && h.velocity.y < 12.0f && h.react != React::Slam)
-            gravity *= combat::JUGGLE_GRAVITY;                  // knocked into the air: it hangs (juggles)
+            gravity *= combat::juggleGravity(h.juggles);        // knocked into the air: it hangs (less, the longer the juggle)
         if (h.attack.kind == AttackKind::AirHeavy && !h.attack.landed) {
             gravity = 0.0f;
             plunge = h.attack.plunging;

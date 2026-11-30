@@ -363,6 +363,28 @@ def watering_can():
     m.write("watering_can", "Watering can: waters farm plots, filled at water or a well (world/Farms.h)")
 
 
+def fishing_rod():
+    """The fishing rod (items.toml fishing_rod; game/Fishing.h): a cork
+    grip in the fist, a small reel hanging under it, then a long thin
+    blank tapering to a bright tip, with a few line guides along it. The
+    line leaves the tip (main.cpp draws it). (Claude, 2026-11-29)"""
+    m = Model("Fishing rod: cork grip, a reel, a long tapering blank", grip_back=4)
+    CORK, BLANK = 13, 14
+    m.palette[CORK] = (176, 140, 96)
+    m.palette[BLANK] = (70, 52, 36)
+    m.rod(0, 9, 1.0, CORK)                       # the grip
+    for i in range(3, 7):                        # the reel: a drum under the grip
+        for j in range(-3, 1):
+            for k in range(-1, 4):
+                if (j - (CJ - 4.0)) ** 2 + (k - CK) ** 2 <= 4.2:
+                    m.put(i, round(j + CJ - 3.5), k, IRON)
+    m.rod(10, 134, 0.8, BLANK, r_end=0.2)        # the blank, tapering (a 6-foot rod)
+    for i in (30, 58, 84, 106, 124):             # line guides, under the blank
+        m.put(i, round(CJ - 1), round(CK), BRIGHT)
+    m.rod(135, 137, 0.35, BRIGHT)                # the tip
+    m.write("fishing_rod", "Fishing rod: cast, wait for a bite, reel it in (game/Fishing.h)")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     pickaxe("wooden_pickaxe", DARKWOOD, DARKWOOD, "Wooden pickaxe")
@@ -380,6 +402,7 @@ if __name__ == "__main__":
     greatsword()
     grappling_hook()
     watering_can()
+    fishing_rod()
     for name, gem in [("dev_wand", (90, 200, 255)), ("dev_fill", (90, 220, 120)), ("dev_replace", (240, 200, 70)),
                       ("dev_brush", (230, 120, 220)), ("dev_copy", (120, 150, 255)), ("dev_paste", (150, 120, 255)),
                       ("dev_explode", (255, 110, 60)), ("dev_breaker", (220, 70, 70)), ("dev_cube", (240, 240, 240)),

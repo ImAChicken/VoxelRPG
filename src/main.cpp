@@ -66,6 +66,10 @@
 #include "ui/MainMenuScreen.h"
 #include "ui/PauseMenuScreen.h"
 #include "ui/HudScreen.h"
+#include "ui/FishingView.h"
+#include "ui/ComboView.h"
+#include "game/Fishing.h"
+#include "worldgen/IslandGenerator.h"
 #include "ui/DevMenuScreen.h"
 #include "ui/ConsoleScreen.h"
 #include "ui/ControlsScreen.h"
@@ -287,6 +291,7 @@ int main() {
     economy::gRules.load();                          // village_economy.toml
     gMovesets.load("data/registry/movesets.toml");
     gSpells.load();
+    fishing::gFish.load();                          // fish.toml (game/Fishing.h)
     gHeldModels.loadDir("data/models/held");
     gFactions.load("data/registry/factions.toml");
 
@@ -450,6 +455,12 @@ int main() {
     // the player's hands (break / place / use tool).
     DevTools          dev;
     PlayerInteraction hands;
+    // ── Fishing (game/Fishing.h): the rod in hand, its view ──
+    fishing::Rod rod;
+    FishingView fishView;
+    ComboView comboView;                    // the combo so far, the move, what's next (ui/ComboView.h)
+    glm::vec3 rodTip(0.0f);                 // where the line leaves the rod (world), this frame
+    glm::vec2 reelMouse(0.0f);              // the mouse as a stick in the reel window
     // its edits make their sounds (breaking, placing, doors …: audio/SoundDirector.h)
     hands.onRequest = [](const WorldRequest& q, uint16_t before, uint16_t placed) { sound::gSounds.onRequest(q, before, placed); };
     BuildTool         build;       // the Builder's Hammer
@@ -579,6 +590,130 @@ int main() {
     // the other players and NPCs, as Npcs that never think, moved
     // from the server's snapshots.
     std::unique_ptr<ClientWorld> remote;
+
+    // ── Fishing (game/Fishing.h) ──────────────────────────
+    // Which water the bobber is in: by the island's biome; elsewhere
+    // (a river through plains, a classic world) by how much of the
+    // surface round it is water
+    auto fishWaterKind = [&](glm::vec3 at) -> std::string {
+        if (dynamic_cast<const SkyGenerator*>(here->gen.get())) return "pool";
+        const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
+        std::string byBiome;
+        {
+            using namespace island;
+            switch (here->gen->column(c.x, c.z).eco) {
+            case DeepOcean: case Ocean: case Shallows: case RockyShallows: case Beach: case SeaCliffs: case MarshBeach: byBiome = "sea"; break;
+            case SwampShallows: case Swamp: case Marsh: case SwampBeach: case SwampRiver: byBiome = "swamp"; break;
+            case MountainRiver: case LowlandRiver: case Delta: case RiverFork: byBiome = "river"; break;
+            case MountainLake: case LowMountainLake: case PlainsLake: case ForestLake: byBiome = "lake"; break;
+            case HotSpring: byBiome = "spring"; break;
+            default: break;
+            }
+        }
+        int water = 0, all = 0;
+        for (int dz = -16; dz <= 16; dz += 2)
+            for (int dx = -16; dx <= 16; dx += 2) {
+                all++;
+                if (here->editor->typeAt(c + glm::ivec3(dx, 0, dz)) == BLOCK_WATER) water++;
+            }
+        const float share = all ? (float)water / (float)all : 0.0f;
+        const bool island = dynamic_cast<const IslandGenerator*>(here->gen.get()) != nullptr;
+        if (!island && byBiome.empty() && share > 0.92f) return "sea";
+        return fishing::waterKindFor(byBiome, c.y + 1, island ? IslandGenerator::SEA_LEVEL : -1, share);
+    };
+    // Where the line leaves the rod: its tip, from the hand as the
+    // body is posed (else in front of the eyes)
+    auto rodTipNow = [&]() -> glm::vec3 {
+        hitshape::Posed ph;
+        if (here->sim.bodyPoses().posed(player.uuid, ph) && ph.held && ph.model && ph.now && !ph.held->hitBoxes.empty()) {
+            const HeldModelDef& hm = *ph.held;
+            glm::mat4 F(1.0f);
+            F[0] = glm::vec4(hm.along, 0.0f); F[1] = glm::vec4(hm.edge, 0.0f); F[2] = glm::vec4(hm.across, 0.0f);
+            F[3] = glm::vec4(heldGrip(*ph.model), 1.0f);
+            glm::vec3 tip(-1e9f);
+            for (const auto& b : hm.hitBoxes)
+                if (b.second.x > tip.x) tip = glm::vec3(b.second.x, (b.first.y + b.second.y) * 0.5f, (b.first.z + b.second.z) * 0.5f);
+            return glm::vec3((*ph.now)[B_WRIST_R] * F * glm::vec4(tip, 1.0f));
+        }
+        return player.position + glm::vec3(0.0f, player.eyeHeight, 0.0f) + camera.front * 4.0f;
+    };
+    uint32_t fishSound = 1;
+    auto fishSfx = [&](sfx::Kind k, glm::vec3 at, float gain, float size) {
+        sound::PlayDesc d; d.pos = at; d.gain = gain;
+        sound::gAudio.play(sound::gSfx.get(k, sound::MaterialTable::nameFor(BLOCK_WATER), fishSound++, size), d);
+    };
+    // One frame with the rod in hand
+    auto fishingFrame = [&](float dt) {
+        fishing::World w;
+        w.water = [&](glm::ivec3 c) { return here->editor->typeAt(c) == BLOCK_WATER; };
+        w.solid = [&](glm::ivec3 c) { return here->physics->solidAt(c.x, c.y, c.z); };
+        w.kind  = fishWaterKind;
+        w.night = SkyState::at(here->sim.day.time).night > 0.5f;
+        // the stick: the controller's left stick, WASD, or the mouse
+        glm::vec2 stick(0.0f);
+        glm::vec2 padS = gInput.padMove();
+        if (glm::length(padS) > 0.35f) stick = glm::vec2(padS.x, -padS.y);
+        else {
+            glm::vec2 k(0.0f);
+            if (gInput.isHeld(InputAction::MoveForward)) k.y -= 1.0f;
+            if (gInput.isHeld(InputAction::MoveBackward)) k.y += 1.0f;
+            if (gInput.isHeld(InputAction::StrafeLeft)) k.x -= 1.0f;
+            if (gInput.isHeld(InputAction::StrafeRight)) k.x += 1.0f;
+            stick = glm::length(k) > 0.0f ? glm::normalize(k) : reelMouse;
+        }
+        // (the menu's buttons are the HUD's; the reel's button is use)
+        const bool menus = talkingTo != 0 || portals.menuOpen;
+        const bool press = !menus && gInput.isPressed(InputAction::UseRight);
+        const bool hold  = !menus && gInput.isHeld(InputAction::UseRight);
+        rodTip = rodTipNow();
+        using E = fishing::Event;
+        const E ev = rod.update(dt, press, hold, rodTip, camera.front, stick, w,
+                                gSettings.fishingRelaxed != 0, gSettings.fishingEighths != 0);
+        auto give = [&](const fishing::Catch* c, bool fish) {
+            uint16_t id = c ? gItems.find(c->item) : 0;
+            const ItemDef& d = gItems.get(id);
+            const std::string name = id ? d.displayName : std::string("something");
+            if (id && player.activeInventory().add(id, 1) > 0) say("no room for the " + name + ": it slipped back in");
+            fishView.cardGood = true;
+            fishView.cardTitle = (fish ? "Caught a " : "Pulled up ") + name;
+            if (fish) {
+                char line[96];
+                std::snprintf(line, sizeof(line), "%d in   %s", (int)std::round(rod.size), c ? c->rarity.c_str() : "");
+                fishView.cardLine = line;
+            } else fishView.cardLine = "not a fish";
+        };
+        switch (ev) {
+        case E::Cast:    fishSfx(sfx::Kind::Swing, rodTip, 0.5f, 0.6f); break;
+        case E::Land:    fishSfx(sfx::Kind::Splash, rod.bobber, 0.5f, 0.4f); break;
+        case E::NothingHere: fishSfx(sfx::Kind::Splash, rod.bobber, 0.5f, 0.4f); say("nothing seems to bite here"); break;
+        case E::Clunk:   say("it needs to land in water"); break;
+        case E::Nibble:  fishSfx(sfx::Kind::Splash, rod.bobber, 0.25f, 0.2f); rumble::gRumble.kick(0.05f, 0.15f, 0.08f); break;
+        case E::Bite:    fishSfx(sfx::Kind::Splash, rod.bobber, 1.0f, 0.9f); rumble::gRumble.kick(0.5f, 0.9f, 0.35f);
+                         gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 1.0f, 1.0f); break;
+        case E::Missed:  say("it got off the hook"); break;
+        case E::Hooked:  rumble::gRumble.kick(0.3f, 0.5f, 0.2f); fishView.cardTitle.clear(); break;
+        case E::Caught:  fishSfx(sfx::Kind::Splash, rod.bobber, 0.9f, 0.8f); gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 1.5f, 1.0f); rumble::gRumble.kick(0.4f, 0.6f, 0.3f); give(rod.hooked, true); break;
+        case E::Junk:    fishSfx(sfx::Kind::Splash, rod.bobber, 0.6f, 0.5f); give(rod.hooked, false); break;
+        case E::Escaped: fishView.cardGood = false; fishView.cardTitle = "It got away"; fishView.cardLine = "the line went slack"; break;
+        default: break;
+        }
+        // the body: the cast, waiting, reeling (UAL2's fishing clips)
+        using P = fishing::Rod::Phase;
+        static int cCast = -2, cWait = -2, cReel = -2, cFail = -2;
+        if (cCast == -2) { cCast = gAnims.find("Fish_Cast"); cWait = gAnims.find("Fish_Cast_Idle_Loop"); cReel = gAnims.find("Fish_Reel"); cFail = gAnims.find("Fish_Reel_Failed"); }
+        auto clipLen = [&](int c) { return c >= 0 ? gAnims.info(c).duration : 1.0f; };
+        int clip = -1; float at = 0.0f;
+        switch (rod.phase) {
+        case P::Winding: clip = cCast; at = rod.wind * 0.6f; break;
+        case P::Flying:  clip = cCast; at = std::min(clipLen(cCast), 0.6f + rod.t); break;
+        case P::Waiting: case P::Bite: clip = cWait; at = std::fmod(rod.t, std::max(0.1f, clipLen(cWait))); break;
+        case P::Reeling: clip = cReel; at = std::fmod(rod.t, std::max(0.1f, clipLen(cReel))); break;
+        case P::Done:    clip = rod.caught ? cWait : cFail; at = rod.caught ? 0.0f : std::min(rod.t, clipLen(cFail)); break;
+        default: break;
+        }
+        player.activityClip = clip;
+        player.activityTime = at;
+    };
     std::string joinedAddress, joinedName;     // the server joined (to join again after a portal: ClientWorld::travel)
     uint32_t remoteBox = 0;                   // a chest open on a server (Msg::Container), its items as last sent
     bool remoteBoxOpen = false;
@@ -2237,6 +2372,27 @@ int main() {
             }
         }
 
+        // The fishing line and bobber (game/Fishing.h): from the rod's
+        // tip, sagging while it waits, drawn taut while it's reeled
+        if (gState == GameState::Playing && rod.active() && rod.phase != fishing::Rod::Phase::Winding) {
+            glm::mat4 vp = glm::perspective(glm::radians(Camera::FOV_DEG), aspect, Camera::NEAR_PLANE, Camera::FAR_PLANE) * glr->getViewMatrix();
+            const glm::vec3 a = rodTip, b = rod.bobber;
+            const float dist = glm::length(b - a);
+            const float sag = dist * (rod.reeling() || rod.phase == fishing::Rod::Phase::Bite ? 0.02f : 0.10f);
+            glm::vec3 prev = a;
+            for (int i = 1; i <= 12; i++) {
+                float u = i / 12.0f;
+                glm::vec3 p = glm::mix(a, b, u) - glm::vec3(0.0f, sag * 4.0f * u * (1.0f - u), 0.0f);
+                blobs.beam(vp, prev, p, 0.06f, glm::vec3(0.86f, 0.86f, 0.82f));
+                prev = p;
+            }
+            if (rod.phase != fishing::Rod::Phase::Done) {
+                glm::vec3 c = b - glm::vec3(0.0f, rod.dip * 0.4f, 0.0f);
+                blobs.draw(vp, c - glm::vec3(0.3f, 0.0f, 0.3f), glm::vec3(0.6f, 0.35f, 0.6f), 0.0f, glm::vec3(0.92f, 0.92f, 0.90f));
+                blobs.draw(vp, c - glm::vec3(0.3f, 0.35f, 0.3f), glm::vec3(0.6f, 0.35f, 0.6f), 0.0f, glm::vec3(0.86f, 0.18f, 0.16f));
+            }
+        }
+
         // The grapple (game/Grapple.h): each rope out, from the body's
         // hand to the hook (flying out while it's thrown); and where
         // yours would catch, outlined
@@ -2697,9 +2853,10 @@ int main() {
                 enterWorld(true, name, 1, GameMode::Dev, WorldType::Flat, 32, -1, TerrainStyle::NoErosion, WorldGenParams(), fo, false);
             }
             changeMode(GameMode::Dev);
-        } else if (w == "newworld") {              // newworld <name> <seed>: a new small island world (survival)
-            std::string name; uint64_t seed = 1; ls >> name >> seed;
-            enterWorld(true, name, seed, GameMode::Survival, WorldType::Classic, 32);
+        } else if (w == "newworld") {              // newworld <name> <seed> [island]: a new world (survival): classic, or an island
+            std::string name, kind; uint64_t seed = 1; ls >> name >> seed >> kind;
+            if (kind == "island") enterWorld(true, name, seed, GameMode::Survival, WorldType::Island, worldSizeFor(WorldType::Island, 0));
+            else enterWorld(true, name, seed, GameMode::Survival, WorldType::Classic, 32);
         } else if (w == "newsky") {                // newsky <name> <seed>: a new Mushroom Islands world (survival)
             std::string name; uint64_t seed = 1; ls >> name >> seed;
             enterWorld(true, name, seed, GameMode::Survival, WorldType::Sky, worldSizeFor(WorldType::Sky, 0));
@@ -2739,10 +2896,54 @@ int main() {
             glm::vec3 d = at - (player.position + glm::vec3(0.0f, player.eyeHeight + raise, 0.0f));   // (from the eyes: a camera behind turns round them)
             if (glm::length(d) > 1e-3f)
                 camera.setLook(glm::degrees(std::atan2(d.z, d.x)), glm::degrees(std::atan2(d.y, glm::length(glm::vec2(d.x, d.z)))));
+        } else if (w == "fishreel") {              // fishreel <fish>: that fish on the line, the reel window open (testing the window)
+            std::string name; ls >> name;
+            const fishing::Catch* c = nullptr;
+            for (const auto& f : fishing::gFish.all) if (f.item == name) c = &f;
+            if (c) {
+                rod.cancel();
+                rod.phase = fishing::Rod::Phase::Waiting; rod.t = 0.0f;
+                rod.bobber = player.position + glm::vec3(camera.front.x, 0.0f, camera.front.z) * 12.0f;
+                rod.surface = rod.bobber.y; rod.kind = "lake";
+                rod.hooked = c; rod.phase = fishing::Rod::Phase::Bite;
+                rod.biteAt = 0.0f;
+            }
+            std::printf("script: fishreel %s %s\n", name.c_str(), c ? "on" : "(no such fish)");
+        } else if (w == "fishnow") {               // fishnow: whatever's on the line bites now (testing)
+            if (rod.phase == fishing::Rod::Phase::Waiting) { rod.biteAt = rod.t + 0.05f; rod.nibblesLeft = 0; }
+        } else if (w == "fishspot") {              // fishspot: stand on the shore nearest the world's middle going east, facing the water
+            // the nearest water to where you stand, in rings outward; then 10 voxels back toward you
+            const glm::ivec2 me(glm::floor(player.position.x), glm::floor(player.position.z));
+            glm::ivec2 found(-1);
+            for (int r = 4; r < 900 && found.x < 0; r += 4)
+                for (int k = 0; k < 64 && found.x < 0; k++) {
+                    float a = k / 64.0f * 6.2831853f;
+                    glm::ivec2 p = me + glm::ivec2(glm::round(glm::vec2(std::cos(a), std::sin(a)) * (float)r));
+                    TerrainColumn c = here->gen->column(p.x, p.y);
+                    if (c.waterLevel > c.ground + 1) found = p;
+                }
+            int gy = 0;
+            if (found.x >= 0) {
+                glm::vec2 d = glm::normalize(glm::vec2(found - me));
+                glm::ivec2 at = found - glm::ivec2(glm::round(d * 6.0f));
+                gy = std::max(here->gen->column(at.x, at.y).ground, here->gen->column(at.x, at.y).waterLevel);
+                player.position = glm::vec3(at.x + 0.5f, gy + 2.0f, at.y + 0.5f); player.resetMotion();
+                camera.position = player.position + glm::vec3(0, player.eyeHeight, 0);
+                camera.setLook(glm::degrees(std::atan2(d.y, d.x)), -12.0f);
+                controller.renderPosition = player.position;
+            }
+            std::printf("script: fishspot water at %d %d, standing %d\n", found.x, found.y, gy);
+        } else if (w == "equip") {                 // equip <item>: into its equipment slot (a weapon: loadout 1's)
+            std::string name; ls >> name;
+            uint16_t id = gItems.find(name);
+            const int slot = id && gItems.get(id).canFight() ? (int)EquipSlot::Weapon1 : -1;   // (-1: wherever it goes)
+            const bool ok = id && player.inventory.equipItem(id, slot);
+            std::printf("equip %s: %s\n", name.c_str(), ok ? "ok" : "no");
         } else if (w == "hold") {                  // hold <item>: the item in hand (the hotbar slot it's in)
             std::string name; ls >> name;
             Inventory& inv = player.activeInventory();
             int slot = inv.find(gItems.find(name));
+            if (slot >= Inventory::HOTBAR) { std::swap(inv.slots[slot], inv.slots[inv.selected]); slot = inv.selected; }   // (from the bag into the hand)
             if (slot >= 0) inv.select(slot);
             std::printf("script: hold %s %s\n", name.c_str(), slot >= 0 ? "ok" : "(not carried)");
         } else if (w == "buildtool") {             // buildtool <foundation|room|wall|pillar|frame|roof|stair|fence|paint|height|remove> [open|door|window|<roof style>|<fence style>|<stair shape>|left|right]: the hammer's Build tab tool
@@ -2791,6 +2992,9 @@ int main() {
             std::string rest; std::getline(ls, rest);
             runCommand(rest.substr(rest.find_first_not_of(' ') == std::string::npos ? 0 : rest.find_first_not_of(' ')));
         } else if (w == "dbg") {
+            std::printf("dbg: attack %s t %.2f chain %d  combo '%s' hits %d launched %d idle %.2f\n",
+                        player.attack.active() && player.attack.d ? player.attack.d->id.c_str() : "-", player.attack.t, player.attack.chain,
+                        player.comboInputs.c_str(), player.comboHits, (int)player.comboLaunched, player.comboIdle);
             std::printf("dbg: at %.1f %.1f %.1f  grapple phase %d anchor %.1f %.1f %.1f  aim %d (%.1f %.1f %.1f) reach %.0f\n", player.position.x, player.position.y, player.position.z,
                         (int)player.grapple.phase, player.grapple.anchor.x, player.grapple.anchor.y, player.grapple.anchor.z, (int)grappleAim.ok, grappleAim.at.x, grappleAim.at.y, grappleAim.at.z, player.grappleReach);
             std::printf("dbg: draws %d (portal views %d)  vertices %d, skipped facing away %d, hidden sections %d\n", lastFrameDraws, portalSectionDrawsShown,
@@ -2814,6 +3018,8 @@ int main() {
                         here->name().c_str(), camera.position.x, camera.position.y, camera.position.z, camera.yaw, camera.pitch,
                         player.position.x, player.position.y, player.position.z,
                         controller.renderPosition.x, controller.renderPosition.y, controller.renderPosition.z, (int)gState, (int)player.mode);
+            std::printf("dbg: fishing phase %d  bobber %.1f %.1f %.1f  water %s  bar %.2f  arc %.2f  fish %.2f  activity clip %d\n", (int)rod.phase,
+                        rod.bobber.x, rod.bobber.y, rod.bobber.z, rod.kind.c_str(), rod.reel.bar, rod.reel.arcA, rod.reel.fishAngle(), player.activityClip);
             std::printf("dbg: combat %d  gate in reach %d  gate menu %d  aim '%s'  grapple '%s'\n", (int)player.combatStance,
                         (int)portals.gateInReach(*here, player, camera.front), (int)portals.menuOpen, hands.aimLabel.c_str(), hud.grappleLabel.c_str());
         } else if (w == "quit") {
@@ -2831,6 +3037,10 @@ int main() {
         // Movement uses a capped delta so one slow frame
         // cannot fling the camera across the map
         float dt = std::min(frameTime, 0.1f);
+        // a test script's fixed step (VOXELRPG_FIXED_DT=<s>): the same
+        // game time a frame however slowly it draws (software GL)
+        static const float fixedDt = std::getenv("VOXELRPG_FIXED_DT") ? (float)std::atof(std::getenv("VOXELRPG_FIXED_DT")) : 0.0f;
+        if (fixedDt > 0.0f) dt = fixedDt;
         Ragdoll::hitPhysics = (Ragdoll::HitPhysics)gSettings.hitPhysics;   // Settings > Hit physics
         // Settings → Glass changed: glass is meshed differently (panes or cubes)
         {
@@ -3056,6 +3266,7 @@ int main() {
                 economy::gRules.load();
                 gMovesets.load("data/registry/movesets.toml");
                 gSpells.load();
+                fishing::gFish.load();
                 gHeldModels.loadDir("data/models/held");
                 gHeldModels.bump();
                 gFactions.load("data/registry/factions.toml");
@@ -3411,6 +3622,10 @@ int main() {
                     camera.processMouse(0.0f, mouseDelta.y);
                     float want = LockOn::yawTo(player.position, locked->position);
                     camera.setLook(LockOn::turnToward(camera.yaw, want, dt), camera.pitch);
+                } else if (rod.reeling()) {
+                    // the reel window takes the mouse: it steers the arc
+                    reelMouse += gInput.getMouseDelta() * 0.04f;
+                    if (glm::length(reelMouse) > 1.0f) reelMouse = glm::normalize(reelMouse);
                 } else {
                     camera.processMouse(
                         mouseDelta.x, mouseDelta.y);
@@ -3511,7 +3726,7 @@ int main() {
                     roofs.cuts = roofCut;
                 }
                 // talking: standing still, hands down (keys and mouse too)
-                if (talkingTo || portals.menuOpen || fadePhase != 0) { bool fly = controller.intent.fly; controller.intent = HumanIntent(); controller.intent.fly = fly; }
+                if (talkingTo || portals.menuOpen || fadePhase != 0 || rod.reeling()) { bool fly = controller.intent.fly; controller.intent = HumanIntent(); controller.intent.fly = fly; }
                 // the grapple (game/Grapple.h): equipped like a spellbook (an
                 // ability slot, a quick option, the off hand: CombatKit);
                 // while one's ready, the aim assist marks what it would
@@ -4095,6 +4310,18 @@ int main() {
                     hands.plans = remote ? nullptr : here->plans.get();
                     if (rules.worldInteraction) hands.update(player, *here->editor, dev, *here->structs, build, dt);
                     else hands.interactOnly(player, *here->editor, *here->structs);
+                    // ── Fishing (game/Fishing.h): the rod in hand ──
+                    {
+                        const ItemDef& inHand = player.activeInventory().heldDef();
+                        const bool rodHeld = inHand.tool == ToolKind::FishingRod && rules.worldInteraction && !remote && !player.dead();
+                        if (!rodHeld) {
+                            if (rod.active()) rod.cancel();
+                            if (inHand.tool == ToolKind::FishingRod && remote && gInput.isPressed(InputAction::UseRight)) say("fishing isn't on servers yet");
+                        } else {
+                            fishingFrame(dt);
+                        }
+                        if (!rod.active()) { player.activityClip = -1; reelMouse = glm::vec2(0.0f); }
+                    }
                     // the portal gun (game/PortalGun.h): ends on walls or standing on the ground
                     if (!remote && player.mode != GameMode::Survival && player.activeInventory().heldDef().devTool == DevToolKind::Portal) {
                         for (int which : { 0, 1 }) {
@@ -4186,6 +4413,9 @@ int main() {
             drawWorld();
             hud.draw(*gRenderer->getUIRenderer(),
                      player, controller, hands, dev);
+            fishView.draw(*gRenderer->getUIRenderer(), rod, gInput.padLastUsed());
+            comboView.tick(dt);
+            if (rules.hasBody && !player.dead()) comboView.draw(*gRenderer->getUIRenderer(), player, gSettings.comboDisplay);
             hud.drawFade(*gRenderer->getUIRenderer());
             console.update(dt);
             console.draw(*gRenderer->getUIRenderer());

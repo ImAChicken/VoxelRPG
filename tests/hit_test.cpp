@@ -11,6 +11,7 @@
 #include "game/LockOn.h"
 #include "render/Particles.h"
 #include <cstdio>
+#include <cstdlib>
 
 using namespace testworld;
 
@@ -75,6 +76,56 @@ int main() {
         size_t total = 0;
         if (sw) for (auto& b : sw->hitBoxes) { glm::vec3 e = (b.second - b.first) / sw->voxel; total += (size_t)std::lround(e.x * e.y * e.z); }
         check(sw && total == sw->voxels.size(), "and nothing else (" + std::to_string(total) + " voxels)");
+    }
+
+    // STRIKE_PROFILE=ClipA,ClipB: where in each clip the sword's tip
+    // moves fastest (for marking 'strike' in anim_map.toml): the peak
+    // and the stretch above half of it, as fractions of the clip
+    if (const char* list = std::getenv("STRIKE_PROFILE")) {
+        CharacterModel model = CharacterModel::build(Appearance{});
+        const HeldModelDef* hm = gHeldModels.find("sword");
+        std::string all = list;
+        size_t at = 0;
+        while (hm && at <= all.size()) {
+            size_t comma = all.find(',', at);
+            std::string name = all.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+            at = comma == std::string::npos ? all.size() + 1 : comma + 1;
+            int c = gAnims.find(name);
+            if (c < 0) { std::printf("    %s: no such clip\n", name.c_str()); continue; }
+            const float dur = gAnims.info(c).duration;
+            std::vector<float> v; glm::vec3 last(0.0f); bool have = false;
+            const int N = 200;
+            for (int i = 0; i <= N; i++) {
+                Pose p; p.bodyYaw = -90.0f;
+                gAnims.sample(c, dur * i / N, model, p.rot, p.rootOffset);
+                std::array<glm::mat4, BONE_COUNT> M;
+                worldBoneMatrices(model, p, glm::vec3(0.0f), M);
+                std::vector<hitshape::OBB> wb;
+                hitshape::weaponBoxes(*hm, model, M[B_WRIST_R] * hm->turn(model, p.heldTurn), wb);
+                glm::vec3 tip(0.0f); float far = -1.0f;
+                for (auto& o : wb) { glm::vec3 cc[8]; hitshape::corners(o, cc);
+                    for (auto& x : cc) { float d = glm::length(x - glm::vec3(M[B_WRIST_R][3])); if (d > far) { far = d; tip = x; } } }
+                if (std::getenv("STRIKE_PATH") && i % 10 == 0) { glm::vec3 w3(M[B_WRIST_R][3]); glm::vec3 hd(M[B_HEAD][3]); std::printf("      %.2f tip (%5.1f %5.1f %5.1f) wrist (%5.1f %5.1f %5.1f) head (%5.1f %5.1f %5.1f)\n", (float)i / N, tip.x, tip.y, tip.z, w3.x, w3.y, w3.z, hd.x, hd.y, hd.z); }
+                v.push_back(have ? glm::length(tip - last) / (dur / N) : 0.0f);
+                last = tip; have = true;
+            }
+            int pk = 1; for (int i = 1; i <= N; i++) if (v[i] > v[pk]) pk = i;
+            int lo = pk, hi = pk;
+            while (lo > 1 && v[lo - 1] > v[pk] * 0.5f) lo--;
+            while (hi < N && v[hi + 1] > v[pk] * 0.5f) hi++;
+            std::printf("    %-26s %.2f s  peak %.2f (%.0f vox/s)  strike [%.2f, %.2f]\n", name.c_str(), dur,
+                        (float)pk / N, v[pk], (float)lo / N, (float)hi / N);
+            if (std::getenv("STRIKE_BINS")) {      // the speed in 20 bins (median of each)
+                std::printf("      ");
+                for (int b = 0; b < 20; b++) {
+                    std::vector<float> w(v.begin() + 1 + b * N / 20, v.begin() + 1 + (b + 1) * N / 20);
+                    std::nth_element(w.begin(), w.begin() + w.size() / 2, w.end());
+                    std::printf("%4.0f", w[w.size() / 2]);
+                }
+                std::printf("\n");
+            }
+        }
+        return 0;
     }
 
     std::printf("strike marks (anim_map.toml)\n");
@@ -199,6 +250,43 @@ int main() {
         check(th && th->thrust && gAnimMap.attackClip("spear_thrust") >= 0, "spear thrusts turn the spear and play Punch_Cross");
     }
 
+    std::printf("rolls: a side hop across the facing, a somersault along it (Eddie: the roll was awkward)\n");
+    {
+        auto roll = [](glm::vec2 dir, int& side, float& early, float& late) {
+            World w;
+            glm::vec3 at(64.5f, (float)GROUND, 64.5f);
+            Player& p = w.player(at);
+            p.facing = glm::vec3(0, 0, -1);
+            w.run(0.4f);
+            glm::vec3 from = p.position;
+            side = 9; early = late = 0.0f;
+            for (int i = 0; i < 60; i++) {
+                HumanIntent in; in.move = i < 3 ? dir : glm::vec2(0.0f); in.dodge = i == 0;
+                w.sim.setIntent(p.uuid, in);
+                p.facing = glm::vec3(0, 0, -1);
+                glm::vec3 was = p.position;
+                w.sim.step(DT);
+                if (p.move == Human::Move::Roll) side = p.dodgeSide;
+                const float sp = glm::length(glm::vec2(p.position.x - was.x, p.position.z - was.z)) / DT;
+                if (i == 2) early = sp;
+                if (i == (int)(Human::ROLL_TIME / DT) - 3) late = sp;
+            }
+            return glm::length(glm::vec2(p.position.x - from.x, p.position.z - from.z));
+        };
+        int side; float early, late;
+        float d = roll({1, 0}, side, early, late);
+        check(side == 1, "a roll to the right of the facing: the right hop (" + std::to_string(side) + ")");
+        check(std::fabs(d - Human::ROLL_DISTANCE) < 4.0f, "it goes the roll's distance (" + std::to_string(d) + ")");
+        check(early > late * 2.0f, "bursting off, easing out (" + std::to_string(early) + " then " + std::to_string(late) + " vox/s)");
+        roll({-1, 0}, side, early, late);
+        check(side == -1, "to the left: the left hop");
+        d = roll({0, 1}, side, early, late);
+        check(side == 0 && std::fabs(d - Human::ROLL_DISTANCE) < 4.0f, "backward: a somersault (the body turns into it)");
+        roll({0, -1}, side, early, late);
+        check(side == 0, "forward: a somersault");
+        check(gAnimMap.dodgeLeft >= 0 && gAnimMap.dodgeRight >= 0 && gAnimMap.rollSpan[1] < 0.7f, "the hops and the roll's span are mapped");
+    }
+
     std::printf("feel: the step, hit-stop, charge (Simulation::aimAttacks, VoxelPhysics, CombatHits)\n");
     {
         // a light swing at nothing carries the body forward its step
@@ -247,7 +335,8 @@ int main() {
 
     std::printf("reactions in the world (launch, hitstun, walls, slow-mo)\n");
     {
-        // the sword's heavy launches a plain body; it hangs, lands, recovers
+        // the sword's Rising Cut (Slash, then heavy) launches a plain
+        // body; it hangs, lands, recovers
         World w;
         glm::vec3 at(64.5f, (float)GROUND, 64.5f);
         Player& p = w.player(at);
@@ -258,9 +347,10 @@ int main() {
         d.health = d.maxHealth = 1000.0f;
         w.run(0.4f);
         w.sim.takeEvents();
-        float top = 0.0f; bool stuckInAir = false, launched = false;
+        float top = 0.0f; bool stuckInAir = false, launched = false, rising = false;
         for (int i = 0; i < 60 * 4; i++) {
-            HumanIntent in; in.attackHeavy = i == 0;
+            HumanIntent in; in.attackLight = i == 0; in.attackHeavy = i == 14;   // (in the Slash's swing: queued)
+            if (p.attack.active() && p.attack.def().id == "sword_rising") rising = true;
             w.sim.setIntent(p.uuid, in);
             p.facing = glm::vec3(0, 0, -1);
             w.sim.step(DT);
@@ -268,7 +358,8 @@ int main() {
             top = std::max(top, d.position.y - (float)GROUND);
             if (d.position.y > GROUND + 3.0f && d.stunned()) stuckInAir = true;
         }
-        check(launched, "the heavy's hit says it launched");
+        check(rising, "Slash, then heavy: the chain branches into the Rising Cut");
+        check(launched, "the Rising Cut's hit says it launched");
         check(top > 8.0f, "the body goes up (" + std::to_string(top) + " voxels)");
         check(stuckInAir, "stuck reeling while in the air");
         check(d.grounded && !d.stunned(), "then lands and gets its control back");

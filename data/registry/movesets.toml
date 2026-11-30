@@ -137,39 +137,51 @@ armor_from = 0.30
 [[moveset]]
 id = "sword"
 ref_weight = 1.5
-light = ["sword_light1", "sword_light2"]
+# Branching combos (Eddie, 2026-11-29), on UAL2's split sword clips
+# (anim_map.toml; Light_A and Heavy_A lean past anyone close, so
+# they're left out). Light: Slash, Cross Cut, Sweeping Cut, round again.
+# Heavy after a light: Slash > Rising Cut (launches: jump after it),
+# Cross Cut > Cleave, Sweeping Cut > Crushing Blow (knocks down).
+# Heavy from a stand: Heavy Slash (charges) > Cleave > Crushing Blow.
+# In the air: Air Slash > Air Cross, either > Plunge.
+light = ["sword_light1", "sword_light2", "sword_light3"]
 heavy = "sword_heavy"
 air_light = "sword_air_light"
 air_heavy = "sword_plunge"
 
 [[attack]]
 id = "sword_light1"
+display = "Slash"
+desc = "A quick cut. Light carries on into the next; heavy launches."
 pose = "sword_light1"
-duration = 0.60
-active = [0.20, 0.32]
+duration = 0.80
+active = [0.17, 0.26]
 damage = 1.0
 poise = 10
-stamina = 15
+stamina = 14
 reach = 10
 arc = [-70, 60]
 band = [3, 16]
 knock = 14
 lift = 0.15
 lunge = 12
-lunge_time = [0.08, 0.32]
-step = 8               # root motion: voxels over lunge_time (was lunge = speed)
-combo_from = 0.40
-cancel_from = 0.38
+lunge_time = [0.04, 0.26]
+step = 5
+combo_from = 0.30
+cancel_from = 0.30
+next_light = "sword_light2"
+next_heavy = "sword_rising"
 
 [[attack]]
 id = "sword_light2"
+display = "Cross Cut"
+desc = "Back across. Light: the sweep; heavy: a cleave."
 pose = "sword_light2"
-duration = 0.58
+duration = 0.62
 active = [0.16, 0.28]
-react = "stumble"          # the combo's last hit drives it back
 damage = 1.0
 poise = 10
-stamina = 15
+stamina = 14
 reach = 10
 arc = [60, -70]
 band = [3, 16]
@@ -177,37 +189,136 @@ knock = 14
 lift = 0.15
 lunge = 12
 lunge_time = [0.04, 0.28]
-step = 8               # root motion: voxels over lunge_time (was lunge = speed)
-combo_from = 0.38
-cancel_from = 0.36
+step = 6
+combo_from = 0.30
+cancel_from = 0.30
+next_light = "sword_light3"
+next_heavy = "sword_cleave"
+
+[[attack]]
+id = "sword_light3"
+display = "Sweeping Cut"
+desc = "A wide finishing sweep that drives them back. Heavy: a crushing blow."
+pose = "sword_light2"
+duration = 1.15
+active = [0.36, 0.50]
+react = "stumble"
+damage = 1.3
+poise = 16
+stamina = 18
+reach = 11
+arc = [-80, 70]
+band = [3, 16]
+knock = 20
+lift = 0.15
+lunge = 14
+lunge_time = [0.10, 0.50]
+step = 10
+combo_from = 0.55
+cancel_from = 0.55
+next_heavy = "sword_crush"
 
 [[attack]]
 id = "sword_heavy"
+display = "Heavy Slash"
+desc = "An overhead chop. Hold to charge; heavy again: a cleave."
 pose = "sword_heavy"
 duration = 1.10
 active = [0.52, 0.66]
-react = "launch"           # throws it up: hit it again in the air (air lights keep it up)
-damage = 2.2
-poise = 30
-stamina = 28
+react = "stumble"
+damage = 2.0
+poise = 28
+stamina = 26
+reach = 11
+arc = [-30, 30]
+band = [0, 18]
+knock = 24
+lift = 0.25
+lunge = 16
+lunge_time = [0.40, 0.66]
+step = 16
+charge = [0.40, 1.0]       # held: the wind-up waits here, up to that many s
+combo_from = 0.72
+cancel_from = 0.90
+armor_from = 0.20
+next_heavy = "sword_cleave"
+
+[[attack]]
+id = "sword_rising"
+display = "Rising Cut"
+desc = "An upward cut that throws them into the air. Jump after it and keep hitting."
+pose = "sword_heavy"
+duration = 0.85
+active = [0.14, 0.31]
+react = "launch"
+damage = 1.2
+poise = 16
+stamina = 18
+reach = 10
+arc = [-25, 25]
+band = [0, 18]
+knock = 22
+lift = 0.85
+lunge = 10
+lunge_time = [0.02, 0.20]
+step = 6
+cancel_from = 0.32         # (a jump cancels it from here: follow them up)
+armor_from = 0.05
+
+[[attack]]
+id = "sword_cleave"
+display = "Cleave"
+desc = "A heavy downward cut. Heavy again: a crushing blow."
+pose = "sword_heavy"
+duration = 1.10
+active = [0.33, 0.43]
+react = "stumble"
+damage = 1.9
+poise = 26
+stamina = 24
 reach = 11
 arc = [-20, 20]
 band = [0, 18]
-knock = 24
-lift = 0.30
-knockdown = false          # a poise break only staggers (it reacts anyway)
-lunge = 16
-lunge_time = [0.40, 0.66]
-step = 16               # root motion: voxels over lunge_time (was lunge = speed)
-charge = [0.40, 1.0]       # held: the wind-up waits here, up to that many s
+knock = 26
+lift = 0.20
+lunge = 14
+lunge_time = [0.12, 0.43]
+step = 12
+combo_from = 0.48
 cancel_from = 0.80
-armor_from = 0.25
+armor_from = 0.15
+next_heavy = "sword_crush"
+
+[[attack]]
+id = "sword_crush"
+display = "Crushing Blow"
+desc = "The finisher: knocks them off their feet."
+pose = "sword_heavy"
+duration = 1.20
+active = [0.40, 0.56]
+react = "knockdown"
+damage = 2.6
+poise = 42
+stamina = 30
+reach = 11
+arc = [-20, 20]
+band = [0, 18]
+knock = 32
+lift = 0.35
+knockdown = true
+lunge = 16
+lunge_time = [0.20, 0.56]
+step = 14
+cancel_from = 0.95
+armor_from = 0.10
 
 [[attack]]
 id = "sword_air_light"
+display = "Air Slash"
+desc = "In the air. Light again: Air Cross; heavy: plunge."
 pose = "sword_air_light"
-duration = 0.55
-active = [0.08, 0.26]
+duration = 0.62
+active = [0.17, 0.28]
 damage = 1.1
 poise = 15
 stamina = 16
@@ -216,10 +327,34 @@ arc = [-80, 80]
 band = [-4, 14]
 knock = 20
 lift = 0.20
+combo_from = 0.30
 cancel_from = 0.45
+next_light = "sword_air_light2"
+next_heavy = "sword_plunge"
+
+[[attack]]
+id = "sword_air_light2"
+display = "Air Cross"
+desc = "The second cut in the air. Heavy: plunge."
+pose = "sword_air_light"
+duration = 0.72
+active = [0.21, 0.36]
+damage = 1.2
+poise = 16
+stamina = 16
+reach = 10
+arc = [80, -80]
+band = [-4, 14]
+knock = 22
+lift = 0.25
+combo_from = 0.40
+cancel_from = 0.55
+next_heavy = "sword_plunge"
 
 [[attack]]
 id = "sword_plunge"
+display = "Plunge"
+desc = "Drop and slam the ground around you."
 pose = "sword_plunge"
 duration = 0.85
 active = [0.20, 0.30]

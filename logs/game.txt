@@ -1,17 +1,17 @@
-Starting VoxelRPG... (2026-11-28 23:45:39, network version 12)
+Starting VoxelRPG... (2026-11-29 19:26:00, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
-Item registry: 200 items (blocks + data/registry/items.toml)
-Movesets: 8 (27 attacks) from data/registry/movesets.toml
+Item registry: 221 items (blocks + data/registry/items.toml)
+Movesets: 8 (32 attacks) from data/registry/movesets.toml
 Spells: 17 from data/registry/spells.toml
-Held models: 34 from data/models/held
+Held models: 35 from data/models/held
 Factions: 7 from data/registry/factions.toml
 Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
 Loot tables: 10
 NPC types: 13, looks: 7
 Dungeons: 1 from data/registry/portals.toml
-Animations: 85 clips in 2 pack(s)
+Animations: 253 clips in 2 pack(s)
 Monster models: 4 from data/models/monsters
 Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
 Structure registry: 205 types from data/registry/structures.toml
@@ -28,31 +28,127 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Creating world: testvillage seed=42
+Loading world: testvillage
 Island world, 96 x 96 chunks
 Canyon mesa: 174 cells around 5312 8128, village placed
 River banks: 363 dips became ponds, 154 built up
-Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 2698 ms (guided rivers)
+Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 204 ms (guided rivers, from the saved bake)
 VoxelPhysics initialized
+2 NPCs loaded
 Shaders loaded OK
+welcome back
 Game mode: Survival
 World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-Game mode: Spectator
-village2 41 (birch_lodge): 6 x 6 chunks at 3072 3456, 4 landmarks (0 not joined), 12 road cells, 47 plots (14 with homes), 5 farms (59 plots planted), a storehouse stocked, 15 homes, 1 landmark buildings, 15 paths, 47 lanterns, 25 trees cleared (46 kept) and 386 bushes, logs and stones, 257164 columns smoothed, 0 skipped; steepest road 1 in 3.2
-its work: no bakery, an inn, 5 farms
-Game mode: Test Play
-Game mode: Survival
-Saved 41 chunks
+enemy killed
+enemy killed
+You died
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+Saved 4 chunks
 Save committed: saves/testvillage
 world saved
 enemy killed
 enemy killed
+enemy killed
+Saved 4 chunks
+Save committed: saves/testvillage
+world saved
+You died
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+Save committed: saves/testvillage
+world saved
+You rest by the Bed. You'll come back here.
+you were parried
+enemy killed
+enemy killed
+You died
+You'll come back by this portal.
+The gate opens onto the Undead Crypt. Walk through. (60:00)
+VoxelPhysics initialized
+opened testvillage/instances/crypt-3754c1
+Shaders loaded OK
+through to testvillage/instances/crypt-3754c1
+enemy killed
+Saved 3 chunks
+Save committed: saves/testvillage/instances/crypt-3754c1
+Saved 2 chunks
+Save committed: saves/testvillage
+world saved
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+You died
+through to testvillage
+enemy killed
+enemy killed
+enemy killed
+closing testvillage/instances/crypt-3754c1 (nobody there)
+Save committed: saves/testvillage/instances/crypt-3754c1
+Saved 5 chunks
+Save committed: saves/testvillage
+world saved
 you were parried
 You died
-Saved 3 chunks
+you were parried
+Saved 4 chunks
 Save committed: saves/testvillage
 world saved
-Saved 2 chunks
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+VoxelPhysics initialized
+village built at 2624 200 5312: Plains hamlet: 8 buildings, 6 villagers, 2 guards (8 lots, 4 roads)
+a village: Plains hamlet: 8 buildings, 6 villagers, 2 guards
+Saved 6 chunks
+Save committed: saves/testvillage
+world saved
+You died
+You died
+enemy killed
+enemy killed
+Saved 7 chunks
+Save committed: saves/testvillage
+world saved
+enemy killed
+You died
+VoxelPhysics initialized
+6 NPCs loaded
+opened testvillage/instances/crypt-3754c1
+through to testvillage/instances/crypt-3754c1
+enemy killed
+enemy killed
+You died
+through to testvillage
+You'll come back by this portal.
+The Undead Crypt is closed. The gate goes dark.
+The gate opens onto the Undead Crypt. Walk through. (60:00)
+VoxelPhysics initialized
+opened testvillage/instances/crypt-5b7b24
+Shaders loaded OK
+through to testvillage/instances/crypt-5b7b24
+through to testvillage
+through to testvillage/instances/crypt-5b7b24
+through to testvillage
+You'll come back by this portal.
+The Undead Crypt is closed. The gate goes dark.
+enemy killed
+enemy killed
+enemy killed
+Saved 6 chunks
 Save committed: saves/testvillage
 world saved

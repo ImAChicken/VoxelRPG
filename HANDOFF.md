@@ -36,6 +36,12 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- Claude (2026-11-29): the Quaternius Source packs imported, fishing built, sword combos with air combat and the combo
+  display (CHANGELOG). Next from ROADMAP "Eddie's list (2026-11-28 / 29)": the build HUD. Combos touch game/Combat.h
+  (next_light / next_heavy), CombatMoves.h (queueCombo, the chain), CombatHits.h (combo hits, juggle fade),
+  AnimMap / CharacterAnimator (rec clips, air reactions), ui/ComboView.h, movesets.toml, anim_map.toml. Fishing touches
+  game/Fishing.h, ui/FishingView.h, main.cpp (fishingFrame, the line and bobber, script commands fishspot / fishnow /
+  fishreel), CharacterAnimator (activity clips), fish.toml.
 - **Claude (2026-11-25): Build mode (ROADMAP "Build mode")**: steps 1-4 and 7-9 done (plans, the Build tab, the
   build camera, foundations, walls and rooms, paint, heights, pillars, snapping, frames with doors and windows,
   roofs, storeys with per-level wall height, straight / L / U / spiral stairs, fences, automatic railings,
@@ -111,7 +117,8 @@ notes are in docs/handoff-history.md.
 - **Preferred: scripts.** `VOXELRPG_SCRIPT=<file>` with `world <name>` / `newworld <name> <seed>`, `pos`, `look`, `wait`,
   `walk`, `shot <file>`, `dbg` (draws, hidden sections, combat, gate in reach / menu), `cmd <console command>` (e.g.
   `cmd time 17`, `cmd mode survival`, `cmd portal open crypt`, `cmd dungeon tp portal`), `atportal dx dy dz`,
-  `pad <buttons>` with `VOXELRPG_FAKE_PAD=<file>` (a pretend controller), `join <address> <name>`. Run under
+  `pad <buttons>` with `VOXELRPG_FAKE_PAD=<file>` (a pretend controller), `equip <item>`, `join <address> <name>`.
+  For combat, set `VOXELRPG_FIXED_DT=0.0333` so presses land at the same game time each run. Run under
   `MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24"`
   (about 1 fps). Keep `chunk_distance` low in the scratch copy's data/settings.toml for shots from high up.
 - Driving the game by hand (tools/xin.py) is slower and flakier; notes below are for when a script can't do it.

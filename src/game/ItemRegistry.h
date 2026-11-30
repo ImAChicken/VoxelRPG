@@ -51,7 +51,7 @@ constexpr uint16_t FIRST_NON_BLOCK_ITEM = 1000;
 constexpr uint16_t FIRST_DECOR_ITEM     = 3000;   // one per decoration, in registry order
 
 // What a digging tool is for
-enum class ToolKind : uint8_t { None, Pickaxe, Shovel, Axe, Hoe, Hammer, Blast };
+enum class ToolKind : uint8_t { None, Pickaxe, Shovel, Axe, Hoe, Hammer, Blast, FishingRod };
 
 // Which behaviour a dev tool has (see game/DevTools.h)
 enum class DevToolKind : uint8_t {
@@ -282,6 +282,7 @@ private:
                 else if (tool == "axe")     d.tool = ToolKind::Axe;
                 else if (tool == "hoe")     d.tool = ToolKind::Hoe;
                 else if (tool == "hammer")  d.tool = ToolKind::Hammer;
+                else if (tool == "fishing_rod") d.tool = ToolKind::FishingRod;
                 else if (tool == "blast")   d.tool = ToolKind::Blast;
                 d.toolPower = (float)(*t)["tool_power"].value_or(1.0);
                 d.cast    = (*t)["cast"].value_or(std::string());

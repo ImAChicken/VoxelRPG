@@ -41,11 +41,15 @@ struct AnimInput {
     bool  stopped   = false;           // hit-stop: the pose holds exactly as it is
     enum class Move { None, Roll, Backstep, AirDodge } move = Move::None;
     float moveProgress = 0.0f;         // 0 → 1 through the move
+    int   dodgeSide = 0;               // a roll: 0 a somersault, -1 / +1 a hop left / right
+    float moveYawDeg = 0.0f;           // a somersault's direction (the body turns into it)
     float swing = -1.0f;               // axe swing: seconds into it, < 0 = none (game/AxeSwing.h)
     bool  carryAxe = false;            // an axe in the right hand: carried head-down beside the leg
     const AttackDef* attack = nullptr;  // game/Combat.h: the attack playing (its pose)
     int   previewClip = -1;            // the animation viewer: play this clip as it is (AnimClips.h)
     float previewTime = 0.0f;          // … at this time (s)
+    int   activityClip = -1;           // an activity's clip (fishing), blended in from what was playing
+    float activityTime = 0.0f;         // … at this time (s)
     float attackT = 0.0f;              // seconds into it
     bool  guard   = false;             // guarding (held)
     bool  shield  = false;             // … behind a shield (its own guard clip)
@@ -136,14 +140,31 @@ public:
                 return shown;
             }
         }
+        // ── An activity's clip (fishing): blended in and out ──
+        if (in.activityClip >= 0) {
+            Pose p;
+            if (gAnims.sample(in.activityClip, in.activityTime, model, p.rot, p.rootOffset)) {
+                const float k = firstFrame ? 1.0f : 1.0f - std::exp(-dt * ACTIVITY_BLEND);
+                for (int i = 0; i < BONE_COUNT; i++) pose.rot[i] = glm::mix(pose.rot[i], p.rot[i], k);
+                pose.rootOffset = glm::mix(pose.rootOffset, p.rootOffset, k);
+                float diff = std::remainder(in.facingYawDeg - pose.bodyYaw, 360.0f);
+                pose.bodyYaw += diff * (1.0f - std::exp(-dt * 14.0f));
+                if (firstFrame) { pose.bodyYaw = in.facingYawDeg; firstFrame = false; }
+                shown = pose;
+                return shown;
+            }
+        }
         glm::vec2 flat(in.velocity.x, in.velocity.z);
         float speed = glm::length(flat);
 
         // ── Turn the body toward where it faces ──────────
-        float target = in.facingYawDeg;
+        // (a somersault faces its way at once, a roll back too)
+        const bool somersault = in.move == AnimInput::Move::Roll && in.dodgeSide == 0;
+        float target = somersault ? in.moveYawDeg : in.facingYawDeg;
         float diff = std::remainder(target - pose.bodyYaw, 360.0f);
         pose.bodyYaw += diff * (1.0f - std::exp(-dt * 14.0f));
-        if (firstFrame || (in.getUp >= 0.0f && lastGetUp < 0.0f)) { pose.bodyYaw = target; firstFrame = false; }
+        if (firstFrame || (in.getUp >= 0.0f && lastGetUp < 0.0f) || (somersault && !wasSomersault)) { pose.bodyYaw = target; firstFrame = false; }
+        wasSomersault = somersault;
 
         std::array<glm::vec3, BONE_COUNT> t{};    // target angles
         glm::vec3 rootOff(0.0f);
@@ -340,9 +361,10 @@ public:
             // on the attack's hit window (AnimMap::attackClipAt),
             // eased in and out of the base pose
             float d = std::max(in.attack->duration, 1e-3f);
-            float u = gAnimMap.attackClipAt(atkKey, in.attackT, d, in.attack->activeStart, in.attack->activeEnd);
+            float u = 0.0f; int useClip = atkClip;
+            gAnimMap.attackSample(atkKey, atkClip, in.attackT, d, in.attack->activeStart, in.attack->activeEnd, useClip, u);
             std::array<glm::vec3, BONE_COUNT> a = shown.rot; glm::vec3 ro(0.0f);
-            gAnims.sample(atkClip, u * gAnims.info(atkClip).duration, model, a, ro);
+            gAnims.sample(useClip, u * gAnims.info(useClip).duration, model, a, ro);
             auto ss = [](float a0, float b0, float x) { float v = std::clamp((x - a0) / (b0 - a0), 0.0f, 1.0f); return v * v * (3 - 2 * v); };
             float w = ss(0.0f, 0.06f, in.attackT) * (1.0f - ss(d - 0.12f, d, in.attackT));
             for (int b = 0; b < BONE_COUNT; b++) if (gAnims.drives(b)) shown.rot[b] = blendRot(shown.rot[b], a[b], w);
@@ -454,8 +476,13 @@ private:
         bool airDodge = in.move == AnimInput::Move::AirDodge || in.frozen;
         if (in.flying || in.move == AnimInput::Move::Backstep || airDodge) return;    // procedural
         if (in.move == AnimInput::Move::Roll) {
-            if (M.roll < 0) return;
-            parts.push_back({ M.roll, 1.0f, std::clamp(in.moveProgress, 0.0f, 1.0f) * gAnims.info(M.roll).duration });
+            // the clip's dodge only (its span: not the slow stand-up after)
+            int c = in.dodgeSide < 0 ? M.dodgeLeft : in.dodgeSide > 0 ? M.dodgeRight : -1;
+            const float* span = M.dodgeSpan;
+            if (c < 0) { c = M.roll; span = M.rollSpan; }
+            if (c < 0) return;
+            const float u = span[0] + (span[1] - span[0]) * std::clamp(in.moveProgress, 0.0f, 1.0f);
+            parts.push_back({ c, 1.0f, u * gAnims.info(c).duration });
             rolling = true;
         } else if (!in.grounded) {
             int c = in.velocity.y > 0.0f ? M.airUp : M.airDown;
@@ -581,6 +608,17 @@ private:
                     float D = gAnims.info(M.guardBreak).duration;
                     clip = M.guardBreak; ct = std::min(a / full, 1.0f) * D * 0.75f;
                     w = 1.0f - ss(full - 0.15f, full, a);
+                } else if (!in.grounded && in.react != React::Slam &&
+                           (in.react == React::Launch ? M.launch : M.airHitL) >= 0) {
+                    // in the air: the whole body thrown (a launch), knocked
+                    // from a side (a juggle hit), then falling, looped
+                    const glm::vec3 right(-std::sin(glm::radians(shown.bodyYaw)), 0.0f, std::cos(glm::radians(shown.bodyYaw)));
+                    const bool fromLeft = in.reactDir != glm::vec3(0.0f) && glm::dot(in.reactDir, right) > 0.0f;   // pushed right: hit on the left
+                    int c = in.react == React::Launch ? M.launch : (fromLeft || M.airHitR < 0 ? M.airHitL : M.airHitR);
+                    float D = gAnims.info(c).duration;
+                    if (a < D || M.airFall < 0) { clip = c; ct = std::min(a, D); }
+                    else { clip = M.airFall; float F = gAnims.info(M.airFall).duration; ct = std::fmod(a - D, std::max(F, 0.05f)); }
+                    w = 1.0f - ss(full - 0.15f, full, a) * (in.velocity.y > 0.0f ? 0.0f : 1.0f);
                 } else if (in.react == React::Stumble || in.react == React::Launch || in.react == React::Slam) {
                     int c = in.reactHigh && M.staggerHigh >= 0 ? M.staggerHigh : M.stagger;
                     if (c >= 0) {
@@ -626,6 +664,7 @@ private:
         }
         return ownRoot;
     }
+    static constexpr float ACTIVITY_BLEND = 12.0f;  // 1/s an activity clip (fishing) blends in at
     static constexpr float LEAN_KICK = 230.0f;   // deg/s a size-1 hit starts the lean at (peaks near 11°)
     static constexpr float LEAN_MAX  = 35.0f;    // deg it never leans past
     glm::vec3 leanA{0.0f}, leanV{0.0f}, headA{0.0f}, headV{0.0f};
@@ -633,6 +672,7 @@ private:
     bool  haveHurt = false;
     React lastReact = React::None;
     float lastReactAge = 0.0f, lastGetUp = -1.0f;
+    bool  wasSomersault = false;
     bool  lastExposed = false;
 
     float cycleT = 0.0f, idleT = 0.0f, airT = 0.0f;

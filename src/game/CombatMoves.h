@@ -31,6 +31,11 @@ inline bool beginAttack(Human& h, AttackKind k, int chain = 0, const AttackDef* 
     glm::vec2 carry(0.0f);
     if (h.sprinting && h.grounded && (k == AttackKind::Light || k == AttackKind::Heavy))
         carry = glm::vec2(h.velocity.x, h.velocity.z) * CARRY_KEEP;
+    // the combo so far: a new chain starts it again, unless the last
+    // attack ended only a moment ago (a juggle carried on)
+    if (chain == 0 && h.comboIdle > Human::COMBO_DROP) { h.comboInputs.clear(); h.comboHits = 0; h.comboLaunched = false; }
+    if (h.comboInputs.size() < 12) h.comboInputs += (k == AttackKind::Heavy || k == AttackKind::AirHeavy) ? 'H' : 'L';
+    h.comboIdle = 0.0f;
     h.attack = AttackState();
     h.attack.carry = carry;
     h.attack.kind = k;
@@ -86,6 +91,19 @@ inline bool beginCast(Human& h, const AttackDef* d, uint16_t item = 0) {
     return true;
 }
 
+// A press during a swing, kept for when its combo window opens (light,
+// or heavy where the attack has a heavy follow-up). Kept from the
+// swing's start (the last press wins), and during a hit-stop, so an
+// early or mashed press isn't lost
+inline void queueCombo(Human& h, const HumanIntent& in) {
+    AttackState& a = h.attack;
+    if (!a.active() || !(in.attackLight || in.attackHeavy)) return;
+    const AttackDef& d = a.def();
+    if (d.comboFrom < 0.0f || a.t <= 0.0f) return;
+    if (in.attackHeavy && d.nextHeavy) { a.queuedHeavy = true; a.queuedLight = false; }
+    else if (in.attackLight) { a.queuedLight = true; a.queuedHeavy = false; }
+}
+
 inline void startAttack(Human& h, const HumanIntent& in) {
     if (in.useItem) {
         const ItemDef& item = gItems.get(in.useItem);
@@ -104,14 +122,12 @@ inline void startAttack(Human& h, const HumanIntent& in) {
     if (h.move == Human::Move::Roll || h.move == Human::Move::Backstep) return;
     if (h.flying) return;
     AttackState& a = h.attack;
-    if (a.active()) {
-        const AttackDef& d = a.def();
-        if (in.attackLight && d.comboFrom >= 0.0f && a.t >= d.activeStart) a.queuedLight = true;
-        return;
-    }
+    if (a.active()) { queueCombo(h, in); return; }
     AttackKind k = h.grounded ? (in.attackHeavy ? AttackKind::Heavy : AttackKind::Light)
                               : (in.attackHeavy ? AttackKind::AirHeavy : AttackKind::AirLight);
-    if (!h.grounded && !h.hasAirAttack) return;
+    // one air swing per jump, but the plunge any time: it's the way down
+    // (after an air chain that's over, a fresh heavy still plunges)
+    if (!h.grounded && !h.hasAirAttack && k != AttackKind::AirHeavy) return;
     beginAttack(h, k);
 }
 
@@ -120,7 +136,7 @@ inline void startAttack(Human& h, const HumanIntent& in) {
 // moving the body (so it knows if the plunge has landed).
 inline void advanceAttack(Human& h, float dt) {
     AttackState& a = h.attack;
-    if (!a.active()) return;
+    if (!a.active()) { h.comboIdle += dt; return; }
     if (a.stop > 0.0f) { a.stop -= dt; a.prevT = a.t; return; }   // hit-stop
     a.prevT = a.t;
     const AttackDef& d = a.def();
@@ -151,10 +167,23 @@ inline void advanceAttack(Human& h, float dt) {
         return;
     }
     a.t += dt * a.speed;
-    // the combo: a queued press cuts the recovery short
-    if (a.queuedLight && h.grounded && d.comboFrom >= 0.0f && a.t >= d.comboFrom && a.kind == AttackKind::Light) {
-        if (beginAttack(h, AttackKind::Light, a.chain + 1)) return;
-        a.queuedLight = false;
+    // the combo: a queued press cuts the recovery short. On the
+    // ground a light goes to next_light (else the light list's next),
+    // a heavy to next_heavy; in the air a light chains to next_light
+    // (air lights in a row), a heavy to next_heavy (the plunge)
+    if ((a.queuedLight || a.queuedHeavy) && d.comboFrom >= 0.0f && a.t >= d.comboFrom) {
+        const bool ground = h.grounded && (a.kind == AttackKind::Light || a.kind == AttackKind::Heavy);
+        const bool air = !h.grounded && a.kind == AttackKind::AirLight;
+        const int next = a.chain + 1;
+        if (a.queuedHeavy && d.nextHeavy && (ground || air)) {
+            AttackKind k = ground ? AttackKind::Heavy : AttackKind::AirHeavy;
+            if (beginAttack(h, k, next, d.nextHeavy)) return;
+        } else if (a.queuedLight && ground && (d.nextLight || a.kind == AttackKind::Light)) {
+            if (beginAttack(h, AttackKind::Light, next, d.nextLight)) return;
+        } else if (a.queuedLight && air && d.nextLight) {
+            if (beginAttack(h, AttackKind::AirLight, next, d.nextLight)) return;
+        }
+        a.queuedLight = a.queuedHeavy = false;
     }
     if (a.t >= d.duration) a = AttackState();
 }

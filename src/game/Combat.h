@@ -126,6 +126,16 @@ struct AttackDef {
     float chargeDamage = 1.6f, chargePoise = 1.6f;
     float comboFrom = -1.0f;             // s: a queued light press chains from here (< 0: no chain);
                                          //    presses are taken (buffered) from activeStart on
+    // Branching combos (Eddie, 2026-11-29): where a light or a heavy
+    // pressed during this attack goes (from comboFrom on). No next_light:
+    // the moveset's light list, in order; no next_heavy: a heavy can't
+    // follow it. Resolved after loading (MovesetRegistry::load)
+    std::string nextLightId, nextHeavyId;
+    const AttackDef* nextLight = nullptr;
+    const AttackDef* nextHeavy = nullptr;
+    // its name and what it does, for the combo display and the move
+    // list (ui/ComboView.h)
+    std::string display, desc;
     float cancelFrom = 0.4f;             // s: a dodge cancels it from here
     float armorFrom = -1.0f;             // s: hyper armour from here to activeEnd (< 0: none)
     bool  thrust = false;                // grip = "thrust": the held item turns to point along the thrust
@@ -244,6 +254,12 @@ constexpr float LAUNCH_HEIGHT  = 16.0f;    // vox a launch throws a body up
 constexpr float JUGGLE_POP     = 14.0f;    // vox/s up when hit in the air (kept aloft)
 constexpr int   JUGGLE_MAX     = 5;        // air hits before it falls regardless
 constexpr float JUGGLE_GRAVITY = 0.55f;    // × gravity on a body stuck in the air
+// A juggle runs down: each air hit pops it up less, and it hangs less
+// (gravity climbs back toward 1× by JUGGLE_SINK a hit)
+constexpr float JUGGLE_FADE    = 0.85f;    // × the pop, per air hit taken
+constexpr float JUGGLE_SINK    = 0.09f;
+inline float jugglePop(int juggles)     { return juggles >= JUGGLE_MAX ? 0.0f : JUGGLE_POP * std::pow(JUGGLE_FADE, (float)juggles); }
+inline float juggleGravity(int juggles) { return std::min(1.0f, JUGGLE_GRAVITY + JUGGLE_SINK * (float)juggles); }
 constexpr float SLAM_DOWN      = 90.0f;    // vox/s a slam drives an airborne body down
 constexpr float SLAM_BOUNCE    = 18.0f;    // vox/s it bounces back up off the ground
 constexpr float PLAYER_STUN    = 0.65f;    // × hitstun on a player (they get control back sooner)
@@ -346,6 +362,10 @@ public:
                     d->chargeDamage = (float)v["charge_damage"].value_or(1.6);
                     d->chargePoise = (float)v["charge_poise"].value_or(1.6);
                     d->comboFrom = (float)v["combo_from"].value_or(-1.0);
+                    d->nextLightId = v["next_light"].value_or(std::string());
+                    d->nextHeavyId = v["next_heavy"].value_or(std::string());
+                    d->display = v["display"].value_or(std::string());
+                    d->desc = v["desc"].value_or(std::string());
                     d->cancelFrom = (float)v["cancel_from"].value_or((double)d->duration);
                     d->armorFrom = (float)v["armor_from"].value_or(-1.0);
                     d->thrust = v["grip"].value_or(std::string()) == "thrust";
@@ -389,6 +409,17 @@ public:
             std::cerr << path << ": " << e.description() << "\n";
             return false;
         }
+        // the combo branches, by id
+        for (auto& [k, v] : atk) {
+            auto to = [&](const std::string& id) -> const AttackDef* {
+                if (id.empty()) return nullptr;
+                auto it = atk.find(id);
+                if (it == atk.end()) { std::cerr << path << ": attack " << k << ": no attack '" << id << "' to go on to\n"; return nullptr; }
+                return it->second.get();
+            };
+            v->nextLight = to(v->nextLightId);
+            v->nextHeavy = to(v->nextHeavyId);
+        }
         // Keep the old objects alive: bodies may point at them
         // mid-swing (a reload during a fight)
         for (auto& [k, v] : attacks) retired.push_back(std::move(v));
@@ -431,6 +462,7 @@ struct AttackState {
     float      poiseScale = 1.0f;  // weapon weight: × poise damage
     glm::vec3  dir{0, 0, -1};      // the way it swings (follows facing during the wind-up)
     bool       queuedLight = false;// a light press waiting to chain
+    bool       queuedHeavy = false;// a heavy press waiting to chain (to the attack's next_heavy)
     bool       plunging = false;   // air heavy: falling
     bool       landed = false;     // air heavy: has slammed
     std::vector<uint64_t> hitIds;  // bodies this swing (this hit window) has hit already

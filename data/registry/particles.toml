@@ -672,3 +672,19 @@ color = [0.80, 1.60, 0.60, 0.7]
 color_end = [0.35, 0.80, 0.25, 0.0]
 additive = true
 
+
+# A fish biting at the bobber, and coming up on the line (game/Fishing.h)
+[[emitter]]
+id = "splash"
+count = [10, 16]
+speed = [6, 14]
+spread = 35
+up = 6
+gravity = 40
+drag = 1.5
+life = [0.35, 0.6]
+size = [0.5, 0.9]
+jitter = 0.5
+color = [0.80, 0.90, 1.0, 0.75]
+color_end = [0.85, 0.92, 1.0, 0.0]
+color_vary = [0.05, 0.05, 0.03]

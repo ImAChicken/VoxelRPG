@@ -33,6 +33,114 @@ mark yours there.
   shaders/terrainlight.glsl); render scale Auto's steering; hidden
   chunk culling's one-frame pop-in coming round a hill.
 
+## Eddie's list (2026-11-28 / 29): animations, combos, fishing, tools, the build HUD
+Talked through with Claude on 2026-11-28 and 29. In order of priority (Eddie, 2026-11-29:
+build mode after fishing, "I want a working mini game in the game"):
+1. Import the Quaternius Source packs. (done 2026-11-29, CHANGELOG)
+2. Fishing, a working mini-game (Eddie: before combat). (done 2026-11-29, CHANGELOG; next for it below)
+3. Branching combos with air combat, and the combo display. (done 2026-11-29, CHANGELOG; what's left below)
+4. The build HUD (core feature, a big task).
+The debug tools when tuning starts.
+
+### Animation packs (Eddie bought both Quaternius Source packs, CC0)
+- Uploaded: Universal_Animation_Library_Source_.zip (UAL1: 120 clips, 77 new) and
+  Universal_Animation_Library_2_Source_.zip (UAL2: 134 clips, 92 new). Same skeleton as ours.
+- Import UAL1.glb / UAL2.glb (no-RM versions, Unreal-Godot folder) with gltf2ozz into
+  data/animations/ual1 and ual2, replacing the free sets. No retarget changes. .blend rigs kept
+  out of the repo (Eddie's machine) for making our own clips.
+- Key new clips: Sword_Light_A-D (+_Rec), Sword_Heavy_A-D (+_Rec), Sword_UpperCut (launcher),
+  Sword_Aerial_A/B (+Rec), Sword_Aerial_Combo_Loop, Sword_Aerial_Idle_Loop, Sword_GroundPound,
+  LiftAir* (victim juggle: hit L/R, idle, fall, fall loop, impact), KipUp, IdleToLay,
+  DoubleJump, Bow_* (aim up/neutral/down, notch, shoot, rapid), Melee_*, 8-way walk (UAL2) and
+  jog (UAL1) for lock-on strafing, Dodge_L/R, BackFlip, Hit_Shoulder_L/R, Hit_Stomach,
+  Sword_Enter/Exit (draw/sheathe), Spell_Double_*, Fish_*, Mining, Farm_*, climbing, wall run,
+  vault, zombie 8-way, female mannequin.
+- MoCap Online free pack: tested only, 4 clips, licence forbids redistributing raw data;
+  not committed. FBX needs Blender on Eddie's side.
+- Smart Poly's "100 FREE Animations" (YouTube, Oct 2026; tabled by Eddie 2026-11-29): a UE 5.8
+  project, 105 clips on the UE5 mannequin, captured from plain video with MetaHuman Animator
+  (markerless, so expect jitter and foot sliding). Village jobs (blacksmith, bartender, cook,
+  farmer, miner, merchant, bard, priest), magic (fireball, shield, staff / wand casts, summon,
+  portal opening), survival (chop, mine, eat, drink, harvest, plant, campfire), interaction
+  (doors, chests, levers, lifting). No licence stated: ask him about use outside Unreal and a
+  public repo before committing any. To use: export .glb from UE (glTF Exporter), gltf2ozz,
+  check the rest-pose retarget. The template's Epic mannequin clips are Unreal-only: skip them.
+
+### Combat: branching combos and air combat (done 2026-11-29; still to do)
+- Possible: BackFlip as the standing-still backstep (now procedural), JogToFlip from a sprint.
+- Tune by feel (Eddie): the timings, the Rising Cut's height against a jump, whether air hits
+  connect easily enough, the combo window lengths.
+- The other weapons' trees (club, spear, staff, axe) with next_light / next_heavy.
+- Victim: LiftAir_Fall_Impact on landing, KipUp as a quick get-up (a button?).
+- Sword_GroundPound for the plunge (no clear strike in the clip; the procedural plunge stays).
+- Light_A / Heavy_A: usable if the step is cut short against a close target (they lean past it).
+
+### Combo display (Eddie: "so the player can learn what they are doing")
+- Chain so far as button glyphs + current move name, bottom centre, fades after the chain.
+- Next-move hints that light up exactly while the cancel window is open (teaches timing).
+- Hit counter and call-outs (Launched!, Air x3, Ground Pound, Parried).
+- Moves tab on the Character screen: each weapon's tree, plays the move on the preview body. (still to do;
+  attacks have `desc` for it)
+- Done 2026-11-29: the chain, the move, the lit follow-ups, hits, "Launched!", the setting. Left of centre,
+  not bottom centre (the loadout bar is there). More call-outs (Air x3, Parried) still to do.
+
+### Dev tools (later, for tuning)
+- Dear ImGui (github.com/ocornut/imgui, MIT; GLFW + OpenGL3 backends) as the debug layer:
+  GPU timer graphs (ImPlot), combat tuning sliders saved back to movesets.toml, animation
+  scrubbing, NPC / world / server inspectors, console, registry browser. Not for player menus.
+- Player menus later: improve our own UI (font with all symbols, layout, scrolling, pad focus)
+  or RmlUi. Decide when we know how many screens there are.
+
+### Fishing mini-game (Eddie: Stardew-like feel, not a copy; low focus)
+Built 2026-11-29 (CHANGELOG "Fishing"). Still to do: on servers (the server
+rolls the catch and gives it); rods and bait as gear (a rod widening the
+arc); tells before a dart; a fish log in the Character screen; cooking
+fish; selling to villagers and a fisher role with requests; treasure
+(bottles with notes, a chest now and then); the bobber drifting with
+river flow; the reel clip's look checked in game.
+- Cast (hold for distance), wait (nibbles; bobber drifts with flow/wind), bite cue by sound,
+  rumble and ripples, one generous press to hook.
+- Then a round window opens with the fish swimming in it. DECIDED: an **inertia arc**: the
+  left stick steers a highlighted arc that follows with spring inertia; holding reel while the
+  fish is inside the arc fills the catch bar, reeling outside drains it, idle drains slightly.
+  Full bar = caught, empty = escaped (Fish_Reel_Failed). Eighths kept as an accessibility option.
+- Prototype defaults that felt right (widget 2026-11-28): arc 60 deg, inertia 70%, fish speed
+  70, dart chance 25%, fill 22%/s, drain 18%/s, start at 30%.
+  Presets: calm (arc 70, speed 45, dart 5, fill 26, drain 14), darting (60, 90, 70, 22, 18),
+  big (45, 120, 45, 12, 24).
+- Tuning per fish in fish.toml: arc width (rods widen, big fish narrow), speed, dart and pause
+  chance, edge-hugging, fill/drain; tells (a ripple before a dart); fish that drag the arc;
+  phases (tires as the bar fills); size slows the fill. Low-focus setting: wider arc, more fill,
+  no idle drain, arc drifts toward the fish.
+- Fish as data (where: sea, lake, river, swamp, canyon, sky expanse pools; time, weather,
+  rarity, size), junk and treasure, rods and bait, a fish log, cooking / selling / fisher role.
+- Bobber: small physics body on the water level, drifting with flow textures and wind; line as
+  a sagging curve. Server rolls the fish and timing.
+
+### Build mode usability: the build HUD (decided by Eddie, 2026-11-29; a core feature, must feel good)
+Problems Eddie named: not seeing what will happen, moving and placing pieces is hard, tools are
+hard to reach inside the hammer menu (all of it is the 4th tab of a full-screen menu). Not the
+camera. Palettes stay as they are (swap colours / parts in one press).
+- Holding the Builder's Hammer IS build mode (no menu trip); a console command (`build`) opens it
+  without the hammer. First or third person as in play; the top-down build camera optional.
+- Layout (mockup 2026-11-29):
+  - bottom: the tool bar, always on screen: Floor, Room, Wall, Pillar, Door, Window, Roof,
+    Stairs, Fence, Paint, Remove (LB / RB switch; number keys on keyboard)
+  - above it: the tool's options as pictures (wall straight / 45 / 2-to-1 / curve, door and
+    window styles, roof styles, stair shapes, fence styles, paint swatches) (D-pad left / right)
+  - right: the tool's sizes (D-pad up / down; right-stick click = next size)
+  - top left: the level (G, 1, 2; left-stick click); top right: the palette chip (Y swaps)
+  - bottom left: button prompts and a one-line hint for the tool (replaces the long help lines)
+- Controller: RT place (tap) / drag (hold); LT grab and edit (move a wall, drag handles: wall
+  height arrows, roof peak, frame edges; replaces the crouch / sprint / T tricks); X rotate /
+  turn; B undo (hold: leave build mode); Y palette. Remappable inside build mode (the hammer's
+  own pad layer, like the Tool / ToolAlt layers).
+- Seeing what will happen: a ghost of the piece at the crosshair (blue fits, red with the
+  reason), snap points as dots (the one you'd snap to grows), live length / angle / room size
+  while dragging, undo and redo (Ctrl+Z / Y on keyboard).
+- The plan system underneath stays (BuildPlan.h, PlanManager.h); this is a new interface on it
+  plus selection and handles. The hammer menu keeps Pieces / Palettes / Blueprints.
+
 ## Build mode: Sims-style building (Eddie, 2026-11-25)
 A new tab of the Builder's Hammer ("Build"); every current feature
 (pieces, palettes, blueprints, copy) stays as it is. Buildings are kept

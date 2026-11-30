@@ -151,6 +151,16 @@ public:
         pushQuad(x, y, w, h, 0,0,1,1, r,g,b,a, false);
     }
 
+    // A filled triangle (screen pixels), for round things: the fishing
+    // pool, its arc, a fish (ui/FishingView.h)
+    void drawTriangle(glm::vec2 a, glm::vec2 b, glm::vec2 c, const float* color) {
+        float r = color[0]/255.f, g = color[1]/255.f, bl = color[2]/255.f, al = color[3]/255.f;
+        if (useTexture) { flush(); useTexture = false; }
+        verts.push_back({a.x, a.y, 0, 0, r, g, bl, al});
+        verts.push_back({b.x, b.y, 0, 0, r, g, bl, al});
+        verts.push_back({c.x, c.y, 0, 0, r, g, bl, al});
+    }
+
     void drawBorder(float x, float y, float w, float h,
                     const float* color,
                     float thickness = 1.0f) {

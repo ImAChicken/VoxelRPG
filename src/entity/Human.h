@@ -112,6 +112,7 @@ public:
     // Each covers a fixed distance in a fixed time
     static constexpr float ROLL_DISTANCE      = 20.0f;
     static constexpr float ROLL_TIME          = 0.5f;
+    static constexpr float ROLL_EASE          = 0.6f;   // speed ∝ (1-u)^ROLL_EASE: a burst, easing out
     static constexpr float BACKSTEP_DISTANCE  = 10.0f;
     static constexpr float BACKSTEP_TIME      = 0.3f;
     static constexpr float AIR_DODGE_DISTANCE = 12.0f;
@@ -157,6 +158,10 @@ public:
     Move      move      = Move::None;
     float     moveTimer = 0.0f;       // seconds left
     glm::vec3 moveDir   = {0, 0, 0};  // unit direction
+    // A roll's look, from its direction against where the body faces:
+    // 0 a somersault (forward or back: the body turns into it), -1 / +1
+    // a hop to the left / right (the body keeps facing)
+    int dodgeSide = 0;
 
     // ── Set by physics for whoever is watching ────────────
     // How far a step up/down just moved the body vertically.
@@ -190,6 +195,11 @@ public:
     glm::vec3 lastExitCentre{ 0.0f }, lastExitNormal{ 0.0f };
     // a puppet's axe swing as the server says (seconds in, < 0 none): its pose
     float puppetSwing = -1.0f;
+    // An activity played as a clip (fishing: game/Fishing.h): the clip
+    // (AnimClips id, -1 none) and the time into it (s; the caller wraps
+    // a loop). Drawn and posed for hits alike (character/HumanAnim.h)
+    int   activityClip = -1;
+    float activityTime = 0.0f;
     std::string lastPortalFrom;
     float radius() const { return RADIUS * scale; }
     void setScale(float s) {
@@ -346,6 +356,15 @@ public:
     bool stunned() const { return hitstun > 0.0f; }
     bool        hasAirAttack = true;       // one per jump, back on landing
     AttackState attack;
+    // The combo so far (the combo display, ui/ComboView.h): the buttons
+    // pressed in this chain ('L' light, 'H' heavy), the hits it has
+    // landed, whether it has launched one, and how long since the last
+    // attack ended (a pause of COMBO_DROP ends the combo)
+    std::string comboInputs;
+    int   comboHits = 0;
+    bool  comboLaunched = false;
+    float comboIdle = 99.0f;
+    static constexpr float COMBO_DROP = 1.0f;
     float       sinceHurt = 99.0f;         // s since last damaged (HUD)
     uint64_t    lastHitBy = 0;
 

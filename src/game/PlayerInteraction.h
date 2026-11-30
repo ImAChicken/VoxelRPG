@@ -233,6 +233,8 @@ public:
         if (tool != DevToolKind::Paste) dev.pasteLocked = false;
         bool hammer = held.is(IC_TOOL) && held.tool == ToolKind::Hammer;
         if (!hammer) build.locked = false;
+        // A fishing rod's buttons are the rod's (game/Fishing.h, main.cpp's fishingFrame)
+        if (held.tool == ToolKind::FishingRod) { breakProgress = 0.0f; return; }
 
         // ── Builder's Hammer ──────────────────────────────
         if (hammer) {

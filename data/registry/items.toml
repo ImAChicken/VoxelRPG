@@ -765,3 +765,174 @@ display = "Carrot Soup"
 max_stack = 16
 food = { heal = 30, time = 5, buff = "haste", amount = 0.15, buff_time = 90 }
 color = [0.90, 0.55, 0.20]
+
+# ── Fishing (game/Fishing.h, fish.toml; 2026-11-29) ──────
+# The rod (tool = "fishing_rod"): hold use to wind up, let go to cast;
+# use when it bites; the reel window does the rest. Fish are raw food
+# (a little health); cooking them is for later.
+[[item]]
+id = 1700
+name = "fishing_rod"
+display = "Fishing Rod"
+categories = ["tool"]
+tool = "fishing_rod"
+held_model = "fishing_rod"
+weight = 0.8
+color = [0.55, 0.40, 0.24]
+
+[[item]]
+id = 1710
+name = "sardine"
+display = "Sardine"
+max_stack = 16
+food = { heal = 3, time = 3 }
+color = [0.62, 0.70, 0.78]
+
+[[item]]
+id = 1711
+name = "mackerel"
+display = "Mackerel"
+max_stack = 16
+food = { heal = 4, time = 3 }
+color = [0.35, 0.55, 0.62]
+
+[[item]]
+id = 1712
+name = "sea_bass"
+display = "Sea Bass"
+max_stack = 16
+food = { heal = 6, time = 3 }
+color = [0.48, 0.52, 0.50]
+
+[[item]]
+id = 1713
+name = "red_snapper"
+display = "Red Snapper"
+max_stack = 16
+food = { heal = 6, time = 3 }
+color = [0.85, 0.36, 0.30]
+
+[[item]]
+id = 1714
+name = "pufferfish"
+display = "Pufferfish"
+max_stack = 16
+food = { heal = 2, time = 3 }
+color = [0.86, 0.78, 0.42]
+
+[[item]]
+id = 1715
+name = "tuna"
+display = "Tuna"
+max_stack = 16
+food = { heal = 12, time = 3 }
+color = [0.24, 0.32, 0.48]
+
+[[item]]
+id = 1716
+name = "bluegill"
+display = "Bluegill"
+max_stack = 16
+food = { heal = 3, time = 3 }
+color = [0.38, 0.52, 0.66]
+
+[[item]]
+id = 1717
+name = "perch"
+display = "Perch"
+max_stack = 16
+food = { heal = 4, time = 3 }
+color = [0.68, 0.70, 0.34]
+
+[[item]]
+id = 1718
+name = "carp"
+display = "Carp"
+max_stack = 16
+food = { heal = 6, time = 3 }
+color = [0.70, 0.56, 0.30]
+
+[[item]]
+id = 1719
+name = "pike"
+display = "Pike"
+max_stack = 16
+food = { heal = 7, time = 3 }
+color = [0.42, 0.56, 0.32]
+
+[[item]]
+id = 1720
+name = "moonfish"
+display = "Moonfish"
+max_stack = 16
+food = { heal = 8, time = 3 }
+color = [0.80, 0.84, 0.98]
+
+[[item]]
+id = 1721
+name = "chub"
+display = "Chub"
+max_stack = 16
+food = { heal = 4, time = 3 }
+color = [0.55, 0.58, 0.50]
+
+[[item]]
+id = 1722
+name = "trout"
+display = "Trout"
+max_stack = 16
+food = { heal = 5, time = 3 }
+color = [0.66, 0.52, 0.50]
+
+[[item]]
+id = 1723
+name = "salmon"
+display = "Salmon"
+max_stack = 16
+food = { heal = 8, time = 3 }
+color = [0.90, 0.52, 0.42]
+
+[[item]]
+id = 1724
+name = "catfish"
+display = "Catfish"
+max_stack = 16
+food = { heal = 7, time = 3 }
+color = [0.40, 0.36, 0.30]
+
+[[item]]
+id = 1725
+name = "eel"
+display = "Eel"
+max_stack = 16
+food = { heal = 6, time = 3 }
+color = [0.30, 0.34, 0.24]
+
+[[item]]
+id = 1726
+name = "glowfin"
+display = "Glowfin"
+max_stack = 16
+food = { heal = 5, time = 3 }
+color = [0.40, 0.90, 0.80]
+
+[[item]]
+id = 1740
+name = "old_boot"
+display = "Old Boot"
+max_stack = 8
+color = [0.36, 0.28, 0.20]
+
+[[item]]
+id = 1741
+name = "driftwood"
+display = "Driftwood"
+max_stack = 32
+color = [0.62, 0.56, 0.46]
+
+[[item]]
+id = 1742
+name = "seaweed"
+display = "Seaweed"
+max_stack = 32
+color = [0.24, 0.42, 0.22]

@@ -1,20 +1,20 @@
-Starting VoxelRPG... (2026-11-28 13:30:35, network version 11)
+Starting VoxelRPG... (2026-11-29 18:17:33, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
-Registry loaded: 149 block types from data/registry/blocks.toml
-Item registry: 162 items (blocks + data/registry/items.toml)
-Movesets: 8 (27 attacks) from data/registry/movesets.toml
+Registry loaded: 170 block types from data/registry/blocks.toml
+Item registry: 221 items (blocks + data/registry/items.toml)
+Movesets: 8 (32 attacks) from data/registry/movesets.toml
 Spells: 17 from data/registry/spells.toml
-Held models: 33 from data/models/held
+Held models: 35 from data/models/held
 Factions: 7 from data/registry/factions.toml
 Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
 Loot tables: 10
 NPC types: 13, looks: 7
 Dungeons: 1 from data/registry/portals.toml
-Animations: 85 clips in 2 pack(s)
+Animations: 253 clips in 2 pack(s)
 Monster models: 4 from data/models/monsters
 Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
-Structure registry: 204 types from data/registry/structures.toml
+Structure registry: 205 types from data/registry/structures.toml
 Blueprints: 9 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -28,17 +28,22 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Creating world: test seed=42
-One biome world, 32 x 32 chunks
-River banks: 62 dips became ponds, 90 built up
-Terrain baked: 513^2 samples, 1 lakes, 0 waterfalls, 32 streams, 302 ms (guided rivers)
+Loading world: testvillage
+Island world, 96 x 96 chunks
+Canyon mesa: 174 cells around 5312 8128, village placed
+River banks: 363 dips became ponds, 154 built up
+Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 212 ms (guided rivers, from the saved bake)
 VoxelPhysics initialized
+2 NPCs loaded
 Shaders loaded OK
+welcome back
 Game mode: Survival
 World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-Game mode: Spectator
-village2 41 (birch_lodge): 6 x 6 chunks at 1664 2048, 5 landmarks (0 not joined), 11 road cells, 15 homes, 1 landmark buildings, 14 paths, 41 lanterns, 0 trees cleared, 2 skipped; steepest road 1 in 3.0
-Saved 29 chunks
-Save committed: saves/test
+enemy killed
+you were parried
+enemy killed
+You died
+Saved 4 chunks
+Save committed: saves/testvillage
 world saved

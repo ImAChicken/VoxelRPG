@@ -272,10 +272,10 @@ inline float startReaction(Human& b, React r, glm::vec3 push, glm::vec3 point, f
     const bool air = !b.grounded;
     switch (r) {
     case React::Flinch: case React::Stumble:
-        if (air) { lift = b.juggles < JUGGLE_MAX ? JUGGLE_POP : 0.0f; shove *= 0.4f; b.juggles++; }
+        if (air) { lift = jugglePop(b.juggles); shove *= 0.4f; b.juggles++; }
         break;
     case React::Launch:
-        lift = air ? JUGGLE_POP * 1.6f : std::sqrt(2.0f * Human::GRAVITY * LAUNCH_HEIGHT);
+        lift = air ? jugglePop(b.juggles) * 1.6f : std::sqrt(2.0f * Human::GRAVITY * LAUNCH_HEIGHT);
         if (air) b.juggles++;
         break;
     case React::Slam:
@@ -430,6 +430,8 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
         if (glm::length(flat) > 1e-3f)
             b.pendingShove = glm::normalize(flat) * d.knock * SHOVE * (1.0f + 0.5f * charge) * (ev.blocked ? SHOVE_BLOCKED : 1.0f);
     }
+    // the combo's hit count (the combo display: ui/ComboView.h)
+    if (!ev.blocked) { a.comboHits++; a.comboIdle = 0.0f; if (ev.react == React::Launch) a.comboLaunched = true; }
     return ev;
 }
 

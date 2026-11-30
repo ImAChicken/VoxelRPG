@@ -21,6 +21,10 @@ combat_idle   = "Sword_Idle"
 air_up        = "Jump_Start"
 air_down      = "Jump_Loop"
 roll          = "Roll"
+roll_span     = [0.02, 0.58]         # the dive and the roll, not the stand-up after (head height: up by 0.55)
+dodge_left    = "Dodge_Left"         # a roll across where the body faces: a side hop
+dodge_right   = "Dodge_Right"
+dodge_span    = [0.06, 0.62]
 guard         = "Sword_Block"
 guard_shield  = "Idle_Shield_Loop"   # guarding with a shield in the off hand
 
@@ -46,6 +50,11 @@ exposed      = "Hit_Chest"
 knockdown    = "Hit_Knockback"
 death        = "Death01"
 get_up       = "LayToIdle"
+# in the air (a launch, a juggle): the whole body, then a falling loop
+launch       = "LiftAir"
+air_hit_l    = "LiftAir_Hit_L"
+air_hit_r    = "LiftAir_Hit_R"
+air_fall     = "LiftAir_Fall_Air_Loop"
 get_up_from  = 0.1
 lean         = 1.0
 
@@ -78,10 +87,18 @@ blend         = 5.0
 #        fastest inside it.
 # Attacks not listed keep their keyed poses.
 [attacks]
-sword_light1    = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }   # low right, across, up to the left
-sword_light2    = { clip = "Sword_Regular_B", strike = [0.36, 0.57] }   # left to right
-sword_heavy     = { clip = "Sword_Regular_C", strike = [0.30, 0.38] }   # overhead, down in front
-sword_air_light = { clip = "Sword_Dash",      strike = [0.16, 0.26] }
+# The sword's combos (UAL2's split clips; strikes measured with
+# STRIKE_PROFILE=… hit_test: where the blade's tip is fastest).
+# 'rec': the recovery clip that plays if the combo doesn't go on
+sword_light1     = { clip = "Sword_Light_B",  strike = [0.45, 0.62], rec = "Sword_Light_B_Rec" }
+sword_light2     = { clip = "Sword_Regular_B", strike = [0.36, 0.57] }   # left to right
+sword_light3     = { clip = "Sword_Light_C",  strike = [0.45, 0.60], rec = "Sword_Light_C_Rec" }
+sword_heavy      = { clip = "Sword_Regular_C", strike = [0.30, 0.38] }   # overhead, down in front (Heavy_A leans past anyone close)
+sword_cleave     = { clip = "Sword_Heavy_B",  strike = [0.70, 0.87], rec = "Sword_Heavy_B_Rec" }
+sword_crush      = { clip = "Sword_Heavy_C",  strike = [0.60, 0.83], rec = "Sword_Heavy_C_Rec" }
+sword_rising     = { clip = "Sword_UpperCut", strike = [0.20, 0.45] }
+sword_air_light  = { clip = "Sword_Aerial_A", strike = [0.45, 0.70], rec = "Sword_Aerial_A_Rec" }
+sword_air_light2 = { clip = "Sword_Aerial_B", strike = [0.40, 0.65] }
 axe_light       = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }
 axe_heavy       = { clip = "Sword_Regular_C", strike = [0.30, 0.38] }
 club_light1     = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }

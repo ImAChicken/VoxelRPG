@@ -19,6 +19,7 @@ inline AnimInput animInputFor(const Human& h, bool combat, float pitch) {
     in.facingYawDeg = glm::degrees(std::atan2(f.z, f.x));
     in.lookPitchDeg = pitch;
     if (h.puppetSwing >= 0.0f) in.swing = h.puppetSwing;       // (another player's axe swing, on a server)
+    if (h.activityClip >= 0) { in.activityClip = h.activityClip; in.activityTime = h.activityTime; }
     in.grounded     = h.grounded;
     in.crouching    = h.crouching;
     in.sprinting    = h.sprinting;
@@ -55,7 +56,9 @@ inline AnimInput animInputFor(const Human& h, bool combat, float pitch) {
     switch (h.move) {
     case Human::Move::Roll:
         in.move = AnimInput::Move::Roll;
-        in.moveProgress = 1.0f - h.moveTimer / Human::ROLL_TIME; break;
+        in.moveProgress = 1.0f - h.moveTimer / Human::ROLL_TIME;
+        in.dodgeSide = h.dodgeSide;
+        in.moveYawDeg = glm::degrees(std::atan2(h.moveDir.z, h.moveDir.x)); break;
     case Human::Move::Backstep:
         in.move = AnimInput::Move::Backstep;
         in.moveProgress = 1.0f - h.moveTimer / Human::BACKSTEP_TIME; break;
