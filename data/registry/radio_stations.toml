@@ -9,8 +9,8 @@
 #
 #   name    shown in the list
 #   genre   shown under it
-#   url     http:// only for now (not https), MP3 streams (an AAC
-#           station says so and doesn't play)
+#   url     http:// or https://, MP3 streams (an AAC station says so
+#           and doesn't play)
 #
 # The game plays what the station sends, the way a web radio player
 # does; it doesn't record or keep any of it. What ships here: stations
@@ -88,8 +88,7 @@ url = "http://live-mp3-128.kexp.org/listen.pls"
 
 # Radio Paradise (Eureka, California): listener-supported, publishes its
 # stream links for outside players (radioparadise.com). Its Rock Mix.
-# (It may answer with https only: then the player says so until https
-# streams are supported.)
+# (If it sends http:// on to https://, that's followed now.)
 [[station]]
 name = "Radio Paradise Rock"
 genre = "Rock mix"

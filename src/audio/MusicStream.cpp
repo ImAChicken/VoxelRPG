@@ -1,24 +1,8 @@
-// The stream decoders (audio/MusicStream.h). Sockets and miniaudio's
-// MP3 / file decoders are only here; miniaudio itself is compiled in
-// AudioEngine.cpp (this file only uses its declarations).
+// The stream decoders (audio/MusicStream.h). miniaudio's MP3 / file
+// decoders are only here (miniaudio itself is compiled in AudioEngine.cpp;
+// this file only uses its declarations); the network is audio/Net.cpp.
 #include "MusicStream.h"
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
-#include <netdb.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <unistd.h>
-#endif
+#include "Net.h"
 #include <miniaudio.h>
 #include <chrono>
 #include <cstring>
@@ -39,67 +23,16 @@ const char* stateName(State s) {
     }
 }
 
-// ── Sockets (blocking, with timeouts) ────────────────────
-#ifdef _WIN32
-using sock_t = SOCKET;
-static const sock_t NO_SOCK = INVALID_SOCKET;
-static void closeSock(sock_t s) { if (s != NO_SOCK) closesocket(s); }
-static bool netUp() {
-    static bool ok = [] { WSADATA w; return WSAStartup(MAKEWORD(2, 2), &w) == 0; }();
-    return ok;
-}
-#else
-using sock_t = int;
-static const sock_t NO_SOCK = -1;
-static void closeSock(sock_t s) { if (s != NO_SOCK) ::close(s); }
-static bool netUp() { return true; }
-#endif
-
-static sock_t connectTo(const std::string& host, int port, std::string& why) {
-    if (!netUp()) { why = "no network"; return NO_SOCK; }
-    addrinfo hints{}, *res = nullptr;
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    const std::string ps = std::to_string(port);
-    if (getaddrinfo(host.c_str(), ps.c_str(), &hints, &res) != 0 || !res) { why = "can't find " + host; return NO_SOCK; }
-    sock_t s = NO_SOCK;
-    for (addrinfo* a = res; a; a = a->ai_next) {
-        s = (sock_t)socket(a->ai_family, a->ai_socktype, a->ai_protocol);
-        if (s == NO_SOCK) continue;
-#ifdef _WIN32
-        DWORD ms = 15000;
-        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&ms, sizeof(ms));
-        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&ms, sizeof(ms));
-#else
-        timeval tv{ 15, 0 };
-        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-#endif
-        if (connect(s, a->ai_addr, (int)a->ai_addrlen) == 0) break;
-        closeSock(s);
-        s = NO_SOCK;
-    }
-    freeaddrinfo(res);
-    if (s == NO_SOCK) why = "can't connect to " + host;
-    return s;
-}
-static int recvSome(sock_t s, char* buf, int n) { return (int)recv(s, buf, n, 0); }
-static bool sendAll(sock_t s, const std::string& d) {
-    size_t at = 0;
-    while (at < d.size()) {
-        const int r = (int)send(s, d.data() + at, (int)(d.size() - at), 0);
-        if (r <= 0) return false;
-        at += (size_t)r;
-    }
-    return true;
-}
-
 // ── A session ────────────────────────────────────────────
 struct Stream::Session {
     std::atomic<bool> quit{ false };
     std::atomic<State> state{ State::Connecting };
     std::shared_ptr<sound::PcmFeed> feed = std::make_shared<sound::PcmFeed>();
-    std::atomic<long long> sock{ -1 };
+    net::Cancel cancel;                       // what it has open (stop() cuts it off)
+    // where in it you are: start + (frames decoded - frames still buffered) / rate
+    std::atomic<double> start{ 0.0 };
+    std::atomic<long long> decoded{ 0 };
+    std::atomic<int> rate{ 0 };
     mutable std::mutex m;
     std::string title, error;
     void setTitle(const std::string& t) { std::lock_guard<std::mutex> g(m); title = t; }
@@ -116,7 +49,9 @@ static bool feedAll(const SessionPtr& s, const float* stereo, size_t frames) {
     size_t done = 0;
     while (done < frames) {
         if (s->quit) return false;
-        done += s->feed->push(stereo + done * 2, frames - done);
+        const size_t k = s->feed->push(stereo + done * 2, frames - done);
+        done += k;
+        s->decoded += (long long)k;
         if (done < frames) std::this_thread::sleep_for(std::chrono::milliseconds(15));
         if (s->state == State::Buffering && s->feed->seconds() >= 0.6f) s->state = State::Playing;
     }
@@ -124,8 +59,11 @@ static bool feedAll(const SessionPtr& s, const float* stereo, size_t frames) {
     return true;
 }
 
-// MP3 from any byte source (a station, or memory in the tests)
-static void decodeMp3(const SessionPtr& s, IcyReader& rd, bool endIsError) {
+// MP3 from any byte source (a station, a chapter, memory in the tests).
+//   skip        seconds to decode and throw away first (a chapter resumed
+//               from a server that ignored the byte range)
+//   endIsError  a station: the sound stopping is a fault; a chapter ends
+static void decodeMp3(const SessionPtr& s, IcyReader& rd, bool endIsError, double skip = 0.0) {
     // (miniaudio's decoder over our reader: MP3 only, no seeking)
     struct Ctx { IcyReader* rd; const SessionPtr* s; };
     Ctx ctx{ &rd, &s };
@@ -147,13 +85,22 @@ static void decodeMp3(const SessionPtr& s, IcyReader& rd, bool endIsError) {
         return;
     }
     s->feed->reset((int)dec->outputSampleRate);
+    s->rate = (int)dec->outputSampleRate;
     s->state = State::Buffering;
+    long long toSkip = (long long)(skip * dec->outputSampleRate);
     std::vector<float> buf((size_t)1152 * 4 * 2);
     while (!s->quit) {
         ma_uint64 n = 0;
         if (ma_decoder_read_pcm_frames(dec.get(), buf.data(), 1152 * 4, &n) != MA_SUCCESS && n == 0) break;
         if (n == 0) break;
-        if (!feedAll(s, buf.data(), (size_t)n)) break;
+        size_t from = 0;
+        if (toSkip > 0) {
+            const long long k = std::min<long long>(toSkip, (long long)n);
+            toSkip -= k;
+            from = (size_t)k;
+            if (from >= n) continue;
+        }
+        if (!feedAll(s, buf.data() + from * 2, (size_t)n - from)) break;
     }
     ma_decoder_uninit(dec.get());
     if (s->quit) return;
@@ -163,61 +110,43 @@ static void decodeMp3(const SessionPtr& s, IcyReader& rd, bool endIsError) {
     else s->state = State::Ended;
 }
 
-// A station: connect, follow redirects and playlists, then decode
-static void runUrl(SessionPtr s, std::string url) {
+// A station or a chapter: connect (http or https, redirects followed),
+// follow a playlist to its stream, then decode
+static void runUrl(SessionPtr s, std::string url, double startAt, int bytesPerSec) {
     for (int hop = 0; hop < 6 && !s->quit; hop++) {
-        const Url u = parseUrl(url);
-        if (!u.ok) { s->fail("not a link: " + url); return; }
-        if (u.scheme == "https") { s->fail("https streams aren't supported yet: use the station's http:// link"); return; }
+        net::Request rq;
+        rq.url = url;
+        const long long from = startAt > 0.0 && bytesPerSec > 0 ? (long long)(startAt * bytesPerSec) : 0;
+        if (from > 0) rq.headers = "Range: bytes=" + std::to_string(from) + "-\r\n";
+        else rq.headers = "Icy-MetaData: 1\r\n";
         std::string why;
-        const sock_t sk = connectTo(u.host, u.port, why);
-        if (sk == NO_SOCK) { s->fail(why); return; }
-        s->sock = (long long)sk;
-        if (s->quit) { closeSock(sk); return; }
-        const std::string req = "GET " + u.path + " HTTP/1.0\r\nHost: " + u.host + (u.port != 80 ? ":" + std::to_string(u.port) : std::string()) +
-                                "\r\nUser-Agent: VoxelRPG/1.0\r\nIcy-MetaData: 1\r\nAccept: */*\r\nConnection: close\r\n\r\n";
-        if (!sendAll(sk, req)) { closeSock(sk); s->fail("couldn't ask " + u.host + " for the stream"); return; }
-        // the reply's head
-        std::string head;
-        char c;
-        while (head.size() < 16384) {
-            if (recvSome(sk, &c, 1) <= 0) break;
-            head += c;
-            if (head.size() >= 4 && head.compare(head.size() - 4, 4, "\r\n\r\n") == 0) break;
-            if (head.size() >= 2 && head.compare(head.size() - 2, 2, "\n\n") == 0) break;
-        }
-        const Response r = parseResponse(head);
-        if (r.status >= 300 && r.status < 400 && !r.header("location").empty()) {
-            closeSock(sk);
-            std::string loc = r.header("location");
-            if (loc.rfind("/", 0) == 0) loc = u.scheme + "://" + u.host + ":" + std::to_string(u.port) + loc;
-            url = loc;
-            continue;
-        }
-        if (r.status != 200) { closeSock(sk); s->fail(r.status ? "the station said " + std::to_string(r.status) : "no answer from " + u.host); return; }
+        auto body = net::open(rq, why, &s->cancel);
+        if (!body) { if (!s->quit) s->fail(why); return; }
+        const Response& r = body->head;
+        const std::string host = parseUrl(body->url).host;
+        if (r.status != 200 && r.status != 206) { s->fail(host + " said " + std::to_string(r.status)); return; }
         const std::string type = r.header("content-type");
-        if (isPlaylist(u.path, type)) {
-            std::string body;
+        if (isPlaylist(parseUrl(body->url).path, type)) {
+            std::string text;
             char buf[4096];
-            for (int n; body.size() < 65536 && (n = recvSome(sk, buf, sizeof(buf))) > 0;) body.append(buf, (size_t)n);
-            closeSock(sk);
-            const std::string next = playlistUrl(body);
+            for (int n; text.size() < 65536 && (n = body->read(buf, sizeof(buf))) > 0;) text.append(buf, (size_t)n);
+            const std::string next = playlistUrl(text);
             if (next.empty()) { s->fail("the playlist names no stream"); return; }
             url = next;
             continue;
         }
         if (type.find("aac") != std::string::npos || type.find("ogg") != std::string::npos) {
-            closeSock(sk);
-            s->fail("this station sends " + type + ": only MP3 stations for now");
+            s->fail("this station sends " + type + ": only MP3 for now");
             return;
         }
         const std::string name = r.header("icy-name");
         if (!name.empty()) s->setTitle(name);
         const int metaint = std::atoi(r.header("icy-metaint").c_str());
-        IcyReader rd([sk](char* b, int n) { return recvSome(sk, b, n); }, metaint, [s](const std::string& t) { s->setTitle(t); });
-        decodeMp3(s, rd, true);
-        closeSock(sk);
-        s->sock = -1;
+        s->start = startAt;
+        // a file (it says how long it is) ends; a station that stops has failed
+        const bool endIsError = r.header("content-length").empty() && r.header("content-range").empty();
+        IcyReader rd([body](char* b, int n) { return body->read(b, n); }, metaint, [s](const std::string& t) { s->setTitle(t); });
+        decodeMp3(s, rd, endIsError, r.status == 206 ? 0.0 : startAt);
         return;
     }
     if (!s->quit) s->fail("too many redirects");
@@ -246,7 +175,7 @@ static void runFile(SessionPtr s, std::string path) {
 Stream::Stream() = default;
 Stream::~Stream() { stop(); }
 
-void Stream::begin(int kind, const std::string& what, IcyReader::Recv recv, int metaint) {
+void Stream::begin(int kind, const std::string& what, IcyReader::Recv recv, int metaint, double startAt, int bytesPerSec) {
     stop();
     auto s = std::make_shared<Session>();
     serial++;
@@ -258,8 +187,8 @@ void Stream::begin(int kind, const std::string& what, IcyReader::Recv recv, int 
         if (dot != std::string::npos) name = name.substr(0, dot);
         s->setTitle(name);
     } else if (kind == 2) s->setTitle(what);
-    std::thread([s, kind, what, recv, metaint]() {
-        if (kind == 0) runUrl(s, what);
+    std::thread([s, kind, what, recv, metaint, startAt, bytesPerSec]() {
+        if (kind == 0) runUrl(s, what, startAt, bytesPerSec);
         else if (kind == 1) runFile(s, what);
         else {
             IcyReader rd(recv, metaint, [s](const std::string& t) { s->setTitle(t); });
@@ -267,22 +196,14 @@ void Stream::begin(int kind, const std::string& what, IcyReader::Recv recv, int 
         }
     }).detach();
 }
-void Stream::playUrl(const std::string& url) { begin(0, url); }
+void Stream::playUrl(const std::string& url, double startAt, int bytesPerSec) { begin(0, url, nullptr, 0, startAt, bytesPerSec); }
 void Stream::playFile(const std::string& path) { begin(1, path); }
 void Stream::playBytes(IcyReader::Recv recv, int metaint, const std::string& label) { begin(2, label, std::move(recv), metaint); }
 
 void Stream::stop() {
     if (!cur) return;
     cur->quit = true;
-    // a socket waiting on a slow station: shut it so its thread wakes
-    const long long sk = cur->sock.exchange(-1);
-    if (sk >= 0) {
-#ifdef _WIN32
-        shutdown((sock_t)sk, SD_BOTH);
-#else
-        shutdown((sock_t)sk, SHUT_RDWR);
-#endif
-    }
+    cur->cancel.cancel();                  // (a read waiting on a slow server wakes)
     cur.reset();
 }
 
@@ -290,5 +211,12 @@ State Stream::state() const { return cur ? cur->state.load() : State::Idle; }
 std::string Stream::title() const { if (!cur) return {}; std::lock_guard<std::mutex> g(cur->m); return cur->title; }
 std::string Stream::error() const { if (!cur) return {}; std::lock_guard<std::mutex> g(cur->m); return cur->error; }
 std::shared_ptr<sound::PcmFeed> Stream::feed() const { return cur ? cur->feed : nullptr; }
+double Stream::position() const {
+    if (!cur) return 0.0;
+    const int r = cur->rate.load();
+    if (r <= 0) return cur->start.load();
+    const long long heard = std::max<long long>(0, cur->decoded.load() - (long long)cur->feed->buffered());
+    return cur->start.load() + (double)heard / r;
+}
 
 } // namespace music

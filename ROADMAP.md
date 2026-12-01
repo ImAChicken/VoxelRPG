@@ -140,7 +140,9 @@ identity, where/when, rarity, size, fight, value, the roasted version, legendary
   drawn (the squares are the item's colour for now).
 
 ### Music: the MP3 player and radios (built 2026-11-30, Claude: CHANGELOG)
-Still to do: https stations (needs TLS), AAC stations, a "local radio" others on a server hear (the server
+Audiobooks (LibriVox shelves) and https built 2026-12-01. Next: a Podcasts menu (Apple's search
+API for the feed, subscribe, episodes, resume; no built-in shows unless their makers agree: audio/Rss.h
+and the bookmarks already do most of it), more shelves, skip ±30 s in a chapter. Still to do: AAC stations, a "local radio" others on a server hear (the server
 relays the stream), the Windows media remote (control Spotify or any player through the OS's media
 controls: Eddie and Claude discussed, not asked for yet), an MP3 player model in hand.
 
@@ -180,8 +182,13 @@ fish value scaling with size, dynamic prices.
 
 ### The valley destination: built, what's next (2026-11-29, Claude)
 **Reachable now (2026-11-30, Claude)**: the Starter Island's gate opens onto a fresh River Valley (portals.toml
-`river_valley`, type valley, 90 min); the gate home stands by its spawn (CHANGELOG). Next: what's at the top (the
-ideal spot: better fish by the lake), danger up the river tiers, the trailhead trader, camps, bonfires on the way.
+`river_valley`, type valley, 2 hours); the gate home stands by its spawn (CHANGELOG). **The climb built
+2026-12-01** (CHANGELOG): four tiers, fish by tier (the golden trout at the headwaters), a bonfire per tier
+(dying brings you back to the last one you rested at), camps harder the higher, erosion and gorges. Eddie
+decided: no trailhead trader; come and go freely; it expires like a dungeon (2 hours); no boss closes it; the
+legendary fish is a trophy for now. Next: try it (does it read as Northeast enough?), camps' loot chests,
+tougher monster kinds for the top (only bandits, swordsmen, slimes and the dead for now), a fishing lodge or
+lookout at the lake, a style per valley (Northeast granite and mixed woods vs Montana limestone canyons).
 
 The Valley world type is built (CHANGELOG): the river valley above, as a New World type for now. The river is the path,
 the high lake the spot. To hook it into the loop: generate it fresh from the Starter Island's gate (River Valley),

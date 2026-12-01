@@ -20,6 +20,8 @@
 #   biomes     only in these biomes (left out: any): a biome's name as
 #              a key ("forest_lake", "plains") or its group ("water",
 #              "forest", "mountain"); worldgen/IslandChart.h biomeInfo
+#   tiers      only this high up a climb (the River Valley: 1 at the
+#              gate, 2 the woods, 3 the highlands, 4 the headwaters)
 #   tags       only at a tagged spot: a block with this fish_tag
 #              (blocks.toml) within a few voxels of the bobber. Where a
 #              spot is tagged, the entries with its tag take over
@@ -243,6 +245,69 @@ rarity = "uncommon"
 size = [6, 14]
 speed = 0.60
 dart = 0.40
+
+# ── The River Valley's climb (Spot::tier: 1 at the gate .. 4 the
+#    headwaters; Eddie, 2026-12-01: better fish higher up) ────────
+[[fish]]
+item = "brook_trout"
+water = ["river"]
+tiers = [2, 3]
+weight = 20
+rarity = "uncommon"
+size = [7, 16]
+speed = 0.60
+dart = 0.35
+
+[[fish]]
+item = "cutthroat_trout"
+water = ["river", "lake"]
+tiers = [2, 3, 4]
+weight = 16
+rarity = "uncommon"
+size = [10, 24]
+speed = 0.66
+dart = 0.40
+fill = 0.18
+
+[[fish]]
+item = "arctic_grayling"
+water = ["river"]
+tiers = [3, 4]
+weight = 10
+rarity = "rare"
+size = [10, 20]
+speed = 0.80
+dart = 0.60
+arc = 50
+
+[[fish]]
+item = "bull_trout"
+water = ["river", "lake"]
+tiers = [3, 4]
+weight = 6
+rarity = "rare"
+size = [20, 36]
+speed = 0.70
+dart = 0.40
+fill = 0.14
+pull = 0.55
+
+[[fish]]
+item = "golden_trout"
+name = "Golden Trout"
+water = ["lake"]
+tiers = [4]
+time = "day"
+weight = 3
+rarity = "legendary"
+size = [12, 22]
+speed = 0.90
+dart = 0.65
+pause = 0.10
+arc = 44
+fill = 0.14
+drain = 0.22
+pull = 0.35
 
 # ── Anywhere ──────────────────────────────────────────────
 [[junk]]

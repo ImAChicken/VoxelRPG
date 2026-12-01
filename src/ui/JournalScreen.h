@@ -130,6 +130,10 @@ private:
         if (c.time == "night") line += ", at night";
         else if (c.time == "day") line += ", by day";
         if (!c.tags.empty()) line += ", somewhere special";
+        if (!c.tiers.empty()) {                                     // the River Valley's climb
+            const int lo = *std::min_element(c.tiers.begin(), c.tiers.end());
+            line += lo >= 4 ? ", at the River Valley's headwaters" : lo >= 3 ? ", high up the River Valley" : ", up the River Valley";
+        }
         return line;
     }
     static std::string caughtLine(const fishing::Catch& c, const journal::Entry& e) {

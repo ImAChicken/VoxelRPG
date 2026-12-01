@@ -90,6 +90,22 @@ int main() {
         }
         check(seaOk, "the sea gives only what lives in the sea by day");
         check(nightOk && moon > 0 && moonDay == 0, "moonfish bite in lakes at night only (" + std::to_string(moon) + " at night)");
+        // the River Valley's climb: better fish higher up (Spot::tier)
+        int lowValley = 0, brook = 0, golden = 0, goldenRiver = 0, goldenLow = 0;
+        for (int i = 0; i < 4000; i++) {
+            Spot low; low.water = "river"; low.tier = 1;
+            Spot woods; woods.water = "river"; woods.tier = 2;
+            Spot head; head.water = "lake"; head.tier = 4;
+            Spot headRiver; headRiver.water = "river"; headRiver.tier = 4;
+            Spot lake2; lake2.water = "lake"; lake2.tier = 0;
+            const Catch* a = gFish.pick(low, rng); if (a && !a->tiers.empty()) lowValley++;
+            const Catch* b = gFish.pick(woods, rng); if (b && b->item == "brook_trout") brook++;
+            const Catch* c = gFish.pick(head, rng); if (c && c->item == "golden_trout") golden++;
+            const Catch* d = gFish.pick(headRiver, rng); if (d && d->item == "golden_trout") goldenRiver++;
+            const Catch* e = gFish.pick(lake2, rng); if (e && e->item == "golden_trout") goldenLow++;
+        }
+        check(lowValley == 0 && brook > 0, "up the valley's river, brook trout; by the gate, none of the climb's fish (" + std::to_string(brook) + ")");
+        check(golden > 0 && goldenRiver == 0 && goldenLow == 0, "the golden trout bites only in the headwaters lake (" + std::to_string(golden) + " of 4000)");
         check(gFish.pick("lava", false, rng) == nullptr || gFish.pick("lava", false, rng)->fits("lava", false), "a water nothing lives in gives only 'any' catches");
         check(waterKindFor("swamp", 170, 160, 0.9f) == "swamp" && waterKindFor("", 160, 160, 0.9f) == "sea" &&
               waterKindFor("", 175, 160, 0.2f) == "river" && waterKindFor("", 175, 160, 0.8f) == "lake",

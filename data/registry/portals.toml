@@ -28,7 +28,7 @@
 id = "river_valley"
 name = "River Valley"
 type = "valley"
-minutes = 90
+minutes = 120         # Eddie, 2026-12-01: "give it 2 hours"; no boss closes it
 close_warn = 30
 
 [[dungeon]]

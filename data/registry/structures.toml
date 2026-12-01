@@ -1716,6 +1716,46 @@ layers = [
 ]
 spawn = { npcs = { undead = 1 }, max_alive = 2, radius = 8, activate = 80, respawn = 60, min_player_distance = 10 }
 
+# The River Valley's climb (worldgen/ValleyGenerator.h sites; placed
+# by GameSession::tickValley as you come near): harder camps the higher
+# up the river (Claude, 2026-12-01)
+[[structure]]
+name = "highland_camp"
+display = "Highland Camp"
+kind = "spawner"
+legend = { c = "cobblestone", x = "charred_log", f = "fire", d = "dark_log", w = "wool_green" }
+layers = [
+  [ ".........", ".ccccccc.", ".c.....c.", ".c..x..c.", ".c.....c.", ".ccccccc.", ".........", "d.......d", "........." ],
+  [ ".........", ".........", ".........", "....f....", ".........", ".........", ".........", "d.......d", "........." ],
+  { rows = [ "", "", "", "", "", "", "", "d.......d" ], repeat = 3 },
+  [ "", "", "", "", "", "", "", "wwwwwwwww" ],
+]
+spawn = { npcs = { bandit = 2, swordsman = 1 }, max_alive = 4, radius = 16, activate = 110, respawn = 60, min_player_distance = 18 }
+
+[[structure]]
+name = "headwaters_camp"
+display = "Headwaters Camp"
+kind = "spawner"
+legend = { c = "cobblestone", m = "moss_stone", x = "charred_log", f = "fire", d = "dark_log", w = "wool_red" }
+layers = [
+  [ "...........", ".cmcmcmcmc.", ".m.......c.", ".c...x...m.", ".m.......c.", ".cmcmcmcmc.", "...........", "d.........d", "..........." ],
+  [ "...........", "...........", "...........", ".....f.....", "...........", "...........", "...........", "d.........d", "..........." ],
+  { rows = [ "", "", "", "", "", "", "", "d.........d" ], repeat = 4 },
+  [ "", "", "", "", "", "", "", "wwwwwwwwwww" ],
+]
+spawn = { npcs = { swordsman = 2, bandit = 1 }, max_alive = 5, radius = 18, activate = 120, respawn = 75, min_player_distance = 20 }
+
+[[structure]]
+name = "slime_den"
+display = "Slime Den"
+kind = "spawner"
+legend = { m = "mud", s = "moss_stone" }
+layers = [
+  [ ".mmm.", "mmmmm", "mmsmm", "mmmmm", ".mmm." ],
+  [ ".....", ".s...", "..s..", "...s.", "....." ],
+]
+spawn = { npcs = { slime = 1 }, max_alive = 3, radius = 10, activate = 80, respawn = 40, min_player_distance = 10 }
+
 # ── Chests ────────────────────────────────────────────────
 # Hold items (slots, up to 50): E opens one beside your own
 # inventory. Broken like a tree: chop it with an axe (other tools

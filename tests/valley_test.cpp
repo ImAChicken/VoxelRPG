@@ -187,6 +187,64 @@ int main() {
               "portals.toml: the River Valley is a destination of type valley");
     }
 
+    std::printf("the climb: tiers, bonfires, camps (Eddie, 2026-12-01)\n");
+    {
+        int tiersOk = 0, fires = 0, firesDry = 0, firesByWater = 0, camps = 0, campsByWater = 0;
+        const int seeds = 4;
+        for (uint32_t seed = 1; seed <= (uint32_t)seeds; seed++) {
+            ValleyGenerator gen(seed * 104729u, ValleyGenerator::SIZE_CHUNKS);
+            const valley::Chart& C = gen.map();
+            const float V = gen.voxelsPerSample();
+            // up the river from the gate, the tiers rise 1 .. 4 and never fall back
+            int last = 0; bool rising = true; bool seen[5] = { false, false, false, false, false };
+            for (size_t k = C.river.pts.size(); k-- > 0;) {
+                const int t = gen.climbTier((int)(C.river.pts[k].x * V), (int)(C.river.pts[k].y * V));
+                if (t < last) rising = false;
+                last = std::max(last, t);
+                if (t >= 1 && t <= 4) seen[t] = true;
+            }
+            if (rising && seen[1] && seen[2] && seen[3] && seen[4]) tiersOk++;
+            int fireTier = 0;
+            for (const auto& s : gen.sites()) {
+                const TerrainColumn c = gen.column(s.at.x, s.at.z);
+                const auto w = gen.nearestWater((float)s.at.x, (float)s.at.z);
+                const bool byWater = w.d - w.w < 45.0f;
+                if (s.kind == ValleyGenerator::Site::Bonfire) {
+                    fires++;
+                    if (c.waterLevel <= c.ground) firesDry++;
+                    if (byWater) firesByWater++;
+                    if (s.tier == fireTier + 1) fireTier = s.tier;
+                }
+                if (s.kind == ValleyGenerator::Site::Camp) { camps++; if (byWater && c.waterLevel <= c.ground) campsByWater++; }
+            }
+            if (seed == 1) std::printf("    (seed %u: %zu sites, bonfires to tier %d)\n", seed * 104729u, gen.sites().size(), fireTier);
+            check(fireTier == 4, "  seed " + std::to_string(seed * 104729u) + ": a bonfire at the start of each tier, 1 to 4, in order");
+        }
+        check(tiersOk == seeds, "up the river the tiers rise 1 to 4 (" + std::to_string(tiersOk) + " of " + std::to_string(seeds) + ")");
+        check(fires == seeds * 4 && firesDry == fires && firesByWater == fires, "the bonfires: dry, by the river (" + std::to_string(firesDry) + "/" + std::to_string(fires) + ")");
+        check(camps >= seeds * 3 && campsByWater == camps, "the camps: on the water (" + std::to_string(campsByWater) + "/" + std::to_string(camps) + ")");
+        { ValleyGenerator g42(42, ValleyGenerator::SIZE_CHUNKS);                     // (where to look, for "newvalley x 42")
+          std::printf("    (seed 42's sites:");
+          for (const auto& s : g42.sites()) std::printf(" %s%d@%d,%d,%d", s.kind == ValleyGenerator::Site::Bonfire ? "fire" : s.kind == ValleyGenerator::Site::Camp ? "camp" : s.kind == ValleyGenerator::Site::Den ? "den" : "grave", s.tier, s.at.x, s.at.y, s.at.z);
+          std::printf(")\n"); }
+        check(realm::gDungeonKinds.load() && realm::gDungeonKinds.find("river_valley")->minutes == 120.0f, "the River Valley stays open two hours");
+        // erosion carves detail into the land, not away its shape: the lake and river are still there
+        valley::Params P; P.seed = 77;
+        valley::Params P0 = P; P0.erosion = 0.0f;
+        const valley::Chart A = valley::build(P0), B = valley::build(P);
+        double rough0 = 0, rough1 = 0, moved = 0;
+        const int G = valley::Chart::G;
+        for (int y = 1; y < G - 1; y++) for (int x = 1; x < G - 1; x++) {
+            const size_t i = (size_t)(y * G + x);
+            auto lap = [&](const std::vector<float>& H) { return std::fabs(4 * H[i] - H[i - 1] - H[i + 1] - H[i - G] - H[i + G]); };
+            rough0 += lap(A.H); rough1 += lap(B.H); moved += std::fabs(B.H[i] - A.H[i]);
+        }
+        moved /= (double)(G * G);
+        check(rough1 > rough0 * 1.1 && moved < 0.03, "erosion: gullies and ridges (detail up " + std::to_string((int)(100 * (rough1 / rough0 - 1))) + "%), the valley's shape kept (moved " + std::to_string(moved) + ")");
+        size_t la = 0, lb = 0; for (int i = 0; i < G * G; i++) { la += A.lake[(size_t)i]; lb += B.lake[(size_t)i]; }
+        check(la == lb && B.river.pts.size() > 20, "  the lake's the same, and the river still runs to it");
+    }
+
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");
     return failures ? 1 : 0;
 }

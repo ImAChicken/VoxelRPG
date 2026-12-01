@@ -14,13 +14,17 @@
 // game goes on around it. Worked with the D-pad only (the arrow keys
 // on a keyboard), the way a click wheel works:
 //   up / down    move through the list (in Volume: louder / quieter;
-//                in Now Playing: the next / previous station or song)
+//                in Now Playing: the next / previous station, song or
+//                chapter)
 //   right        choose (in Now Playing: play / stop)
 //   left         back; at the top menu: put it away
 // Drawn as a D-pad, each arm labelled with what it does on this screen.
 // The menus:
 //   Now Playing  what's on, the song (from the station), its state
 //   Stations     radio_stations.toml's stations
+//   Audiobooks   shelves (Fishing, Classics, Quiet Company) -> books ->
+//                chapters (fetched from the book's feed); "Resume" at
+//                the top carries on where you stopped
 //   My Music     your files in the music/ folder
 //   Volume       the player's own volume
 //   Output       your ears, or the radio it's paired with (E on a
@@ -28,11 +32,12 @@
 // While it's up the D-pad is the player's (InputManager::setDpadTaken).
 class Mp3PlayerView {
 public:
-    enum class Screen : uint8_t { Root, NowPlaying, Stations, Music, Volume, Output };
+    enum class Screen : uint8_t { Root, NowPlaying, Stations, Music, Volume, Output, Shelves, Books, Chapters };
 
     bool open = false;
     Screen screen = Screen::Root;
     int sel = 0;
+    int shelf = 0, bookSel = 0;               // where you are in the audiobooks
 
     void show(music::Player& p) {
         open = true; screen = Screen::Root; sel = 0; held = -1; heldT = 0.0f;
@@ -137,19 +142,30 @@ private:
     DpadWords words() const {
         switch (screen) {
         case Screen::Root:       return { "up", "down", "close", "open" };
+        case Screen::Shelves:
+        case Screen::Books:      return { "up", "down", "back", "open" };
         case Screen::NowPlaying: return { "prev", "next", "back", "play" };
         case Screen::Volume:     return { "louder", "quieter", "back", "" };
         case Screen::Output:     return { "up", "down", "back", "pick" };
         default:                 return { "up", "down", "back", "play" };
         }
     }
+    static constexpr int ROOT_ITEMS = 6;
     static const char* rootItem(int i) {
-        static const char* R[] = { "Now Playing", "Stations", "My Music", "Volume", "Output" };
+        static const char* R[ROOT_ITEMS] = { "Now Playing", "Stations", "Audiobooks", "My Music", "Volume", "Output" };
         return R[i];
+    }
+    // the chapters screen: "Resume ..." first when the book has a bookmark
+    static bool hasResume(const music::Player& p) {
+        const music::Bookmark* m = p.mark(p.openBook);
+        return p.load == music::Player::Load::Ready && m && (m->chapter > 0 || m->seconds > 5.0);
     }
     int count(const music::Player& p) const {
         switch (screen) {
-        case Screen::Root: return 5;
+        case Screen::Root: return ROOT_ITEMS;
+        case Screen::Shelves: return (int)p.shelves.size();
+        case Screen::Books: return (int)p.booksOn(shelf).size();
+        case Screen::Chapters: return p.load == music::Player::Load::Ready ? (int)p.chapters.items.size() + (hasResume(p) ? 1 : 0) : 0;
         case Screen::Stations: return (int)p.stations.size();
         case Screen::Music: return (int)p.tracks.size();
         case Screen::Output: return p.radio ? 2 : 1;
@@ -158,22 +174,48 @@ private:
     }
     void back() {
         if (screen == Screen::Root) { open = false; return; }
+        if (screen == Screen::Chapters) { screen = Screen::Books; sel = bookSel; return; }
+        if (screen == Screen::Books) { screen = Screen::Shelves; sel = shelf; return; }
         const Screen from = screen;
         screen = Screen::Root;
-        sel = from == Screen::NowPlaying ? 0 : from == Screen::Stations ? 1 : from == Screen::Music ? 2 : from == Screen::Volume ? 3 : 4;
+        sel = from == Screen::NowPlaying ? 0 : from == Screen::Stations ? 1 : from == Screen::Shelves ? 2 : from == Screen::Music ? 3 : from == Screen::Volume ? 4 : 5;
     }
     void choose(music::Player& p) {
         switch (screen) {
         case Screen::Root: {
-            const Screen to[] = { Screen::NowPlaying, Screen::Stations, Screen::Music, Screen::Volume, Screen::Output };
-            screen = to[std::clamp(sel, 0, 4)];
+            const Screen to[ROOT_ITEMS] = { Screen::NowPlaying, Screen::Stations, Screen::Shelves, Screen::Music, Screen::Volume, Screen::Output };
+            screen = to[std::clamp(sel, 0, ROOT_ITEMS - 1)];
             sel = 0;
+            if (screen == Screen::Shelves) sel = std::clamp(shelf, 0, std::max(0, (int)p.shelves.size() - 1));
             if (screen == Screen::Stations && p.source == music::Player::Source::Station) sel = std::max(0, p.index);
             if (screen == Screen::Music) { p.scanMusic(); if (p.source == music::Player::Source::Track) sel = std::max(0, p.index); }
             if (screen == Screen::Output) sel = p.radio ? 1 : 0;
             break;
         }
         case Screen::Stations: if (!p.stations.empty()) { p.playStation(sel); screen = Screen::NowPlaying; } break;
+        case Screen::Shelves:
+            if (!p.shelves.empty()) {
+                shelf = sel; screen = Screen::Books; sel = 0;
+                const std::vector<int> on = p.booksOn(shelf);
+                for (int i = 0; i < (int)on.size(); i++) if (on[(size_t)i] == p.openBook) sel = i;
+            }
+            break;
+        case Screen::Books: {
+            const std::vector<int> on = p.booksOn(shelf);
+            if (on.empty()) break;
+            bookSel = sel;
+            p.openBookAt(on[(size_t)std::clamp(sel, 0, (int)on.size() - 1)]);
+            screen = Screen::Chapters;
+            sel = 0;
+            break;
+        }
+        case Screen::Chapters:
+            if (p.load == music::Player::Load::Ready) {
+                if (hasResume(p) && sel == 0) p.resumeBook();
+                else p.playChapter(sel - (hasResume(p) ? 1 : 0));
+                screen = Screen::NowPlaying;
+            }
+            break;
         case Screen::Music: if (!p.tracks.empty()) { p.playTrack(sel); screen = Screen::NowPlaying; } break;
         case Screen::NowPlaying: p.toggle(); break;
         case Screen::Output: if (sel == 0) p.unpair(); break;
@@ -213,15 +255,17 @@ private:
         static const float INK[4] = { 30, 34, 44, 255 }, DIM[4] = { 90, 98, 112, 255 }, BAR[4] = { 186, 200, 216, 255 },
                            SEL[4] = { 64, 120, 210, 255 }, SELINK[4] = { 255, 255, 255, 255 };
         // the title bar: the screen's name, a play mark, a little battery
-        const char* titles[] = { "MP3 Player", "Now Playing", "Stations", "My Music", "Volume", "Output" };
+        const char* titles[] = { "MP3 Player", "Now Playing", "Stations", "My Music", "Volume", "Output", "Audiobooks", "", "" };
         ui.drawRect(sx, sy, sw, 24, BAR);
-        const std::string tt = titles[(int)screen];
+        std::string tt = titles[(int)screen];
+        if (screen == Screen::Books && shelf >= 0 && shelf < (int)p.shelves.size()) tt = p.shelves[(size_t)shelf].name;
+        if (screen == Screen::Chapters && p.openBook >= 0) tt = fit(ui, p.books[(size_t)p.openBook].title, sw - 70);
         ui.drawText(tt, sx + sw * 0.5f - (float)ui.textWidth(tt, 2) * 0.5f, sy + 4, INK, 2);
         if (p.playing()) ui.drawText(">", sx + 6, sy + 4, INK, 2);
         ui.drawRect(sx + sw - 26, sy + 7, 18, 10, INK);
         ui.drawRect(sx + sw - 8, sy + 10, 3, 4, INK);
         const float top = sy + 30, rowH = 24.0f;
-        const int rows = (int)((sh - 34) / rowH);
+        const int rows = (int)((sh - 34 - 16) / rowH);        // (room under the list for a footer line)
         auto list = [&](const std::vector<std::string>& items, const std::vector<std::string>& sub, int mark) {
             if (items.empty()) return;
             const int first = std::clamp(sel - rows / 2, 0, std::max(0, (int)items.size() - rows));
@@ -232,14 +276,14 @@ private:
                 std::string s = (i == mark ? "* " : "") + items[(size_t)i];
                 if (!sub.empty() && on && !sub[(size_t)i].empty()) s += " - " + sub[(size_t)i];
                 ui.drawText(on ? marquee(ui, s, sw - 30) : fit(ui, s, sw - 30), sx + 6, ry + 4, on ? SELINK : INK, 2);
-                if (screen == Screen::Root || screen == Screen::Stations || screen == Screen::Music)
+                if (screen == Screen::Root || screen == Screen::Stations || screen == Screen::Music || screen == Screen::Shelves || screen == Screen::Books)
                     ui.drawText(">", sx + sw - 16, ry + 4, on ? SELINK : DIM, 2);
             }
         };
         switch (screen) {
         case Screen::Root: {
             std::vector<std::string> it;
-            for (int i = 0; i < 5; i++) it.push_back(rootItem(i));
+            for (int i = 0; i < ROOT_ITEMS; i++) it.push_back(rootItem(i));
             list(it, {}, -1);
             // a strip at the bottom: what's on
             const std::string on = p.playing() ? p.sourceName() : std::string("Stopped");
@@ -251,6 +295,55 @@ private:
             for (const auto& s : p.stations) { it.push_back(s.name); sub.push_back(s.genre); }
             if (it.empty()) ui.drawText("No stations (radio_stations.toml)", sx + 6, top + 4, DIM, 1);
             list(it, sub, p.source == music::Player::Source::Station ? p.index : -1);
+            break;
+        }
+        case Screen::Shelves: {
+            std::vector<std::string> it, sub;
+            for (int i = 0; i < (int)p.shelves.size(); i++) { it.push_back(p.shelves[(size_t)i].name); sub.push_back(std::to_string(p.booksOn(i).size()) + " books"); }
+            if (it.empty()) ui.drawText("No audiobooks (audiobooks.toml)", sx + 6, top + 4, DIM, 1);
+            list(it, sub, -1);
+            ui.drawText("Free LibriVox recordings, streamed", sx + 6, sy + sh - 14, DIM, 1);
+            break;
+        }
+        case Screen::Books: {
+            std::vector<std::string> it, sub;
+            int mark = -1;
+            const std::vector<int> on = p.booksOn(shelf);
+            for (int i = 0; i < (int)on.size(); i++) {
+                const music::Book& b = p.books[(size_t)on[(size_t)i]];
+                it.push_back(b.title);
+                sub.push_back(b.author);
+                if (p.source == music::Player::Source::Book && p.index == on[(size_t)i]) mark = i;
+            }
+            list(it, sub, mark);
+            if (sel >= 0 && sel < (int)on.size()) {
+                const music::Book& b = p.books[(size_t)on[(size_t)sel]];
+                const std::string who = b.author + (b.reader.empty() ? std::string() : ", read by " + b.reader);
+                ui.drawText(fit(ui, who, sw - 12, 1), sx + 6, sy + sh - 14, DIM, 1);
+            }
+            break;
+        }
+        case Screen::Chapters: {
+            if (p.load == music::Player::Load::Loading) {
+                ui.drawText("Fetching chapters" + std::string((size_t)((int)(t * 3.0f) % 4), '.'), sx + 6, top + 6, INK, 2);
+                ui.drawText("from librivox.org", sx + 6, top + 36, DIM, 1);
+            } else if (p.load == music::Player::Load::Failed) {
+                ui.drawText("Couldn't get the chapters", sx + 6, top + 6, INK, 2);
+                ui.drawText(fit(ui, p.loadError, sw - 12, 1), sx + 6, top + 36, SEL, 1);
+                ui.drawText("left, then right to try again", sx + 6, top + 52, DIM, 1);
+            } else if (p.load == music::Player::Load::Ready) {
+                std::vector<std::string> it, sub;
+                const music::Bookmark* m = p.mark(p.openBook);
+                if (hasResume(p)) {
+                    const int c = std::clamp(m->chapter, 0, (int)p.chapters.items.size() - 1);
+                    it.push_back("Resume: " + p.chapters.items[(size_t)c].title);
+                    sub.push_back("at " + music::clockText(m->seconds));
+                }
+                for (const auto& e : p.chapters.items) { it.push_back(e.title); sub.push_back(e.seconds > 0.0 ? music::clockText(e.seconds) : std::string()); }
+                int mark = -1;
+                if (p.source == music::Player::Source::Book && p.index == p.openBook && p.chapter >= 0) mark = p.chapter + (hasResume(p) ? 1 : 0);
+                list(it, sub, mark);
+            }
             break;
         }
         case Screen::Music: {

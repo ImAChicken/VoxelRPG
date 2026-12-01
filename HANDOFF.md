@@ -45,8 +45,11 @@ notes are in docs/handoff-history.md.
   at the starter gate are built (game/Journal.h, ui/JournalScreen.h; portals.toml river_valley, Portals.h tripGate,
   ValleyGenerator::gateSite). A trade menu (traders.toml, game/Trade.h, ui/TradeScreen.h) opens from a trade chest
   (structure trade_chest; one by the starter fish market). The MP3 player, internet radio and the radio structure are
-  built (game/MusicPlayer.h, ui/Mp3PlayerView.h, audio/MusicStream.cpp, radio_stations.toml): needs a CMake re-configure
-  (a new .cpp; ws2_32 on Windows). 45 eye styles from Eddie's eye sheets (art/eye_sheets/, tools/import_eye_sheets.py),
+  built (game/MusicPlayer.h, ui/Mp3PlayerView.h, audio/MusicStream.cpp, radio_stations.toml). The River Valley's
+  climb is built (2026-12-01: tiers, fish by tier, bonfires, camps, 2 hours, erosion; ValleyGenerator sites,
+  GameSession::tickValley, ValleyChart erode); Eddie to try it. The music has audiobooks on
+  shelves (audiobooks.toml, LibriVox feeds) and https (audio/Net.cpp: WinHTTP / OpenSSL): needs a CMake re-configure
+  (new .cpps; ws2_32 + winhttp on Windows). 45 eye styles from Eddie's eye sheets (art/eye_sheets/, tools/import_eye_sheets.py),
   a makeup colour, and Hue / Sat. / Light sliders for eye and makeup colour (CharacterScreen Face tab). Untested here against real stations (no internet in the cloud session): Eddie to check. Next: the valley's climb (better fish at the top, danger by
   tier, camps), monster drops, starter polish. Rod tiers: not yet (Eddie, 2026-11-30).
   The Starter Island world type is built (Claude, 2026-11-29: worldgen/StarterGenerator.h, data/worlds/starter_island.toml,

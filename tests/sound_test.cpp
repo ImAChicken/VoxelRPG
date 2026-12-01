@@ -1,8 +1,11 @@
 // Headless checks for sound (audio/): the voice synth (audio/VoiceSynth.h),
 // the material effects (audio/Sfx.h, audio/Materials.h), sound through
 // walls (audio/Acoustics.h), voices saved with a look, NPC voices and
-// barks (npcs.toml), and the engine on a pretend device (no sound card
-// needed: VOXELRPG_NULL_AUDIO). Run from the repo root.
+// barks (npcs.toml), the engine on a pretend device (no sound card
+// needed: VOXELRPG_NULL_AUDIO), and the MP3 player's streams: radio,
+// https (a little server of its own on localhost, with a test-only
+// certificate: tests/data/test_localhost.*), audiobooks and their
+// feeds. Run from the repo root.
 #include "TestWorld.h"
 #include "audio/AudioEngine.h"
 #include "audio/VoiceSynth.h"
@@ -10,6 +13,9 @@
 #include "audio/Acoustics.h"
 #include "audio/MusicStream.h"
 #include "game/MusicPlayer.h"
+#include "audio/Net.h"
+#include "audio/Rss.h"
+#include <atomic>
 #include <fstream>
 #include <iterator>
 #include <chrono>
@@ -18,6 +24,131 @@
 #include <thread>
 
 using namespace testworld;
+
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#ifdef VOXEL_HAVE_OPENSSL
+#include <openssl/ssl.h>
+#endif
+// A little web server on localhost for the MP3 player's network: an
+// audiobook's feed and its chapter (byte ranges or not), a redirect, a
+// chunked reply; plain or over TLS with the test certificate
+struct TestServer {
+    int fd = -1, port = 0;
+    bool tls = false;
+    std::thread th;
+    std::atomic<bool> stopping{ false };
+    std::string mp3;
+#ifdef VOXEL_HAVE_OPENSSL
+    SSL_CTX* ctx = nullptr;
+#endif
+    std::string base() const { return std::string(tls ? "https" : "http") + "://localhost:" + std::to_string(port); }
+    std::string rss() const {
+        return "<?xml version=\"1.0\"?><rss xmlns:itunes=\"http://www.itunes.com/dtds/podcast-1.0.dtd\" version=\"2.0\"><channel>"
+               "<title><![CDATA[The Test Angler]]></title><item><title><![CDATA[Chapter 1]]></title>"
+               "<enclosure url=\"" + base() + "/ch1_64kb.mp3\" length=\"0\" type=\"audio/mpeg\" />"
+               "<itunes:duration><![CDATA[00:00:02]]></itunes:duration></item>"
+               "<item><title>Chapter 2 &amp; more</title><enclosure url=\"" + base() + "/go\" type=\"audio/mpeg\"/></item></channel></rss>";
+    }
+    bool start(bool useTls) {
+        tls = useTls;
+#ifdef VOXEL_HAVE_OPENSSL
+        if (tls) {
+            ctx = SSL_CTX_new(TLS_server_method());
+            if (SSL_CTX_use_certificate_file(ctx, "tests/data/test_localhost.pem", SSL_FILETYPE_PEM) != 1 ||
+                SSL_CTX_use_PrivateKey_file(ctx, "tests/data/test_localhost.key", SSL_FILETYPE_PEM) != 1) return false;
+        }
+#else
+        if (tls) return false;
+#endif
+        fd = socket(AF_INET, SOCK_STREAM, 0);
+        int one = 1;
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (bind(fd, (sockaddr*)&a, sizeof(a)) != 0 || listen(fd, 8) != 0) return false;
+        socklen_t len = sizeof(a);
+        getsockname(fd, (sockaddr*)&a, &len);
+        port = ntohs(a.sin_port);
+        th = std::thread([this] { while (!stopping) { const int c = accept(fd, nullptr, nullptr); if (c < 0) break; serve(c); ::close(c); } });
+        return true;
+    }
+    void stop() { stopping = true; ::shutdown(fd, SHUT_RDWR); ::close(fd); if (th.joinable()) th.join();
+#ifdef VOXEL_HAVE_OPENSSL
+        if (ctx) SSL_CTX_free(ctx);
+#endif
+    }
+    void serve(int c) {
+#ifdef VOXEL_HAVE_OPENSSL
+        SSL* ssl = nullptr;
+        if (tls) { ssl = SSL_new(ctx); SSL_set_fd(ssl, c); if (SSL_accept(ssl) != 1) { SSL_free(ssl); return; } }
+        auto rd = [&](char* b, int n) { return ssl ? SSL_read(ssl, b, n) : (int)recv(c, b, n, 0); };
+        auto wr = [&](const std::string& d) { size_t at = 0; while (at < d.size()) { const int k = ssl ? SSL_write(ssl, d.data() + at, (int)(d.size() - at)) : (int)send(c, d.data() + at, d.size() - at, MSG_NOSIGNAL); if (k <= 0) return; at += (size_t)k; } };
+#else
+        auto rd = [&](char* b, int n) { return (int)recv(c, b, n, 0); };
+        auto wr = [&](const std::string& d) { size_t at = 0; while (at < d.size()) { const int k = (int)send(c, d.data() + at, d.size() - at, MSG_NOSIGNAL); if (k <= 0) return; at += (size_t)k; } };
+#endif
+        std::string req;
+        char b[2048];
+        while (req.find("\r\n\r\n") == std::string::npos && req.size() < 16384) { const int k = rd(b, sizeof(b)); if (k <= 0) break; req.append(b, (size_t)k); }
+        std::istringstream ls(req);
+        std::string verb, path;
+        ls >> verb >> path;
+        long long from = -1;
+        const size_t rg = req.find("Range: bytes=");
+        if (rg != std::string::npos) from = std::atoll(req.c_str() + rg + 13);
+        if (path == "/book.rss") {
+            const std::string body = rss();
+            wr("HTTP/1.0 200 OK\r\nContent-Type: application/rss+xml\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body);
+        } else if (path == "/chunked.rss") {
+            const std::string body = rss();
+            std::string out = "HTTP/1.1 200 OK\r\nContent-Type: application/rss+xml\r\nTransfer-Encoding: chunked\r\n\r\n";
+            for (size_t i = 0; i < body.size(); i += 100) {
+                const std::string part = body.substr(i, 100);
+                char hex[16]; std::snprintf(hex, sizeof(hex), "%zx", part.size());
+                out += std::string(hex) + "\r\n" + part + "\r\n";
+            }
+            wr(out + "0\r\n\r\n");
+        } else if (path == "/ch1_64kb.mp3" && from > 0 && from < (long long)mp3.size()) {
+            wr("HTTP/1.1 206 Partial Content\r\nContent-Type: audio/mpeg\r\nContent-Range: bytes " + std::to_string(from) + "-" + std::to_string(mp3.size() - 1) + "/" +
+               std::to_string(mp3.size()) + "\r\nContent-Length: " + std::to_string(mp3.size() - (size_t)from) + "\r\n\r\n" + mp3.substr((size_t)from));
+        } else if (path == "/ch1_64kb.mp3" || path == "/norange.mp3") {
+            wr("HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: " + std::to_string(mp3.size()) + "\r\n\r\n" + mp3);
+        } else if (path == "/go") {
+            wr("HTTP/1.0 302 Found\r\nLocation: /ch1_64kb.mp3\r\nContent-Length: 0\r\n\r\n");
+        } else {
+            wr("HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+        }
+#ifdef VOXEL_HAVE_OPENSSL
+        if (ssl) { SSL_shutdown(ssl); SSL_free(ssl); }
+#endif
+    }
+};
+#endif
+
+// Drain a stream as the mixer would, until it ends: frames heard, and
+// where it said it was when it ended
+static size_t drain(music::Stream& s, double* lastPos = nullptr, double* firstPos = nullptr) {
+    std::vector<float> o(4800 * 2);
+    size_t frames = 0;
+    bool first = true;
+    for (int i = 0; i < 800 && s.state() != music::State::Ended && s.state() != music::State::Error; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        auto fd = s.feed();
+        if (!fd) break;
+        const size_t n = std::min<size_t>(fd->buffered(), 4800);
+        if (!n) continue;
+        if (first && firstPos) { *firstPos = s.position(); first = false; }
+        fd->pull(o.data(), n, fd->rate());
+        frames += n;
+        if (lastPos) *lastPos = s.position();
+    }
+    return frames;
+}
 
 static float peak(const std::vector<float>& s) { float p = 0; for (float v : s) p = std::max(p, std::fabs(v)); return p; }
 static bool finite(const std::vector<float>& s) { for (float v : s) if (!std::isfinite(v)) return false; return true; }
@@ -292,18 +423,18 @@ int main() {
         }
         check(fl.state() == music::State::Ended && ff > 80000 && fl.title() == "tone", "a file plays to its end, titled by its name (" + std::to_string(ff) + ")");
         music::Stream bad;
-        bad.playUrl("https://example.com/x.mp3");
+        bad.playUrl("ftp://example.com/x.mp3");
         for (int i = 0; i < 100 && bad.state() != music::State::Error; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        check(bad.state() == music::State::Error && bad.error().find("http://") != std::string::npos, "an https link says to use http:// (" + bad.error() + ")");
+        check(bad.state() == music::State::Error && bad.error().find("not a link") != std::string::npos, "a link it can't play says so (" + bad.error() + ")");
 
         // the MP3 player's stations (game/MusicPlayer.h)
         music::Player mp;
         check(mp.loadStations() && mp.stations.size() >= 3, "radio_stations.toml loads");
         check(!mp.stations.empty() && mp.stations[0].name == "Boot Liquor" && music::parseUrl(mp.stations[0].url).ok &&
               music::parseUrl(mp.stations[0].url).scheme == "http", "the default station: Boot Liquor, an http:// stream");
-        bool allHttp = true;
-        for (const auto& st : mp.stations) allHttp = allHttp && music::parseUrl(st.url).scheme == "http";
-        check(allHttp, "every station is an http:// link (no https yet)");
+        bool allOk = true;
+        for (const auto& st : mp.stations) allOk = allOk && music::parseUrl(st.url).ok;
+        check(allOk, "every station is an http:// or https:// link");
 
         // through the engine: a feed on you and one in the world
         sound::AudioEngine eng;
@@ -320,6 +451,120 @@ int main() {
             eng.shutdown();
         }
     }
+
+    std::printf("audiobooks: feeds, the shelves, bookmarks (audio/Rss.h, game/MusicPlayer.h)\n");
+    {
+        const std::string xml =
+            "<?xml version=\"1.0\" ?><rss version=\"2.0\"><channel>\n"
+            "  <title><![CDATA[Captains Courageous by Rudyard Kipling (1865 - 1936)]]></title>\n"
+            "  <itunes:image href=\"x.jpg\" />\n"
+            "  <item>\n    <title><![CDATA[Chapter 1]]></title>\n    <itunes:episode><![CDATA[1]]></itunes:episode>\n"
+            "    <enclosure url=\"https://www.archive.org/download/cc/captainscourageous_01_kipling_64kb.mp3\" length=\"0\" type=\"audio/mpeg\" />\n"
+            "  <itunes:duration>\n    <![CDATA[00:28:41]]>\n  </itunes:duration>\n </item>\n"
+            "  <item><title>Harvey &amp; Dan&#39;s &#x2018;We&#x2019;re Here&#x2019;</title>"
+            "<media:content url='https://a.b/c_128kb.mp3' type='audio/mpeg'/><itunes:duration>95</itunes:duration></item>\n"
+            "  <item><title>No sound in this one</title></item>\n"
+            "</channel></rss>";
+        const music::Feed f = music::parseRss(xml);
+        check(f.title == "Captains Courageous by Rudyard Kipling (1865 - 1936)" && f.items.size() == 2, "a LibriVox feed: its title, the chapters with sound (" + std::to_string(f.items.size()) + ")");
+        if (f.items.size() == 2) {
+            check(f.items[0].title == "Chapter 1" && f.items[0].url.find("captainscourageous_01_kipling_64kb.mp3") != std::string::npos &&
+                  std::fabs(f.items[0].seconds - (28 * 60 + 41)) < 0.5, "  a chapter: title, sound, length (28:41)");
+            check(f.items[1].title == "Harvey & Dan's \xE2\x80\x98We\xE2\x80\x99re Here\xE2\x80\x99" && f.items[1].url == "https://a.b/c_128kb.mp3" && f.items[1].seconds == 95.0,
+                  "  entities undone, media:content as the sound, a length in seconds (" + f.items[1].title + ")");
+        }
+        check(music::parseDuration("1:02:03") == 3723.0 && music::parseDuration("2:30") == 150.0 && music::clockText(3723) == "1:02:03" && music::clockText(75) == "1:15",
+              "lengths read and shown");
+        check(music::bytesPerSecondFromUrl("x/captainscourageous_01_kipling_64kb.mp3") == 8000 && music::bytesPerSecondFromUrl("c_128kb.mp3") == 16000 &&
+              music::bytesPerSecondFromUrl("song.mp3") == 0, "a LibriVox file's bit rate from its name (where to resume)");
+
+        music::Player mp;
+        check(mp.loadBooks(), "audiobooks.toml loads");
+        check(mp.shelves.size() == 3 && mp.shelves[0].name == "Fishing" && mp.shelves[1].name == "Classics" && mp.shelves[2].name == "Quiet Company",
+              "three shelves: Fishing, Classics, Quiet Company");
+        auto titlesOn = [&](int sh) { std::string t; for (int i : mp.booksOn(sh)) t += mp.books[(size_t)i].title + "|"; return t; };
+        const std::string fishing = titlesOn(0), classics = titlesOn(1), quiet = titlesOn(2);
+        check(fishing.find("The Compleat Angler") != std::string::npos && fishing.find("Captains Courageous") != std::string::npos &&
+              fishing.find("Moby Dick") != std::string::npos && fishing.find("Walden") != std::string::npos && mp.booksOn(0).size() >= 10,
+              "the Fishing shelf (" + std::to_string(mp.booksOn(0).size()) + " books)");
+        check(classics.find("Aeneid") != std::string::npos && classics.find("Divine Comedy") != std::string::npos && classics.find("Gilgamesh") != std::string::npos &&
+              classics.find("Odyssey") != std::string::npos && classics.find("Critias") != std::string::npos && classics.find("The Prince") != std::string::npos,
+              "the Classics: the Aeneid, Dante, Gilgamesh, the Odyssey, Plato's Atlantis, The Prince");
+        check(quiet.find("Werther") != std::string::npos && mp.booksOn(2).size() >= 3, "Quiet Company has Werther");
+        bool allFeeds = true;
+        for (const auto& b : mp.books) allFeeds = allFeeds && b.rss.rfind("https://librivox.org/rss/", 0) == 0 && !b.author.empty();
+        check(allFeeds && mp.books.size() >= 20, "every book is a LibriVox feed with its author (" + std::to_string(mp.books.size()) + " books)");
+
+        // bookmarks kept and read back
+        mp.marks.clear();
+        mp.marks["https://librivox.org/rss/6710"] = { 3, 754.6 };
+        mp.saveMarks("saves/_marks_test.txt");
+        music::Player mp2;
+        mp2.loadMarks("saves/_marks_test.txt");
+        std::remove("saves/_marks_test.txt");
+        check(mp2.marks.count("https://librivox.org/rss/6710") && mp2.marks["https://librivox.org/rss/6710"].chapter == 3 &&
+              (long)mp2.marks["https://librivox.org/rss/6710"].seconds == 754, "where you stopped in a book is kept (chapter 4 at 12:34)");
+    }
+
+#ifndef _WIN32
+    std::printf("the network: a feed, a chapter resumed, https (audio/Net.h, on localhost)\n");
+    {
+        std::ifstream mf("tests/data/tone.mp3", std::ios::binary);
+        const std::string mp3((std::istreambuf_iterator<char>(mf)), std::istreambuf_iterator<char>());
+        TestServer web;
+        web.mp3 = mp3;
+        check(web.start(false), "a test server on localhost");
+        std::string body, why;
+        bool ok = net::fetch(web.base() + "/book.rss", body, why);
+        check(ok && music::parseRss(body).items.size() == 2, "a feed fetched over http (" + why + ")");
+        check(net::fetch(web.base() + "/chunked.rss", body, why) && music::parseRss(body).items.size() == 2 && music::parseRss(body).title == "The Test Angler",
+              "a chunked reply put back together");
+        ok = net::fetch(web.base() + "/nothing", body, why);
+        check(!ok && why.find("404") != std::string::npos, "a missing page says so (" + why + ")");
+
+        // a chapter resumed 1 s in: a byte range asked for (206), through a redirect
+        const int bps = (int)(mp3.size() / 2);
+        music::Stream ch;
+        double last = 0, first = 0;
+        ch.playUrl(web.base() + "/go", 1.0, bps);
+        size_t got = drain(ch, &last, &first);
+        check(ch.state() == music::State::Ended, std::string("a chapter plays to its end, through a redirect (") + music::stateName(ch.state()) + " " + ch.error() + ")");
+        check(got > 30000 && got < 60000, "resumed 1 s in: about the last second heard (" + std::to_string(got) + " frames)");
+        check(first >= 0.99 && first < 1.3 && last > 1.7 && last < 2.3, "  and it knows where it is (" + std::to_string(first) + " .. " + std::to_string(last) + " s)");
+        // a server that ignores ranges: the start decoded and thrown away
+        music::Stream nr;
+        nr.playUrl(web.base() + "/norange.mp3", 1.0, bps);
+        got = drain(nr, &last, &first);
+        check(nr.state() == music::State::Ended && got > 38000 && got < 52000 && last > 1.7, "no ranges: the first second skipped all the same (" + std::to_string(got) + ")");
+        web.stop();
+
+#ifdef VOXEL_HAVE_OPENSSL
+        TestServer sec;
+        sec.mp3 = mp3;
+        check(sec.start(true), "a test https server (tests/data/test_localhost.pem)");
+        ok = net::fetch(sec.base() + "/book.rss", body, why);
+        check(!ok && why.find("trusted") != std::string::npos, "a certificate nobody vouches for is refused (" + why + ")");
+        net::setCaFile("tests/data/test_localhost.pem");
+        ok = net::fetch(sec.base() + "/book.rss", body, why);
+        check(ok && music::parseRss(body).items.size() == 2, "trusted, the feed comes over https (" + why + ")");
+        music::Stream hs;
+        hs.playUrl(sec.base() + "/ch1_64kb.mp3");
+        got = drain(hs, &last);
+        check(hs.state() == music::State::Ended && got > 80000 && got < 95000, std::string("a chapter over https plays through (") + std::to_string(got) + " " + hs.error() + ")");
+        // the player opens a book from its feed (on its thread) and lists the chapters
+        music::Player bp;
+        bp.books.push_back({ "fishing", "The Test Angler", "Nobody", "", sec.base() + "/book.rss" });
+        bp.openBookAt(0);
+        for (int i = 0; i < 300 && bp.load == music::Player::Load::Loading; i++) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); bp.update(true, 0.0f); }
+        check(bp.load == music::Player::Load::Ready && bp.chapters.items.size() == 2 && bp.chapters.items[1].title == "Chapter 2 & more",
+              "the player opens a book: its chapters from the feed (" + bp.loadError + ")");
+        net::setCaFile("");
+        sec.stop();
+#else
+        std::printf("  (no OpenSSL in this build: https not checked)\n");
+#endif
+    }
+#endif
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;

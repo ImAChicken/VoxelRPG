@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -306,6 +307,7 @@ int main() {
     fishing::gFish.load();                          // fish.toml (game/Fishing.h)
     trade::gTraders.load();                         // traders.toml (game/Trade.h; needs the items)
     music::gMusic.loadStations();                   // radio_stations.toml (game/MusicPlayer.h)
+    music::gMusic.loadBooks();                      // audiobooks.toml
     gHeldModels.loadDir("data/models/held");
     gFactions.load("data/registry/factions.toml");
 
@@ -450,6 +452,8 @@ int main() {
     JournalScreen   journalScreen(window);
     TradeScreen     tradeScreen(window);
     Mp3PlayerView   mp3View;            // the MP3 player in hand (game/MusicPlayer.h)
+    int mp3BookChapter = -1;
+    std::map<std::string, glm::vec3> restSpots;     // the bonfire or bed you last rested at, per world (this session)            // (script "mp3 book n c": the chapter to play once the book's feed is in)
     float           radioCheckT = 0.0f;
     InventoryScreen inventoryScreen(window);
     bool inventoryOpenedFrame = false;
@@ -622,6 +626,7 @@ int main() {
             return k.empty() ? std::string("lake") : k;
         }
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) return "pool";
+        if (auto* vg = dynamic_cast<const ValleyGenerator*>(here->gen.get())) return vg->waterKindAt(at.x, at.z);   // the high lake, else the river
         const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
         std::string byBiome;
         {
@@ -653,6 +658,7 @@ int main() {
         fishing::Spot s;
         s.water = fishWaterKind(at);
         const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
+        s.tier = here->gen->climbTier(c.x, c.z);
         const uint8_t eco = here->gen->column(c.x, c.z).eco;
         if (eco != decor::ECO_NONE) {
             const auto& bi = island::biomeInfo(eco);
@@ -1326,6 +1332,7 @@ int main() {
         lockOn.clear(); gParticles.clear(); trails.clear(); popups.clear();
         player.spawnPoint = glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ()));
         player.spawnChosen = false;                 // (a rest spot belongs to the world it's in)
+        if (auto rsIt = restSpots.find(here->name()); rsIt != restSpots.end()) player.chooseSpawn(rsIt->second);   // (back to a world: its bonfire still yours)
         hud.devWorld = here->info.isDevWorld();
         portals.arrivedSeamless(here->name());
         std::cout << "through to " << here->name() << "\n";
@@ -1456,6 +1463,7 @@ int main() {
         playerBody->resetAnimation();
         player.spawnPoint = glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ()));
         player.spawnChosen = false;                 // (a rest spot belongs to the world it's in)
+        if (auto rsIt = restSpots.find(here->name()); rsIt != restSpots.end()) player.chooseSpawn(rsIt->second);   // (back to a world: its bonfire still yours)
         camera = Camera();
         controller.thirdPersonWanted = false;
         camera.position = player.position + glm::vec3(0.0f, Human::eyeStand, 0.0f);
@@ -3004,6 +3012,8 @@ int main() {
                 rod.biteAt = 0.0f;
             }
             std::printf("script: fishreel %s %s\n", name.c_str(), c ? "on" : "(no such fish)");
+        } else if (w == "die") {                   // die: drop dead where you stand (testing respawns)
+            player.health = 0.0f; player.sinceHurt = 0.0f;
         } else if (w == "rest") {                  // rest: E on the nearest bonfire or bed within 16 voxels (testing: as if aimed at)
             uint32_t best = 0; float bd = 16.0f;
             here->structs->forEachInstance([&](const StructureInstance& si) {
@@ -3036,7 +3046,7 @@ int main() {
             if (ls >> mk) { if (mk == "off") e.makeupOn = false; else { int g2, b2; ls >> g2 >> b2; e.makeup = glm::u8vec3(std::atoi(mk.c_str()), g2, b2); e.makeupOn = true; } }
             gState = GameState::Character;
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-        } else if (w == "mp3") {                   // mp3 open | up | down | left | right | url <link> | stat | look (testing the MP3 player)
+        } else if (w == "mp3") {                   // mp3 open | up | down | left | right | url <link> | addbook <feed> | book <n> [chapter] | stat | look (testing the MP3 player)
             std::string a; ls >> a;
             if (a == "open") { mp3View.show(music::gMusic); mp3View.input(music::gMusic, 0.0f, false, false, false, false); }
             else if (a == "up" || a == "down" || a == "left" || a == "right") {
@@ -3046,6 +3056,13 @@ int main() {
                 std::string u; ls >> u;
                 music::gMusic.stations.push_back({ "Test Station", u, "local" });
                 music::gMusic.playStation((int)music::gMusic.stations.size() - 1);
+            } else if (a == "addbook") {            // mp3 addbook <feed>: a test book at the end of the first shelf
+                std::string u; ls >> u;
+                if (!music::gMusic.shelves.empty()) music::gMusic.books.push_back({ music::gMusic.shelves[0].id, "A Test Book", "The Testers", "", u });
+            } else if (a == "book") {               // mp3 book <n> [chapter]: open book n (audiobooks.toml order); with a chapter, play it once fetched
+                int n = 0, c = -1; ls >> n >> c;
+                music::gMusic.openBookAt(n);
+                if (c >= 0) mp3BookChapter = c;
             } else if (a == "look") {               // mp3 look: stand off from the paired radio, looking at it
                 if (music::gMusic.radio) {
                     player.position = music::gMusic.radioPos + glm::vec3(14.0f, 4.0f, 18.0f);
@@ -3053,6 +3070,8 @@ int main() {
                     camera.setLook(glm::degrees(std::atan2(d.z, d.x)), glm::degrees(std::asin(d.y / glm::length(d))));
                 }
             } else if (a == "stat") {
+                std::printf("script: mp3 book %d %s (%d chapters) at %.1f s\n", music::gMusic.openBook, music::gMusic.load == music::Player::Load::Ready ? "ready" :
+                            music::gMusic.load == music::Player::Load::Loading ? "loading" : music::gMusic.loadError.c_str(), (int)music::gMusic.chapters.items.size(), music::gMusic.position());
                 std::printf("script: mp3 %s | %s | %s | out %s | view %s, held tool %d\n", music::gMusic.sourceName().c_str(), music::gMusic.title().c_str(),
                             music::gMusic.status().c_str(), music::gMusic.radio ? music::gMusic.radioName.c_str() : "ears",
                             mp3View.open ? "open" : "shut", (int)player.activeInventory().heldDef().tool);
@@ -3431,6 +3450,7 @@ int main() {
                 fishing::gFish.load();
                 trade::gTraders.load();
                 music::gMusic.loadStations();
+                music::gMusic.loadBooks();
                 gHeldModels.loadDir("data/models/held");
                 gHeldModels.bump();
                 gFactions.load("data/registry/factions.toml");
@@ -3975,6 +3995,7 @@ int main() {
                 if (!remote) here->tickFarms(dt);                           // farms: a new day's growth, crops drawn
                 if (!remote) here->tickSky({ player.position }, [&](const std::string& s) { say(s); });
                 if (!remote) here->tickStarter();
+                if (!remote) here->tickValley({ player.position });         // the River Valley's bonfires and camps
                 if (!remote)
                     for (const auto& fx : here->tickDungeon({ &player }, dt)) {      // a Dungeon world's markers coming alive
                         if (!fx.particle.empty()) gParticles.burst(fx.particle, fx.at, glm::vec3(0, 1, 0), 1.0f, fx.size, fx.size);
@@ -4552,6 +4573,7 @@ int main() {
                             player.health = player.maxHealth;
                             player.stamina = player.maxStamina;
                             player.chooseSpawn(player.position);
+                            restSpots[here->name()] = player.position;
                             const StructureType* rt = gStructures.get(rs->type);
                             say(std::string("You rest by the ") + (rt ? rt->displayName : std::string("fire")) + ". You'll come back here.");
                             // a fire: roast what you carry (if there's anything)
@@ -4872,6 +4894,10 @@ int main() {
                 if (!there) { music::gMusic.unpair(); }
             }
             music::gMusic.update(carried, gSettings.playerVolume);
+            if (mp3BookChapter >= 0 && music::gMusic.load != music::Player::Load::Loading) {
+                if (music::gMusic.load == music::Player::Load::Ready) music::gMusic.playChapter(mp3BookChapter);
+                mp3BookChapter = -1;
+            }
             gInput.setDpadTaken(gState == GameState::Playing && mp3View.open);
         }
         sound::gAudio.setBus(sound::Bus::Ambience, gState == GameState::MainMenu ? 0.0f : gSettings.ambienceVolume);
@@ -4965,6 +4991,7 @@ int main() {
     // (a dev world only saves when asked, so not that)
     if (gState != GameState::MainMenu && here->world)
         leaveWorld(!here->info.isDevWorld() && !remote);
+    music::gMusic.shutdown();                       // (an audiobook's place is saved)
 
     // Everything that owns OpenGL objects goes before
     // glfwTerminate() destroys the context

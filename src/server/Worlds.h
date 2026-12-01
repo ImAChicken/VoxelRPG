@@ -225,6 +225,7 @@ public:
                 s.tickVillages(at);
                 s.tickSky(at);
                 s.tickStarter();
+                s.tickValley(at);
             }
             const bool unseen = s.sim.players().empty() && e.watched.empty() && !e.beforeStep && !e.afterStep;
             int run = steps, mult = 1;

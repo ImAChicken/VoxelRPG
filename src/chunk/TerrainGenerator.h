@@ -406,6 +406,9 @@ public:
     // places it (game/Portals.h tickMainGate; else it picks a spot by
     // the spawn): its base (the first air) and its axis
     virtual bool gateSite(glm::ivec3& at, int& axis) const { (void)at; (void)axis; return false; }
+    // How far up a climb a place is (the River Valley: 1 at the gate ..
+    // 4 at the headwaters; 0 elsewhere). What bites (game/Fishing.h Spot)
+    virtual int climbTier(int wx, int wz) const { (void)wx; (void)wz; return 0; }
     virtual glm::ivec3 spawnPoint(int worldSizeX, int worldSizeZ) const {
         int x = worldSizeX * VOXEL_DIM / 2, z = worldSizeZ * VOXEL_DIM / 2;
         return { x, getSurfaceY(x, z), z };

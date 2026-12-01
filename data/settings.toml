@@ -9,7 +9,7 @@ mouse_sensitivity = 0.1   # 0.02 - 0.4
 pad_glyphs = 0   # button pictures: 0 auto (by the controller), 1 Xbox, 2 PlayStation, 3 positions
 
 [view]
-chunk_distance  = 7   # chunks drawn as voxels, 2 - 16
+chunk_distance  = 4   # chunks drawn as voxels, 2 - 16
 render_distance = 160   # distant terrain, chunks, 16 - 160 (160 = whole world)
 eye_height      = 16   # first-person eye height, voxels (4 in each), 13 - 17.5
 occlusion       = 1   # 0 off, 1 on: sections hidden behind others aren't drawn

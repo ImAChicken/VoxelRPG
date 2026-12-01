@@ -47,6 +47,10 @@ struct Params {
     int   tribs = 3;
     float falls = 0.05f;          // a drop this big (chart height) over a short stretch is a waterfall
     int   cells = 120, lloyd = 3, tiers = 5;
+    // erosion (Eddie, 2026-12-01: "a bit more real looking"): water
+    // running off the land cuts gullies and gorges, steep slopes slump
+    float erosion = 1.0f;         // 0: none; how hard each drop cuts
+    float rain = 1.0f;            // how many drops (1: 0.6 a chart sample)
 };
 
 enum Biome : uint8_t { LAKE, PEAK, CRAG, HEATH, PINE, OLDWOOD, BIRCH, MEADOW, SCRUB, FEN, SHORE, BIOMES };
@@ -130,6 +134,90 @@ struct Chart {
     int biomeAt(int i) const { return cellBiome[(size_t)cell[(size_t)i]]; }
 };
 
+// ── Erosion ───────────────────────────────────────────────
+// Rain, one droplet at a time (the "droplet" method): each falls
+// somewhere, runs downhill with a little momentum, picks up soil where
+// it speeds up (more on soft ground: a noise field of harder and softer
+// rock, so some holds out as ledges and knobs) and drops it where it
+// slows, until it dries up. Thousands of them cut branching gullies
+// that join into ravines and gorges, sharpen the ridges between, and
+// fan silt out where the slope eases. Then anything steeper than the
+// talus slope slumps a little (scree at the feet of cliffs).
+inline void erode(std::vector<float>& H, const Params& P, const Noise& N) {
+    if (P.erosion <= 0.0f || P.rain <= 0.0f) return;
+    constexpr int G = Chart::G;
+    const int n = G * G;
+    std::vector<float> hard((size_t)n);
+    for (int y = 0; y < G; y++) for (int x = 0; x < G; x++) {
+        const float r = N.fbm(x / 23.0f + 17.3f, y / 23.0f - 5.1f, 3);
+        hard[(size_t)(y * G + x)] = 0.3f + 0.7f * smooth(-0.3f, 0.3f, -r);
+    }
+    const float inertia = 0.05f, capF = 4.0f, minCap = 0.0005f, depo = 0.3f, eros = 0.3f * P.erosion, evap = 0.012f, grav = 4.0f;
+    const int life = 48, radius = 2;
+    // the brush: soil taken from a small round patch, nearest most
+    std::vector<std::pair<int, float>> brush;
+    { float tot = 0; for (int y = -radius; y <= radius; y++) for (int x = -radius; x <= radius; x++) { const float d = std::sqrt((float)(x * x + y * y)); if (d <= radius) { brush.push_back({ y * G + x, 1 - d / (radius + 0.5f) }); tot += 1 - d / (radius + 0.5f); } }
+      for (auto& b : brush) b.second /= tot; }
+    auto hgrad = [&](float px, float py, float& gx, float& gy) {
+        const int x = (int)px, y = (int)py; const float u = px - x, v = py - y; const int i = y * G + x;
+        const float a = H[(size_t)i], b = H[(size_t)i + 1], c = H[(size_t)(i + G)], d = H[(size_t)(i + G + 1)];
+        gx = (b - a) * (1 - v) + (d - c) * v; gy = (c - a) * (1 - u) + (d - b) * u;
+        return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
+    };
+    const std::vector<float> H0 = H;          // (the valley's shape: erosion only carves the detail into it)
+    Rng R(P.seed * 977u + 3u);
+    const int drops = (int)(0.6f * (float)n * P.rain);
+    for (int k = 0; k < drops; k++) {
+        float px = 1 + R() * (G - 3), py = 1 + R() * (G - 3), dx = 0, dy = 0, vel = 1, water = 1, sed = 0;
+        for (int step = 0; step < life; step++) {
+            const int ix = (int)px, iy = (int)py; const float u = px - ix, v = py - iy; const int i = iy * G + ix;
+            float gx, gy; const float h0 = hgrad(px, py, gx, gy);
+            dx = dx * inertia - gx * (1 - inertia); dy = dy * inertia - gy * (1 - inertia);
+            const float len = std::sqrt(dx * dx + dy * dy);
+            if (len < 1e-7f) { const float a = R() * 6.2831853f; dx = std::cos(a); dy = std::sin(a); } else { dx /= len; dy /= len; }
+            px += dx; py += dy;
+            if (px < 1 || py < 1 || px >= G - 2 || py >= G - 2) break;
+            float g2x, g2y; const float h1 = hgrad(px, py, g2x, g2y);
+            const float dh = h1 - h0;
+            const float cap = std::max(-dh * vel * water * capF, minCap);
+            if (sed > cap || dh > 0) {                                     // slowed or uphill: drop some
+                const float drop = dh > 0 ? std::min(dh, sed) : (sed - cap) * depo;
+                sed -= drop;
+                H[(size_t)i] += drop * (1 - u) * (1 - v); H[(size_t)i + 1] += drop * u * (1 - v);
+                H[(size_t)(i + G)] += drop * (1 - u) * v; H[(size_t)(i + G + 1)] += drop * u * v;
+            } else {                                                       // fast: take some
+                const float take = std::min((cap - sed) * eros * hard[(size_t)i], -dh);
+                for (const auto& [o, w] : brush) {
+                    const int j = i + o;
+                    if (j < 0 || j >= n) continue;
+                    const float t = std::min(H[(size_t)j], take * w);
+                    H[(size_t)j] -= t; sed += t;
+                }
+            }
+            vel = std::sqrt(std::max(0.0f, vel * vel - dh * grav));
+            water *= 1 - evap;
+        }
+    }
+    // cut at most this deep, filled at most this much (silt doesn't bury the valley or its lake basin)
+    const float maxCut = 0.07f, maxFill = 0.006f;
+    for (int i = 0; i < n; i++) H[(size_t)i] = std::clamp(H[(size_t)i], H0[(size_t)i] - maxCut, H0[(size_t)i] + maxFill);
+    // slumping: steeper than the talus slope, a share of the excess slides down
+    const float talus = 0.05f;
+    const int ox[4] = { 1, -1, 0, 0 }, oy[4] = { 0, 0, 1, -1 };
+    for (int it = 0; it < 6; it++) {
+        std::vector<float> d((size_t)n, 0.0f);
+        for (int y = 1; y < G - 1; y++) for (int x = 1; x < G - 1; x++) {
+            const int i = y * G + x;
+            for (int k = 0; k < 4; k++) {
+                const int j = (y + oy[k]) * G + x + ox[k];
+                const float ex = H[(size_t)i] - H[(size_t)j] - talus * (0.6f + 0.8f * hard[(size_t)i]);
+                if (ex > 0) { d[(size_t)i] -= ex * 0.1f; d[(size_t)j] += ex * 0.1f; }
+            }
+        }
+        for (int i = 0; i < n; i++) H[(size_t)i] += d[(size_t)i];
+    }
+}
+
 // ── Paths ─────────────────────────────────────────────────
 inline std::vector<int> astar(int W, int start, const std::function<bool(int)>& goal, const std::function<float(int)>& cost, const std::function<float(int)>& h) {
     const int n = W * W;
@@ -194,14 +282,19 @@ inline Chart build(const Params& P) {
         const float gap = std::exp(-std::pow((u - C.exitX) / 0.06f, 2.0f)) * smooth(0.6f, 0.97f, v);
         rim *= 1 - 0.9f * gap;
         const float ridges = N.ridged(u * 5, v * 5, 5);
-        const float r = std::clamp((1 - v) + 0.05f * N2.fbm(u * 4 + 3, v * 2 - 5, 3), 0.0f, 1.0f);
+        const float r = std::clamp((1 - v) + 0.05f * N2.fbm(u * 4 + 3, v * 2 - 5, 3) + 0.09f * N.fbm(u * 1.7f - 7.7f, v * 1.3f + 4.4f, 3), 0.0f, 1.0f);
         const float q = r * (float)P.benches, fq = q - std::floor(q);
-        const float terr = (std::floor(q) + smooth(0.9f, 1.0f, fq)) / (float)P.benches;
+        const float terr = (std::floor(q) + smooth(0.82f, 1.0f, fq)) / (float)P.benches;
         float h = 0.08f + P.tilt * terr * 0.55f;
         h += rim * (0.5f + 0.45f * ridges) * P.rimH;
         h += (0.05f + 0.1f * P.rough) * N.fbm(u * 6 + 4, v * 6 - 2, 5);
         const float ld = std::hypot(u - lakeX, (v - lakeY) * 1.15f) / (0.06f + P.lake * 1.6f);
         h -= 0.07f * std::exp(-ld * ld * 1.5f);
+        // foothills: spurs off the rim reaching into the valley, and rolling ground between
+        // (for erosion to carve into ravines; the floor was a flat plain)
+        { const float hills = 0.17f;
+          const float spur = N2.ridged(wu * 7.0f + 2.1f, wv * 7.0f - 8.4f, 4);
+          h += hills * (0.35f + 0.65f * rim) * (spur * 0.8f + 0.4f * N.fbm(u * 11 - 6, v * 11 + 2, 3)) * (1.0f - 0.6f * smooth(0.0f, 0.12f, gap)) * smooth(0.9f, 2.2f, ld); }
         C.H[(size_t)(y * G + x)] = h;
     }
     // ── the lake: flooded out from the basin's lowest point
@@ -232,6 +325,10 @@ inline Chart build(const Params& P) {
         for (int i = 0; i < n; i++) if (C.lake[(size_t)i]) { C.H[(size_t)i] = std::min(C.H[(size_t)i], C.lakeLevel - 0.004f); m += glm::vec2(i % G + 0.5f, i / G + 0.5f); }
         C.lakeMid = m / (float)std::max(1, lakeArea);
     }
+    // ── erosion, round the lake (its water and floor as they are)
+    { const std::vector<float> keep = C.H;
+      erode(C.H, P, N2);
+      for (int i = 0; i < n; i++) if (C.lake[(size_t)i]) C.H[(size_t)i] = keep[(size_t)i]; }
     // the outlet: the lake's shore nearest the gate, weighted to the south
     int outlet = 0; { float ob = -1e9f;
         for (int i = 0; i < n; i++) if (C.lake[(size_t)i]) { const int x = i % G, y = i / G; const float s = (float)y - std::fabs((float)x - C.exitX * G) * 0.35f; if (s > ob) { ob = s; outlet = i; } } }

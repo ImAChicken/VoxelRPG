@@ -1,12 +1,20 @@
 #pragma once
 #include "../audio/AudioEngine.h"
 #include "../audio/MusicStream.h"
+#include "../audio/Net.h"
+#include "../audio/Rss.h"
 #include <toml++/toml.hpp>
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <map>
+#include <memory>
+#include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 // ══════════════════════════════════════════════════════════
@@ -23,6 +31,10 @@
 //             your own (http:// MP3 streams)
 //   my music  your own files in the music/ folder (.mp3 .flac .wav),
 //             played in order, on to the next at the end
+//   audiobooks LibriVox books on shelves (data/registry/audiobooks.toml):
+//             a book's chapters come from its RSS feed (fetched when
+//             you open it), play one after another, and where you
+//             stopped is kept per book (saves/audiobook_bookmarks.txt)
 //   output    in your ears (Music bus, not placed), or paired with a
 //             radio: from the radio, placed in the world like any
 //             sound (heard further off, through walls)
@@ -35,18 +47,45 @@
 namespace music {
 
 struct Station { std::string name, url, genre; };
+struct Shelf { std::string id, name; };
+struct Book { std::string shelf, title, author, reader, rss; };
+struct Bookmark { int chapter = 0; double seconds = 0.0; };
+
+// LibriVox names its files "..._64kb.mp3": 64 kbit/s is 8000 bytes a
+// second, which says where to ask for a resumed chapter to begin
+inline int bytesPerSecondFromUrl(const std::string& url) {
+    const size_t kb = url.rfind("kb.mp3");
+    if (kb == std::string::npos) return 0;
+    size_t b = kb;
+    while (b > 0 && std::isdigit((unsigned char)url[b - 1])) b--;
+    if (b == kb || b == 0 || url[b - 1] != '_') return 0;
+    return std::atoi(url.substr(b, kb - b).c_str()) * 125;
+}
 
 class Player {
 public:
     static constexpr const char* STATIONS = "data/registry/radio_stations.toml";
     static constexpr const char* FOLDER = "music";
+    static constexpr const char* BOOKS = "data/registry/audiobooks.toml";
+    static constexpr const char* MARKS = "saves/audiobook_bookmarks.txt";
 
     std::vector<Station> stations;
     std::vector<std::string> tracks;          // full paths, sorted by name
+    std::vector<Shelf> shelves;
+    std::vector<Book> books;
 
-    enum class Source : uint8_t { None, Station, Track };
+    enum class Source : uint8_t { None, Station, Track, Book };
     Source source = Source::None;
-    int index = -1;                           // which station / track
+    int index = -1;                           // which station / track / book
+
+    // The book open on the player (its chapters, once fetched)
+    enum class Load : uint8_t { None, Loading, Ready, Failed };
+    int openBook = -1;
+    Load load = Load::None;
+    std::string loadError;
+    Feed chapters;
+    int chapter = -1;                         // the chapter playing (source Book)
+    std::map<std::string, Bookmark> marks;    // by the book's feed
 
     // the radio it's paired with (0: none, your ears)
     uint32_t radio = 0;
@@ -96,27 +135,143 @@ public:
         return n.empty() ? path : n;
     }
 
+    // ── Audiobooks ────────────────────────────────────────
+    bool loadBooks(const char* path = BOOKS) {
+        std::vector<Shelf> sh;
+        std::vector<Book> bk;
+        try {
+            toml::table t = toml::parse_file(path);
+            if (auto* arr = t["shelf"].as_array())
+                for (auto& e : *arr) if (auto* x = e.as_table()) {
+                    Shelf s{ (*x)["id"].value_or(std::string()), (*x)["name"].value_or(std::string()) };
+                    if (!s.id.empty()) { if (s.name.empty()) s.name = s.id; sh.push_back(s); }
+                }
+            if (auto* arr = t["book"].as_array())
+                for (auto& e : *arr) if (auto* x = e.as_table()) {
+                    Book b;
+                    b.shelf = (*x)["shelf"].value_or(std::string());
+                    b.title = (*x)["title"].value_or(std::string());
+                    b.author = (*x)["author"].value_or(std::string());
+                    b.reader = (*x)["reader"].value_or(std::string());
+                    b.rss = (*x)["rss"].value_or(std::string());
+                    if (b.rss.empty()) continue;
+                    if (b.title.empty()) b.title = b.rss;
+                    bool known = false;
+                    for (const auto& s : sh) known = known || s.id == b.shelf;
+                    if (!known) { sh.push_back({ b.shelf.empty() ? "more" : b.shelf, b.shelf.empty() ? "More" : b.shelf }); b.shelf = sh.back().id; }
+                    bk.push_back(b);
+                }
+        } catch (const toml::parse_error& e) {
+            std::cerr << path << ": " << e.description() << "\n";
+            return false;
+        }
+        shelves = sh;
+        books = bk;
+        loadMarks();
+        std::cout << "Audiobooks: " << books.size() << " on " << shelves.size() << " shelves from " << path << "\n";
+        return true;
+    }
+    std::vector<int> booksOn(int shelf) const {
+        std::vector<int> out;
+        if (shelf < 0 || shelf >= (int)shelves.size()) return out;
+        for (int i = 0; i < (int)books.size(); i++) if (books[(size_t)i].shelf == shelves[(size_t)shelf].id) out.push_back(i);
+        return out;
+    }
+    // Open a book: its chapters are fetched (on a thread) if they aren't here
+    void openBookAt(int i) {
+        if (i < 0 || i >= (int)books.size()) return;
+        if (openBook == i && (load == Load::Ready || load == Load::Loading)) return;
+        if (job) job->cancel.cancel();
+        openBook = i;
+        chapters = Feed();
+        loadError.clear();
+        load = Load::Loading;
+        auto j = std::make_shared<Job>();
+        j->url = books[(size_t)i].rss;
+        job = j;
+        std::thread([j]() {
+            std::string why;
+            const bool ok = net::fetch(j->url, j->body, why, 8u << 20, &j->cancel);
+            std::lock_guard<std::mutex> g(j->m);
+            j->ok = ok; j->why = why; j->done = true;
+        }).detach();
+    }
+    // Play chapter c of the open book from `at` seconds
+    void playChapter(int c, double at = 0.0) {
+        if (openBook < 0 || load != Load::Ready || c < 0 || c >= (int)chapters.items.size()) return;
+        leaveBook();
+        nowFeed = chapters;                   // (the book playing keeps its chapters while you browse others)
+        source = Source::Book; index = openBook;
+        startChapter(c, at);
+    }
+    // Carry on from the bookmark (or the start)
+    void resumeBook() {
+        if (openBook < 0 || load != Load::Ready) return;
+        const Bookmark* m = mark(openBook);
+        playChapter(m ? std::min(m->chapter, (int)chapters.items.size() - 1) : 0, m ? m->seconds : 0.0);
+    }
+    const Bookmark* mark(int book) const {
+        if (book < 0 || book >= (int)books.size()) return nullptr;
+        auto it = marks.find(books[(size_t)book].rss);
+        return it == marks.end() ? nullptr : &it->second;
+    }
+    bool playingBook() const { return source == Source::Book && playing(); }
+    double position() const { return stream.position(); }
+    double chapterLength() const {
+        if (source != Source::Book || chapter < 0 || chapter >= (int)nowFeed.items.size()) return 0.0;
+        return nowFeed.items[(size_t)chapter].seconds;
+    }
+    void saveMarks(const char* path = MARKS) {
+        std::error_code ec;
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
+        std::ofstream f(path);
+        f << "# where you stopped in each audiobook: chapter, seconds, feed\n";
+        for (const auto& [rss, m] : marks) f << m.chapter << " " << (long)m.seconds << " " << rss << "\n";
+        marksDirty = false;
+    }
+    void loadMarks(const char* path = MARKS) {
+        std::ifstream f(path);
+        std::string line;
+        while (std::getline(f, line)) {
+            if (line.empty() || line[0] == '#') continue;
+            std::istringstream ls(line);
+            Bookmark m; long sec = 0; std::string rss;
+            if (ls >> m.chapter >> sec >> rss) { m.seconds = (double)sec; marks[rss] = m; }
+        }
+    }
+
     // ── Playing ───────────────────────────────────────────
     void playStation(int i) {
         if (i < 0 || i >= (int)stations.size()) return;
+        leaveBook();
         source = Source::Station; index = i;
         stream.playUrl(stations[(size_t)i].url);
     }
     void playTrack(int i) {
         if (i < 0 || i >= (int)tracks.size()) return;
+        leaveBook();
         source = Source::Track; index = i;
         stream.playFile(tracks[(size_t)i]);
     }
-    void stopPlaying() { stream.stop(); }
+    void stopPlaying() { leaveBook(); stream.stop(); }
     bool playing() const { const State s = stream.state(); return s == State::Connecting || s == State::Buffering || s == State::Playing; }
     // Play / stop what's chosen (the default station if nothing is)
     void toggle() {
         if (playing()) { stopPlaying(); return; }
-        if (source == Source::Track && index >= 0) playTrack(index);
+        if (source == Source::Book && index >= 0) {
+            const Bookmark* m = mark(index);
+            if (!nowFeed.items.empty()) startChapter(m ? std::min(m->chapter, (int)nowFeed.items.size() - 1) : 0, m ? m->seconds : 0.0);
+            else { openBookAt(index); resumeWhenLoaded = true; }
+        }
+        else if (source == Source::Track && index >= 0) playTrack(index);
         else playStation(source == Source::Station && index >= 0 ? index : 0);
     }
     // The next / previous station or track
     void step(int d) {
+        if (source == Source::Book) {
+            if (!nowFeed.items.empty()) { leaveBook(); startChapter(std::clamp(chapter + d, 0, (int)nowFeed.items.size() - 1), 0.0); }
+            return;
+        }
         if (source == Source::Track && !tracks.empty()) playTrack(((index + d) % (int)tracks.size() + (int)tracks.size()) % (int)tracks.size());
         else if (!stations.empty()) playStation(((std::max(0, index) + d) % (int)stations.size() + (int)stations.size()) % (int)stations.size());
     }
@@ -132,6 +287,35 @@ public:
         if (!carried) { if (playing()) stopPlaying(); unpair(); }
         // a song from your folder ended: the next one
         if (source == Source::Track && stream.state() == State::Ended && !tracks.empty()) step(1);
+        // a book's chapters arrived
+        if (job) {
+            std::unique_lock<std::mutex> g(job->m);
+            if (job->done) {
+                const bool ok = job->ok;
+                const std::string body = job->body, why = job->why;
+                g.unlock();
+                job.reset();
+                if (ok) {
+                    chapters = parseRss(body);
+                    load = chapters.items.empty() ? Load::Failed : Load::Ready;
+                    loadError = chapters.items.empty() ? "no chapters in the feed" : std::string();
+                } else { load = Load::Failed; loadError = why; }
+                if (resumeWhenLoaded && load == Load::Ready) resumeBook();
+                resumeWhenLoaded = false;
+            }
+        }
+        // a chapter ended: the next, or the book is done
+        if (source == Source::Book && stream.state() == State::Ended) {
+            if (chapter + 1 < (int)nowFeed.items.size()) startChapter(chapter + 1, 0.0);
+            else { if (index >= 0 && index < (int)books.size()) { marks[books[(size_t)index].rss] = { 0, 0.0 }; marksDirty = true; } stream.stop(); }
+        }
+        // where you are in the book, kept as it plays (and saved now and then)
+        const auto now = std::chrono::steady_clock::now();
+        if (source == Source::Book && stream.state() == State::Playing && now - lastMark > std::chrono::seconds(5)) {
+            lastMark = now;
+            if (index >= 0 && index < (int)books.size()) { marks[books[(size_t)index].rss] = { chapter, stream.position() }; marksDirty = true; }
+        }
+        if (marksDirty && now - lastSave > std::chrono::seconds(30)) { lastSave = now; saveMarks(); }
         auto feed = stream.feed();
         if (!feed) { if (voice) { sound::gAudio.stop(voice); voice = 0; } bound = 0; return; }
         if (stream.session() != bound || rebind || (voice && !sound::gAudio.playing(voice))) {
@@ -152,20 +336,59 @@ public:
     std::string sourceName() const {
         if (source == Source::Station && index >= 0 && index < (int)stations.size()) return stations[(size_t)index].name;
         if (source == Source::Track && index >= 0 && index < (int)tracks.size()) return trackName(tracks[(size_t)index]);
+        if (source == Source::Book && index >= 0 && index < (int)books.size()) return books[(size_t)index].title;
         return "Nothing playing";
     }
-    std::string title() const { return stream.title(); }
+    std::string title() const {
+        if (source == Source::Book) {
+            if (chapter >= 0 && chapter < (int)nowFeed.items.size()) return nowFeed.items[(size_t)chapter].title;
+            return {};
+        }
+        return stream.title();
+    }
     std::string status() const {
         const State s = stream.state();
         if (s == State::Error) return stream.error();
         if (s == State::Playing) { auto f = stream.feed(); if (f && f->seconds() < 0.05f) return "buffering"; }
+        if (source == Source::Book && s == State::Playing) {
+            const double len = chapterLength();
+            return clockText(stream.position()) + (len > 0.0 ? " / " + clockText(len) : std::string());
+        }
+        if (source == Source::Book && resumeWhenLoaded) return "fetching the chapters";
         return stateName(s);
     }
     State state() const { return stream.state(); }
-    void shutdown() { stream.stop(); if (voice) sound::gAudio.stop(voice); voice = 0; }
+    void shutdown() { leaveBook(); if (marksDirty) saveMarks(); stream.stop(); if (voice) sound::gAudio.stop(voice); voice = 0; }
 
 private:
     Stream stream;
+    struct Job {
+        std::string url, body, why;
+        bool done = false, ok = false;
+        std::mutex m;
+        net::Cancel cancel;
+    };
+    std::shared_ptr<Job> job;
+    Feed nowFeed;                             // the chapters of the book playing
+    bool resumeWhenLoaded = false, marksDirty = false;
+    void startChapter(int c, double at) {
+        if (index < 0 || index >= (int)books.size() || c < 0 || c >= (int)nowFeed.items.size()) return;
+        chapter = c;
+        const std::string& url = nowFeed.items[(size_t)c].url;
+        stream.playUrl(url, at, bytesPerSecondFromUrl(url));
+        marks[books[(size_t)index].rss] = { c, at };
+        marksDirty = true;
+    }
+    std::chrono::steady_clock::time_point lastMark{}, lastSave{};
+    // Leaving a book (another chapter, a station, stop): keep the place
+    void leaveBook() {
+        if (source != Source::Book || index < 0 || index >= (int)books.size()) return;
+        const State s = stream.state();
+        if (s == State::Playing || s == State::Buffering) {
+            marks[books[(size_t)index].rss] = { chapter, stream.position() };
+            marksDirty = true;
+        }
+    }
     uint32_t voice = 0, bound = 0;
     bool rebind = false;
 };

@@ -5,6 +5,7 @@
 #include "ValleyChart.h"
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -30,8 +31,16 @@
 //              plants, bushes): pine forest, old wood, birch glades,
 //              meadow, scrub, fen, lakeshore, heath, crags, snow peaks
 //   spawn      by the river just inside the gate
-// Danger tiers by the climb (Chart::tierAt) are for what comes next
-// (enemies, fishing spots); nothing uses them yet. (Claude, 2026-11-29)
+// The climb (Eddie, 2026-12-01): four tiers by how far up the river a
+// place is (Chart::tierAt): 1 Foothills at the gate, 2 Woods, 3
+// Highlands, 4 Headwaters (the upper river and the lake). Better fish
+// higher up (fish.toml tiers), a bonfire at the start of each tier (rest
+// there: it's where you come back), camps and dens by the water, harder
+// the higher (sites(); GameSession::tickValley places them).
+// Erosion carves the land (ValleyChart erode), and the river runs
+// through rocky gorges round its waterfalls and here and there higher
+// up; steep ground shows bare rock, mossy in the woods, lichened up high.
+// (Claude, 2026-11-29; the climb and erosion 2026-12-01)
 class ValleyGenerator : public TerrainGenerator {
 public:
     static constexpr int SIZE_CHUNKS = 24;
@@ -42,6 +51,7 @@ public:
         : TerrainGenerator((int)(seed % 1000000)), size(sizeChunks), fine((uint32_t)(seed * 2654435761u + 99u)) {
         valley::Params P;
         P.seed = (uint32_t)(seed % 1000000007ull) + 1u;
+        P.tiers = TIERS;
         chart = valley::build(P);
         V = (float)size * VOXEL_DIM / valley::Chart::G;
         lakeF.assign(chart.lake.begin(), chart.lake.end());
@@ -50,7 +60,24 @@ public:
         indexWater();
         landmarkScale = 0.0f;                    // (the valley's own landmarks come later)
         hasGate = findGate(gateAt, gateAxis);    // (worked out once: trees keep clear of it)
+        findSites();
     }
+    static constexpr int TIERS = 4;
+    static const char* tierName(int t) {
+        static const char* N[] = { "", "the Foothills", "the Woods", "the Highlands", "the Headwaters" };
+        return t >= 1 && t <= TIERS ? N[t] : "";
+    }
+    int climbTier(int wx, int wz) const override { return chart.tierAt(sampleAt(wx, wz)); }
+    // What water's here, for fishing: the lake, else the river (and its tributaries)
+    std::string waterKindAt(float wx, float wz) const { return chart.at(lakeF, wx / V, wz / V) > 0.35f ? "lake" : "river"; }
+
+    // ── The climb's places ────────────────────────────────
+    //   Bonfire  the start of each tier, by the river (rest: come back here)
+    //   Camp     a bandit camp on good water (tiers 2..4, harder higher)
+    //   Den      slimes by the water (tiers 1..2)
+    //   Grave    the restless dead (tiers 3..4)
+    struct Site { enum Kind : uint8_t { Bonfire, Camp, Den, Grave } kind; int tier = 1; glm::ivec3 at{ 0 }; };
+    const std::vector<Site>& sites() const { return siteList; }
 
     const valley::Chart& map() const { return chart; }
     static int yOf(float h) { return Y0 + (int)std::lround(h * YS); }
@@ -102,6 +129,8 @@ public:
         float ground = y;
         c.top = BLOCK_GRASS; c.sub = BLOCK_DIRT; c.deep = BLOCK_STONE;
         bool wet = false, shore = false, bank = false;
+        float gorge = 0.0f;
+        bool gorgeWall = false;
         // the lake
         const float lk = chart.at(lakeF, cx, cz);
         if (lk > 0.5f) {
@@ -134,7 +163,10 @@ public:
                     c.waterLevel = (int)std::floor(L) + 1; wet = true;   // (its top voxel at floor(L))
                 } else {
                     const float out = w.d - w.w;
-                    const float bankY = L + 0.5f + out * 0.45f + out * out * 0.004f;
+                    // a gorge: the banks stand up as rock where the river cuts down through a step
+                    gorge = w.trib ? 0.0f : gorgeAt(w.t, wx, wz);
+                    const float bankY = L + 0.5f + out * (0.45f + 2.4f * gorge) + out * out * 0.004f;
+                    gorgeWall = gorge > 0.25f && out < 3.0f + 16.0f * gorge && std::min(ground, bankY) - L > 2.0f + out * 1.1f;
                     if (bankY < ground) ground = bankY;
                     // a bank is never below its water (no wall of water); a lip a voxel up
                     if (out < 6.0f && !(lk > 0.02f)) ground = std::max(ground, std::floor((float)Y0 + std::max(w.level, w.lip) * YS) + 2.0f);
@@ -152,12 +184,21 @@ public:
         case valley::FEN:   if (fine.n2(wx / 14.0f, wz / 14.0f) > 0.15f) c.top = BLOCK_MUD; break;
         default: break;
         }
-        if (slope > 1.4f) { c.top = BLOCK_STONE; c.sub = BLOCK_STONE; c.subDepth = 2; }
-        else if (slope > 1.0f && c.top == BLOCK_GRASS) { c.top = fine.n2(wx / 7.0f, wz / 7.0f) > 0.0f ? BLOCK_STONE : BLOCK_GRAVEL; }
+        // bare rock where it's steep: grey stone, mossy in the woods' shade, lichen up high
+        // (the Northeast's worn granite more than one bare grey)
+        const float rn = fine.n2(wx / 6.0f + 3.3f, wz / 6.0f - 1.7f);
+        auto rock = [&]() -> uint16_t {
+            if (biome == valley::PINE || biome == valley::OLDWOOD || biome == valley::BIRCH) return rn > 0.15f ? rockMoss() : BLOCK_STONE;
+            if (biome == valley::HEATH || biome == valley::CRAG) return rn > 0.25f ? rockLichen() : BLOCK_STONE;
+            return rn > 0.45f ? rockLichen() : BLOCK_STONE;
+        };
+        if (slope > 1.4f) { c.top = rock(); c.sub = BLOCK_STONE; c.subDepth = 2; }
+        else if (slope > 1.0f && c.top == BLOCK_GRASS) { c.top = fine.n2(wx / 7.0f, wz / 7.0f) > 0.0f ? rock() : BLOCK_GRAVEL; }
         if (c.ground > yOf(0.86f) + (int)(fine.n2(wx / 30.0f, wz / 30.0f) * 20) && slope < 1.3f) c.top = BLOCK_SNOW;
         if (wet) { c.top = c.waterLevel - c.ground > 3 ? BLOCK_GRAVEL : BLOCK_SAND; c.sub = BLOCK_GRAVEL; c.subDepth = 2; }
         else if (shore) { c.top = lk > 0.35f ? BLOCK_SAND : (fine.n2(wx / 6.0f, wz / 6.0f) > 0.3f ? BLOCK_GRAVEL : c.top); }
         else if (bank && c.top == BLOCK_GRASS) { c.top = fine.n2(wx / 5.0f, wz / 5.0f) > 0.25f ? BLOCK_GRAVEL : BLOCK_GRASS; }
+        if (!wet && gorgeWall) { c.top = rock(); c.sub = BLOCK_STONE; c.subDepth = 1; }   // a gorge's walls
         return c;
     }
     int getSurfaceY(int wx, int wz) const override { return column(wx, wz).ground; }
@@ -197,6 +238,63 @@ public:
         return true;
     }
 private:
+    std::vector<Site> siteList;
+    // A flat dry spot beside the river at t (0 lake .. 1 gate), `back`
+    // voxels or so from the water: the ground under a footprint of
+    // radius r as level as can be
+    bool riverSpot(float t, float back, int r, glm::ivec3& out) const {
+        const valley::Line& rv = chart.river;
+        if (rv.pts.size() < 4) return false;
+        const float total = rv.arc.back();
+        size_t k = 0;
+        while (k + 1 < rv.pts.size() && rv.arc[k] < t * total) k++;
+        const glm::vec2 a = rv.pts[k > 2 ? k - 2 : 0], b = rv.pts[std::min(rv.pts.size() - 1, k + 2)];
+        glm::vec2 down = b - a; down = glm::length(down) > 0 ? glm::normalize(down) : glm::vec2(0, 1);
+        const glm::vec2 side(-down.y, down.x);
+        const glm::vec2 mid = rv.pts[k] * V;
+        const float halfW = rv.width[k] * RIVER_WIDTH * V;
+        float best = 1e9f;
+        for (float s : { 1.0f, -1.0f })
+            for (float along : { 0.0f, 10.0f, -10.0f, 22.0f, -22.0f })
+                for (float extra : { 0.0f, 6.0f, 12.0f, 20.0f }) {
+                    const glm::vec2 p = mid + down * along + side * s * (halfW + back + extra);
+                    if (!inside((int)p.x, (int)p.y, r + 4)) continue;
+                    bool wet = false; int lo = 1 << 20, hi = -(1 << 20);
+                    for (int dz = -r; dz <= r && !wet; dz += 2)
+                        for (int dx = -r; dx <= r && !wet; dx += 2) {
+                            const TerrainColumn c = column((int)p.x + dx, (int)p.y + dz);
+                            wet = c.waterLevel > c.ground;
+                            lo = std::min(lo, c.ground); hi = std::max(hi, c.ground);
+                        }
+                    if (wet) continue;
+                    const float score = (float)(hi - lo) + 0.08f * (std::fabs(along) + extra);
+                    if (score < best) { best = score; out = { (int)p.x, hi, (int)p.y }; }
+                }
+        return best < 1e8f;
+    }
+    void findSites() {
+        siteList.clear();
+        auto add = [&](Site::Kind k, float t, float back, int r) {
+            Site s; s.kind = k;
+            if (!riverSpot(t, back, r, s.at)) return;
+            s.tier = climbTier(s.at.x, s.at.z);
+            siteList.push_back(s);
+        };
+        // (t: 1 at the gate .. 0 at the lake; tier k covers t from 1 - (k-1)/4 down to 1 - k/4)
+        add(Site::Bonfire, 0.88f, 9.0f, 5);
+        add(Site::Bonfire, 0.72f, 9.0f, 5);
+        add(Site::Bonfire, 0.47f, 9.0f, 5);
+        add(Site::Bonfire, 0.22f, 9.0f, 5);
+        add(Site::Den, 0.81f, 6.0f, 4);
+        add(Site::Den, 0.57f, 6.0f, 4);
+        add(Site::Camp, 0.62f, 10.0f, 5);
+        add(Site::Camp, 0.40f, 10.0f, 5);
+        add(Site::Camp, 0.30f, 10.0f, 5);
+        add(Site::Grave, 0.35f, 24.0f, 3);
+        add(Site::Camp, 0.10f, 10.0f, 5);
+        add(Site::Grave, 0.15f, 26.0f, 3);
+        add(Site::Grave, 0.05f, 30.0f, 3);
+    }
     bool hasGate = false;
     glm::ivec3 gateAt{ 0 };
     int gateAxis = 0;
@@ -317,6 +415,18 @@ protected:
     }
 
 private:
+    // How much of a gorge the river is in at t (0 lake .. 1 gate): round
+    // each waterfall, and here and there through the woods and highlands
+    float gorgeAt(float t, int wx, int wz) const {
+        float g = 0.0f;
+        for (const valley::Fall& f : chart.falls) g = std::max(g, 1.0f - valley::smooth(0.015f, 0.05f, std::fabs(t - f.t)));
+        const float mid = valley::smooth(0.12f, 0.25f, t) * (1.0f - valley::smooth(0.72f, 0.85f, t));
+        g = std::max(g, mid * valley::smooth(0.15f, 0.45f, fine.fbm(t * 9.0f + 2.5f, 0.37f, 2)));
+        (void)wx; (void)wz;
+        return g;
+    }
+    static uint16_t rockMoss() { static uint16_t id = 0; if (!id) { id = gRegistry.getIDByName("moss_stone"); if (!id) id = BLOCK_STONE; } return id; }
+    static uint16_t rockLichen() { static uint16_t id = 0; if (!id) { id = gRegistry.getIDByName("lichen_stone"); if (!id) id = BLOCK_STONE; } return id; }
     int size;
     valley::Chart chart;
     valley::Noise fine;

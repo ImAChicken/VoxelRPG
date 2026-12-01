@@ -1,12 +1,13 @@
-Starting VoxelRPG... (2026-12-01 09:00:13, network version 12)
+Starting VoxelRPG... (2026-12-01 13:10:16, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
-Item registry: 240 items (blocks + data/registry/items.toml)
+Item registry: 250 items (blocks + data/registry/items.toml)
 Movesets: 8 (34 attacks) from data/registry/movesets.toml
 Spells: 17 from data/registry/spells.toml
 Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
+Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 36 from data/models/held
 Factions: 7 from data/registry/factions.toml
 Sound: Speakers (Realtek(R) Audio) at 48000 Hz
@@ -16,7 +17,7 @@ Dungeons: 2 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
 Monster models: 4 from data/models/monsters
 Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
-Structure registry: 209 types from data/registry/structures.toml
+Structure registry: 212 types from data/registry/structures.toml
 Blueprints: 9 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -30,18 +31,60 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Creating world: fsh1 seed=42
+Loading world: fsh1
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
+welcome back
 Game mode: Survival
 World streaming on 7 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-Starter island: the home built (1 furnishings)
-Saved 4 chunks
+You rest by the Bonfire. You'll come back here.
+You'll come back by this portal.
+The gate opens onto the River Valley. Walk through. (120:00)
+VoxelPhysics initialized
+opened fsh1/instances/river_valley-23bf44
+Saved 2 chunks
+Save committed: saves/fsh1
+Save committed: saves/fsh1/instances/river_valley-23bf44
+world saved
+Loading world: fsh1/instances/river_valley-23bf44
+Valley world, 24 x 24 chunks
+Shaders loaded OK
+Game mode: Survival
+World streaming on 7 worker thread(s)
+River Valley: the bonfire (the Foothills) at 1942 147 2781
+River Valley: the slime_den (the Foothills) at 1990 149 2594
+River Valley: the bonfire (the Woods) at 2149 162 2477
+River Valley: the bandit_camp (the Woods) at 2139 189 2307
+Game mode: Spectator
+Game mode: Test Play
+River Valley: the headwaters_camp (the Headwaters) at 1870 242 1371
+River Valley: the grave (the Headwaters) at 1906 255 1311
+Game mode: Survival
+Saved 6 chunks
+Save committed: saves/fsh1/instances/river_valley-23bf44
 Save committed: saves/fsh1
 world saved
-music: no answer from wwoz-sc.streamguys.com
-music: this station sends audio/aacp: only MP3 stations for now
+enemy killed
+River Valley: the grave (the Headwaters) at 1721 257 1426
+River Valley: the bonfire (the Headwaters) at 1744 232 1593
+Saved 2 chunks
+Save committed: saves/fsh1/instances/river_valley-23bf44
 Save committed: saves/fsh1
+world saved
+River Valley: the highland_camp (the Highlands) at 1774 211 1770
+River Valley: the grave (the Highlands) at 1820 207 1853
+River Valley: the highland_camp (the Highlands) at 1909 204 1948
+Saved 3 chunks
+Save committed: saves/fsh1/instances/river_valley-23bf44
+Save committed: saves/fsh1
+world saved
+Loading world: fsh1
+Starter Island world, 8 x 8 chunks
+Shaders loaded OK
+Game mode: Survival
+World streaming on 7 worker thread(s)
+Save committed: saves/fsh1
+Save committed: saves/fsh1/instances/river_valley-23bf44
 world saved

@@ -224,6 +224,7 @@ public:
                 else if (k == "bank_chest") sky.bankChest = true;
                 else if (k == "trade_chest") sky.tradeChest = true;
                 else if (k == "radio") sky.radio = true;
+                else if (k == "valley") sf >> sky.valleyPlaced;
             }
         }
         // a Dungeon world: its markers come alive as players get to them
@@ -408,7 +409,8 @@ public:
     // down (ROADMAP Mushroom Islands phase 1, steps 6 and 7). Kept in
     // sky.dat. Not on a client: its server does it.
     struct SkyState { bool bonfire = false, kingSpawned = false, kingDown = false; uint64_t kingId = 0;
-                      bool home = false, starterBonfire = false, market = false, bankChest = false, tradeChest = false, radio = false; uint32_t homePlan = 0; };   // (the starter island's: tickStarter)
+                      bool home = false, starterBonfire = false, market = false, bankChest = false, tradeChest = false, radio = false; uint32_t homePlan = 0;   // (the starter island's: tickStarter)
+                      uint32_t valleyPlaced = 0; };                // (the River Valley's climb: one bit per ValleyGenerator site placed)
     SkyState sky;
     void tickSky(const std::vector<glm::vec3>& players, const std::function<void(const std::string&)>& say = nullptr) {
         const auto* sg = dynamic_cast<const SkyGenerator*>(gen.get());
@@ -551,6 +553,40 @@ public:
             }
         }
     }
+    // ── The River Valley's climb (worldgen/ValleyGenerator.h sites) ──
+    // Each site, once a player comes near and its ground has loaded: a
+    // bonfire at the start of each tier, slime dens low down, bandit
+    // camps by the water (harder the higher), graves up high. Kept in
+    // sky.dat. Not on a client: its server does it.
+    void tickValley(const std::vector<glm::vec3>& players) {
+        const auto* vg = dynamic_cast<const ValleyGenerator*>(gen.get());
+        if (!vg || !world || !structs) return;
+        const auto& list = vg->sites();
+        for (size_t i = 0; i < list.size() && i < 32; i++) {
+            if (sky.valleyPlaced & (1u << i)) continue;
+            const ValleyGenerator::Site& st = list[i];
+            bool near = false;
+            for (const glm::vec3& q : players) near = near || glm::length(glm::vec2(q.x - st.at.x, q.z - st.at.z)) < 260.0f;
+            if (!near) continue;
+            const int r = 16;
+            if (!(world->isColumnLoaded(st.at.x, st.at.z) && world->isColumnLoaded(st.at.x + r, st.at.z) && world->isColumnLoaded(st.at.x - r, st.at.z) &&
+                  world->isColumnLoaded(st.at.x, st.at.z + r) && world->isColumnLoaded(st.at.x, st.at.z - r))) continue;
+            const char* what = st.kind == ValleyGenerator::Site::Bonfire ? "bonfire"
+                             : st.kind == ValleyGenerator::Site::Den ? "slime_den"
+                             : st.kind == ValleyGenerator::Site::Grave ? "grave"
+                             : st.tier >= 4 ? "headwaters_camp" : st.tier == 3 ? "highland_camp" : "bandit_camp";
+            if (uint16_t t = gStructures.find(what)) {
+                bool done = false;
+                for (glm::ivec2 o : { glm::ivec2(0, 0), glm::ivec2(4, 0), glm::ivec2(-4, 0), glm::ivec2(0, 4), glm::ivec2(0, -4), glm::ivec2(6, 6), glm::ivec2(-6, -6) }) {
+                    const glm::ivec3 p(st.at.x + o.x, 0, st.at.z + o.y);
+                    if (structs->place(t, glm::ivec3(p.x, gen->getSurfaceY(p.x, p.z), p.z), 0, EditSource::Script, 0)) { done = true; break; }
+                }
+                std::cout << "River Valley: the " << what << " (" << ValleyGenerator::tierName(st.tier) << ") " << (done ? "at " : "didn't fit at ")
+                          << st.at.x << " " << st.at.y << " " << st.at.z << "\n";
+            }
+            sky.valleyPlaced |= 1u << i;
+        }
+    }
     // A Dungeon world's markers (dungeon/Run.h): spawners, coffins, the
     // boss, chests, secret walls. Every tick; not on a client. What it
     // returns is for the game to show (particles, a line)
@@ -591,7 +627,7 @@ public:
         if (plans) plans->save(stage + "/plans.dat");          // buildings kept as plans
         if (farms) farms->save(stage + "/farms.dat");          // what grows in their farms
         economy.save(stage + "/economy.dat");                   // road villages' daily work
-        if (dynamic_cast<const SkyGenerator*>(gen.get())) {   // the sky world's bowl
+        if (dynamic_cast<const SkyGenerator*>(gen.get()) || dynamic_cast<const ValleyGenerator*>(gen.get())) {   // the sky world's bowl; the valley's climb
             std::ofstream sf(stage + "/sky.dat");
             if (sky.bonfire) sf << "bonfire\n";
             if (sky.kingSpawned) sf << "king " << sky.kingId << "\n";
@@ -602,6 +638,7 @@ public:
             if (sky.bankChest) sf << "bank_chest\n";
             if (sky.tradeChest) sf << "trade_chest\n";
             if (sky.radio) sf << "radio\n";
+            if (sky.valleyPlaced) sf << "valley " << sky.valleyPlaced << "\n";
         }
         {   // the village sites built so far
             std::ofstream vf(stage + "/villages.dat");

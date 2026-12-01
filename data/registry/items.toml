@@ -963,6 +963,51 @@ value = 8
 max_stack = 16
 color = [0.40, 0.90, 0.80]
 
+[[item]]
+id = 1727
+name = "brook_trout"
+display = "Brook Trout"
+roasts_to = "roasted_brook_trout"
+value = 8
+max_stack = 16
+color = [0.42, 0.50, 0.36]
+
+[[item]]
+id = 1728
+name = "cutthroat_trout"
+display = "Cutthroat Trout"
+roasts_to = "roasted_cutthroat_trout"
+value = 8
+max_stack = 16
+color = [0.72, 0.58, 0.40]
+
+[[item]]
+id = 1729
+name = "arctic_grayling"
+display = "Arctic Grayling"
+roasts_to = "roasted_arctic_grayling"
+value = 20
+max_stack = 16
+color = [0.56, 0.58, 0.68]
+
+[[item]]
+id = 1730
+name = "bull_trout"
+display = "Bull Trout"
+roasts_to = "roasted_bull_trout"
+value = 20
+max_stack = 16
+color = [0.48, 0.46, 0.38]
+
+[[item]]
+id = 1731
+name = "golden_trout"
+display = "Golden Trout"
+roasts_to = "roasted_golden_trout"
+value = 60
+max_stack = 16
+color = [0.95, 0.72, 0.25]
+
 # ── Roasted fish (generated: tools/gen_roasted_fish.py; change it there) ──
 # Meals (food slots, like Valheim): the simplest food, made at a bonfire or campfire.
 
@@ -1118,6 +1163,51 @@ max_stack = 16
 value = 12
 food = { health = 20, stamina = 14, regen = 1.4, duration = 720 }
 color = [0.49, 0.55, 0.41]
+
+[[item]]
+id = 1827
+name = "roasted_brook_trout"
+display = "Roasted Brook Trout"
+max_stack = 16
+value = 12
+food = { health = 20, stamina = 14, regen = 1.4, duration = 720 }
+color = [0.5, 0.39, 0.23]
+
+[[item]]
+id = 1828
+name = "roasted_cutthroat_trout"
+display = "Roasted Cutthroat Trout"
+max_stack = 16
+value = 12
+food = { health = 20, stamina = 14, regen = 1.4, duration = 720 }
+color = [0.62, 0.42, 0.25]
+
+[[item]]
+id = 1829
+name = "roasted_arctic_grayling"
+display = "Roasted Arctic Grayling"
+max_stack = 16
+value = 30
+food = { health = 28, stamina = 18, regen = 1.8, duration = 900 }
+color = [0.55, 0.42, 0.36]
+
+[[item]]
+id = 1830
+name = "roasted_bull_trout"
+display = "Roasted Bull Trout"
+max_stack = 16
+value = 30
+food = { health = 28, stamina = 18, regen = 1.8, duration = 900 }
+color = [0.52, 0.38, 0.24]
+
+[[item]]
+id = 1831
+name = "roasted_golden_trout"
+display = "Roasted Golden Trout"
+max_stack = 16
+value = 90
+food = { health = 40, stamina = 26, regen = 2.5, duration = 1200 }
+color = [0.71, 0.48, 0.19]
 # ── end of roasted fish ──
 
 [[item]]

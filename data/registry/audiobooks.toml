@@ -1,0 +1,193 @@
+# ══════════════════════════════════════════════════════════
+# Audiobooks on the MP3 player (game/MusicPlayer.h)
+# ══════════════════════════════════════════════════════════
+# Every book here is a LibriVox recording: volunteers reading books
+# that are out of copyright, and LibriVox puts its recordings in the
+# public domain ("anyone can use all our recordings however they wish
+# (even to sell them)"). So these are safe to ship.
+# The game streams them: each book's RSS feed lists its chapters, and
+# the chapters play straight from archive.org (https). Nothing is
+# downloaded ahead; where you stopped in each book is remembered
+# (saves/audiobook_bookmarks.txt).
+#
+# Add your own: any LibriVox book's page has an "RSS Feed" link
+# (https://librivox.org/rss/<number>). Any podcast feed works too,
+# if it's MP3. Keep to public-domain recordings for anything you share.
+#
+# [[shelf]]  id, name: the lists on the player, in this order
+# [[book]]   shelf, title, author, rss; reader (optional, shown)
+
+[[shelf]]
+id = "fishing"
+name = "Fishing"
+
+[[shelf]]
+id = "classics"
+name = "Classics"
+
+[[shelf]]
+id = "quiet"
+name = "Quiet Company"        # Eddie: "a peaceful companion" (Werther and the like)
+
+# ── Fishing: rivers, boats and the sea ──────────────────
+[[book]]
+shelf = "fishing"
+title = "The Compleat Angler"
+author = "Izaak Walton"
+reader = "Nicole Lee"
+rss = "https://librivox.org/rss/6710"
+
+[[book]]
+shelf = "fishing"
+title = "Captains Courageous"
+author = "Rudyard Kipling"
+reader = "Mark F. Smith"
+rss = "https://librivox.org/rss/2044"
+
+[[book]]
+shelf = "fishing"
+title = "Tales of the Fish Patrol"
+author = "Jack London"
+reader = "Don W. Jenkins"
+rss = "https://librivox.org/rss/9576"
+
+[[book]]
+shelf = "fishing"
+title = "Adventures of Huckleberry Finn"
+author = "Mark Twain"
+reader = "Phil Chenevert"
+rss = "https://librivox.org/rss/9807"
+
+[[book]]
+shelf = "fishing"
+title = "Life on the Mississippi"
+author = "Mark Twain"
+reader = "John Greenman"
+rss = "https://librivox.org/rss/701"
+
+[[book]]
+shelf = "fishing"
+title = "Moby Dick"
+author = "Herman Melville"
+reader = "Stewart Wills"
+rss = "https://librivox.org/rss/753"
+
+[[book]]
+shelf = "fishing"
+title = "Twenty Thousand Leagues Under the Sea"
+author = "Jules Verne"
+rss = "https://librivox.org/rss/665"
+
+[[book]]
+shelf = "fishing"
+title = "Treasure Island"
+author = "Robert Louis Stevenson"
+reader = "Kara Shallenberg"
+rss = "https://librivox.org/rss/10043"
+
+[[book]]
+shelf = "fishing"
+title = "Robinson Crusoe"
+author = "Daniel Defoe"
+reader = "Denny Sayers"
+rss = "https://librivox.org/rss/696"
+
+[[book]]
+shelf = "fishing"
+title = "Walden"
+author = "Henry David Thoreau"
+reader = "Gord Mackenzie"
+rss = "https://librivox.org/rss/549"
+
+[[book]]
+shelf = "fishing"
+title = "Three Men in a Boat"
+author = "Jerome K. Jerome"
+rss = "https://librivox.org/rss/654"
+
+# ── Classics ────────────────────────────────────────────
+[[book]]
+shelf = "classics"
+title = "Gilgamesh and the Deluge"
+author = "E. A. Wallis Budge"     # the story of the tablets, then the epic itself (last chapter)
+reader = "Kazbek"
+rss = "https://librivox.org/rss/17877"
+
+[[book]]
+shelf = "classics"
+title = "The Iliad"
+author = "Homer (tr. Samuel Butler)"
+rss = "https://librivox.org/rss/690"
+
+[[book]]
+shelf = "classics"
+title = "The Odyssey"
+author = "Homer (tr. Samuel Butler)"
+rss = "https://librivox.org/rss/65"
+
+[[book]]
+shelf = "classics"
+title = "The Aeneid"
+author = "Virgil (tr. John Dryden)"
+reader = "George Allen"
+rss = "https://librivox.org/rss/11766"
+
+[[book]]
+shelf = "classics"
+title = "The Divine Comedy"
+author = "Dante (tr. Longfellow)"
+rss = "https://librivox.org/rss/67"
+
+[[book]]
+shelf = "classics"
+title = "Timaeus"
+author = "Plato (tr. Jowett)"     # Critias tells Solon's story of Atlantis here
+rss = "https://librivox.org/rss/842"
+
+[[book]]
+shelf = "classics"
+title = "Critias"
+author = "Plato (tr. Jowett)"     # Atlantis itself, and its fall (unfinished)
+reader = "Kevin Johnson"
+rss = "https://librivox.org/rss/7306"
+
+[[book]]
+shelf = "classics"
+title = "Beowulf"
+author = "tr. Francis B. Gummere"
+reader = "Tad E."
+rss = "https://librivox.org/rss/8103"
+
+[[book]]
+shelf = "classics"
+title = "The Prince"
+author = "Niccolo Machiavelli (tr. Marriott)"
+reader = "Paul Adams"
+rss = "https://librivox.org/rss/5021"
+
+# ── Quiet Company: gentle books to keep you company ─────
+[[book]]
+shelf = "quiet"
+title = "The Sorrows of Young Werther"
+author = "Goethe (tr. R. D. Boylan)"
+rss = "https://librivox.org/rss/902"
+
+[[book]]
+shelf = "quiet"
+title = "The Wind in the Willows"
+author = "Kenneth Grahame"
+reader = "Cori Samuel (read in a whisper)"
+rss = "https://librivox.org/rss/7304"
+
+[[book]]
+shelf = "quiet"
+title = "Meditations"
+author = "Marcus Aurelius (tr. George Long)"
+rss = "https://librivox.org/rss/1095"
+
+[[book]]
+shelf = "quiet"
+title = "The Prophet"
+author = "Kahlil Gibran"
+reader = "Michele Fry"
+rss = "https://librivox.org/rss/13635"
