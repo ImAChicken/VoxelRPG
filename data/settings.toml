@@ -6,11 +6,14 @@ toolbar_opacity = 1   # 0.1 - 1.0
 
 [controls]
 mouse_sensitivity = 0.1   # 0.02 - 0.4
+pad_glyphs = 0   # button pictures: 0 auto (by the controller), 1 Xbox, 2 PlayStation, 3 positions
 
 [view]
 chunk_distance  = 7   # chunks drawn as voxels, 2 - 16
 render_distance = 160   # distant terrain, chunks, 16 - 160 (160 = whole world)
 eye_height      = 16   # first-person eye height, voxels (4 in each), 13 - 17.5
+occlusion       = 1   # 0 off, 1 on: sections hidden behind others aren't drawn
+render_scale    = 0   # 0 full, 1 auto, 2 85%, 3 70%, 4 50%: the 3D view drawn smaller and stretched
 
 [characters]
 edges      = 1   # 0 off, 1 lines, 2 lines + colour echo
@@ -21,14 +24,24 @@ hair_mesh  = 1   # 0 voxels, 1 shards, 2 soft shards
 plants = 1   # 0 plain pictures, 1 natural: off-grid, rounded light, wind
 water  = 1   # 0 plain, 1 moving: rivers run downstream
 glass  = 1   # 0 plain cubes, 1 panes: see-through sheets that tint what's behind
+sky_far = 2   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full
+sky_far_shape = 1   # their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)
 roofs  = 1   # 0 plain voxels, 1 smooth: sloped, with courses and overhanging eaves
+sun_shading = 1   # 0 plain, 1 terrain: hillsides lit by their slope to the sun
+terrain_shadows = 1   # 0 off, 1 on: hills shade what's behind them from the sun
+cloud_shadows = 0   # 0 off, 1 on: drifting cloud shade on the ground
 
 [game]
 autosave = 1   # 0 off, 1 on: worlds save every few minutes (dev worlds never do)
 control_hints = 1   # 0 off, 1 on: what the buttons do now, bottom right
 rumble = 2   # 0 off, 1 light, 2 full: the controller shakes on hits
+fishing_relaxed = 0   # 1: bites hook themselves, an easier reel
+fishing_eighths = 0   # 1: the reel's arc snaps to eighths
 camera_shake = 1   # 0 off .. 2 double: hits shake the camera
 damage_numbers = 1   # 0 off, 1 on: damage pops up where a hit lands
+combo_display = 0   # 0 full, 1 counter only, 2 off: the combo, the move, what's next
+chase_jump = 1   # 0 off, 1 on: a jump just after a launch leaps after the body
+hit_physics = 1   # 0 off, 1 light, 2 full: how much a hit that doesn't knock you down shakes the body
 particles = 2   # 0 off, 1 fewer, 2 all: sparks, dust and splats
 light_fade = 1   # 0 classic (squared), 1 gentle: how torch light fades
 
@@ -37,4 +50,6 @@ master   = 0.75   # 0 - 1
 effects  = 1
 voices   = 1
 ambience = 0.15   # the wind
+music    = 0.8   # the MP3 player and radios
+mp3_player = 0.65   # the MP3 player's own volume (its Volume screen)
 walls    = 1   # 0 plain, 1 muffled through walls by what they're made of

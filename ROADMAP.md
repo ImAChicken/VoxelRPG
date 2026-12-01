@@ -38,6 +38,15 @@ mark yours there.
 procedurally generated sections to reach an ideal fishing spot ... Portals as a way of accessing
 everything." Talked through with Claude 2026-11-29. Decided so far:
 
+### Ship first (Eddie, 2026-11-30)
+"We want to ship a working game ASAP." Nothing already built is deleted or rewritten for the new
+scope: woodcutting, mining, farming, villages, building, dungeons, the sky islands, spells,
+servers all stay as they are (side activities, tools, later content). New work goes to what
+the loop needs to be playable end to end. **Items come mainly from fishing and monster drops**
+from here on: fish (food, money, the journal), fishing treasure (chests on the fish table, their
+loot tables: materials, coins, bait, now and then gear), monster drops (combat materials, coins,
+bait). The two feed each other (drops make bait and lures; fish make food for climbs).
+
 ### The loop
 Hub (safe) > portal > a destination generated fresh each trip > fight up it, past camps > the spot
 at the top (its own fish, a rare one or two) > portal home with the catch > sell / cook / trade /
@@ -79,9 +88,67 @@ like this. Fish are the goal and what pays for the next trip.
 - More hub kinds later. Hubs grow with progress (new NPCs, stock, decorations: ties into the
   village roles work).
 
+### The bank (Eddie, 2026-11-30)
+"Player specific banks and bank chests to access them ... the main hub for their stuff that they
+don't want to sell and their excess money." Proposed (Claude): each player's own storage plus a
+coin balance, kept with the player (the player file; a server's player files), never in a world's
+chests, since trip worlds are instances that get deleted. A **bank chest** (structure kind
+`bank`) opens it in the chest screen; every one shows the same bank. In the hubs (the starter
+home, the seaside village), maybe a valley trailhead camp; not mid-climb. Deposit-all buttons
+(fish, loot). **No size limit** (Eddie: "infinite size for everything. I don't want it to be
+annoying. I want players to have their collectables"): every item kind is one entry with a count,
+however many (counts kept as 64-bit numbers: no practical cap). Only the bank: the carried
+inventory keeps its slots and stack sizes (Eddie, 2026-11-30). So the bank screen needs a scrolling list with search, sort and category tabs
+(fish, treasure, materials, gear) rather than a grid of slots. Open: one bank per realm (proposed)
+or per world; coin items carried for traders, the rest banked.
+**Built (2026-11-30, Claude: CHANGELOG)**: game/Market.h `Bank`, the bank chest in the starter home, a two-column
+screen with In / Out and bank-the-catch. Still to do: search, sort and category tabs once lists get long; server play.
+
+### Fishing: biome tables and tagged spots (Eddie, 2026-11-30)
+One fish table; each entry says where it bites: `biomes`, `water`, `time`, `tags`. Where the bobber
+lands is read once (the column's biome, the water kind, the time, tagged blocks a few voxels
+round and under it) and the entries that fit are picked by weight. Fish, junk and chests alike.
+A **tagged block** (blocks.toml) overrides: entries with its tag take over (the legendary pool at
+a valley's top, the village pier, a lure stone a player places). Order: tag, then biome, then
+water kind. The journal can show "where it bites" from the same conditions.
+
+### Fish attributes (Eddie, 2026-11-30: "attributes more than elemental ability")
+Each fish (fish.toml), proposed: identity (item, name, journal line, family, free tags); where and
+when (biomes, water, time, spot tags, later weather; the bait it likes); odds (weight, one rarity
+scale shared with chests and drops); size range (each catch rolls one: value, records, trophies,
+fights harder); the fight (as now, later a behaviour pattern and stamina); uses (value, the roasted
+version, later materials, bait, trophy); progress (legendary, what it unlocks). For shipping:
+identity, where/when, rarity, size, fight, value, the roasted version, legendary.
+
+### Food: a temporary stat buff, like Valheim (Eddie, 2026-11-30)
+- Base health stays as it is; food adds on top: more max health (and stamina), regen while it
+  lasts, fading near the end. **4 food slots**; the same food can't be eaten twice while active.
+  A row of food icons with timers by the health bar. Fields: `food = { health, stamina, regen,
+  time }` (the farm foods' `heal` reads as regen).
+- **Roasting at a bonfire** (and a campfire): the simplest food crafting, "an easy way to get
+  food from a menu at a bonfire". Interact: a menu of the raw fish you carry; roast one or all,
+  no timing, no burning. Every fish has a roasted version (`roasted_<fish>`, made from fish.toml:
+  its id + 100, the fish's icon browned; stats from a `roast` table or its rarity and size), the
+  weakest tier of food on purpose.
+- Everything else is real recipes later (the hearth, the oven: stews, pies, platters), stronger
+  and longer: that's where the stations' placeholder menu becomes crafting.
+- **Raw fish is inedible** (Eddie, 2026-11-30): roast it at a bonfire first (the fish items lose
+  their `food`; the roasted versions have it).
+- **Built 2026-11-30** (CHANGELOG): the food slots, the roasted fish, the roasting menu; the chests
+  on the fish table, the lakebed, biome and tag conditions. Still to do: a block with a `fish_tag`
+  in a real spot (the valley's top pool), the journal, rarer chests by destination, food icons
+  drawn (the squares are the item's colour for now).
+
+### Music: the MP3 player and radios (built 2026-11-30, Claude: CHANGELOG)
+Still to do: https stations (needs TLS), AAC stations, a "local radio" others on a server hear (the server
+relays the stream), the Windows media remote (control Spotify or any player through the OS's media
+controls: Eddie and Claude discussed, not asked for yet), an MP3 player model in hand.
+
 ### Money
-A **coin** item (stackable). Prices not set yet (Eddie: "not sure about set prices"): every
-item gets a `value` to start from; traders may mark up / down, and fish value scales with size.
+A **coin** item (stackable). Every item has a fixed `value` (items.toml, `default_value = 1`;
+Eddie, 2026-11-30: "a default price value in the table. We can create dynamic prices later").
+Built: selling at the fish market; the trade menu (buy and sell) at a trade chest (traders.toml). Later: traders that sell (bait, rods), mark-ups / downs,
+fish value scaling with size, dynamic prices.
 
 ### Registries (draft: formats to settle when building)
 - **fish.toml** (exists; extend): where it lives (water kind + destination / spot tags),
@@ -110,6 +177,20 @@ item gets a `value` to start from; traders may mark up / down, and fish value sc
 - Where the build HUD goes in the order now (Eddie's agenda had it next).
 - First slice proposed: the floating starter island + one valley trip (trailhead trader, two or
   three fights, a camp, a bonfire, the spot) + coins and selling fish.
+
+### The valley destination: built, what's next (2026-11-29, Claude)
+**Reachable now (2026-11-30, Claude)**: the Starter Island's gate opens onto a fresh River Valley (portals.toml
+`river_valley`, type valley, 90 min); the gate home stands by its spawn (CHANGELOG). Next: what's at the top (the
+ideal spot: better fish by the lake), danger up the river tiers, the trailhead trader, camps, bonfires on the way.
+
+The Valley world type is built (CHANGELOG): the river valley above, as a New World type for now. The river is the path,
+the high lake the spot. To hook it into the loop: generate it fresh from the Starter Island's gate (River Valley),
+the trailhead at the gate where you arrive, a portal home at the lake.
+- Danger by tier: the chart already has tiers along the river (`Chart::tierAt`, 5 of them, gate to lake); spawn harder
+  enemies the further up you are.
+- Fish by tier: rarer, bigger fish up the river and in the high lake.
+- Landmarks from the lab: a ruined bridge, a watchtower on a bench, a fishing lodge at the lake (once we have them).
+- Waterfalls as places: a pool at the foot, a ledge path up the side.
 
 ## Eddie's list (2026-11-28 / 29): animations, combos, fishing, tools, the build HUD
 Talked through with Claude on 2026-11-28 and 29. In order of priority (Eddie, 2026-11-29:

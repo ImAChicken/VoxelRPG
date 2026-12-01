@@ -1,0 +1,40 @@
+# ══════════════════════════════════════════════════════════
+# Traders: what a trade menu sells and buys (game/Trade.h)
+# ══════════════════════════════════════════════════════════
+# A station structure with station = "trade" opens the trade menu
+# (ui/TradeScreen.h) of the trader its `trader` names (structures.toml;
+# left out: "fishing"). Two tabs: Buy (its stock, for coins) and Sell
+# (what it takes from you, for coins).
+#
+# Each [[trader]]:
+#   id         what a structure's `trader` names
+#   name       the menu's heading
+#   markup     its stock costs the item's value (items.toml) times this
+#   buys       what it takes from you: "catch" (fish, roasted fish, junk,
+#              treasure: what the fish market takes), "all" (anything
+#              with a price that isn't a dev item), "none"
+#   pays       it pays the item's value times this
+#   stock      the items it sells, in order: { item = "…" }, and
+#              price = N to set one outright. Never runs out (for now)
+#
+# Fixed prices for now; dynamic prices come later (Eddie, 2026-11-30).
+
+[[trader]]
+id = "fishing"
+name = "Tackle & Trade"
+markup = 1.5
+buys = "catch"
+pays = 1.0
+stock = [
+  { item = "fishing_rod" },
+  { item = "mp3_player" },
+  { item = "grappling_hook" },
+  { item = "bread" },
+  { item = "baked_potato" },
+  { item = "roasted_perch" },
+  { item = "roasted_trout" },
+  { item = "roasted_salmon" },
+  { item = "leather_cap" },
+  { item = "leather_boots" },
+  { item = "wooden_shield" },
+]

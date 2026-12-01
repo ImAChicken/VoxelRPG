@@ -39,8 +39,21 @@ notes are in docs/handoff-history.md.
 - **Direction (Eddie, 2026-11-29): the main loop is now a fishing adventure** — hubs, portals to destinations generated
   fresh each trip (first: the river valley world type), fight up to the spot at the top, bonfires, coins. Read
   ROADMAP "The main loop: a fishing adventure" before starting on worlds, NPC camps, fish or progression.
+  Fishing chests, the lakebed, biome/tag spots, food slots and roasting are built (Claude, 2026-11-30: CHANGELOG).
+  Coins, prices (items.toml `value`), the fish market and the bank are built (Claude, 2026-11-30: game/Market.h,
+  ui/MarketScreen.h, ui/BankScreen.h, structures fish_market / bank_chest). The fish journal and the River Valley
+  at the starter gate are built (game/Journal.h, ui/JournalScreen.h; portals.toml river_valley, Portals.h tripGate,
+  ValleyGenerator::gateSite). A trade menu (traders.toml, game/Trade.h, ui/TradeScreen.h) opens from a trade chest
+  (structure trade_chest; one by the starter fish market). The MP3 player, internet radio and the radio structure are
+  built (game/MusicPlayer.h, ui/Mp3PlayerView.h, audio/MusicStream.cpp, radio_stations.toml): needs a CMake re-configure
+  (a new .cpp; ws2_32 on Windows). 45 eye styles from Eddie's eye sheets (art/eye_sheets/, tools/import_eye_sheets.py),
+  a makeup colour, and Hue / Sat. / Light sliders for eye and makeup colour (CharacterScreen Face tab). Untested here against real stations (no internet in the cloud session): Eddie to check. Next: the valley's climb (better fish at the top, danger by
+  tier, camps), monster drops, starter polish. Rod tiers: not yet (Eddie, 2026-11-30).
   The Starter Island world type is built (Claude, 2026-11-29: worldgen/StarterGenerator.h, data/worlds/starter_island.toml,
   GameSession::tickStarter, kits.toml [starter]). A destination world type (the valley) should hook into the gate there.
+- Claude (2026-11-29): Valley worlds (CHANGELOG). Touches worldgen/ValleyChart.h, ValleyGenerator.h, WorldType.h (the
+  Valley type), ui/MainMenuScreen.h (the type rows, drawValleyPreview), main.cpp (script newvalley), tests/valley_test.cpp.
+  Next for it: danger by river tier (enemies further up), better fish near the lake, valley landmarks.
 - Claude (2026-11-29): the Quaternius Source packs imported, fishing built, sword combos with air combat and the combo
   display (CHANGELOG). Next from ROADMAP "Eddie's list (2026-11-28 / 29)": the build HUD. Combos touch game/Combat.h
   (next_light / next_heavy), CombatMoves.h (queueCombo, the chain), CombatHits.h (combo hits, juggle fade),

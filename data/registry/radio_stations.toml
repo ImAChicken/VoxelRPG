@@ -1,0 +1,43 @@
+# ══════════════════════════════════════════════════════════
+# Internet radio for the MP3 player (game/MusicPlayer.h)
+# ══════════════════════════════════════════════════════════
+# The MP3 player's Stations list, in this order; the first is the
+# default (what a radio starts on). Add your own: any internet radio
+# station's direct stream link, the kind Euro Truck Simulator's
+# live_streams.sii takes, or a .pls / .m3u playlist link (its first
+# stream is played).
+#
+#   name    shown in the list
+#   genre   shown under it
+#   url     http:// only for now (not https), MP3 streams (an AAC
+#           station says so and doesn't play)
+#
+# The game plays what the station sends, the way a web radio player
+# does; it doesn't record or keep any of it. These are SomaFM's
+# (listener-supported internet radio from San Francisco, somafm.com).
+# F6 reloads this file.
+
+[[station]]
+name = "Boot Liquor"
+genre = "Americana roots"
+url = "http://ice1.somafm.com/bootliquor-128-mp3"
+
+[[station]]
+name = "Groove Salad"
+genre = "Ambient, downtempo"
+url = "http://ice1.somafm.com/groovesalad-128-mp3"
+
+[[station]]
+name = "Secret Agent"
+genre = "60s spy lounge"
+url = "http://ice1.somafm.com/secretagent-128-mp3"
+
+[[station]]
+name = "Indie Pop Rocks!"
+genre = "Indie pop and rock"
+url = "http://ice1.somafm.com/indiepop-128-mp3"
+
+[[station]]
+name = "Drone Zone"
+genre = "Atmospheric ambient"
+url = "http://ice1.somafm.com/dronezone-128-mp3"

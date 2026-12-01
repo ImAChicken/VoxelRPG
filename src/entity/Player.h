@@ -3,6 +3,8 @@
 #include "Human.h"
 #include "../game/GameMode.h"
 #include "../game/Inventory.h"
+#include "../game/Market.h"
+#include "../game/Journal.h"
 #include "../game/CombatKit.h"
 #include "../character/Appearance.h"
 #include "../game/AxeSwing.h"
@@ -25,6 +27,11 @@ public:
     // after dying. Off: the world's own spawn
     bool      spawnChosen = false;
     void chooseSpawn(glm::vec3 at) { spawnPoint = at; spawnChosen = true; }
+    // the player's bank (game/Market.h): no limit, kept in the player
+    // file, opened at any bank chest
+    market::Bank bank;
+    // the fish journal (game/Journal.h): every kind landed, kept here
+    journal::Journal journal;
     float     deadFor = 0.0f;          // s since dying (Simulation respawns)
     bool isPlayer() const override { return true; }
 
@@ -210,6 +217,10 @@ public:
         out << buf;
         out << "mode="   << gameModeKey(mode) << "\n";
         out << "health=" << health << "\n";
+        bank.write(out);
+        journal.write(out);
+        for (const FoodOn& f : foods)                         // meals still on: what, and how long left
+            if (f.item) out << "food=" << gItems.get(f.item).name << " " << f.left << "\n";
         if (spawnChosen) {
             std::snprintf(buf, sizeof(buf), "spawn=%.2f %.2f %.2f\n", spawnPoint.x, spawnPoint.y, spawnPoint.z);
             out << buf;
@@ -235,6 +246,23 @@ public:
             if (std::sscanf(value.c_str(), "%f %f %f", &spawnPoint.x, &spawnPoint.y, &spawnPoint.z) == 3) spawnChosen = true;
         } else if (key == "health") {
             health = (float)std::atof(value.c_str());
+        } else if (key == "bank") {
+            bank.read(key, value);
+        } else if (key == "journal") {
+            journal.read(key, value);
+        } else if (key == "food") {
+            // a meal still on: eaten again, with the time it had left
+            char nm[64] = {}; float left = 0.0f;
+            if (std::sscanf(value.c_str(), "%63s %f", nm, &left) == 2) {
+                const uint16_t id = gItems.find(nm);
+                const ItemDef& d = gItems.get(id);
+                const float keep = health;
+                if (id && d.meal() && eatFood(id, d.foodHealth, d.foodStamina, d.foodRegen, d.foodDuration).empty()) {
+                    foods.back().left = std::clamp(left, 0.0f, d.foodDuration);
+                    applyFood();
+                    health = std::min(keep, maxHealth);
+                }
+            }
         } else if (key == "can_water") {
             canWater = std::max(0, std::atoi(value.c_str()));
         } else if (key.rfind("rep.", 0) == 0) {

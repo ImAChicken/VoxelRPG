@@ -235,6 +235,8 @@ public:
         if (!hammer) build.locked = false;
         // A fishing rod's buttons are the rod's (game/Fishing.h, main.cpp's fishingFrame)
         if (held.tool == ToolKind::FishingRod) { breakProgress = 0.0f; return; }
+        // … and the MP3 player's (its menu: game/MusicPlayer.h, ui/Mp3PlayerView.h)
+        if (held.tool == ToolKind::MusicPlayer) { breakProgress = 0.0f; return; }
 
         // ── Builder's Hammer ──────────────────────────────
         if (hammer) {
@@ -553,7 +555,12 @@ private:
         if (t->kind == StructureKind::Door)
             aimLabel = t->displayName + (s->state ? "   {interact}: close" : "   {interact}: open");
         else if (t->kind == StructureKind::Station)
-            aimLabel = t->displayName + "   {interact}: use";
+            aimLabel = t->displayName + (t->station == "market" ? "   {interact}: sell" : t->station == "bank" ? "   {interact}: your bank" :
+                                         t->station == "trade" ? "   {interact}: trade" :
+                                         t->station == "radio" ? "   {interact}: pair / unpair your MP3 player" :
+                                         t->station == "campfire" ? "   {interact}: roast" : "   {interact}: use");
+        else if (t->hasTag("rest") && t->hasTag("light"))
+            aimLabel = t->displayName + "   {interact}: rest, roast";
         else if (t->hasTag("rest") || t->hasTag("bed"))
             aimLabel = t->displayName + "   {interact}: rest";
         else if (t->kind == StructureKind::Chest) {

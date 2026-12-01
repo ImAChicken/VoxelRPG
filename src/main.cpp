@@ -79,6 +79,13 @@
 #include "game/BuildTool.h"
 #include "ui/BuildMenuScreen.h"
 #include "ui/StationScreen.h"
+#include "ui/RoastScreen.h"
+#include "ui/MarketScreen.h"
+#include "ui/BankScreen.h"
+#include "ui/JournalScreen.h"
+#include "ui/TradeScreen.h"
+#include "ui/Mp3PlayerView.h"
+#include "game/MusicPlayer.h"
 #include "game/Blueprint.h"
 #include "game/Kits.h"
 #include "game/Village.h"
@@ -133,6 +140,11 @@ enum class GameState {
     BuildMenu,
     Inventory,      // the inventory screen (I)
     Station,        // a crafting station's menu (E on a workbench …)
+    Roast,          // roasting at a bonfire or campfire (ui/RoastScreen.h)
+    Market,         // selling at a fish market (ui/MarketScreen.h)
+    Bank,           // your bank, at a bank chest (ui/BankScreen.h)
+    Journal,        // the fish journal (ui/JournalScreen.h), from the pause menu
+    Trade,          // buying and selling at a trader (ui/TradeScreen.h), at a trade chest
     Character,      // character creator
 };
 
@@ -292,6 +304,8 @@ int main() {
     gMovesets.load("data/registry/movesets.toml");
     gSpells.load();
     fishing::gFish.load();                          // fish.toml (game/Fishing.h)
+    trade::gTraders.load();                         // traders.toml (game/Trade.h; needs the items)
+    music::gMusic.loadStations();                   // radio_stations.toml (game/MusicPlayer.h)
     gHeldModels.loadDir("data/models/held");
     gFactions.load("data/registry/factions.toml");
 
@@ -430,6 +444,13 @@ int main() {
     CharacterScreen characterScreen(window);
     BuildMenuScreen buildMenu(window);
     StationScreen   stationScreen(window);
+    RoastScreen     roastScreen(window);
+    MarketScreen    marketScreen(window);
+    BankScreen      bankScreen(window);
+    JournalScreen   journalScreen(window);
+    TradeScreen     tradeScreen(window);
+    Mp3PlayerView   mp3View;            // the MP3 player in hand (game/MusicPlayer.h)
+    float           radioCheckT = 0.0f;
     InventoryScreen inventoryScreen(window);
     bool inventoryOpenedFrame = false;
     Hud             hud;
@@ -596,6 +617,10 @@ int main() {
     // (a river through plains, a classic world) by how much of the
     // surface round it is water
     auto fishWaterKind = [&](glm::vec3 at) -> std::string {
+        if (auto* st = dynamic_cast<const StarterGenerator*>(here->gen.get())) {     // its lake and stream
+            std::string k = st->waterKindAt(at.x, at.z);
+            return k.empty() ? std::string("lake") : k;
+        }
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) return "pool";
         const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
         std::string byBiome;
@@ -620,6 +645,29 @@ int main() {
         const bool island = dynamic_cast<const IslandGenerator*>(here->gen.get()) != nullptr;
         if (!island && byBiome.empty() && share > 0.92f) return "sea";
         return fishing::waterKindFor(byBiome, c.y + 1, island ? IslandGenerator::SEA_LEVEL : -1, share);
+    };
+    // The whole spot (game/Fishing.h Spot): the water kind, the biome
+    // under the bobber (its key and group), and the fish tags of blocks
+    // within a few voxels of it (blocks.toml fish_tag)
+    auto fishSpot = [&](glm::vec3 at) -> fishing::Spot {
+        fishing::Spot s;
+        s.water = fishWaterKind(at);
+        const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
+        const uint8_t eco = here->gen->column(c.x, c.z).eco;
+        if (eco != decor::ECO_NONE) {
+            const auto& bi = island::biomeInfo(eco);
+            s.biome = fishing::biomeKey(bi.name);
+            s.group = fishing::biomeKey(bi.group);
+        }
+        for (int dy = -6; dy <= 2; dy++)
+            for (int dz = -4; dz <= 4; dz++)
+                for (int dx = -4; dx <= 4; dx++) {
+                    const uint16_t id = here->editor->typeAt(c + glm::ivec3(dx, dy, dz));
+                    if (id == BLOCK_AIR || id == BLOCK_WATER) continue;
+                    const std::string& tag = gRegistry.get(id).fishTag;
+                    if (!tag.empty() && !s.tagged(tag)) s.tags.push_back(tag);
+                }
+        return s;
     };
     // Where the line leaves the rod: its tip, from the hand as the
     // body is posed (else in front of the eyes)
@@ -648,6 +696,7 @@ int main() {
         w.water = [&](glm::ivec3 c) { return here->editor->typeAt(c) == BLOCK_WATER; };
         w.solid = [&](glm::ivec3 c) { return here->physics->solidAt(c.x, c.y, c.z); };
         w.kind  = fishWaterKind;
+        w.spot  = fishSpot;
         w.night = SkyState::at(here->sim.day.time).night > 0.5f;
         // the stick: the controller's left stick, WASD, or the mouse
         glm::vec2 stick(0.0f);
@@ -669,18 +718,39 @@ int main() {
         using E = fishing::Event;
         const E ev = rod.update(dt, press, hold, rodTip, camera.front, stick, w,
                                 gSettings.fishingRelaxed != 0, gSettings.fishingEighths != 0);
+        // the journal (game/Journal.h): a first catch or a record says so on the card
+        auto logCatch = [&](const fishing::Catch* c, float size) -> std::string {
+            if (!c) return {};
+            const journal::Journal::Logged l = player.journal.log(*c, size, rod.spot.water);
+            return l.first ? "  -  new in your journal!" : l.record ? "  -  your biggest yet!" : "";
+        };
         auto give = [&](const fishing::Catch* c, bool fish) {
+            if (c && c->chest) {
+                // a chest pulled up: its loot table into the pack
+                const std::string name = c->name.empty() ? std::string("Chest") : c->name;
+                fishView.cardGood = true;
+                fishView.cardTitle = "Pulled up a " + name;
+                std::string got;
+                for (const auto& [item, count] : gLoot.roll(c->loot, (uint32_t)rod.rng())) {
+                    const ItemDef& d = gItems.get(item);
+                    const int left = player.activeInventory().add(item, count);
+                    if (left > 0) say("no room for " + std::to_string(left) + " " + d.displayName + ": it sank again");
+                    got += (got.empty() ? "" : ", ") + (count > 1 ? std::to_string(count) + " " : std::string()) + d.displayName;
+                }
+                fishView.cardLine = (got.empty() ? std::string("empty") : got) + logCatch(c, 0.0f);
+                return;
+            }
             uint16_t id = c ? gItems.find(c->item) : 0;
             const ItemDef& d = gItems.get(id);
-            const std::string name = id ? d.displayName : std::string("something");
+            const std::string name = c && !c->name.empty() ? c->name : id ? d.displayName : std::string("something");
             if (id && player.activeInventory().add(id, 1) > 0) say("no room for the " + name + ": it slipped back in");
             fishView.cardGood = true;
             fishView.cardTitle = (fish ? "Caught a " : "Pulled up ") + name;
             if (fish) {
                 char line[96];
                 std::snprintf(line, sizeof(line), "%d in   %s", (int)std::round(rod.size), c ? c->rarity.c_str() : "");
-                fishView.cardLine = line;
-            } else fishView.cardLine = "not a fish";
+                fishView.cardLine = line + logCatch(c, rod.size);
+            } else fishView.cardLine = "not a fish" + logCatch(c, 0.0f);
         };
         switch (ev) {
         case E::Cast:    fishSfx(sfx::Kind::Swing, rodTip, 0.5f, 0.6f); break;
@@ -901,6 +971,8 @@ int main() {
     // Streamer first: it stops the worker threads and frees
     // the GPU meshes before the world goes away.
     auto leaveWorld = [&](bool save) {
+        mp3View.hide();
+        music::gMusic.unpair();
         pendingKit = false;
         pendingVillage = false;
         lockOn.clear();
@@ -2706,6 +2778,10 @@ int main() {
         } else if (r == ScreenResult::OpenSettings) {
             settingsScreen.onEnter();
             gState = GameState::Settings;
+        } else if (r == ScreenResult::OpenJournal) {
+            journalScreen.open(&player.journal);
+            journalScreen.onEnter();
+            gState = GameState::Journal;
         } else if (r == ScreenResult::OpenCharacter) {
             characterScreen.begin(player.appearance);
             previewBody->resetAnimation();
@@ -2730,7 +2806,7 @@ int main() {
             return false;
         }
         if (gState != GameState::Controls && gState != GameState::Settings &&
-            gState != GameState::Character && gState != GameState::DevMenu) menuReturn = GameState::Paused;
+            gState != GameState::Character && gState != GameState::DevMenu && gState != GameState::Journal) menuReturn = GameState::Paused;
         return true;
     };
 
@@ -2797,10 +2873,24 @@ int main() {
                     say(i->id + ": " + realm::Realm::clock(i->left) + " left");
                 }
             } else if (a[0] == "tp") {
-                if (portals.inInstance()) { if (auto* r = here->dungeon(); r && r->hasEntryGate()) player.position = r->entryGate().arrival(); }
-                else if (R.hasGate) player.position = portals.mainGate().arrival();
+                // tp: in front of the gate here; tp in: into its veil (walking through, testing)
+                // tp look: further out, turned to look at it
+                const bool lookBack = a.size() > 1 && a[1] == "look";
+                const float out = a.size() > 1 && a[1] == "in" ? 0.3f : lookBack ? 26.0f : 7.0f;
+                Gate tg;
+                if (portals.inInstance()) {
+                    if (auto* r = here->dungeon(); r && r->hasEntryGate()) player.position = r->entryGate().arrival(out);
+                    else if (portals.tripGate(*here, tg)) player.position = tg.arrival(out);
+                }
+                else if (R.hasGate) player.position = portals.mainGate().arrival(out);
+                if (lookBack) {
+                    Gate lg = portals.mainGate();
+                    if (portals.inInstance()) portals.tripGate(*here, lg);
+                    const glm::vec3 d = lg.centre() - player.position;
+                    camera.setLook(glm::degrees(std::atan2(d.z, d.x)), -5.0f);
+                }
                 player.velocity = glm::vec3(0.0f);
-            } else say("portal [open <dungeon>|close|go|time <minutes>|tp]");
+            } else say("portal [open <dungeon>|close|go|time <minutes>|tp [in]]");
         };
         commands.run(line, ctx);
     };
@@ -2853,11 +2943,15 @@ int main() {
                 enterWorld(true, name, 1, GameMode::Dev, WorldType::Flat, 32, -1, TerrainStyle::NoErosion, WorldGenParams(), fo, false);
             }
             changeMode(GameMode::Dev);
-        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter]: a new world (survival): classic, an island, the starter island
+        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley]: a new world (survival): classic, an island, the starter island, a valley
             std::string name, kind; uint64_t seed = 1; ls >> name >> seed >> kind;
             if (kind == "island") enterWorld(true, name, seed, GameMode::Survival, WorldType::Island, worldSizeFor(WorldType::Island, 0));
             else if (kind == "starter") enterWorld(true, name, seed, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
+            else if (kind == "valley") enterWorld(true, name, seed, GameMode::Survival, WorldType::Valley, worldSizeFor(WorldType::Valley, 0));
             else enterWorld(true, name, seed, GameMode::Survival, WorldType::Classic, 32);
+        } else if (w == "newvalley") {             // newvalley <name> <seed>: a new Headwater Valley world (survival)
+            std::string name; uint64_t seed = 1; ls >> name >> seed;
+            enterWorld(true, name, seed, GameMode::Survival, WorldType::Valley, worldSizeFor(WorldType::Valley, 0));
         } else if (w == "newsky") {                // newsky <name> <seed>: a new Mushroom Islands world (survival)
             std::string name; uint64_t seed = 1; ls >> name >> seed;
             enterWorld(true, name, seed, GameMode::Survival, WorldType::Sky, worldSizeFor(WorldType::Sky, 0));
@@ -2897,10 +2991,10 @@ int main() {
             glm::vec3 d = at - (player.position + glm::vec3(0.0f, player.eyeHeight + raise, 0.0f));   // (from the eyes: a camera behind turns round them)
             if (glm::length(d) > 1e-3f)
                 camera.setLook(glm::degrees(std::atan2(d.z, d.x)), glm::degrees(std::atan2(d.y, glm::length(glm::vec2(d.x, d.z)))));
-        } else if (w == "fishreel") {              // fishreel <fish>: that fish on the line, the reel window open (testing the window)
+        } else if (w == "fishreel") {              // fishreel <fish>|chest: that fish (or the first chest) on the line, the reel window open (testing the window)
             std::string name; ls >> name;
             const fishing::Catch* c = nullptr;
-            for (const auto& f : fishing::gFish.all) if (f.item == name) c = &f;
+            for (const auto& f : fishing::gFish.all) if (!c && (f.item == name || (name == "chest" && f.chest))) c = &f;
             if (c) {
                 rod.cancel();
                 rod.phase = fishing::Rod::Phase::Waiting; rod.t = 0.0f;
@@ -2910,6 +3004,69 @@ int main() {
                 rod.biteAt = 0.0f;
             }
             std::printf("script: fishreel %s %s\n", name.c_str(), c ? "on" : "(no such fish)");
+        } else if (w == "rest") {                  // rest: E on the nearest bonfire or bed within 16 voxels (testing: as if aimed at)
+            uint32_t best = 0; float bd = 16.0f;
+            here->structs->forEachInstance([&](const StructureInstance& si) {
+                const StructureType* t = gStructures.get(si.type);
+                const float d = glm::length(glm::vec3(si.origin) - player.position);
+                if (t && (t->hasTag("rest") || t->hasTag("bed")) && d < bd) { bd = d; best = si.id; }
+            });
+            hands.restAt = best;
+            std::printf("script: rest %s\n", best ? "at a fire" : "(nothing near)");
+        } else if (w == "journal") {               // journal [0|1]: open the fish journal on a tab (testing)
+            int tab = 0; ls >> tab;
+            journalScreen.open(&player.journal);
+            journalScreen.setTab(tab);
+            journalScreen.onEnter();
+            menuReturn = GameState::Playing;
+            gState = GameState::Journal;
+        } else if (w == "journallog") {            // journallog <item> <inches> <water>: log a catch as if landed (testing)
+            std::string item, water = "lake"; float in = 0.0f; ls >> item >> in >> water;
+            for (const fishing::Catch& c : fishing::gFish.all) if (c.item == item) { player.journal.log(c, in, water); break; }
+        } else if (w == "charscreen") {           // charscreen <tab> [eyeStyle] [eye r g b] [makeup r g b | off]: the creator (testing)
+            int tab = 0, st = -1; ls >> tab >> st;
+            characterScreen.begin(player.appearance);
+            previewBody->resetAnimation();
+            characterScreen.setTab(tab);
+            Appearance& e = characterScreen.editing();
+            if (st >= 0) e.eyeStyle = std::min(st, look::count(look::EYES) - 1);
+            int r, g, b;
+            if (ls >> r >> g >> b) e.eyes = glm::u8vec3(r, g, b);
+            std::string mk;
+            if (ls >> mk) { if (mk == "off") e.makeupOn = false; else { int g2, b2; ls >> g2 >> b2; e.makeup = glm::u8vec3(std::atoi(mk.c_str()), g2, b2); e.makeupOn = true; } }
+            gState = GameState::Character;
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);                   // mp3 open | up | down | left | right | url <link> | stat (testing the MP3 player)
+            std::string a; ls >> a;
+            if (a == "open") mp3View.show(music::gMusic);
+            else if (a == "up" || a == "down" || a == "left" || a == "right") {
+                mp3View.input(music::gMusic, 0.0f, a == "up", a == "down", a == "left", a == "right");
+                mp3View.input(music::gMusic, 0.0f, false, false, false, false);
+            } else if (a == "url") {
+                std::string u; ls >> u;
+                music::gMusic.stations.push_back({ "Test Station", u, "local" });
+                music::gMusic.playStation((int)music::gMusic.stations.size() - 1);
+            } else if (a == "look") {               // mp3 look: stand off from the paired radio, looking at it
+                if (music::gMusic.radio) {
+                    player.position = music::gMusic.radioPos + glm::vec3(14.0f, 4.0f, 18.0f);
+                    const glm::vec3 d = music::gMusic.radioPos - (player.position + glm::vec3(0, player.eyeHeight, 0));
+                    camera.setLook(glm::degrees(std::atan2(d.z, d.x)), glm::degrees(std::asin(d.y / glm::length(d))));
+                }
+            } else if (a == "stat") {
+                std::printf("script: mp3 %s | %s | %s | out %s\n", music::gMusic.sourceName().c_str(), music::gMusic.title().c_str(),
+                            music::gMusic.status().c_str(), music::gMusic.radio ? music::gMusic.radioName.c_str() : "ears");
+            }
+        } else if (w == "tradetab") {              // tradetab 0|1: the trade menu's Buy / Sell tab (testing)
+            int t = 0; ls >> t; tradeScreen.setTab(t);
+        } else if (w == "station") {               // station <name>: E on the nearest station of that kind (market, bank, campfire …) within 200 voxels (testing)
+            std::string want; ls >> want;
+            uint32_t best = 0; float bd = 200.0f;
+            here->structs->forEachInstance([&](const StructureInstance& si) {
+                const StructureType* t = gStructures.get(si.type);
+                const float d = glm::length(glm::vec3(si.origin) - player.position);
+                if (t && t->kind == StructureKind::Station && t->station == want && d < bd) { bd = d; best = si.id; }
+            });
+            hands.openStation = best;
+            std::printf("script: station %s %s\n", want.c_str(), best ? "open" : "(none near)");
         } else if (w == "fishnow") {               // fishnow: whatever's on the line bites now (testing)
             if (rod.phase == fishing::Rod::Phase::Waiting) { rod.biteAt = rod.t + 0.05f; rod.nibblesLeft = 0; }
         } else if (w == "fishspot") {              // fishspot: stand on the shore nearest the world's middle going east, facing the water
@@ -3270,6 +3427,8 @@ int main() {
                 gMovesets.load("data/registry/movesets.toml");
                 gSpells.load();
                 fishing::gFish.load();
+                trade::gTraders.load();
+                music::gMusic.loadStations();
                 gHeldModels.loadDir("data/models/held");
                 gHeldModels.bump();
                 gFactions.load("data/registry/factions.toml");
@@ -4326,6 +4485,15 @@ int main() {
                         }
                         if (!rod.active()) { player.activityClip = -1; reelMouse = glm::vec2(0.0f); }
                     }
+                    // ── The MP3 player in hand: use brings up its menu ──
+                    {
+                        const bool mp3Held = player.activeInventory().heldDef().tool == ToolKind::MusicPlayer && !player.dead();
+                        if (mp3Held && !talkingTo && !portals.menuOpen &&
+                            (gInput.isPressed(InputAction::UseRight) || gInput.isPressed(InputAction::UseLeft))) {
+                            if (mp3View.open) mp3View.hide(); else mp3View.show(music::gMusic);
+                        }
+                        if (!mp3Held) mp3View.hide();
+                    }
                     // the portal gun (game/PortalGun.h): ends on walls or standing on the ground
                     if (!remote && player.mode != GameMode::Survival && player.activeInventory().heldDef().devTool == DevToolKind::Portal) {
                         for (int which : { 0, 1 }) {
@@ -4384,6 +4552,13 @@ int main() {
                             player.chooseSpawn(player.position);
                             const StructureType* rt = gStructures.get(rs->type);
                             say(std::string("You rest by the ") + (rt ? rt->displayName : std::string("fire")) + ". You'll come back here.");
+                            // a fire: roast what you carry (if there's anything)
+                            if (rt && rt->hasTag("light") && RoastScreen::anything(player.activeInventory())) {
+                                roastScreen.open(&player.activeInventory(), rt->displayName);
+                                roastScreen.onEnter();
+                                gState = GameState::Roast;
+                                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+                            }
                         }
                     }
                     // E on a station → its menu
@@ -4392,7 +4567,50 @@ int main() {
                         hands.openStation = 0;
                         const StructureType* st = nullptr;
                         here->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == sid) st = gStructures.get(si.type); });
-                        if (st) {
+                        if (st && st->station == "market" && !remote) {     // a fish market: selling
+                            marketScreen.open(&player.activeInventory(), st->title);
+                            marketScreen.onEnter();
+                            gState = GameState::Market;
+                            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+                        } else if (st && st->station == "bank" && !remote) {  // a bank chest: your bank
+                            bankScreen.open(&player.activeInventory(), &player.bank);
+                            bankScreen.onEnter();
+                            gState = GameState::Bank;
+                            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+                        } else if (st && st->station == "radio") {                 // a radio: pair the MP3 player with it
+                            const uint16_t mp3 = gItems.find("mp3_player");
+                            if (!mp3 || (player.inventory.count(mp3) <= 0 && player.devInventory.count(mp3) <= 0)) say("Pair an MP3 player with it. You don't have one.");
+                            else if (music::gMusic.radio == sid) { music::gMusic.unpair(); say("MP3 player unpaired: back in your ears"); }
+                            else {
+                                glm::vec3 at = player.position;
+                                here->structs->forEachInstance([&](const StructureInstance& si) {
+                                    if (si.id != sid) return;
+                                    glm::ivec3 lo, hi; here->structs->bounds(si, lo, hi);
+                                    at = (glm::vec3(lo) + glm::vec3(hi) + glm::vec3(1.0f)) * 0.5f;
+                                });
+                                music::gMusic.pair(sid, at, st->displayName);
+                                if (!music::gMusic.playing() && !music::gMusic.stations.empty()) {
+                                    music::gMusic.playStation(music::gMusic.source == music::Player::Source::Station ? std::max(0, music::gMusic.index) : 0);
+                                    say("MP3 player paired with the " + st->displayName + ": playing " + music::gMusic.sourceName());
+                                } else say("MP3 player paired with the " + st->displayName);
+                            }
+                        } else if (st && st->station == "trade" && !remote) { // a trade chest: buy and sell
+                            const trade::Trader* tr = trade::gTraders.find(st->trader.empty() ? std::string("fishing") : st->trader);
+                            if (!tr) say("no trader '" + st->trader + "' (traders.toml)");
+                            else {
+                                tradeScreen.open(&player.activeInventory(), tr, tr->name);
+                                tradeScreen.onEnter();
+                                gState = GameState::Trade;
+                                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+                            }
+                        } else if (st && (st->station == "market" || st->station == "bank" || st->station == "trade")) {
+                            say("not on servers yet");
+                        } else if (st && st->station == "campfire") {              // a campfire: roasting
+                            roastScreen.open(&player.activeInventory(), st->displayName);
+                            roastScreen.onEnter();
+                            gState = GameState::Roast;
+                            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+                        } else if (st) {
                             stationScreen.setStation(st);
                             stationScreen.onEnter();
                             gState = GameState::Station;
@@ -4418,6 +4636,15 @@ int main() {
             hud.draw(*gRenderer->getUIRenderer(),
                      player, controller, hands, dev);
             fishView.draw(*gRenderer->getUIRenderer(), rod, gInput.padLastUsed());
+            if (mp3View.open) {
+                // the D-pad (or the arrows) works the player (InputManager::setDpadTaken)
+                const pad::State& ps = gInput.padNow();
+                auto key = [&](int k) { return glfwGetKey(window, k) == GLFW_PRESS; };
+                mp3View.input(music::gMusic, dt, ps.down[pad::Up] || key(GLFW_KEY_UP), ps.down[pad::Down] || key(GLFW_KEY_DOWN),
+                              ps.down[pad::Left] || key(GLFW_KEY_LEFT), ps.down[pad::Right] || key(GLFW_KEY_RIGHT));
+                if (!mp3View.open) gSettings.save();      // (put away: its volume kept)
+            }
+            mp3View.draw(*gRenderer->getUIRenderer(), music::gMusic, dt);
             comboView.tick(dt);
             if (rules.hasBody && !player.dead()) comboView.draw(*gRenderer->getUIRenderer(), player, gSettings.comboDisplay);
             hud.drawFade(*gRenderer->getUIRenderer());
@@ -4452,6 +4679,30 @@ int main() {
             ScreenResult r = stationScreen.update(*gRenderer->getUIRenderer(), dt);
             if (r == ScreenResult::CloseMenu || menuBack() ||
                 gInput.isPressed(InputAction::Interact)) {
+                gState = GameState::Playing;
+                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+                camera.firstMouse = true;
+                gInput.resetMouseDelta(window);
+            }
+
+        } else if (gState == GameState::Market || gState == GameState::Bank || gState == GameState::Trade) {
+
+            drawWorld();
+            ScreenResult r = gState == GameState::Market ? marketScreen.update(*gRenderer->getUIRenderer(), dt)
+                           : gState == GameState::Bank   ? bankScreen.update(*gRenderer->getUIRenderer(), dt)
+                                                         : tradeScreen.update(*gRenderer->getUIRenderer(), dt);
+            if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) {
+                gState = GameState::Playing;
+                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+                camera.firstMouse = true;
+                gInput.resetMouseDelta(window);
+            }
+
+        } else if (gState == GameState::Roast) {
+
+            drawWorld();
+            ScreenResult r = roastScreen.update(*gRenderer->getUIRenderer(), dt);
+            if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) {
                 gState = GameState::Playing;
                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
                 camera.firstMouse = true;
@@ -4494,6 +4745,12 @@ int main() {
                 camera.firstMouse = true;
                 gInput.resetMouseDelta(window);
             }
+
+        } else if (gState == GameState::Journal) {
+
+            drawWorld();
+            ScreenResult r = journalScreen.update(*gRenderer->getUIRenderer(), dt);
+            if (r == ScreenResult::CloseMenu || menuBack()) backToMenu();
 
         } else if (gState == GameState::Controls) {
 
@@ -4595,6 +4852,26 @@ int main() {
         sound::gAudio.setMaster(gSettings.masterVolume);
         sound::gAudio.setBus(sound::Bus::Effects, gSettings.effectsVolume);
         sound::gAudio.setBus(sound::Bus::Voices, gSettings.voiceVolume);
+        sound::gAudio.setBus(sound::Bus::Music, gSettings.musicVolume);
+        // ── The MP3 player (game/MusicPlayer.h): only while you carry one;
+        //    a paired radio that's gone (broken, another world) unpairs
+        {
+            static const uint16_t mp3Id = gItems.find("mp3_player");
+            const bool inWorld = gState != GameState::MainMenu && here && here->world;
+            const bool carried = inWorld && mp3Id && (player.inventory.count(mp3Id) > 0 || player.devInventory.count(mp3Id) > 0);
+            radioCheckT -= frameTime;
+            if (music::gMusic.radio && inWorld && radioCheckT <= 0.0f) {
+                radioCheckT = 0.5f;
+                bool there = false;
+                here->structs->forEachInstance([&](const StructureInstance& si) {
+                    const StructureType* t = gStructures.get(si.type);
+                    if (si.id == music::gMusic.radio && t && t->station == "radio") there = true;
+                });
+                if (!there) { music::gMusic.unpair(); }
+            }
+            music::gMusic.update(carried, gSettings.playerVolume);
+            gInput.setDpadTaken(gState == GameState::Playing && mp3View.open);
+        }
         sound::gAudio.setBus(sound::Bus::Ambience, gState == GameState::MainMenu ? 0.0f : gSettings.ambienceVolume);
         sound::gAudio.setMuffling(gSettings.soundWalls != 0);
         sound::gAudio.setListener(camera.position, camera.front, camera.up);

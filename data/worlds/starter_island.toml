@@ -42,6 +42,7 @@ lake_depth = 7
 home = [-44, -18]             # the home's middle (its door faces the lake)
 dock = [[-14, -10], [14, -4]] # the dock's corners, over the water
 bonfire = [-50, 18]           # the spawn: arrive and respawn here
+market = [-18, 34]            # the fish market (its middle), on the grass south of the lake
 gate = [0, -84]               # the portal gate, on the stone rise
 rise_radius = 18
 rise_height = 4

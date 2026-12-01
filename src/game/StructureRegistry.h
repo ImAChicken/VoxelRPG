@@ -117,7 +117,8 @@ struct StructureType {
     // Stations (kind "station"): E opens their menu
     //   station   what it is (workbench, campfire, hearth, forge …)
     //   title     the menu's heading
-    std::string station, title;
+    //   trader    station "trade": whose stock (traders.toml; "" the fishing trader)
+    std::string station, title, trader;
 
     // Spawners
     SpawnDef spawn;
@@ -707,6 +708,7 @@ public:
                     for (auto& x : *tg) s.tags.push_back(x.value_or(std::string()));
                 s.station     = (*t)["station"].value_or(std::string());
                 s.title       = (*t)["title"].value_or(s.displayName);
+                s.trader      = (*t)["trader"].value_or(std::string());
                 std::string kind = (*t)["kind"].value_or(std::string("build"));
                 s.kind = kind == "door"    ? StructureKind::Door
                        : kind == "tree"    ? StructureKind::Tree

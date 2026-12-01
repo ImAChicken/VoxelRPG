@@ -1,5 +1,6 @@
 #pragma once
 #include "Acoustics.h"
+#include "PcmFeed.h"
 #include "Sfx.h"
 #include "VoiceSynth.h"
 #include <glm/glm.hpp>
@@ -35,7 +36,7 @@
 // machine without sound): everything is a quiet no-op.
 namespace sound {
 
-enum class Bus : uint8_t { Effects, Voices, Ambience, Interface, COUNT };
+enum class Bus : uint8_t { Effects, Voices, Ambience, Interface, Music, COUNT };   // Music: the MP3 player and radios
 
 struct PlayDesc {
     glm::vec3 pos{ 0.0f };
@@ -67,6 +68,10 @@ public:
     uint32_t play(const sfx::Buffer& b, const PlayDesc& d);
     // A spoken line: its mouth track goes with it
     uint32_t speak(std::shared_ptr<const voicesynth::Utterance> u, const PlayDesc& d);
+    // Stereo sound as it arrives (music: audio/PcmFeed.h). On you
+    // (inWorld false): both channels as they are; in the world (a
+    // radio): to one channel, placed like any other sound
+    uint32_t playFeed(std::shared_ptr<PcmFeed> feed, const PlayDesc& d);
     void stop(uint32_t id);
     void stopFollowing(uint64_t entity, Bus bus);
     void setGain(uint32_t id, float gain);
@@ -93,6 +98,7 @@ private:
         uint32_t id = 0;
         SampleData data;
         std::shared_ptr<const voicesynth::Utterance> utter;   // a voice: its mouth
+        std::shared_ptr<PcmFeed> feed;                        // music: pulled as it comes (no data)
         int rate = 22050;
         bool loop = false;
         PlayDesc desc;
@@ -115,7 +121,8 @@ private:
     uint32_t nextId = 1;
     glm::vec3 ear{ 0.0f }, fwd{ 0, 0, -1 }, upv{ 0, 1, 0 };
     float master = 0.8f;
-    std::array<float, (int)Bus::COUNT> busVol{ 1.0f, 1.0f, 0.7f, 0.8f };
+    std::array<float, (int)Bus::COUNT> busVol{ 1.0f, 1.0f, 0.7f, 0.8f, 0.8f };
+    std::vector<float> feedBuf;    // (mix: a feed's frames this period)
     bool muffling = true;
     float clock = 0.0f;
 

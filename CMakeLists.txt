@@ -136,6 +136,9 @@ target_link_libraries(VoxelRPG PRIVATE
 if(UNIX AND NOT APPLE)
     target_link_libraries(VoxelRPG PRIVATE ${CMAKE_DL_LIBS} m)   # miniaudio loads the sound backends at run time
 endif()
+if(WIN32)
+    target_link_libraries(VoxelRPG PRIVATE ws2_32)   # internet radio (audio/MusicStream.cpp)
+endif()
 
 # ── The dedicated server: no window, no graphics ─────────
 #   VoxelRPG-Server [world] [--dev] [--port N]   (server/ServerMain.cpp)
@@ -177,7 +180,7 @@ endif()
 # ── Tests ─────────────────────────────────────────────────
 # Headless test programs (no window, no OpenGL). Off by default:
 #   cmake -B build -DVOXELRPG_TESTS=ON
-#   cmake --build build --config Release --target ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test fishing_test spell_test bow_test boss_test portal_test worlds_test seamless_test server_test net_test sound_test tile_test dungeon_test
+#   cmake --build build --config Release --target ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test portal_test worlds_test seamless_test server_test net_test sound_test tile_test dungeon_test
 #   build/bin/Release/ragdoll_test      (build/bin/ragdoll_test elsewhere)
 #   build/bin/Release/woodcut_test      (from the repo root: it reads data/)
 #   build/bin/Release/combat_test
@@ -207,7 +210,8 @@ if(VOXELRPG_TESTS)
     add_executable(flat_test tests/flat_test.cpp)
     add_executable(spawner_test tests/spawner_test.cpp)
     add_executable(chest_test tests/chest_test.cpp)
-    add_executable(icon_test tests/icon_test.cpp)
+    # (and the faces: FaceComposer reads the resource pack's PNGs)
+    add_executable(icon_test tests/icon_test.cpp src/render/ResourcePack.cpp src/vendor/stb_image.cpp)
     add_executable(build_test tests/build_test.cpp)
     add_executable(piece_test tests/piece_test.cpp)
     add_executable(glass_test tests/glass_test.cpp)
@@ -241,6 +245,7 @@ if(VOXELRPG_TESTS)
     add_executable(home_test tests/home_test.cpp)
     add_executable(village2_test tests/village2_test.cpp)
     add_executable(farm_test tests/farm_test.cpp)
+    add_executable(valley_test tests/valley_test.cpp)
     add_executable(fishing_test tests/fishing_test.cpp)
     add_executable(spell_test tests/spell_test.cpp)
     add_executable(bow_test tests/bow_test.cpp)
@@ -252,12 +257,16 @@ if(VOXELRPG_TESTS)
     add_executable(net_test tests/net_test.cpp)
     add_executable(net_bot tests/net_bot.cpp)      # a screenless player for trying a server (not a test)
     # sound_test: the synths, acoustics and the engine on a pretend device
-    add_executable(sound_test tests/sound_test.cpp src/audio/AudioEngine.cpp)
+    # (and the music streams: audio/MusicStream.cpp)
+    add_executable(sound_test tests/sound_test.cpp src/audio/AudioEngine.cpp src/audio/MusicStream.cpp)
     target_include_directories(sound_test PRIVATE ${miniaudio_SOURCE_DIR})
     if(UNIX AND NOT APPLE)
         target_link_libraries(sound_test PRIVATE ${CMAKE_DL_LIBS} m)
     endif()
-    foreach(t tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test fishing_test spell_test bow_test boss_test portal_test worlds_test seamless_test server_test net_test net_bot sound_test)
+    if(WIN32)
+        target_link_libraries(sound_test PRIVATE ws2_32)
+    endif()
+    foreach(t tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test portal_test worlds_test seamless_test server_test net_test net_bot sound_test)
         target_link_libraries(${t} PRIVATE voxelrpg_core)
         if(MSVC)
             target_compile_options(${t} PRIVATE /utf-8)

@@ -21,6 +21,16 @@
 #   after_boss  minutes left once its boss is beaten
 #   close_warn  s of warning before a closed instance moves everyone out
 
+# A destination (not a dungeon: type is another world type) has no
+# portal room or boss: you come out of a gate by its spawn (its world
+# type's gateSite), and that gate takes you home.
+[[dungeon]]
+id = "river_valley"
+name = "River Valley"
+type = "valley"
+minutes = 90
+close_warn = 30
+
 [[dungeon]]
 id = "crypt"
 name = "Undead Crypt"

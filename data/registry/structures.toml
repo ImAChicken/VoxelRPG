@@ -1809,3 +1809,89 @@ layers = [
   [ "cccccccccccccccc", "cccccccccccccccc" ],
   [ "cc..cc..cc..cc..", "cc..cc..cc..cc.." ],
 ]
+
+# A radio (station "radio"): E pairs your MP3 player with it, and the
+# music plays from here instead of in your ears (game/MusicPlayer.h)
+[[structure]]
+name = "radio"
+display = "Radio"
+part = "station"
+kind = "station"
+station = "radio"
+title = "Radio"
+menu = true
+cost = { planks = 10 }
+legend = { d = "dark_planks", o = "obsidian", a = "stained_glass_amber", k = "iron_block" }
+layers = [
+  ["dddddddddd", "dddddddddd", "dddddddddd", "dddddddddd" ],
+  ["dddddddddd", "dddddddddd", "dddddddddd", "doodkkdood" ],
+  ["dddddddddd", "dddddddddd", "dddddddddd", "doodaadood" ],
+  ["dddddddddd", "dddddddddd", "dddddddddd", "doodaadood" ],
+  ["dddddddddd", "dddddddddd", "dddddddddd", "dddddddddd" ],
+  ["dddddddddd", "dddddddddd", "dddddddddd", "dddddddddd" ],
+  ["..........", "..k....k..", "..k....k..", ".........." ],
+  ["..........", "..kkkkkk..", "..kkkkkk..", ".........." ],
+]
+
+# ── Coins: selling, trading and the bank (game/Market.h, game/Trade.h) ──
+# A trade chest (station "trade") opens the trade menu of its 'trader'
+# (traders.toml): buy its stock, sell it what it takes.
+[[structure]]
+name = "trade_chest"
+display = "Trade Chest"
+part = "station"
+kind = "station"
+station = "trade"
+trader = "fishing"            # whose stock (data/registry/traders.toml)
+title = "Tackle & Trade"
+menu = true
+cost = { planks = 25 }
+legend = { p = "planks", w = "chest_wood", l = "log_y", i = "chest_iron", g = "gold_block" }
+layers = [
+  ["lppppppppl", "pppppppppp", "pppppppppp", "pppppppppp", "pppppppppp", "pppppppppp", "lppppppppl" ],
+  ["lwwwwwwwwl", "wwwwwwwwww", "wwwwwwwwww", "wwwwwwwwww", "wwwwwwwwww", "wwwwwwwwww", "lwwwwwwwwl" ],
+  ["liiiiiiiil", "iwwwwwwwwi", "iwwwwwwwwi", "iwwwwwwwwi", "iwwwwwwwwi", "iwwwwwwwwi", "liiiiiiiil" ],
+  ["lwwwwwwwwl", "wwwwwwwwww", "wwwwwwwwww", "wwwwwwwwww", "wwwwwwwwww", "wwwwwwwwww", "lwwwggwwwl" ],
+  ["lwwwwwwwwl", "wwwwwwwwww", "wwwwwwwwww", "wwwwwwwwww", "wwwwwwwwww", "wwwwwwwwww", "lwwwggwwwl" ],
+  ["liiiiiiiil", "iwwwwwwwwi", "iwwwwwwwwi", "iwwwwwwwwi", "iwwwwwwwwi", "iwwwwwwwwi", "liiiiiiiil" ],
+  ["lppppppppl", "pppppppppp", "pppppppppp", "pppppppppp", "pppppppppp", "pppppppppp", "lppppppppl" ],
+]
+
+[[structure]]
+name = "fish_market"
+display = "Fish Market"
+part = "station"
+kind = "station"
+station = "market"
+title = "Fish Market"
+menu = true
+cost = { planks = 40 }
+legend = { p = "planks", l = "log_y", c = "chest_wood", b = "chest_wood", r = "wool_red", w = "wool_white" }
+layers = [
+  { rows = [ "pppppppppppppppppppppppppppppp", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "l.....ccc...ccc...ccc...cc...l" ], repeat = 3 },
+  { rows = [ "pppppppppppppppppppppppppppppp", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "l............................l" ], repeat = 6 },
+  [ "pppppppppppppppppppppppppppppp", "pppppppppppppppppppppppppppppp", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "l............................l" ],
+  [ "l.bbb....bbb....bbb....bbb...l", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "l............................l" ],
+  { rows = [ "l............................l", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "..............................", "l............................l" ], repeat = 15 },
+  [ "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww", "rrrwwwrrrwwwrrrwwwrrrwwwrrrwww" ],
+  [ "..............................", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".rrwwwrrrwwwrrrwwwrrrwwwrrrww.", ".............................." ],
+]
+
+[[structure]]
+name = "bank_chest"
+display = "Bank Chest"
+part = "station"
+kind = "station"
+station = "bank"
+title = "Your Bank"
+menu = true
+cost = { planks = 30 }
+legend = { d = "dark_planks", i = "chest_iron", g = "gold_block" }
+layers = [
+  [ "iiiiiiiiiiii", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iiiiiiiiiiii" ],
+  { rows = [ "iddiddddiddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddiddddiddi" ], repeat = 3 },
+  [ "iddidggdiddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddiddddiddi" ],
+  [ "iiiiiggiiiii", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iiiiiiiiiiii" ],
+  [ "iddiddddiddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddiddddiddi" ],
+  [ "iiiiiiiiiiii", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iiiiiiiiiiii" ],
+]

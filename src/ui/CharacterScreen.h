@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <map>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -214,6 +215,11 @@ private:
     Appearance  edit, original;
     bool   accepted = false;
     int    tab = 0;
+public:
+    // (scripts: a tab, the look being edited)
+    void setTab(int t) { tab = t; }
+    Appearance& editing() { return edit; }
+private:
     int    dragging = -1;
     bool   spinning = false;
     float  turn = 20.0f, focus = 0.0f, caret = 0.0f;
@@ -266,12 +272,27 @@ private:
     }
 
     void faceTab(UIRenderer& ui) {
+        // (too many eye styles for a grid: one at a time, < and >)
         label(ui, "Eyes");
-        pickGrid(ui, look::EYES, look::count(look::EYES), edit.eyeStyle, 3);
+        stepper(ui, look::EYES, look::count(look::EYES), edit.eyeStyle);
         label(ui, "Expression");
         pickGrid(ui, look::EXPRESSIONS, look::count(look::EXPRESSIONS), edit.expression, 3);
         label(ui, "Eye colour");
         swatches(ui, gPalettes.eyes, edit.eyes);
+        colourSliders(ui, 120, edit.eyes);
+        // Makeup: lids, blush, hearts … (the eye-sheet styles have it)
+        label(ui, "Makeup");
+        {
+            static const char* const ONOFF[] = { "On", "Off" };
+            int m = edit.makeupOn ? 0 : 1;
+            pickGrid(ui, ONOFF, 2, m, 2);
+            edit.makeupOn = m == 0;
+        }
+        if (edit.makeupOn) {
+            label(ui, "Makeup colour");
+            swatches(ui, gPalettes.makeup, edit.makeup);
+            colourSliders(ui, 130, edit.makeup);
+        }
         // Where the eyes sit on the face (the brows move with them)
         label(ui, "Eye height");
         {
@@ -589,6 +610,48 @@ private:
         }
         y += 38;
     }
+
+    // One of many, a step at a time: < name (n / N) >; advances y
+    void stepper(UIRenderer& ui, const char* const* opts, int n, int& selected) {
+        const auto& theme = gResourcePacks.getTheme();
+        const float h = 30.0f, bw = 40.0f;
+        if (button(ui, "<", cx, y, bw, h)) selected = (selected + n - 1) % n;
+        if (button(ui, ">", cx + cw - bw, y, bw, h)) selected = (selected + 1) % n;
+        const std::string s = std::string(opts[std::clamp(selected, 0, n - 1)]) + "  (" + std::to_string(selected + 1) + "/" + std::to_string(n) + ")";
+        const int sc = ui.textWidth(s, 2) <= cw - 2 * bw - 12 ? 2 : 1;
+        ui.drawRect(cx + bw + 4, y, cw - 2 * bw - 8, h, theme.inputBg);
+        ui.drawTextCentered(s, cx + bw + 4, y, cw - 2 * bw - 8, h, theme.text, sc);
+        y += h + 8;
+    }
+
+    // Any colour: hue, saturation, brightness sliders under the
+    // swatches (the swatches are the quick picks); advances y
+    void colourSliders(UIRenderer& ui, int id, glm::u8vec3& c) {
+        float r = c.r / 255.0f, g = c.g / 255.0f, b = c.b / 255.0f;
+        const float mx = std::max({ r, g, b }), mn = std::min({ r, g, b }), d = mx - mn;
+        float hue = 0.0f;
+        if (d > 1e-5f) {
+            if (mx == r) hue = std::fmod((g - b) / d, 6.0f);
+            else if (mx == g) hue = (b - r) / d + 2.0f;
+            else hue = (r - g) / d + 4.0f;
+            hue /= 6.0f;
+            if (hue < 0.0f) hue += 1.0f;
+        } else hue = hsvHue[id];                         // (grey: keep the hue it had)
+        float sat = mx > 1e-5f ? d / mx : 0.0f, val = mx;
+        const float h0 = hue, s0 = sat, v0 = val;
+        label(ui, "  Hue");   slider(ui, id, &hue, 0.0f, 1.0f);
+        label(ui, "  Sat.");  slider(ui, id + 1, &sat, 0.0f, 1.0f);
+        label(ui, "  Light"); slider(ui, id + 2, &val, 0.0f, 1.0f);
+        hsvHue[id] = hue;
+        if (hue == h0 && sat == s0 && val == v0) return;
+        // back to RGB
+        const float hh = std::fmod(hue, 1.0f) * 6.0f, cc = val * sat, xx = cc * (1.0f - std::fabs(std::fmod(hh, 2.0f) - 1.0f)), m = val - cc;
+        float rr = 0, gg = 0, bb = 0;
+        if (hh < 1) { rr = cc; gg = xx; } else if (hh < 2) { rr = xx; gg = cc; } else if (hh < 3) { gg = cc; bb = xx; }
+        else if (hh < 4) { gg = xx; bb = cc; } else if (hh < 5) { rr = xx; bb = cc; } else { rr = cc; bb = xx; }
+        c = glm::u8vec3((uint8_t)std::lround((rr + m) * 255), (uint8_t)std::lround((gg + m) * 255), (uint8_t)std::lround((bb + m) * 255));
+    }
+    std::map<int, float> hsvHue;
 
     // Colour squares, wrapping; advances y
     void swatches(UIRenderer& ui, const std::vector<glm::u8vec3>& cols, glm::u8vec3& value) {

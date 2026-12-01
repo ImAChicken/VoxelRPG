@@ -342,6 +342,7 @@ public:
             if (!padState.down[b]) swallow[b] = false;
             if (swallow[b]) play.down[b] = false;
         }
+        if (dpadTaken) for (int b : { (int)pad::Up, (int)pad::Down, (int)pad::Left, (int)pad::Right }) play.down[b] = false;
         padLayer = pad::layerFor(combatLayer, play.connected && play.down[pad::quickButton()], toolLayer,
                                  play.connected && play.down[pad::toolAltButton()]);
         if (!menuMode) pad::apply(play, padLayer, currState);   // in a menu the pad drives the menu (ui/PadNav.h)
@@ -399,6 +400,9 @@ public:
     // Set each frame by the game: the tool in hand takes more of the
     // pad (the hammer, dev tools: PlayerInteraction::takesPad)
     void setToolLayer(bool on) { toolLayer = on; }
+    // Set each frame by the game: the D-pad works something on screen
+    // (the MP3 player, ui/Mp3PlayerView.h), so it does nothing else
+    void setDpadTaken(bool on) { dpadTaken = on; }
     const pad::State& padNow() const { return padState; }
     pad::Layer layerNow() const { return padLayer; }
     bool padConnected() const { return padState.connected; }
@@ -552,7 +556,7 @@ private:
     pad::State padState;
     pad::Layer padLayer = pad::Layer::Explore;
     pad::ChordState selectChorded;
-    bool menuMode = false, wasMenu = false, toolLayer = false;
+    bool menuMode = false, wasMenu = false, toolLayer = false, dpadTaken = false;
     std::array<bool, pad::COUNT> swallow{};
     bool   combatLayer = false, padLast = false;
 

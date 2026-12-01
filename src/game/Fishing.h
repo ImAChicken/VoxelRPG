@@ -37,6 +37,7 @@
 #include <functional>
 #include <iostream>
 #include <random>
+#include <cctype>
 #include <string>
 #include <vector>
 
@@ -46,21 +47,55 @@ namespace fishing {
 struct Fight {
     float speed = 0.54f, dart = 0.25f, pause = 0.15f, arc = 60.0f, fill = 0.22f, drain = 0.18f, pull = 0.0f;
 };
+// Where the bobber landed, read once (main.cpp fishSpot): the water
+// kind, the biome under it (its name and group as keys: "forest_lake",
+// "water"), the fishing tags of blocks round it (blocks.toml fish_tag),
+// and the time
+struct Spot {
+    std::string water = "lake", biome, group;
+    std::vector<std::string> tags;
+    bool night = false;
+    bool tagged(const std::string& t) const { for (const std::string& x : tags) if (x == t) return true; return false; }
+};
+// A biome's name as a key: "Forest lake" -> "forest_lake"
+inline std::string biomeKey(const std::string& name) {
+    std::string k;
+    for (char c : name) k += c == ' ' ? '_' : (char)std::tolower((unsigned char)c);
+    return k;
+}
+
 struct Catch {
-    std::string item;                 // items.toml name
+    std::string item;                 // items.toml name (a chest: what the card calls it)
+    std::string name;                 // shown (empty: the item's display name)
+    std::string family;               // trout, carp … (bait and the journal, later)
     std::vector<std::string> water;   // "any" matches everything
+    std::vector<std::string> biomes;  // empty: any; else a biome's key or group (fishing::biomeKey)
+    std::vector<std::string> tags;    // a tagged spot's (blocks.toml fish_tag): only there, and there it takes over
     std::string time = "any";         // day, night, any
     float weight = 1.0f;
     std::string rarity = "common";
     float sizeLo = 0.0f, sizeHi = 0.0f;
     bool junk = false;
+    bool chest = false;               // [[chest]]: on the bottom, pulled in; rolls 'loot'
+    std::string loot;                 // a chest's loot table (loot.toml)
     Fight fight;
-    bool fits(const std::string& kind, bool night) const {
-        if (time == "day" && night) return false;
-        if (time == "night" && !night) return false;
-        for (const std::string& w : water) if (w == "any" || w == kind) return true;
+    bool fits(const Spot& s) const {
+        if (time == "day" && s.night) return false;
+        if (time == "night" && !s.night) return false;
+        if (!tags.empty()) {                                        // only at a spot with its tag
+            bool any = false;
+            for (const std::string& t : tags) any = any || s.tagged(t);
+            if (!any) return false;
+        }
+        if (!biomes.empty()) {
+            bool any = false;
+            for (const std::string& b : biomes) any = any || b == s.biome || b == s.group;
+            if (!any) return false;
+        }
+        for (const std::string& w : water) if (w == "any" || w == s.water) return true;
         return false;
     }
+    bool fits(const std::string& kind, bool night) const { Spot s; s.water = kind; s.night = night; return fits(s); }
 };
 
 class Table {
@@ -84,7 +119,7 @@ public:
                 nibbles = (int)(*b)["nibbles"].value_or((int64_t)nibbles);
             }
             std::vector<Catch> out;
-            for (const char* key : { "fish", "junk" }) {
+            for (const char* key : { "fish", "junk", "chest" }) {
                 auto* arr = tbl[key].as_array();
                 if (!arr) continue;
                 for (auto& node : *arr) {
@@ -92,8 +127,14 @@ public:
                     if (!t) continue;
                     Catch c;
                     c.junk = std::string(key) == "junk";
-                    c.item = (*t)["item"].value_or(std::string());
+                    c.chest = std::string(key) == "chest";
+                    c.item = (*t)["item"].value_or(std::string(c.chest ? "chest" : ""));
                     if (c.item.empty()) continue;
+                    c.name = (*t)["name"].value_or(std::string());
+                    c.family = (*t)["family"].value_or(std::string());
+                    c.loot = (*t)["loot"].value_or(std::string());
+                    if (auto* b = (*t)["biomes"].as_array()) for (auto& x : *b) c.biomes.push_back(x.value_or(std::string()));
+                    if (auto* g = (*t)["tags"].as_array()) for (auto& x : *g) c.tags.push_back(x.value_or(std::string()));
                     if (auto* w = (*t)["water"].as_array())
                         for (auto& x : *w) c.water.push_back(x.value_or(std::string()));
                     if (c.water.empty()) c.water.push_back("any");
@@ -115,17 +156,27 @@ public:
             return false;
         }
     }
-    // What bites, for this water at this time (null: nothing lives there)
-    const Catch* pick(const std::string& kind, bool night, std::mt19937& rng) const {
+    // What bites at this spot (null: nothing lives there). A tagged
+    // spot's own entries take over when it has any; else the biome's
+    // and the water's
+    const Catch* pick(const Spot& s, std::mt19937& rng) const {
+        std::vector<const Catch*> fit = fitting(s);
         float total = 0.0f;
-        for (const Catch& c : all) if (c.fits(kind, night)) total += c.weight;
+        for (const Catch* c : fit) total += c->weight;
         if (total <= 0.0f) return nullptr;
         float r = std::uniform_real_distribution<float>(0.0f, total)(rng);
+        for (const Catch* c : fit) if ((r -= c->weight) <= 0.0f) return c;
+        return fit.back();
+    }
+    const Catch* pick(const std::string& kind, bool night, std::mt19937& rng) const { Spot s; s.water = kind; s.night = night; return pick(s, rng); }
+    std::vector<const Catch*> fitting(const Spot& s) const {
+        std::vector<const Catch*> out, tagged;
         for (const Catch& c : all) {
-            if (!c.fits(kind, night)) continue;
-            if ((r -= c.weight) <= 0.0f) return &c;
+            if (!c.fits(s)) continue;
+            out.push_back(&c);
+            if (!c.tags.empty()) tagged.push_back(&c);
         }
-        return nullptr;
+        return tagged.empty() ? out : tagged;
     }
 
 private:
@@ -163,6 +214,12 @@ struct Reel {
     float bar = START;
     bool  inArc = false, reeling = false;
     int   result = 0;               // 0 going, 1 caught, -1 got away
+    // a chest: it lies on the bottom; reeling with the arc on it drags
+    // it in toward the middle as the bar fills; off the arc it doesn't
+    // move, let go and it settles back. 'fish' is where it lies
+    bool  chest = false;
+    glm::vec2 chestFrom{ 0.7f, 0.0f };
+    static constexpr float CHEST_START = 0.12f, CHEST_SETTLE = 0.05f;
 
     static float wrap(float a) { while (a > 3.14159265f) a -= 6.2831853f; while (a < -3.14159265f) a += 6.2831853f; return a; }
     float arcHalf() const {
@@ -175,6 +232,7 @@ struct Reel {
     void update(float dt, glm::vec2 stick, bool hold, std::mt19937& rng) {
         if (result != 0) return;
         dt = std::clamp(dt, 0.0f, 0.05f);
+        if (chest) { updateChest(dt, stick, hold); return; }
         auto uni = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
         reeling = hold;
         if (glm::length(stick) > 0.35f) target = std::atan2(stick.y, stick.x);
@@ -225,6 +283,27 @@ struct Reel {
         if (bar >= 1.0f) result = 1;
         else if (bar <= 0.0f) result = -1;
     }
+    void updateChest(float dt, glm::vec2 stick, bool hold) {
+        reeling = hold;
+        if (glm::length(stick) > 0.35f) target = std::atan2(stick.y, stick.x);
+        if (relaxed) target += wrap(fishAngle() - target) * std::min(1.0f, dt * 1.2f);
+        if (eighths) { arcA = std::round(target / (3.14159265f / 4.0f)) * (3.14159265f / 4.0f); arcV = 0.0f; }
+        else {
+            const float k = 1.0f - INERTIA;
+            const float stiff = 8.0f + k * 60.0f, damp = 2.0f * std::sqrt(stiff) * 0.9f;
+            arcV += (wrap(target - arcA) * stiff - arcV * damp) * dt;
+            arcA = wrap(arcA + arcV * dt);
+        }
+        inArc = std::fabs(wrap(fishAngle() - arcA)) <= arcHalf() || glm::length(fish) < 0.1f;
+        const float fill = f.fill * (relaxed ? 1.4f : 1.0f);
+        if (hold && inArc) bar += fill * dt;
+        else if (!hold && !relaxed) bar -= CHEST_SETTLE * dt;      // it settles back
+        bar = std::clamp(bar, 0.0f, 1.0f);
+        const float pulled = std::max(0.0f, (bar - CHEST_START) / (1.0f - CHEST_START));
+        fish = chestFrom * (1.0f - 0.92f * pulled);                 // dragged in toward the middle (where it lay: at the start)
+        if (bar >= 1.0f) result = 1;
+        else if (bar <= 0.0f) result = -1;
+    }
 };
 
 // ── The rod: a cast from wind-up to catch ─────────────────
@@ -233,6 +312,7 @@ struct World {
     std::function<bool(glm::ivec3)> solid;       // can the bobber hit it
     std::function<bool(glm::ivec3)> water;       // is it water
     std::function<std::string(glm::vec3)> kind;  // sea, lake, river … where it landed
+    std::function<Spot(glm::vec3)> spot;         // the whole spot (else kind): the biome, tags
     bool night = false;
 };
 
@@ -256,6 +336,7 @@ struct Rod {
     int   nibblesLeft = 0;
     float dip = 0.0f;                   // how far the bobber is pulled under (drawing)
     std::string kind;                   // the water it's in
+    Spot spot;                          // where it landed (what bites: Table::pick)
     const Catch* hooked = nullptr;
     float size = 0.0f;                  // inches, the hooked one's
     Reel reel;
@@ -300,7 +381,10 @@ struct Rod {
                     surface = (float)top.y + 1.0f;
                     bobber = glm::vec3(nxt.x, surface, nxt.z);
                     vel = glm::vec3(0.0f);
-                    kind = w.kind ? w.kind(bobber) : std::string("lake");
+                    if (w.spot) spot = w.spot(bobber);
+                    else { spot = Spot(); spot.water = w.kind ? w.kind(bobber) : std::string("lake"); }
+                    spot.night = w.night;
+                    kind = spot.water;
                     startWaiting(w);
                     return hooked == nullptr && !anythingHere(w) ? Event::NothingHere : Event::Land;
                 }
@@ -322,7 +406,8 @@ struct Rod {
                 return Event::Nibble;
             }
             if (t >= biteAt) {
-                const Catch* c = gFish.pick(kind, w.night, rng);
+                spot.night = w.night;
+                const Catch* c = gFish.pick(spot, rng);
                 if (!c) { biteAt = t + 1e9f; return Event::None; }      // (nothing lives here)
                 hooked = c;
                 phase = Phase::Bite; t = 0.0f; dip = 1.0f;
@@ -367,8 +452,8 @@ private:
         nibbleAt = uni(1.0f, std::max(1.5f, biteAt - 0.8f));
     }
     bool anythingHere(const World& w) const {
-        for (const Catch& c : gFish.all) if (c.fits(kind, w.night)) return true;
-        return false;
+        Spot s = spot; s.night = w.night;
+        return !gFish.fitting(s).empty();
     }
     Event hook(bool relaxed, bool eighths) {
         if (!hooked) { phase = Phase::Idle; return Event::None; }
@@ -382,6 +467,15 @@ private:
         float span = hooked->sizeHi - hooked->sizeLo;
         reel.sizeSlow = span > 0.0f ? 1.0f - 0.3f * (size - hooked->sizeLo) / span : 1.0f;
         reel.dir = std::uniform_real_distribution<float>(-3.14159f, 3.14159f)(rng);
+        if (hooked->chest) {
+            // it lies out on the bottom somewhere; it starts nearly let go
+            reel.chest = true;
+            const float a = reel.dir, r = std::uniform_real_distribution<float>(0.55f, 0.78f)(rng);
+            reel.chestFrom = glm::vec2(std::cos(a), std::sin(a)) * r;
+            reel.fish = reel.chestFrom;
+            reel.bar = Reel::CHEST_START;
+            reel.arcA = reel.target = a + 3.14159f;                 // (the arc starts across from it)
+        }
         phase = Phase::Reeling; t = 0.0f;
         return Event::Hooked;
     }

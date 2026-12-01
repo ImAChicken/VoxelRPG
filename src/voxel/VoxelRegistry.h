@@ -65,6 +65,9 @@ struct VoxelTypeDef {
     // the world seen through it too. 1, 1, 1 (the default): clear
     bool    pane        = false;
     float   filter[3]   = {1, 1, 1};
+    // fish_tag: fishing near it (a few voxels round the bobber) takes
+    // the fish.toml entries with this tag (game/Fishing.h Spot)
+    std::string fishTag;
     bool filters() const { return filter[0] < 0.999f || filter[1] < 0.999f || filter[2] < 0.999f; }
 
     bool isSolid()       const { return flags & VF_SOLID; }
@@ -107,6 +110,7 @@ public:
                 def.hardness    = (uint8_t)(*tbl2)["hardness"].value_or(0);
                 def.onDestroyID = (uint16_t)(*tbl2)["on_destroy"].value_or(0);
                 def.material    = (*tbl2)["material"].value_or("none");
+                def.fishTag     = (*tbl2)["fish_tag"].value_or(std::string());
 
                 // Opacity
                 std::string op = (*tbl2)["opacity"].value_or("full");

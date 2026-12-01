@@ -21,6 +21,7 @@ items = [
   "book_mending",     # the healing spell
   "book_firebolt",
   "grappling_hook",
+  "mp3_player",       # internet radio and your own music (game/MusicPlayer.h)
 ]
 
 [player]

@@ -8,6 +8,10 @@
 #include "audio/VoiceSynth.h"
 #include "audio/Sfx.h"
 #include "audio/Acoustics.h"
+#include "audio/MusicStream.h"
+#include "game/MusicPlayer.h"
+#include <fstream>
+#include <iterator>
 #include <chrono>
 #include <cstdlib>
 #include <sstream>
@@ -195,6 +199,126 @@ int main() {
         check(bank.recorded(sfx::Kind::Step, "stone") != nullptr, "stone footsteps are recorded");
         check(bank.recorded(sfx::Kind::Swing, "air") == nullptr && !bank.get(sfx::Kind::Swing, "air", 0).samples.empty(),
               "a sound with no recording is still made in code (a swing)");
+    }
+
+    std::printf("internet radio: the text side (audio/StreamParse.h)\n");
+    {
+        const music::Url u = music::parseUrl("http://ice1.somafm.com/bootliquor-128-mp3");
+        check(u.ok && u.host == "ice1.somafm.com" && u.port == 80 && u.path == "/bootliquor-128-mp3", "a station's link, split");
+        const music::Url p = music::parseUrl("http://127.0.0.1:8765/stream?x=1");
+        check(p.ok && p.port == 8765 && p.path == "/stream?x=1", "a port and a query");
+        check(!music::parseUrl("bootliquor").ok && music::parseUrl("https://a.b/c").port == 443, "not a link; https's port");
+        const music::Response r = music::parseResponse("ICY 200 OK\r\nicy-name: Boot Liquor\r\nContent-Type: audio/mpeg\r\nicy-metaint:16000\r\n\r\n");
+        check(r.status == 200 && r.header("icy-name") == "Boot Liquor" && r.header("content-type") == "audio/mpeg" && r.header("icy-metaint") == "16000",
+              "an ICY reply: its status and headers");
+        check(music::parseResponse("HTTP/1.1 302 Found\r\nLocation: http://ice2.x/y\r\n\r\n").header("location") == "http://ice2.x/y", "a redirect");
+        check(music::icyTitle("StreamTitle='Johnny Cash - Ring of Fire';StreamUrl='';") == "Johnny Cash - Ring of Fire", "the song from the metadata");
+        check(music::playlistUrl("[playlist]\nnumberofentries=2\nFile1=http://ice4.somafm.com/bootliquor-128-mp3\nTitle1=x\n") == "http://ice4.somafm.com/bootliquor-128-mp3"
+              && music::playlistUrl("#EXTM3U\n#EXTINF:-1,x\nhttp://a.b/c\n") == "http://a.b/c", "a .pls's and an .m3u's first stream");
+        check(music::isPlaylist("/bootliquor.pls", "") && music::isPlaylist("/x", "audio/x-scpls") && !music::isPlaylist("/bootliquor-128-mp3", "audio/mpeg"),
+              "a playlist is told from a stream");
+        // metadata taken out of the audio bytes
+        std::string wire;
+        const std::string audio = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef";            // 32 bytes, metaint 16
+        const std::string meta = "StreamTitle='Song';";
+        std::string block(32, '\0'); block.replace(0, meta.size(), meta);
+        wire += audio.substr(0, 16); wire += (char)2; wire += block; wire += audio.substr(16, 16); wire += (char)0;
+        size_t at = 0;
+        std::string title;
+        music::IcyReader rd([&](char* b, int n) { const int k = (int)std::min<size_t>((size_t)n, std::min<size_t>(3, wire.size() - at)); std::memcpy(b, wire.data() + at, (size_t)k); at += (size_t)k; return k; },
+                            16, [&](const std::string& t) { title = t; });
+        char buf[64]; int got = 0;
+        for (int r; (r = rd.read(buf + got, 64 - got)) > 0;) got += r;
+        check(std::string(buf, (size_t)got) == audio && title == "Song", "the station's metadata taken out of the sound, its title kept");
+    }
+
+    std::printf("music: the feed and the decoders (audio/PcmFeed.h, MusicStream.cpp)\n");
+    {
+        sound::PcmFeed f(1.0f, 22050);
+        std::vector<float> in(2000 * 2);
+        for (int i = 0; i < 2000; i++) { in[(size_t)i * 2] = (float)i / 2000.0f; in[(size_t)i * 2 + 1] = -(float)i / 2000.0f; }
+        check(f.push(in.data(), 2000) == 2000 && f.buffered() == 2000, "pushed");
+        std::vector<float> out(3000 * 2);
+        f.pull(out.data(), 3000, 44100);                                  // 3000 at twice the rate: 1500 used
+        check(std::fabs(out[1000 * 2] - 500.0f / 2000.0f) < 0.002f && std::fabs(out[1001 * 2] - 500.5f / 2000.0f) < 0.002f && out[1000 * 2 + 1] < 0.0f,
+              "resampled up: halfway frames between, both channels");
+        check(f.buffered() >= 495 && f.buffered() <= 505, "what was played is gone (" + std::to_string(f.buffered()) + " left)");
+        f.pull(out.data(), 3000, 44100);
+        check(out.back() == 0.0f && f.underrunCount() == 1, "run dry: silence, counted");
+
+        std::ifstream mf("tests/data/tone.mp3", std::ios::binary);
+        const std::string mp3((std::istreambuf_iterator<char>(mf)), std::istreambuf_iterator<char>());
+        check(mp3.size() > 10000, "the test MP3 (tests/data/tone.mp3: 2 s, 440 / 660 Hz)");
+        // as a station would send it: metadata every 4000 bytes
+        auto wire2 = std::make_shared<std::string>();
+        for (size_t i = 0; i < mp3.size(); i += 4000) {
+            *wire2 += mp3.substr(i, 4000);
+            if (i + 4000 < mp3.size()) {
+                const std::string m = i == 0 ? "StreamTitle='Test Tone';" : "";
+                std::string b(m.empty() ? 0 : 32, '\0'); if (!m.empty()) b.replace(0, m.size(), m);
+                *wire2 += (char)(b.size() / 16); *wire2 += b;
+            }
+        }
+        auto pos = std::make_shared<size_t>(0);
+        music::Stream s;
+        s.playBytes([wire2, pos](char* b, int n) { const int k = (int)std::min<size_t>((size_t)n, wire2->size() - *pos); std::memcpy(b, wire2->data() + *pos, (size_t)k); *pos += (size_t)k; return k; },
+                    4000, "a test station");
+        // drain it as the mixer would, until it ends
+        std::vector<float> o(4800 * 2);
+        double l2 = 0, r2 = 0; size_t frames = 0;
+        for (int i = 0; i < 400 && s.state() != music::State::Ended && s.state() != music::State::Error; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            auto fd = s.feed();
+            if (!fd) break;
+            const size_t n = std::min<size_t>(fd->buffered(), 4800);
+            if (!n) continue;
+            fd->pull(o.data(), n, fd->rate());
+            for (size_t k = 0; k < n; k++) { l2 += o[k * 2] * o[k * 2]; r2 += o[k * 2 + 1] * o[k * 2 + 1]; }
+            frames += n;
+        }
+        check(s.state() == music::State::Ended, std::string("the stream decodes to its end (") + music::stateName(s.state()) + " " + s.error() + ")");
+        check(frames > 80000 && frames < 95000, "about 2 s of sound at 44.1 kHz (" + std::to_string(frames) + " frames)");
+        check(l2 / std::max<size_t>(1, frames) > 0.004 && r2 / std::max<size_t>(1, frames) > 0.004, "sound in both ears (the tone is 1/8 full scale)");
+        check(s.title() == "Test Tone", "the song's title from the metadata (" + s.title() + ")");
+        s.stop();
+        check(s.state() == music::State::Idle && !s.feed(), "stopped");
+
+        music::Stream fl;
+        fl.playFile("tests/data/tone.mp3");
+        size_t ff = 0;
+        for (int i = 0; i < 400 && fl.state() != music::State::Ended && fl.state() != music::State::Error; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            if (auto fd = fl.feed()) { const size_t n = std::min<size_t>(fd->buffered(), 4800); if (n) { fd->pull(o.data(), n, fd->rate()); ff += n; } }
+        }
+        check(fl.state() == music::State::Ended && ff > 80000 && fl.title() == "tone", "a file plays to its end, titled by its name (" + std::to_string(ff) + ")");
+        music::Stream bad;
+        bad.playUrl("https://example.com/x.mp3");
+        for (int i = 0; i < 100 && bad.state() != music::State::Error; i++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        check(bad.state() == music::State::Error && bad.error().find("http://") != std::string::npos, "an https link says to use http:// (" + bad.error() + ")");
+
+        // the MP3 player's stations (game/MusicPlayer.h)
+        music::Player mp;
+        check(mp.loadStations() && mp.stations.size() >= 3, "radio_stations.toml loads");
+        check(!mp.stations.empty() && mp.stations[0].name == "Boot Liquor" && music::parseUrl(mp.stations[0].url).ok &&
+              music::parseUrl(mp.stations[0].url).scheme == "http", "the default station: Boot Liquor, an http:// stream");
+        bool allHttp = true;
+        for (const auto& st : mp.stations) allHttp = allHttp && music::parseUrl(st.url).scheme == "http";
+        check(allHttp, "every station is an http:// link (no https yet)");
+
+        // through the engine: a feed on you and one in the world
+        sound::AudioEngine eng;
+        if (eng.init()) {
+            auto fd = std::make_shared<sound::PcmFeed>(1.0f, 48000);
+            std::vector<float> one(4800 * 2, 0.5f);
+            fd->push(one.data(), 4800);
+            sound::PlayDesc d; d.inWorld = false; d.bus = sound::Bus::Music;
+            const uint32_t id = eng.playFeed(fd, d);
+            std::vector<float> mixed(480 * 2);
+            eng.mix(mixed.data(), 480);
+            check(id && mixed[100] > 0.2f && mixed[101] > 0.2f, "the engine plays a feed (" + std::to_string(mixed[100]) + ")");
+            eng.stop(id);
+            eng.shutdown();
+        }
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

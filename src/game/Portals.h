@@ -71,11 +71,46 @@ public:
             bool near = (r->hasEntryGate() && glm::length(me - r->entryGate().centre()) < PRELOAD) ||
                         (r->exitOpen() && glm::length(me - r->exitGateRef().centre()) < PRELOAD);
             if (near && realm.hasGate) out.push_back({ realm.main, mainGate().arrival(), false });
+        } else if (Gate g; tripGate(s, g) && glm::length(me - g.centre()) < PRELOAD && realm.hasGate) {
+            out.push_back({ realm.main, mainGate().arrival(), false });
         }
         return out;
     }
 
     bool inInstance() const { return !realm.here.empty(); }
+
+    // ── A trip's gate home (an instance that isn't a dungeon) ─
+    // A destination world (the river valley …) has no portal room: its
+    // way home is a gate where its world type puts it (gateSite), turned
+    // to face its spawn, its veil always open. Built once its ground is
+    // loaded (nothing saved: the site comes from the seed)
+    bool tripGate(const GameSession& s, Gate& g) const {
+        if (!s.gen || !s.world || s.dungeon()) return false;
+        glm::ivec3 site; int axis = 0;
+        if (!s.gen->gateSite(site, axis)) return false;
+        const glm::ivec3 sp = s.gen->spawnPoint(s.world->sizeX(), s.world->sizeZ());
+        const glm::vec2 to((float)(sp.x - site.x), (float)(sp.z - site.z));
+        g.base = site;
+        g.axis = std::fabs(to.x) > std::fabs(to.y) ? 1 : 0;
+        g.side = (g.axis == 0 ? to.y : to.x) >= 0.0f ? 1 : -1;
+        return true;
+    }
+    void tickTripGate(GameSession& s, Player& p) {
+        Gate g;
+        if (!tripGate(s, g) || !g.loaded(*s.world)) return;
+        if (!g.isBuilt(*s.world)) {
+            EditBatch b; b.source = EditSource::Script; b.label = "portal gate home"; b.undoable = false;
+            g.build(b, *s.world, true);
+            s.editor->submit(std::move(b));
+            return;
+        }
+        if (!g.isOpen(*s.world)) {
+            EditBatch b; b.source = EditSource::Script; b.label = "portal opens"; b.undoable = false;
+            g.setOpen(b, *s.world, true);
+            s.editor->submit(std::move(b));
+        }
+        if (cooldown <= 0.0f && !p.dead() && g.touches(p)) goHome("");
+    }
 
     // ── The main world's gate ─────────────────────────────
     Gate mainGate() const { Gate g; g.base = realm.gate; g.axis = realm.gateAxis; return g; }
@@ -165,7 +200,7 @@ public:
                 bool through = (r->hasEntryGate() && r->entryGate().touches(p)) || (r->exitOpen() && r->exitGateRef().touches(p));
                 if (through) goHome("");
             }
-        }
+        } else tickTripGate(s, p);
     }
 
     // The trip into an instance / back home
@@ -194,6 +229,7 @@ public:
                 facing = r->entryGate().arrivalFacing();
                 return r->entryGate().arrival();
             }
+            if (Gate g; tripGate(s, g)) { facing = g.arrivalFacing(); return g.arrival(); }
             facing = glm::vec3(0, 0, 1);
             return glm::vec3(s.gen->spawnPoint(s.world->sizeX(), s.world->sizeZ()));
         }
@@ -340,6 +376,7 @@ public:
         if (!inInstance()) return realm.hasGate && realm.gateBuilt && mainGate().near(p.position, look);
         if (const dungeon::Run* r = s.dungeon())
             return (r->hasEntryGate() && r->entryGate().near(p.position, look)) || (r->exitOpen() && r->exitGateRef().near(p.position, look));
+        if (Gate g; tripGate(s, g)) return g.near(p.position, look);
         return false;
     }
     void openMenu() {
@@ -351,7 +388,7 @@ public:
                            "). Walk through to enter.";
                 options.push_back({ "Close the " + nameOf(*i), "close" });
             } else {
-                menuLine = "The gate is dark. Which dungeon will you open?";
+                menuLine = "The gate is dark. Where will you open it onto?";
                 for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
                     options.push_back({ "Open: " + k.name + "  (" + std::to_string((int)k.minutes) + " min)", "open:" + k.id });
             }

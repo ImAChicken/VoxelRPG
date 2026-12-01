@@ -13,6 +13,22 @@
 #   weight     how often, against the others that fit
 #   rarity     common, uncommon, rare, legendary (the catch card)
 #   size       inches, smallest and biggest; a big one fills slower
+#   (its price is items.toml's 'value': tools/gen_roasted_fish.py sets
+#   it by rarity)
+#   name       what the card calls it (left out: the item's name)
+#   family     trout, carp … (bait and the journal, later)
+#   biomes     only in these biomes (left out: any): a biome's name as
+#              a key ("forest_lake", "plains") or its group ("water",
+#              "forest", "mountain"); worldgen/IslandChart.h biomeInfo
+#   tags       only at a tagged spot: a block with this fish_tag
+#              (blocks.toml) within a few voxels of the bobber. Where a
+#              spot is tagged, the entries with its tag take over
+#
+# [[chest]] entries lie on the bottom instead: hooked, the reel window
+# shows it where it lies; reel with the arc on it to drag it in (it
+# doesn't swim; let go and it settles back). Landed, it rolls 'loot'
+# (loot.toml) into your pack. Same 'water', 'biomes', 'tags', 'time',
+# 'weight', 'rarity'; 'fill' is how fast it comes (heavier: lower).
 #
 #   How it fights in the reel window (left out: [reel] below)
 #   speed      how fast it swims (pool widths a second)
@@ -243,3 +259,20 @@ weight = 7
 item = "seaweed"
 water = ["sea", "swamp"]
 weight = 8
+
+# ── Chests on the bottom (anywhere with water) ────────────
+[[chest]]
+name = "Sunken Chest"
+loot = "sunken_chest"
+water = ["lake", "river", "sea", "swamp", "pool", "spring"]
+weight = 3
+rarity = "uncommon"
+fill = 0.20
+
+[[chest]]
+name = "Old Strongbox"
+loot = "sunken_strongbox"
+water = ["lake", "sea", "swamp"]
+weight = 1
+rarity = "rare"
+fill = 0.13          # heavy: it comes in slowly

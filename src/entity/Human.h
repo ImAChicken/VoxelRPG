@@ -245,6 +245,57 @@ public:
         uint64_t from = 0;
     };
     std::vector<StatusOn> statuses;
+    // ── Food (like Valheim; Eddie, 2026-11-30) ─────────────
+    // What's eaten raises the body's max health and stamina for a
+    // while, with health back over time; near its end it fades. Up to
+    // FOOD_SLOTS at once, never the same twice (items.toml food =
+    // { health, stamina, regen, duration }). The base maxes are kept
+    // while any food is on, and come back when it's all gone
+    struct FoodOn { uint16_t item = 0; float health = 0, stamina = 0, regen = 0, total = 1, left = 0; };
+    static constexpr int FOOD_SLOTS = 4;
+    static constexpr float FOOD_FADE = 0.3f;     // the last part of its time it fades over
+    std::vector<FoodOn> foods;
+    float baseMaxHealth = -1.0f, baseMaxStamina = -1.0f;
+    static float foodFade(const FoodOn& f) {
+        const float u = f.left / std::max(f.total, 1e-3f);
+        return u >= FOOD_FADE ? 1.0f : std::max(0.0f, u / FOOD_FADE);
+    }
+    // Eat one: "" if it went down, else why not
+    std::string eatFood(uint16_t item, float health, float stamina, float regen, float duration) {
+        for (const FoodOn& f : foods) if (f.item == item) return "you've just had that";
+        if ((int)foods.size() >= FOOD_SLOTS) {
+            // full: a slot fading out makes room
+            auto worst = std::min_element(foods.begin(), foods.end(), [](const FoodOn& a, const FoodOn& b) { return a.left / a.total < b.left / b.total; });
+            if (foodFade(*worst) >= 1.0f) return "you're full";
+            foods.erase(worst);
+        }
+        if (baseMaxHealth < 0.0f) { baseMaxHealth = maxHealth; baseMaxStamina = maxStamina; }
+        FoodOn f; f.item = item; f.health = health; f.stamina = stamina; f.regen = regen; f.total = f.left = std::max(1.0f, duration);
+        foods.push_back(f);
+        applyFood();
+        return "";
+    }
+    // Each tick (SpellSystem::statusTick): time runs out, health comes
+    // back, the maxes follow what's still on
+    void tickFood(float dt) {
+        if (foods.empty()) return;
+        for (FoodOn& f : foods) {
+            f.left -= dt;
+            if (!dead() && f.left > 0.0f) health = std::min(maxHealth, health + f.regen * foodFade(f) * dt);
+        }
+        foods.erase(std::remove_if(foods.begin(), foods.end(), [](const FoodOn& f) { return f.left <= 0.0f; }), foods.end());
+        applyFood();
+    }
+    void applyFood() {
+        if (baseMaxHealth < 0.0f) return;
+        float hp = 0.0f, st = 0.0f;
+        for (const FoodOn& f : foods) { const float k = foodFade(f); hp += f.health * k; st += f.stamina * k; }
+        maxHealth = baseMaxHealth + hp;
+        maxStamina = baseMaxStamina + st;
+        health = std::min(health, maxHealth);
+        stamina = std::min(stamina, maxStamina);
+        if (foods.empty()) { baseMaxHealth = baseMaxStamina = -1.0f; }
+    }
     float ward = 0.0f, wardLeft = 0.0f;
     const spell::Def* aura = nullptr;
     float auraTick = 0.0f;

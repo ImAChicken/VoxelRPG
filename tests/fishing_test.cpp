@@ -8,6 +8,14 @@
 // root.
 #include "TestWorld.h"
 #include "game/Fishing.h"
+#include "game/Roasting.h"
+#include "game/Market.h"
+#include "game/Journal.h"
+#include "game/Trade.h"
+#include "game/StructureRegistry.h"
+#include <algorithm>
+#include "entity/Player.h"
+#include <sstream>
 #include <cstdio>
 #include <cstdlib>
 #include <set>
@@ -30,16 +38,24 @@ int main() {
         int fish = 0, junk = 0;
         bool items = true, waters = true;
         const std::set<std::string> kinds = { "sea", "lake", "river", "swamp", "spring", "pool", "any" };
+        int chests = 0;
         for (const Catch& c : gFish.all) {
+            if (c.chest) {
+                chests++;
+                if (!gLoot.get(c.loot)) { items = false; std::printf("    no loot table %s\n", c.loot.c_str()); }
+                for (const std::string& w : c.water) if (!kinds.count(w)) waters = false;
+                continue;
+            }
             (c.junk ? junk : fish)++;
             if (!gItems.find(c.item)) { items = false; std::printf("    no item %s\n", c.item.c_str()); }
             for (const std::string& w : c.water) if (!kinds.count(w)) waters = false;
         }
         check(fish >= 12 && junk >= 2, "a dozen fish or more and some junk (" + std::to_string(fish) + ", " + std::to_string(junk) + ")");
-        check(items, "every catch is an item in items.toml");
+        check(items, "every catch is an item in items.toml (a chest: a loot table in loot.toml)");
+        check(chests >= 1, "chests on the table (" + std::to_string(chests) + ")");
         check(waters, "every catch lives in a water that exists");
         check(gItems.get(gItems.find("fishing_rod")).tool == ToolKind::FishingRod, "the fishing rod is a rod");
-        check(gItems.get(gItems.find("trout")).food(), "a trout is food");
+        check(!gItems.get(gItems.find("trout")).food() && gItems.get(gItems.find("roasted_trout")).meal(), "a raw trout isn't food; a roasted one is a meal");
         check(gFish.waitLo > 0.0f && gFish.waitHi >= gFish.waitLo && gFish.window > 0.3f, "bites come after a wait and stay a while");
     }
 
@@ -205,6 +221,214 @@ int main() {
         frames = 0;
         while (r4.phase == Rod::Phase::Flying && frames < 400) { ev = r4.update(dt, false, false, atShore, back, glm::vec2(0.0f), w, false, false); frames++; }
         check(ev == Event::Clunk, "cast onto ground: it clunks and comes back");
+    }
+
+    std::printf("spots: biomes and tagged blocks (Spot, Catch::fits, Table::fitting)\n");
+    {
+        Table T;
+        auto add = [&](const char* item, std::vector<std::string> water, std::vector<std::string> biomes, std::vector<std::string> tags) {
+            Catch c; c.item = item; c.water = water; c.biomes = biomes; c.tags = tags; c.weight = 1.0f; T.all.push_back(c);
+        };
+        add("lakefish", { "lake" }, {}, {});
+        add("forestfish", { "lake" }, { "forest_lake" }, {});
+        add("groupfish", { "lake" }, { "water" }, {});
+        add("glowfish", { "any" }, {}, { "glow_pool" });
+        auto names = [&](const Spot& s) { std::string o; for (const Catch* c : T.fitting(s)) o += c->item + " "; return o; };
+        Spot plain; plain.water = "lake"; plain.biome = "plains"; plain.group = "plains";
+        check(names(plain) == "lakefish ", "a plain lake: only what any lake has (" + names(plain) + ")");
+        Spot forest = plain; forest.biome = "forest_lake"; forest.group = "water";
+        check(names(forest) == "lakefish forestfish groupfish ", "a forest lake: its biome's and its group's too (" + names(forest) + ")");
+        Spot glow = forest; glow.tags = { "glow_pool" };
+        check(names(glow) == "glowfish ", "a tagged spot: its tag's entries take over (" + names(glow) + ")");
+        Spot river; river.water = "river";
+        check(names(river).empty(), "nothing here bites in a river");
+    }
+
+    std::printf("chests: on the bottom, pulled in with the arc (Reel::updateChest)\n");
+    {
+        const Catch* chest = nullptr;
+        for (const Catch& c : gFish.all) if (c.chest) { chest = &c; break; }
+        check(chest && !chest->loot.empty(), "a chest entry with a loot table");
+        auto pull = [&](bool onIt, bool hold, float secs, glm::vec2& start, glm::vec2& end) {
+            Reel r; r.f = chest ? chest->fight : Fight(); r.chest = true;
+            r.chestFrom = glm::vec2(0.7f, 0.0f); r.fish = r.chestFrom; r.bar = Reel::CHEST_START;
+            std::mt19937 rng(3);
+            start = r.fish;
+            for (float t = 0; t < secs && r.result == 0; t += 1.0f / 60.0f)
+                r.update(1.0f / 60.0f, onIt ? aimAt(r) : aimAt(r, true), hold, rng);
+            end = r.fish;
+            return r.result;
+        };
+        glm::vec2 a, b;
+        int got = pull(true, true, 30.0f, a, b);
+        check(got == 1, "reeling with the arc on it: it comes in");
+        int stuck = pull(false, true, 3.0f, a, b);
+        check(stuck == 0 && glm::length(b - a) < 0.02f, "the arc off it: it doesn't move (" + std::to_string(glm::length(b - a)) + ")");
+        int settled = pull(true, false, 30.0f, a, b);
+        check(settled == -1, "let go long enough: it settles back and the line slips");
+        // a chest never swims: whatever it is, it lies still until pulled
+        Reel r; r.chest = true; r.chestFrom = r.fish = glm::vec2(0.0f, 0.6f); r.bar = Reel::CHEST_START;
+        std::mt19937 rng(9);
+        for (int i = 0; i < 120; i++) r.update(1.0f / 60.0f, glm::vec2(0.0f), true, rng);
+        check(glm::length(r.fish - glm::vec2(0.0f, 0.6f)) < 0.05f, "it lies still (it doesn't swim)");
+        // the table picks chests at all: over many bites in a lake
+        std::mt19937 rng2(5);
+        int chests = 0;
+        for (int i = 0; i < 4000; i++) { const Catch* c = gFish.pick("lake", false, rng2); if (c && c->chest) chests++; }
+        check(chests > 40 && chests < 400, "now and then a lake bite is a chest (" + std::to_string(chests) + " in 4000)");
+        // what's in one
+        auto items = gLoot.roll(chest ? chest->loot : "", 77);
+        check(!items.empty(), "its loot table gives something (" + std::to_string(items.size()) + " kinds)");
+    }
+
+    std::printf("roasting and meals (game/Roasting.h, Human::eatFood; like Valheim)\n");
+    {
+        // every fish: raw isn't food, it roasts into a meal
+        int bad = 0;
+        for (const Catch& c : gFish.all) {
+            if (c.junk || c.chest) continue;
+            const ItemDef& raw = gItems.get(gItems.find(c.item));
+            const uint16_t to = gItems.find(raw.roastsTo);
+            if (raw.food() || !to || !gItems.get(to).meal() || to != raw.id + 100) { bad++; std::printf("    %s: food %d, roasts to '%s'\n", c.item.c_str(), (int)raw.food(), raw.roastsTo.c_str()); }
+        }
+        check(bad == 0, "raw fish isn't food; each roasts into a meal (its id + 100)");
+        // the menu's roasting
+        Inventory inv;
+        const uint16_t perch = gItems.find("perch"), roasted = gItems.find("roasted_perch"), tuna = gItems.find("tuna");
+        inv.add(perch, 5); inv.add(tuna, 1);
+        check(roasting::roastable(inv).size() == 2, "what you carry that roasts is listed");
+        roasting::roast(inv, perch, 2);
+        check(inv.count(perch) == 3 && inv.count(roasted) == 2, "roast 2: 2 roasted, 3 raw left");
+        roasting::roast(inv, perch, 99);
+        check(inv.count(perch) == 0 && inv.count(roasted) == 5, "roast all");
+
+        // eating: the food slots
+        Player p;
+        const float base = p.maxHealth, baseSt = p.maxStamina;
+        const ItemDef& rp = gItems.get(roasted);
+        check(p.eatFood(roasted, rp.foodHealth, rp.foodStamina, rp.foodRegen, rp.foodDuration).empty(), "a roasted perch goes down");
+        check(p.maxHealth == base + rp.foodHealth && p.maxStamina == baseSt + rp.foodStamina, "more max health and stamina (" + std::to_string((int)p.maxHealth) + ")");
+        check(!p.eatFood(roasted, 1, 1, 0, 10).empty(), "not the same food twice at once");
+        int ate = 1;
+        for (const char* n : { "roasted_bluegill", "roasted_carp", "roasted_pike", "roasted_trout" }) {
+            const uint16_t id = gItems.find(n); const ItemDef& d = gItems.get(id);
+            if (p.eatFood(id, d.foodHealth, d.foodStamina, d.foodRegen, d.foodDuration).empty()) ate++;
+        }
+        check(ate == Human::FOOD_SLOTS && (int)p.foods.size() == Human::FOOD_SLOTS, "4 slots: a fifth meal is refused while they're fresh");
+        // health comes back while it's on
+        p.health = 50.0f;
+        p.tickFood(10.0f);
+        check(p.health > 50.0f + 9.0f, "health comes back over time (" + std::to_string((int)p.health) + ")");
+        // it keeps through a save
+        std::ostringstream out; p.write(out);
+        Player q;
+        std::istringstream in(out.str());
+        for (std::string line; std::getline(in, line);) { auto eq = line.find('='); if (eq != std::string::npos) q.read(line.substr(0, eq), line.substr(eq + 1)); }
+        check(q.foods.size() == p.foods.size() && std::fabs(q.maxHealth - p.maxHealth) < 0.5f, "meals keep through a save (" + std::to_string(q.foods.size()) + ", max " + std::to_string((int)q.maxHealth) + ")");
+        // near its end it fades; gone, the maxes come back
+        Player r;
+        r.eatFood(roasted, 20, 10, 0, 100);
+        r.tickFood(90.0f);                         // 10 s of 100 left: fading
+        check(r.maxHealth > base && r.maxHealth < base + 20.0f, "near its end it fades (" + std::to_string((int)r.maxHealth) + ")");
+        r.health = r.maxHealth;
+        r.tickFood(20.0f);
+        check(r.foods.empty() && r.maxHealth == base && r.health <= base, "gone: back to the base, health no higher than it");
+    }
+
+    std::printf("prices, selling and the bank (game/Market.h)\n");
+    {
+        const uint16_t coin = market::coinId(), perch = gItems.find("perch"), tuna = gItems.find("tuna"), rtuna = gItems.find("roasted_tuna");
+        const uint16_t boot = gItems.find("old_boot"), sword = gItems.find("iron_sword"), stone = gItems.find("stone");
+        check(coin && gItems.get(coin).value == 0, "a coin item, not itself for sale");
+        check(gItems.get(perch).value == 3 && gItems.get(tuna).value == 60 && gItems.get(rtuna).value == 90, "fish priced by rarity, roasted 1.5x (perch 3, tuna 60, roasted tuna 90)");
+        check(gItems.get(stone).value == 0, "blocks aren't for sale (mining isn't money)");
+        int unpriced = 0;
+        for (const ItemDef& d : gItems.all()) if (d.id >= 1000 && d.id != coin && d.value <= 0) unpriced++;
+        check(unpriced == 0, "every item has a price (the default where it doesn't set one): " + std::to_string(unpriced) + " without");
+        Inventory inv;
+        inv.add(perch, 4); inv.add(tuna, 1); inv.add(boot, 1); inv.add(sword, 1);
+        inv.equipItem(sword, (int)EquipSlot::Weapon1);
+        auto list = market::sellable(inv);
+        check(std::find(list.begin(), list.end(), sword) == list.end(), "what's equipped isn't offered for sale");
+        check(market::isCatch(perch) && market::isCatch(boot) && market::isCatch(rtuna) && !market::isCatch(sword), "the catch: fish, junk and roasted fish");
+        market::sell(inv, perch, 4);
+        market::sell(inv, tuna, 1);
+        check(inv.count(perch) == 0 && inv.count(coin) == 4 * 3 + 60, "selling pays the price in coins (" + std::to_string(inv.count(coin)) + ")");
+        // the bank: no limit, in and out, kept with the player
+        Player pl;
+        pl.inventory.add(coin, 500); pl.inventory.add(perch, 10);
+        pl.bank.deposit(pl.inventory, coin, 500);
+        pl.bank.deposit(pl.inventory, perch, 10);
+        check(pl.inventory.count(coin) == 0 && pl.bank.count(coin) == 500 && pl.bank.count(perch) == 10, "into the bank");
+        pl.bank.items[perch] += 5000000000LL;                       // far past any stack: no limit
+        check(pl.bank.count(perch) > 5000000000LL, "no limit (counts past 32 bits)");
+        std::ostringstream out; pl.write(out);
+        Player q;
+        std::istringstream in(out.str());
+        for (std::string line; std::getline(in, line);) { auto eq = line.find('='); if (eq != std::string::npos) q.read(line.substr(0, eq), line.substr(eq + 1)); }
+        check(q.bank.count(coin) == 500 && q.bank.count(perch) == pl.bank.count(perch), "the bank keeps through a save");
+        const int64_t got = q.bank.withdraw(q.inventory, perch, 5000);
+        check(got > 0 && got < 5000 && q.inventory.count(perch) == (int)got, "taking out: as much as fits in the pack (" + std::to_string(got) + ")");
+    }
+
+    std::printf("the fish journal (game/Journal.h)\n");
+    {
+        auto entry = [&](const std::string& item) -> const Catch* { for (const Catch& c : gFish.all) if (c.item == item) return &c; return nullptr; };
+        const Catch* perch = entry("perch"); const Catch* boot = entry("old_boot");
+        const Catch* chest = nullptr;
+        for (const Catch& c : gFish.all) if (c.chest) { chest = &c; break; }
+        check(perch && boot && chest, "perch, a boot and a chest on the table");
+        journal::Journal j;
+        const auto [g0, all] = j.progress(gFish, true);
+        check(g0 == 0 && all >= 12, "a new journal: nothing found (of " + std::to_string(all) + " fish)");
+        auto a = j.log(*perch, 7.0f, "lake");
+        check(a.first && !a.record, "the first perch is new");
+        auto b = j.log(*perch, 6.0f, "river");
+        check(!b.first && !b.record, "a smaller one: not new, no record");
+        auto c = j.log(*perch, 8.5f, "lake");
+        check(c.record, "a bigger one: a record");
+        const journal::Entry* e = j.find("perch");
+        check(e && e->count == 3 && e->biggest > 8.4f && e->waters.size() == 2, "three perch, biggest 8.5, from the lake and the river");
+        j.log(*boot, 0.0f, "lake"); j.log(*chest, 0.0f, "sea");
+        check(j.has(*chest) && journal::keyOf(*chest).find(' ') == std::string::npos, "a chest is logged by its name (one word)");
+        check(j.progress(gFish, true).first == 1 && j.progress(gFish, false).first == 3, "fish only: 1 found; everything: 3");
+        Player pl; pl.journal = j;
+        std::ostringstream out; pl.write(out);
+        Player q;
+        std::istringstream in(out.str());
+        for (std::string line; std::getline(in, line);) { auto eq = line.find('='); if (eq != std::string::npos) q.read(line.substr(0, eq), line.substr(eq + 1)); }
+        const journal::Entry* qe = q.journal.find("perch");
+        check(qe && qe->count == 3 && qe->biggest > 8.4f && qe->waters.size() == 2 && q.journal.has(*chest) && q.journal.has(*boot), "the journal keeps through a save");
+    }
+
+    std::printf("trading (game/Trade.h, traders.toml)\n");
+    {
+        check(trade::gTraders.load(), "traders.toml loads");
+        const trade::Trader* t = trade::gTraders.find("fishing");
+        check(t && t->stock.size() >= 5, "the fishing trader has a stock");
+        const uint16_t coin = market::coinId(), rod = gItems.find("fishing_rod"), perch = gItems.find("perch"), sword = gItems.find("iron_sword");
+        int rodPrice = 0;
+        if (t) for (const trade::Offer& o : t->stock) if (o.item == rod) rodPrice = o.price;
+        check(rodPrice == (int)std::lround(gItems.get(rod).value * 1.5f), "its prices: value x markup (a rod for " + std::to_string(rodPrice) + ")");
+        if (t) {
+            Inventory inv;
+            inv.add(coin, rodPrice + 5);
+            trade::Offer o; for (const trade::Offer& x : t->stock) if (x.item == rod) o = x;
+            std::string note;
+            check(trade::buy(inv, o, 2, &note) == 1 && inv.count(rod) == 1 && inv.count(coin) == 5, "buying: as many as the coins cover (" + note + ")");
+            check(trade::buy(inv, o, 1, &note) == 0 && note == "not enough coins" && inv.count(coin) == 5, "not enough coins: nothing changes hands");
+            inv.add(perch, 3); inv.add(sword, 1); inv.add(rod, 0);
+            inv.equipItem(sword, (int)EquipSlot::Weapon1);
+            const auto offered = t->sellable(inv);
+            const bool hasPerch = std::find(offered.begin(), offered.end(), perch) != offered.end();
+            const bool hasSword = std::find(offered.begin(), offered.end(), sword) != offered.end();
+            const bool hasRod = std::find(offered.begin(), offered.end(), rod) != offered.end();
+            check(hasPerch && !hasSword && !hasRod, "it buys the catch, not what you have equipped or your tools");
+            check(trade::sell(inv, *t, perch, 3) == 3 && inv.count(coin) == 5 + 3 * gItems.get(perch).value, "selling the catch pays its value");
+        }
+        check(gStructures.load("data/registry/structures.toml") , "structures.toml loads");
+        const StructureType* tc = gStructures.get(gStructures.find("trade_chest"));
+        check(tc && tc->kind == StructureKind::Station && tc->station == "trade" && trade::gTraders.find(tc->trader), "the trade chest opens the fishing trader");
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");

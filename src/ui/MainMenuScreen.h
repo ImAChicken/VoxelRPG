@@ -160,6 +160,10 @@ private:
     uint64_t starterSeed = ~0ull;
     std::vector<uint32_t> starterCells;
     float starterLo = 0.0f, starterBox = 1.0f;
+    std::unique_ptr<valley::Chart> valleyChart;   // Valley worlds' preview
+    std::vector<uint32_t> valleyCols;
+    uint64_t      valleySeed = ~0ull;
+    float         valleyMs   = 0.0f;
     uint64_t      previewSeed = ~0ull;
     int           previewSize = 0;
     float         previewMs   = 0.0f;
@@ -382,7 +386,7 @@ private:
 
         ui.drawText("New World", lx, ly, theme.title, 2);
         ly += 30.0f;
-        const float bh = (float)theme.buttonH, rowGap = 8.0f;
+        const float bh = (float)theme.buttonH, rowGap = 6.0f;
         const float labW = 128.0f, cx = lx + labW, cw = iw - labW;
 
         // ── Name and seed ─────────────────────────────────
@@ -455,13 +459,23 @@ private:
         // ── World type, and what it is ────────────────────
         rowLabel(ui, theme, "Type", lx, ly, bh, true);
         {
-            static const WorldType ORDER[] = { WorldType::Starter, WorldType::Island, WorldType::Sky, WorldType::SingleBiome, WorldType::Classic, WorldType::Flat, WorldType::Dungeon };
+            static const WorldType ORDER[] = { WorldType::Starter, WorldType::Island, WorldType::Valley, WorldType::Sky,
+                                               WorldType::SingleBiome, WorldType::Classic, WorldType::Flat, WorldType::Dungeon };
             constexpr int TYPES = (int)(sizeof(ORDER) / sizeof(ORDER[0]));
-            std::vector<std::string> names;
-            int sel = 0;
-            for (int k = 0; k < TYPES; k++) { names.push_back(worldTypeName(ORDER[k])); if (ORDER[k] == worldType) sel = k; }
-            int c = choiceRow(ui, theme, cx, ly, cw, names, sel);
-            if (c >= 0) worldType = ORDER[c];
+            // two rows of four: eight names don't fit in one (shorter names
+            // on the buttons; the blurb under them says what each is)
+            for (int row = 0; row < 2; row++) {
+                const int k0 = row == 0 ? 0 : 4, k1 = row == 0 ? 4 : TYPES;
+                std::vector<std::string> names;
+                int sel = -1;
+                for (int k = k0; k < k1; k++) {
+                    names.push_back(ORDER[k] == WorldType::Sky ? "Mushroom" : ORDER[k] == WorldType::Starter ? "Starter" : worldTypeName(ORDER[k]));
+                    if (ORDER[k] == worldType) sel = k - k0;
+                }
+                int c = choiceRow(ui, theme, cx, ly, cw, names, sel);
+                if (c >= 0) worldType = ORDER[k0 + c];
+                if (row == 0) ly += bh + 4.0f;
+            }
         }
         ly += bh + 6.0f;
         ly += wrapText(ui, worldTypeBlurb(worldType), cx, ly, cw, theme.textDim) + 4.0f;
@@ -581,20 +595,21 @@ private:
 
         }   // !copyFrom
 
-        // ── Buttons ───────────────────────────────────────
+        // ── Buttons: under the preview, so the options have the
+        // whole left column (2026-11-29, Claude)
         float bw = (float)theme.buttonW;
+        float mapX = lx + iw + 30.0f;
+        float mapW = px + pw - pad - mapX;
         ly = py + ph - pad - bh;                // buttons sit on the panel's bottom edge
-        float createX = lx;
-        float backX   = lx + iw - bw;
+        float createX = mapX;
+        float backX   = mapX + mapW - bw;
         bool createHov = isHovered(createX, ly, bw, bh);
         bool backHov   = isHovered(backX,   ly, bw, bh);
         drawButton(ui, "Create World", createX, ly, createHov);
         drawButton(ui, "Back",         backX,   ly, backHov);
 
-        // ── Preview, right column ─────────────────────────
-        float mapX = lx + iw + 30.0f;
-        float mapW = px + pw - pad - mapX;
-        drawPreview(ui, theme, mapX, py + pad, mapW, ph - pad * 2);
+        // ── Preview, right column, above the buttons ──────
+        drawPreview(ui, theme, mapX, py + pad, mapW, ph - pad * 2 - bh - 10.0f);
 
         if (createHov && justClicked() && !(copyFrom && devSaves.empty())) {
             if (worldName.empty()) worldName = copyFrom ? copyOf : "New World";
@@ -702,6 +717,75 @@ private:
 
     // The right-hand column: the island map, or a note for
     // world types without a map
+    // Valley worlds: the chart from above (worldgen/ValleyChart.h), its
+    // biome cells shaded by height, the lake, the river and its
+    // tributaries, the waterfalls and the gate (2026-11-29, Claude)
+    void drawValleyPreview(UIRenderer& ui, const UITheme& theme, float x, float y, float w, float h) {
+        const uint64_t seed = getNewWorldSeed();
+        if (seed != valleySeed || !valleyChart) {
+            valleySeed = seed;
+            valley::Params P;
+            P.seed = (uint32_t)(seed % 1000000007ull) + 1u;   // as ValleyGenerator does
+            auto t0 = std::chrono::steady_clock::now();
+            valleyChart = std::make_unique<valley::Chart>(valley::build(P));
+            valleyMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            // colours at half the chart's size (128 x 128 rectangles)
+            static const uint32_t COL[valley::BIOMES] = { 0x3c78c8, 0xeef2f6, 0x8a8a86, 0x9a8a5a, 0x2f6a3e, 0x3e7a34,
+                                                          0x8fbf5a, 0xa6cc62, 0xb8a868, 0x6a8a5a, 0xd8cc94 };
+            const valley::Chart& C = *valleyChart;
+            const int G = valley::Chart::G, S = G / 2;
+            valleyCols.assign((size_t)S * S, 0);
+            for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) {
+                const int x2 = i * 2, y2 = j * 2, k = y2 * G + x2;
+                uint32_t c = C.lake[(size_t)k] ? COL[valley::LAKE] : COL[C.biomeAt(k)];
+                auto el = [&](int a, int b) { a = std::clamp(a, 0, G - 1); b = std::clamp(b, 0, G - 1); return C.H[(size_t)(b * G + a)]; };
+                float shade = C.lake[(size_t)k] ? 1.0f : std::clamp(1.0f + (el(x2 - 2, y2 - 2) - el(x2 + 2, y2 + 2)) * 6.0f, 0.6f, 1.35f);
+                const uint32_t r = (uint32_t)std::min(255.0f, ((c >> 16) & 255) * shade), g = (uint32_t)std::min(255.0f, ((c >> 8) & 255) * shade),
+                               b = (uint32_t)std::min(255.0f, (c & 255) * shade);
+                valleyCols[(size_t)(j * S + i)] = (r << 16) | (g << 8) | b;
+            }
+        }
+        const valley::Chart& C = *valleyChart;
+        const int G = valley::Chart::G, S = G / 2;
+        ui.drawText("Valley", x, y, theme.title, 2);
+        float top = y + 32;
+        float side = std::min(w, h - (top - y) - 60.0f);
+        float cell = side / S, mx = x + (w - side) * 0.5f, my = top;
+        for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) {
+            const uint32_t c = valleyCols[(size_t)(j * S + i)];
+            float col[4] = { (float)((c >> 16) & 255), (float)((c >> 8) & 255), (float)(c & 255), 255.0f };
+            float x0 = std::floor(mx + i * cell), y0 = std::floor(my + j * cell);
+            float x1 = std::floor(mx + (i + 1) * cell), y1 = std::floor(my + (j + 1) * cell);
+            ui.drawRect(x0, y0, x1 - x0, y1 - y0, col);
+        }
+        const float k = side / G;   // chart samples to pixels
+        auto line = [&](const valley::Line& L, float scale) {
+            float c[4] = { 60, 130, 220, 255 };
+            for (size_t n = 0; n < L.pts.size(); n++) {
+                const float r = std::max(1.0f, L.width[n] * k * scale);
+                ui.drawRect(mx + L.pts[n].x * k - r, my + L.pts[n].y * k - r, r * 2, r * 2, c);
+            }
+        };
+        for (const valley::Line& t : C.tribs) line(t, 0.6f);
+        line(C.river, 0.8f);
+        for (const valley::Fall& f : C.falls) {
+            float c[4] = { 255, 255, 255, 255 };
+            ui.drawRect(mx + f.at.x * k - 3, my + f.at.y * k - 3, 6, 6, c);
+        }
+        {   // the gate: where you start
+            float c[4] = { 240, 200, 60, 255 };
+            const glm::vec2 g = C.river.pts.back();
+            ui.drawRect(mx + g.x * k - 4, std::min(my + side - 8, my + g.y * k - 4), 8, 8, c);
+        }
+        ui.drawBorder(mx, my, side, side, theme.border, 1.0f);
+        float ty = my + side + 8;
+        char buf[160];
+        const int nf = (int)C.falls.size(), nt = (int)C.tribs.size();
+        std::snprintf(buf, sizeof buf, "24 x 24 chunks, 0.2 mi   %d waterfall%s, %d tributar%s", nf, nf == 1 ? "" : "s", nt, nt == 1 ? "y" : "ies");
+        fitText(ui, buf, x, ty, w, theme.text);
+        fitText(ui, "yellow: the gate (you start near it)   white: waterfalls", x, ty + 22, w, theme.textDim);
+    }
+
     void drawPreview(UIRenderer& ui, const UITheme& theme, float x, float y, float w, float h) {
         if (copyFrom) {
             // the dev world being copied: what its world file says
@@ -861,6 +945,8 @@ private:
                     mx, my + side + 28, side, theme.textDim);
             return;
         }
+
+        if (worldType == WorldType::Valley) { drawValleyPreview(ui, theme, x, y, w, h); return; }
 
         // Rebuild the chart when the seed, size or biome changes
         uint64_t seed = getNewWorldSeed() % 1000000ull;

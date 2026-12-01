@@ -24,6 +24,10 @@
 //   face_mouths.png  row 0 = classic styles, row 1 = anime and
 //                    storybook styles; column = expression
 //   face_extras.png  nose, light blush, classic blush
+//   face_makeup.png  same layout as face_eyes: lids, blush, hearts,
+//                    stars … as a brightness, in the makeup colour
+//                    (the eye-sheet styles: tools/import_eye_sheets.py;
+//                    optional, and blank for the hand-painted styles)
 //
 // A resource pack can repaint any of these; the layout is all
 // the game needs. "L" here is the left of the picture (the
@@ -39,6 +43,7 @@ public:
         ok &= read("characters/face_brows.png", brows);
         ok &= read("characters/face_mouths.png", mouths);
         ok &= read("characters/face_extras.png", extras);
+        hasMakeup = read("characters/face_makeup.png", makeup, true);
         loaded = ok;
         if (!ok) std::cerr << "Face parts missing from the resource pack — faces will be blank\n";
         return ok;
@@ -71,6 +76,7 @@ public:
             int state = blink ? 2 : ex == 3 ? 1 : (ex == 2 && side == 0) ? 3 : 0;
             int col = state * 2 + side;
             over(out, eyes, col, st, dy);
+            if (hasMakeup && a.makeupOn) overTint(out, makeup, col, st, glm::vec3(a.makeup), dy);
             overTint(out, iris, col, st, glm::vec3(a.eyes), dy);
         }
     }
@@ -100,15 +106,15 @@ private:
                 else if (d <= 1.45f) blend(out, ((size_t)y * R + x) * 4, lip, lip[0], lip[1], lip[2]);
             }
     }
-    Img eyes, iris, brows, mouths, extras;
-    bool loaded = false;
+    Img eyes, iris, brows, mouths, extras, makeup;
+    bool loaded = false, hasMakeup = false;
 
-    static bool read(const std::string& rel, Img& img) {
+    static bool read(const std::string& rel, Img& img, bool optional = false) {
         auto path = gResourcePacks.findFile(rel);
         int w, h, n;
         stbi_set_flip_vertically_on_load(false);
         unsigned char* d = stbi_load(path.string().c_str(), &w, &h, &n, 4);
-        if (!d) { std::cerr << "Cannot load " << path << "\n"; return false; }
+        if (!d) { if (!optional) std::cerr << "Cannot load " << path << "\n"; return false; }
         img.w = w; img.h = h;
         img.px.assign(d, d + (size_t)w * h * 4);
         stbi_image_free(d);

@@ -220,6 +220,10 @@ public:
                 else if (k == "king_down") sky.kingDown = true;
                 else if (k == "home") sky.home = true;
                 else if (k == "starter_bonfire") sky.starterBonfire = true;
+                else if (k == "market") sky.market = true;
+                else if (k == "bank_chest") sky.bankChest = true;
+                else if (k == "trade_chest") sky.tradeChest = true;
+                else if (k == "radio") sky.radio = true;
             }
         }
         // a Dungeon world: its markers come alive as players get to them
@@ -404,7 +408,7 @@ public:
     // down (ROADMAP Mushroom Islands phase 1, steps 6 and 7). Kept in
     // sky.dat. Not on a client: its server does it.
     struct SkyState { bool bonfire = false, kingSpawned = false, kingDown = false; uint64_t kingId = 0;
-                      bool home = false, starterBonfire = false; };   // (the starter island's: tickStarter)
+                      bool home = false, starterBonfire = false, market = false, bankChest = false, tradeChest = false, radio = false; uint32_t homePlan = 0; };   // (the starter island's: tickStarter)
     SkyState sky;
     void tickSky(const std::vector<glm::vec3>& players, const std::function<void(const std::string&)>& say = nullptr) {
         const auto* sg = dynamic_cast<const SkyGenerator*>(gen.get());
@@ -461,7 +465,7 @@ public:
     void tickStarter() {
         const auto* sg = dynamic_cast<const StarterGenerator*>(gen.get());
         if (!sg || !world || !structs || !editor || !plans || !sg->places().ok) return;
-        if (sky.home && sky.starterBonfire) return;
+        if (sky.home && sky.starterBonfire && sky.market && sky.bankChest && sky.tradeChest && sky.radio) return;
         auto loadedRound = [&](glm::ivec3 p, int r) {
             return world->isColumnLoaded(p.x, p.z) && world->isColumnLoaded(p.x + r, p.z) && world->isColumnLoaded(p.x - r, p.z) &&
                    world->isColumnLoaded(p.x, p.z + r) && world->isColumnLoaded(p.x, p.z - r);
@@ -484,8 +488,67 @@ public:
                 int furniture = 0;
                 uint32_t id = homegen::build(home, origin, sg->places().palette, *plans, structs.get(), &furniture);
                 std::cout << "Starter island: the home " << (id ? "built" : "failed") << " (" << furniture << " furnishings)\n";
+                // the bank chest: the first free spot on its ground floor
+                if (const plan::Plan* p = id ? plans->get(id) : nullptr)
+                    if (uint16_t chestT = gStructures.find("bank_chest")) {
+                        const int fy = p->levelY(0);
+                        const int w = home.W * G, d = home.H * G;
+                        for (int z = origin.z + 5; z <= origin.z + d - 14 && !sky.bankChest; z += 3)
+                            for (int x = origin.x + w - 18; x >= origin.x + 5 && !sky.bankChest; x -= 3)
+                                for (int rot = 0; rot < 4 && !sky.bankChest; rot++)
+                                    if (structs->checkPlace(chestT, { x, fy, z }, rot, false).empty() &&
+                                        structs->place(chestT, { x, fy, z }, rot, EditSource::Script, 0))
+                                        sky.bankChest = true;
+                        if (!sky.bankChest) std::cout << "Starter island: no room for the bank chest in the home\n";
+                    }
             }
             sky.home = true;
+            sky.bankChest = true;                                   // (tried once)
+        }
+        // the fish market, on the grass by the lake south of the dock
+        if (!sky.market) {
+            const glm::vec2 m = sg->marketSpot();
+            const glm::ivec3 at((int)m.x, 0, (int)m.y);
+            if (loadedRound(at, 24)) {
+                if (uint16_t t = gStructures.find("fish_market")) {
+                    const int y = sg->getSurfaceY(at.x, at.z);
+                    if (!structs->place(t, glm::ivec3(at.x, y, at.z), 0, EditSource::Script, 0))
+                        std::cout << "Starter island: the fish market didn't fit\n";
+                }
+                sky.market = true;
+            }
+        }
+        // a trade chest beside the fish market (on the dry side: the first spot it fits)
+        if (!sky.tradeChest && sky.market) {
+            const glm::vec2 m = sg->marketSpot();
+            const glm::ivec3 at((int)m.x, 0, (int)m.y);
+            if (loadedRound(at, 40)) {
+                if (uint16_t t = gStructures.find("trade_chest")) {
+                    bool done = false;
+                    for (glm::ivec2 o : { glm::ivec2(33, 4), glm::ivec2(-14, 4), glm::ivec2(10, 22), glm::ivec2(33, 14), glm::ivec2(-14, 14) }) {
+                        const glm::ivec3 p(at.x + o.x, 0, at.z + o.y);
+                        const int y = sg->getSurfaceY(p.x, p.z);
+                        if (structs->place(t, glm::ivec3(p.x, y, p.z), 0, EditSource::Script, 0)) { done = true; break; }
+                    }
+                    if (!done) std::cout << "Starter island: the trade chest didn't fit\n";
+                }
+                sky.tradeChest = true;
+            }
+        }
+        // a radio by the bonfire (pair the MP3 player with it: game/MusicPlayer.h)
+        if (!sky.radio && sky.starterBonfire) {
+            const glm::ivec3 b = sg->bonfireAt();
+            if (loadedRound(b, 24)) {
+                if (uint16_t t = gStructures.find("radio")) {
+                    bool done = false;
+                    for (glm::ivec2 o : { glm::ivec2(-12, -4), glm::ivec2(12, -4), glm::ivec2(-12, 6), glm::ivec2(12, 6), glm::ivec2(0, -14) }) {
+                        const glm::ivec3 p(b.x + o.x, 0, b.z + o.y);
+                        if (structs->place(t, glm::ivec3(p.x, sg->getSurfaceY(p.x, p.z), p.z), 0, EditSource::Script, 0)) { done = true; break; }
+                    }
+                    if (!done) std::cout << "Starter island: the radio didn't fit\n";
+                }
+                sky.radio = true;
+            }
         }
     }
     // A Dungeon world's markers (dungeon/Run.h): spawners, coffins, the
@@ -535,6 +598,10 @@ public:
             if (sky.kingDown) sf << "king_down\n";
             if (sky.home) sf << "home\n";
             if (sky.starterBonfire) sf << "starter_bonfire\n";
+            if (sky.market) sf << "market\n";
+            if (sky.bankChest) sf << "bank_chest\n";
+            if (sky.tradeChest) sf << "trade_chest\n";
+            if (sky.radio) sf << "radio\n";
         }
         {   // the village sites built so far
             std::ofstream vf(stage + "/villages.dat");

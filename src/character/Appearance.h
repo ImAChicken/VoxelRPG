@@ -39,7 +39,19 @@ namespace look {
                                                   "Gentle", "Fierce", "Sleepy", "Starry", "Tsurime",
                                                   "Tareme", "Dull", "Noble", "Wide",
                                                   "Story Round", "Story Almond", "Story Lidded",
-                                                  "Story Bright", "Story Sly" };
+                                                  "Story Bright", "Story Sly",
+                                                  // from the eye sheets (art/eye_sheets/, tools/import_eye_sheets.py):
+                                                  // an iris in the eye colour, lids and accents in the makeup colour
+                                                  "Bold Round", "Bold Lidded", "Bold Sharp", "Bold Glare", "Tilted",
+                                                  "Almond", "Almond Lidded", "Wide Ring", "Classic Lash", "Narrow",
+                                                  "Glare", "Wide Round", "Sparkle", "Sparkle Hearts", "Sleepy Blush",
+                                                  "Star", "Dotty", "Chibi Gem", "Chibi Lidded", "Soft Gem",
+                                                  "Soft Gem Blush", "Crystal", "Crystal Sparkle", "Crystal Gentle",
+                                                  "Crystal Blush", "Heavy Lid", "Drowsy", "Soft Sleepy", "Lash Lid",
+                                                  "Shadow", "Shadow Wide", "Spiky", "Edge", "Edge Round",
+                                                  "Edge Slant", "Cat", "Cat Hooded", "Cat Round", "Cat Lidded",
+                                                  "Cat Slant", "Cat Wide", "Cat Capped", "Dragon", "Dragon Wide",
+                                                  "Dragon Glare" };
     inline constexpr const char* EXPRESSIONS[] = { "Smile", "Grin", "Wink", "Surprised", "Smug" };
     inline constexpr const char* HAIRSTYLES[] = { "Bob", "Spiky", "Long", "Twin tails", "Ponytail", "Messy",
                                                   "Hime", "Side swept", "Bun", "Braids", "Shonen", "Pixie",
@@ -62,7 +74,7 @@ namespace look {
 // The creator's colour swatches, from data/characters/
 // palettes.toml (or the active resource pack's copy)
 struct CharacterPalettes {
-    std::vector<glm::u8vec3> skin, eyes, hair, cloth;
+    std::vector<glm::u8vec3> skin, eyes, hair, cloth, makeup;
 
     CharacterPalettes() { setDefaults(); }
 
@@ -72,6 +84,7 @@ struct CharacterPalettes {
         };
         fill(skin,  { "#f2dccb", "#e3c2a8", "#cfa585", "#b0866a", "#8c6852", "#654a3c", "#c8cfdc", "#c9d6c4" });
         fill(eyes,  { "#6f8fb0", "#7d6c9e", "#a86a78", "#6f9a80", "#b08d57", "#6e5443", "#9aa0a8" });
+        fill(makeup,{ "#e48aa6", "#b48ade", "#8ab4e8", "#7fd0c0", "#e8c070", "#d0605c", "#5a3a58", "#c8c4d0" });
         fill(hair,  { "#d9a3b5", "#d8c08a", "#3a3140", "#9fb6c6", "#a7b88f", "#d9d4dc", "#b8735a", "#7f6fa6", "#5a4033" });
         fill(cloth, { "#b85c5c", "#e9e4da", "#3b3a4a", "#6f8db0", "#d1b06b", "#7f9a74", "#8f7aa8", "#c58a5a", "#9a9fa8",
                       "#a8607a", "#ddd2bb", "#7a5a44", "#6c7350", "#9c5a3c", "#4d5f78" });
@@ -87,7 +100,7 @@ struct CharacterPalettes {
                 out.clear();
                 for (auto& e : *arr) if (auto s = e.value<std::string>()) out.push_back(look::hex(s->c_str()));
             };
-            read("skin", skin); read("eyes", eyes); read("hair", hair); read("cloth", cloth);
+            read("skin", skin); read("eyes", eyes); read("hair", hair); read("cloth", cloth); read("makeup", makeup);
             return true;
         } catch (...) { return false; }
     }
@@ -127,6 +140,10 @@ struct Appearance {
     // ── Colours ───────────────────────────────────────────
     glm::u8vec3 skin       = look::hex("#e3c2a8");
     glm::u8vec3 eyes       = look::hex("#6f8fb0");
+    // Lids, blush, hearts, stars … of the eye styles that have them
+    // (FaceComposer: face_makeup.png); makeupOn false: none drawn
+    glm::u8vec3 makeup     = look::hex("#e48aa6");
+    bool        makeupOn   = true;
     glm::u8vec3 hair       = look::hex("#5a4033");
     glm::u8vec3 topColor   = look::hex("#6f8db0");
     glm::u8vec3 bottomColor= look::hex("#3b3a4a");
@@ -167,6 +184,7 @@ struct Appearance {
                eyeStyle == o.eyeStyle && expression == o.expression && eyeHeight == o.eyeHeight && hairStyle == o.hairStyle &&
                extra == o.extra && top == o.top && bottom == o.bottom && shoes == o.shoes &&
                skin == o.skin && eyes == o.eyes && hair == o.hair && topColor == o.topColor &&
+               makeup == o.makeup && makeupOn == o.makeupOn &&
                bottomColor == o.bottomColor && voice == o.voice;
     }
     bool operator!=(const Appearance& o) const { return !(*this == o); }
@@ -191,6 +209,7 @@ struct Appearance {
         a.shoes = pick(look::count(look::SHOES));
         a.clamp();
         a.skin = from(gPalettes.skin); a.eyes = from(gPalettes.eyes); a.hair = from(gPalettes.hair);
+        a.makeup = from(gPalettes.makeup); a.makeupOn = pick(4) != 0;
         a.topColor = from(gPalettes.cloth);
         do { a.bottomColor = from(gPalettes.cloth); } while (gPalettes.cloth.size() > 1 && a.bottomColor == a.topColor);
         a.voice = Voice::random(rng());
@@ -213,7 +232,8 @@ struct Appearance {
             std::snprintf(b, sizeof(b), "look_%s=%d %d %d\n", k, c.r, c.g, c.b);
             out << b;
         };
-        col("skin", skin); col("eyes", eyes); col("hairc", hair);
+        col("skin", skin); col("eyes", eyes); col("hairc", hair); col("makeup", makeup);
+        if (!makeupOn) out << "look_makeupoff=1\n";
         col("topc", topColor); col("bottomc", bottomColor);
         out << "look_voice=" << voice.text() << "\n";
         if (skeleton) out << "look_bones=1\n";
@@ -242,6 +262,7 @@ struct Appearance {
         } else if (k == "outfit") { std::sscanf(v, "%d %d %d", &top, &bottom, &shoes);
         } else if (k == "voice")  { voice.parse(value);
         } else if (k == "bones")  { skeleton = std::atoi(v) != 0;
+        } else if (k == "makeupoff") { makeupOn = std::atoi(v) == 0;
         } else if (k == "scale")  { scale = (float)std::atof(v);
         } else if (k == "hairstyle") {                 // old voxel-body styles
             static const int MAP[5] = { 12, 2, 4, 12, 18 };  // short, long, ponytail, buzz, bald
@@ -253,6 +274,7 @@ struct Appearance {
             glm::u8vec3 c((uint8_t)r, (uint8_t)g, (uint8_t)bl);
             if      (k == "skin")                  skin = c;
             else if (k == "eyes")                  eyes = c;
+            else if (k == "makeup")                makeup = c;
             else if (k == "hairc")                 hair = c;
             else if (k == "topc"  || k == "shirt") topColor = c;
             else if (k == "bottomc" || k == "pants") bottomColor = c;

@@ -15,6 +15,7 @@ enum class ScreenResult {
     OpenControls,   // pause menu → key bindings
     OpenSettings,   // pause menu → settings
     OpenCharacter,  // pause menu → character creator
+    OpenJournal,    // pause menu → the fish journal
     SaveGame,       // pause menu → save, and stay
     QuitNoSave,     // pause menu → leave without saving (dev worlds; disconnecting from a server)
     JoinServer,     // main menu → connect to a server (MainMenuScreen::getJoinAddress / getJoinName)

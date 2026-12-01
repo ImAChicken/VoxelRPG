@@ -384,6 +384,29 @@ def fishing_rod():
     m.rod(135, 137, 0.35, BRIGHT)                # the tip
     m.write("fishing_rod", "Fishing rod: cast, wait for a bite, reel it in (game/Fishing.h)")
 
+def mp3_player():
+    """The MP3 player (items.toml mp3_player; game/MusicPlayer.h): an old
+    iPod-ish brick, 6 x 4 inches, held by its foot. i runs up it, j
+    across, k through it (the front, screen and click wheel, at k = 2)."""
+    m = Model("MP3 player", grip_back=1.0)
+    BODY, SCREEN, WHEEL, HUB = 11, 12, 13, 14
+    m.palette[BODY] = (232, 234, 238)
+    m.palette[SCREEN] = (70, 110, 150)
+    m.palette[WHEEL] = (176, 180, 188)
+    m.palette[HUB] = (246, 247, 250)
+    for i in range(0, 12):
+        for j in range(0, 8):
+            for k in range(0, 2):
+                m.put(i, j, k, BODY)
+            face = BODY
+            if 6 <= i <= 10 and 1 <= j <= 6:
+                face = SCREEN
+            d = math.hypot(i - 2.5, j - 3.5)
+            if i <= 5 and d <= 2.7:
+                face = HUB if d <= 1.0 else WHEEL
+            m.put(i, j, 2, face)
+    m.write("mp3_player", "MP3 player: use it for its menu; pair it with a radio (game/MusicPlayer.h)")
+
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
@@ -403,6 +426,7 @@ if __name__ == "__main__":
     grappling_hook()
     watering_can()
     fishing_rod()
+    mp3_player()
     for name, gem in [("dev_wand", (90, 200, 255)), ("dev_fill", (90, 220, 120)), ("dev_replace", (240, 200, 70)),
                       ("dev_brush", (230, 120, 220)), ("dev_copy", (120, 150, 255)), ("dev_paste", (150, 120, 255)),
                       ("dev_explode", (255, 110, 60)), ("dev_breaker", (220, 70, 70)), ("dev_cube", (240, 240, 240)),

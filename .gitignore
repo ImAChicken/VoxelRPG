@@ -20,3 +20,10 @@ logs/*.dmp
 # F2 screenshots (src/app/Screenshot.h): big PNGs, kept on the machine
 screenshots/
 __pycache__/
+
+# Your own music for the in-game MP3 player (game/MusicPlayer.h)
+music/*
+!music/README.txt
+
+# tools/import_eye_sheets.py --preview (made again any time)
+art/eye_sheets/preview.png

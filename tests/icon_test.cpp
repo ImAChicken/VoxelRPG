@@ -6,6 +6,8 @@
 #include "TestWorld.h"
 #include "character/HeldItemModel.h"
 #include "render/IconRaster.h"
+#include "character/FaceComposer.h"
+#include <sstream>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -119,6 +121,49 @@ int main() {
                 clash = name + " uses a tile of " + it->second + " (" + std::to_string(tile.first) + ", " + std::to_string(tile.second) + ")";
         }
         check(clash.empty(), std::string(pack) + ": no block uses a tile a sprite spans" + (clash.empty() ? "" : ": " + clash));
+    }
+
+    std::printf("faces: the eye-sheet styles (tools/import_eye_sheets.py)\n");
+    {
+        const int styles = look::count(look::EYES);
+        for (const char* pack : { "default", "jrpg" })
+            for (const char* f : { "face_eyes", "face_iris", "face_makeup", "face_brows" }) {
+                const std::string p = std::string("data/resourcepacks/") + pack + "/characters/" + f + ".png";
+                int w = 0, h = 0, n = 0;
+                const bool ok = stbi_info(p.c_str(), &w, &h, &n) != 0;
+                check(ok && h == styles * FaceComposer::R, p + ": a row for every eye style (" + std::to_string(h / FaceComposer::R) + " of " + std::to_string(styles) + ")");
+            }
+        gResourcePacks.load("data/resourcepacks");
+        check(gFaces.load(), "the face parts load (with the makeup)");
+        auto count = [](const std::vector<uint8_t>& px, glm::ivec3 c) {
+            int k = 0;
+            for (size_t i = 0; i + 3 < px.size(); i += 4)
+                if (px[i + 3] > 200 && std::abs(px[i] - c.r) + std::abs(px[i + 1] - c.g) + std::abs(px[i + 2] - c.b) < 120) k++;
+            return k;
+        };
+        Appearance a;
+        int sparkle = 0;
+        for (int i = 0; i < styles; i++) if (std::string(look::EYES[i]) == "Bold Lidded") sparkle = i;
+        a.eyeStyle = sparkle;
+        a.eyes = glm::u8vec3(220, 40, 40); a.makeup = glm::u8vec3(40, 60, 230); a.makeupOn = true;
+        std::vector<uint8_t> on, off;
+        gFaces.compose(a, false, on);
+        a.makeupOn = false;
+        gFaces.compose(a, false, off);
+        const int redOn = count(on, { 220, 40, 40 }), blueOn = count(on, { 40, 60, 230 }), blueOff = count(off, { 40, 60, 230 });
+        check(sparkle > 18 && redOn > 20, "Bold Lidded: the iris in the eye colour (" + std::to_string(redOn) + " px)");
+        check(blueOn > 15 && blueOff < blueOn / 5, "its lids in the makeup colour, gone with makeup off (" + std::to_string(blueOn) + " / " + std::to_string(blueOff) + " px)");
+        a.eyeStyle = 14; a.makeupOn = true;
+        gFaces.compose(a, false, on);
+        a.makeupOn = false;
+        gFaces.compose(a, false, off);
+        check(on == off, "a hand-painted style has no makeup (the same either way)");
+        a.makeup = glm::u8vec3(1, 2, 3); a.makeupOn = false;
+        std::ostringstream out; a.write(out);
+        Appearance b;
+        std::istringstream in(out.str());
+        for (std::string line; std::getline(in, line);) { auto eq = line.find('='); if (eq != std::string::npos) b.read(line.substr(0, eq), line.substr(eq + 1)); }
+        check(b.makeup == a.makeup && !b.makeupOn && b == a, "the makeup colour and on / off keep through a save");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

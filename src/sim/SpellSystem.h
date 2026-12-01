@@ -641,11 +641,12 @@ private:
     }
     void statusTick(Human& h, float dt) {
         if (h.wardLeft > 0.0f) { h.wardLeft -= dt; if (h.wardLeft <= 0.0f) { h.wardLeft = 0.0f; h.ward = 0.0f; } }
+        h.tickFood(dt);                                          // meals (Human::FoodOn)
         if (h.statuses.empty()) return;
         for (Human::StatusOn& x : h.statuses) {
             x.left -= dt;
             if (h.dead()) continue;
-            if (x.kind == spell::Status::Regen) { h.health = std::min(Human::MAX_HEALTH, h.health + x.amount * dt); continue; }
+            if (x.kind == spell::Status::Regen) { h.health = std::min(h.maxHealth, h.health + x.amount * dt); continue; }
             if (x.kind == spell::Status::Burn || x.kind == spell::Status::Poison) {
                 x.tick -= dt;
                 if (x.tick <= 0.0f && x.left > -dt) {

@@ -51,7 +51,7 @@ constexpr uint16_t FIRST_NON_BLOCK_ITEM = 1000;
 constexpr uint16_t FIRST_DECOR_ITEM     = 3000;   // one per decoration, in registry order
 
 // What a digging tool is for
-enum class ToolKind : uint8_t { None, Pickaxe, Shovel, Axe, Hoe, Hammer, Blast, FishingRod };
+enum class ToolKind : uint8_t { None, Pickaxe, Shovel, Axe, Hoe, Hammer, Blast, FishingRod, MusicPlayer };
 
 // Which behaviour a dev tool has (see game/DevTools.h)
 enum class DevToolKind : uint8_t {
@@ -106,7 +106,19 @@ struct ItemDef {
     // status (spell::Status: vigor, haste, regen) for buff_time s
     float       foodHeal = 0.0f, foodTime = 4.0f, foodBuffAmount = 0.0f, foodBuffTime = 0.0f;
     std::string foodBuff;
-    bool        food() const { return foodHeal > 0.0f || !foodBuff.empty(); }
+    // food = { health = 15, stamina = 10, regen = 1, duration = 600 }: a
+    // meal (Human::eatFood, like Valheim): more max health and stamina
+    // and health back per s, for duration s, in one of the food slots
+    float       foodHealth = 0.0f, foodStamina = 0.0f, foodRegen = 0.0f, foodDuration = 0.0f;
+    bool        meal() const { return foodDuration > 0.0f; }
+    bool        food() const { return foodHeal > 0.0f || !foodBuff.empty() || meal(); }
+    // roasts_to = "roasted_sardine": what a bonfire or campfire makes of it
+    // (the roasting menu, ui/RoastScreen.h)
+    std::string roastsTo;
+    // value = 12: what it sells for, in coins (game/Market.h). An item
+    // that doesn't say takes items.toml's default_value; blocks are 0
+    // (not sold). Prices are fixed for now (dynamic prices later)
+    int         value = 0;
     // water_can = 8: a watering can, watering this many plots a fill (game/Farms.h)
     int         waterCan = 0;
 
@@ -247,6 +259,7 @@ private:
         try {
             auto tbl = toml::parse_file(path);
             auto* arr = tbl["item"].as_array();
+            const int defaultValue = (int)tbl["default_value"].value_or((int64_t)1);
             if (!arr) return true;   // nothing extra is fine
             for (auto& entry : *arr) {
                 auto* t = entry.as_table();
@@ -283,6 +296,7 @@ private:
                 else if (tool == "hoe")     d.tool = ToolKind::Hoe;
                 else if (tool == "hammer")  d.tool = ToolKind::Hammer;
                 else if (tool == "fishing_rod") d.tool = ToolKind::FishingRod;
+                else if (tool == "mp3_player") d.tool = ToolKind::MusicPlayer;
                 else if (tool == "blast")   d.tool = ToolKind::Blast;
                 d.toolPower = (float)(*t)["tool_power"].value_or(1.0);
                 d.cast    = (*t)["cast"].value_or(std::string());
@@ -307,7 +321,13 @@ private:
                     d.foodBuff = (*fd)["buff"].value_or(std::string());
                     d.foodBuffAmount = (float)(*fd)["amount"].value_or(0.0);
                     d.foodBuffTime = (float)(*fd)["buff_time"].value_or(0.0);
+                    d.foodHealth = (float)(*fd)["health"].value_or(0.0);
+                    d.foodStamina = (float)(*fd)["stamina"].value_or(0.0);
+                    d.foodRegen = (float)(*fd)["regen"].value_or(0.0);
+                    d.foodDuration = (float)(*fd)["duration"].value_or(0.0);
                 }
+                d.roastsTo = (*t)["roasts_to"].value_or(std::string());
+                d.value = std::max(0, (int)(*t)["value"].value_or((int64_t)defaultValue));
                 d.waterCan = (int)(*t)["water_can"].value_or((int64_t)0);
                 if (auto* g = (*t)["grapple"].as_table()) {           // a grapple (game/Grapple.h)
                     d.grappleRange = (float)(*g)["range"].value_or(120.0);

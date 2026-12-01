@@ -124,6 +124,19 @@ uint32_t AudioEngine::play(const sfx::Buffer& b, const PlayDesc& d) {
     return play(s, b.rate, b.loop, d);
 }
 
+uint32_t AudioEngine::playFeed(std::shared_ptr<PcmFeed> feed, const PlayDesc& d) {
+    if (!running || !feed) return 0;
+    Source src;
+    src.feed = std::move(feed);
+    src.desc = d;
+    std::lock_guard<std::mutex> g(lock);
+    src.id = nextId++;
+    if (nextId == 0) nextId = 1;
+    sources.push_back(std::move(src));
+    place(sources.back(), 0.0f, nullptr);
+    return sources.back().id;
+}
+
 uint32_t AudioEngine::speak(std::shared_ptr<const voicesynth::Utterance> u, const PlayDesc& d) {
     if (!running || !u || u->samples.empty()) return 0;
     SampleData s(u, &u->samples);              // the samples live as long as the utterance
@@ -177,7 +190,7 @@ bool AudioEngine::speaking(uint64_t entity) const {
 void AudioEngine::place(Source& s, float dt, const std::function<uint16_t(int, int, int)>& blockAt) {
     const float busGain = master * busVol[(int)s.desc.bus] * s.desc.gain;
     if (!s.desc.inWorld) {
-        s.tgtL = s.tgtR = busGain * 0.75f;
+        s.tgtL = s.tgtR = busGain * (s.feed ? 1.0f : 0.75f);
         s.tgtCut = 20000.0f;
         return;
     }
@@ -235,7 +248,31 @@ void AudioEngine::mix(float* out, uint32_t frames) {
     std::lock_guard<std::mutex> g(lock);
     const float ease = 1.0f - std::exp(-1.0f / (deviceRate * 0.02f));   // 20 ms gain glides
     for (Source& s : sources) {
-        if (s.done || !s.data) continue;
+        if (s.done) continue;
+        if (s.feed) {
+            // music: the feed's frames at our rate, then like the rest
+            if (feedBuf.size() < (size_t)frames * 2) feedBuf.resize((size_t)frames * 2);
+            s.feed->pull(feedBuf.data(), frames, deviceRate);
+            if (s.fresh) { s.curL = s.tgtL; s.curR = s.tgtR; s.curCut = s.tgtCut; s.fresh = false; }
+            for (uint32_t f = 0; f < frames; f++) {
+                float l = feedBuf[f * 2], r = feedBuf[f * 2 + 1];
+                s.curL += (s.tgtL - s.curL) * ease;
+                s.curR += (s.tgtR - s.curR) * ease;
+                if (s.desc.inWorld) {
+                    float x = 0.5f * (l + r);
+                    s.curCut += (s.tgtCut - s.curCut) * ease;
+                    float c = 1.0f - std::exp(-6.2831853f * s.curCut / deviceRate);
+                    s.lp1 += (x - s.lp1) * c;
+                    s.lp2 += (s.lp1 - s.lp2) * c;
+                    x = s.curCut >= 19000.0f ? x : s.lp2;
+                    l = r = x;
+                }
+                out[f * 2] += l * s.curL;
+                out[f * 2 + 1] += r * s.curR;
+            }
+            continue;
+        }
+        if (!s.data) continue;
         const std::vector<float>& d = *s.data;
         const double step = (double)s.rate / deviceRate * s.desc.pitch;
         if (s.fresh) { s.curL = s.tgtL; s.curR = s.tgtR; s.curCut = s.tgtCut; s.fresh = false; }

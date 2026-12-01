@@ -67,6 +67,7 @@ public:
         addSlider("Effects",  &gSettings.effectsVolume,  0.0f, 1.0f, [](float v) { return outOf100(v); });
         addSlider("Voices",   &gSettings.voiceVolume,    0.0f, 1.0f, [](float v) { return outOf100(v); });
         addSlider("Wind",     &gSettings.ambienceVolume, 0.0f, 1.0f, [](float v) { return outOf100(v); });
+        addSlider("Music",    &gSettings.musicVolume,    0.0f, 1.0f, [](float v) { return outOf100(v); });
         addChoice("Through walls", &gSettings.soundWalls, { "Plain", "Muffled" });
     }
 

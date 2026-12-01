@@ -315,7 +315,7 @@ int main() {
         Kits kits; kits.load("data/registry/kits.toml");
         std::string items;
         for (const KitEntry& e : kits.playerFor(true)) items += e.item + " ";
-        check(items == "iron_sword fishing_rod book_mending book_firebolt grappling_hook ", "its kit: sword, rod, healing, Fire Bolt, grappling hook (" + items + ")");
+        check(items == "iron_sword fishing_rod book_mending book_firebolt grappling_hook mp3_player ", "its kit: sword, rod, healing, Fire Bolt, grappling hook, MP3 player (" + items + ")");
         check(kits.playerFor(false).size() > 5, "other worlds keep the player kit");
     }
 

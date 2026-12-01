@@ -325,6 +325,12 @@ struct Inventory {
     bool isEmpty() const { for (auto& s : slots) if (!s.empty()) return false; return true; }
 
     // How many of an item there are
+    // How many aren't equipped (what can be sold or banked)
+    int countFree(uint16_t itemID) const {
+        int n = 0;
+        for (int i = 0; i < SLOTS; i++) if (slots[i].itemID == itemID && !isEquipped(i)) n += slots[i].count;
+        return n;
+    }
     int count(uint16_t itemID) const {
         int n = 0;
         for (auto& s : slots) if (s.itemID == itemID) n += s.count;

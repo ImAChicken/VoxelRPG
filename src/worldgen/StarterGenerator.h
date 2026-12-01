@@ -31,7 +31,7 @@ public:
     static constexpr const char* LAYOUT = "data/worlds/starter_island.toml";
 
     struct Places {
-        glm::vec2 lake{0}, home{0}, bonfire{0}, gate{0}, lookout{0}, dockLo{0}, dockHi{0}, meadowLo{0}, meadowHi{0};
+        glm::vec2 lake{0}, home{0}, bonfire{0}, gate{0}, lookout{0}, dockLo{0}, dockHi{0}, meadowLo{0}, meadowHi{0}, market{0};
         float lakeR = 44, lakeDepth = 7, riseR = 18, riseH = 4;
         std::vector<glm::vec2> stream;
         std::vector<std::vector<glm::vec2>> paths;
@@ -70,6 +70,7 @@ public:
         if (st < STREAM_W + 1.5f) return Kind::Bank;
         if (glm::length(p - P.bonfire) < 7.0f) return Kind::Bonfire;
         if (inBox(p, P.home - glm::vec2(LOT), P.home + glm::vec2(LOT))) return Kind::Lot;
+        if (inBox(p, P.market - glm::vec2(18.0f, 10.0f), P.market + glm::vec2(18.0f, 10.0f))) return Kind::Lot;   // (the fish market's)
         for (const auto& path : P.paths) if (distTo(p, path) < PATH_W) return Kind::Path;
         return Kind::Grass;
     }
@@ -161,6 +162,11 @@ public:
         return true;
     }
 
+    // Fishing: the lake is a lake, the stream a river ("" elsewhere)
+    std::string waterKindAt(float wx, float wz) const {
+        const Kind k = kindAt(wx, wz);
+        return k == Kind::Lake || k == Kind::Dock ? "lake" : k == Kind::Stream ? "river" : "";
+    }
     // The ground's first air (the reshaped column: the lake, the rise)
     int getSurfaceY(int wx, int wz) const override { return column(wx, wz).ground; }
 
@@ -182,6 +188,7 @@ public:
     // The home's middle and the bonfire, at their ground (world voxels)
     glm::ivec3 homeAt() const { return { (int)P.home.x, P.level, (int)P.home.y }; }
     glm::ivec3 bonfireAt() const { return { (int)P.bonfire.x, P.level, (int)P.bonfire.y }; }
+    glm::vec2 marketSpot() const { return P.market; }
 
     // The New World screen's preview: N x N colours over the island's
     // box (0xRRGGBB), the IslandChart biome colours, hill-shaded like
@@ -300,6 +307,7 @@ private:
         P.riseR = (float)(*st)["rise_radius"].value_or(18.0);
         P.riseH = (float)(*st)["rise_height"].value_or(4.0);
         P.lookout = pt(st->get("lookout"), { -4, 100 });
+        P.market = pt(st->get("market"), { -18, 34 });
         std::vector<glm::vec2> dock = line(st->get("dock")), meadow = line(st->get("meadow"));
         if (dock.size() >= 2) { P.dockLo = glm::min(dock[0], dock[1]); P.dockHi = glm::max(dock[0], dock[1]); }
         if (meadow.size() >= 2) { P.meadowLo = glm::min(meadow[0], meadow[1]); P.meadowHi = glm::max(meadow[0], meadow[1]); }

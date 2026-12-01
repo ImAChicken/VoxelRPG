@@ -186,8 +186,10 @@ public:
     void eat(Player& player, uint16_t item) {
         const ItemDef& d = gItems.get(item);
         if (!d.food() || player.dead()) return;
-        if (!player.activeInventory().take(item, 1)) return;
-        foodEffects(player, d);
+        if (player.activeInventory().count(item) < 1) return;
+        std::string why;
+        if (!foodEffects(player, d, item, &why)) { if (!why.empty()) say(why); return; }
+        player.activeInventory().take(item, 1);
         say("ate the " + d.displayName);
     }
 

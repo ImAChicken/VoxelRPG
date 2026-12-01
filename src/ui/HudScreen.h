@@ -306,6 +306,7 @@ public:
             drawHealth(ui, player, 10.0f, barsBottom - 42.0f);
         if (rules.tracksHealth || player.weaponDamage > 0.0f)
             drawStamina(ui, player, 10.0f, barsBottom - (rules.tracksHealth ? 58.0f : 26.0f));
+        if (rules.tracksHealth) drawFoods(ui, player, 10.0f, barsBottom - 92.0f);        // the meals on, over the bars
         if (rules.tracksHealth && player.dead()) {
             std::string died = "YOU DIED";
             float w = (float)ui.textWidth(died, 4);
@@ -500,6 +501,25 @@ private:
         char text[32];
         std::snprintf(text, sizeof(text), "%.0f / %.0f", player.health, player.maxHealth);
         ui.drawTextCentered(text, x, y, w, h, WHITE, 2);
+    }
+
+    // The meals on (Human::foods): a square each in its colour, the
+    // time left as a bar under it (dimming as it fades)
+    void drawFoods(UIRenderer& ui, const Player& player, float x, float y) {
+        if (player.foods.empty()) return;
+        const float s = 22.0f;
+        for (size_t i = 0; i < player.foods.size(); i++) {
+            const Human::FoodOn& f = player.foods[i];
+            const ItemDef& d = gItems.get(f.item);
+            const float fx = x + (float)i * (s + 6.0f);
+            const float k = Human::foodFade(f);
+            float col[4] = { d.color[0] * 255.0f, d.color[1] * 255.0f, d.color[2] * 255.0f, 120.0f + 135.0f * k };
+            ui.drawRect(fx, y, s, s, SHADOW);
+            ui.drawRect(fx + 3.0f, y + 3.0f, s - 6.0f, s - 6.0f, col);
+            const float left = std::clamp(f.left / std::max(f.total, 1.0f), 0.0f, 1.0f);
+            const float bar[4] = { 235, 225, 190, 230 };
+            ui.drawRect(fx, y + s + 2.0f, s * left, 3.0f, bar);
+        }
     }
 
     void drawStamina(UIRenderer& ui, const Player& player, float x, float y) {

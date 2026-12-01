@@ -52,8 +52,14 @@ inline void addStatusOn(Human& h, spell::Status s, float time, float amount) {
     Human::StatusOn x; x.kind = s; x.left = time; x.amount = amount;
     h.statuses.push_back(x);
 }
-inline bool foodEffects(Human& h, const ItemDef& d) {
+inline bool foodEffects(Human& h, const ItemDef& d, uint16_t id = 0, std::string* why = nullptr) {
     if (!d.food()) return false;
+    if (d.meal()) {
+        // a meal goes in a food slot (Human::eatFood)
+        std::string no = h.eatFood(id, d.foodHealth, d.foodStamina, d.foodRegen, d.foodDuration);
+        if (why) *why = no;
+        if (!no.empty()) return false;
+    }
     if (d.foodHeal > 0.0f) addStatusOn(h, spell::Status::Regen, d.foodTime, d.foodHeal / d.foodTime);
     if (!d.foodBuff.empty()) addStatusOn(h, spell::statusFrom(d.foodBuff), d.foodBuffTime, d.foodBuffAmount);
     return true;
