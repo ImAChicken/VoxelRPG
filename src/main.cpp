@@ -104,6 +104,7 @@
 #include "sim/Simulation.h"
 #include "game/DebugView.h"
 #include "render/PropRenderer.h"
+#include "render/AtvModel.h"
 #include "render/RoofRenderer.h"
 #include "render/BoxRenderer.h"
 #include "worldgen/WorldType.h"
@@ -453,6 +454,9 @@ int main() {
     TradeScreen     tradeScreen(window);
     Mp3PlayerView   mp3View;            // the MP3 player in hand (game/MusicPlayer.h)
     int mp3BookChapter = -1;
+    bool rideWasThird = false;          // the camera before getting on an ATV (put back after)
+    int scriptRideFrames = 0;           // (script "atv drive": the ride input held for this many frames)
+    HumanIntent scriptRide;
     std::map<std::string, glm::vec3> restSpots;     // the bonfire or bed you last rested at, per world (this session)            // (script "mp3 book n c": the chapter to play once the book's feed is in)
     float           radioCheckT = 0.0f;
     InventoryScreen inventoryScreen(window);
@@ -537,6 +541,7 @@ int main() {
     // Meshes for woodcutting's logs (by log id), drawn like the
     // world (render/PropRenderer.h)
     std::unordered_map<uint32_t, PropRenderer::Mesh> logMeshes;
+    PropRenderer::Mesh atvBodyMesh, atvWheelMesh;      // the ATV (render/AtvModel.h), shared by every one
     PropRenderer::Mesh ghost;                 // the hammer's piece as it will be (a ghost)
     std::string ghostKey;
     glm::ivec3 ghostLitAt(1 << 30);
@@ -1645,6 +1650,11 @@ int main() {
                 player.swing.cancel();
             in.swing = player.swing.t;
             in.carryAxe = player.holdingAxe() && !player.combatStance;
+            if (player.riding) {                                    // on an ATV: sitting (sim/Atv.h)
+                static const int sitClip = gAnims.find("Sitting_Idle_Loop");
+                in.velocity = glm::vec3(0.0f); in.grounded = true; in.crouching = false; in.sprinting = false;
+                if (sitClip >= 0) { in.activityClip = sitClip; in.activityTime = (float)glfwGetTime(); }
+            }
             // what the right hand shows (items.toml held_model)
             {
                 // what the simulation says is in hand (a spellbook while it casts)
@@ -2001,6 +2011,25 @@ int main() {
             for (auto it = logMeshes.begin(); it != logMeshes.end();)
                 if (!alive.count(it->first)) { it->second.release(); it = logMeshes.erase(it); }
                 else ++it;
+            // ATVs (sim/Atv.h): the body, and its four wheels steered, spun and on their springs
+            if (!here->sim.atvs().empty()) {
+                if (!atvBodyMesh.count) props.buildVoxels(atvBodyMesh, atvmodel::body());
+                if (!atvWheelMesh.count) props.buildVoxels(atvWheelMesh, atvmodel::wheel());
+                for (const auto& a : here->sim.atvs()) {
+                    const glm::mat4 M = a->modelAt(alpha);
+                    props.relight(atvBodyMesh, M, lightAt);
+                    props.draw(atvBodyMesh, M);
+                    const float ax[4] = { Atv::AXLE_X, Atv::AXLE_X, -Atv::AXLE_X, -Atv::AXLE_X }, az[4] = { -Atv::AXLE_Z, Atv::AXLE_Z, -Atv::AXLE_Z, Atv::AXLE_Z };
+                    for (int i = 0; i < 4; i++) {
+                        glm::mat4 W = glm::translate(M, glm::vec3(ax[i], -a->wheelExt[i], az[i]));
+                        if (i < 2) W = glm::rotate(W, -a->steerAngle, glm::vec3(0, 1, 0));
+                        W = glm::rotate(W, -a->wheelSpin, glm::vec3(0, 0, 1));
+                        W = glm::translate(W, glm::vec3(0.0f, 0.0f, -0.5f));
+                        props.relight(atvWheelMesh, W, lightAt);
+                        props.draw(atvWheelMesh, W);
+                    }
+                }
+            }
             for (const auto& d : here->wood->itemDrops()) {         // wood: short lengths of log
                 uint16_t blk = gItems.get(d.item).blockID;
                 if (!blk) continue;
@@ -3012,6 +3041,18 @@ int main() {
                 rod.biteAt = 0.0f;
             }
             std::printf("script: fishreel %s %s\n", name.c_str(), c ? "on" : "(no such fish)");
+        } else if (w == "atv") {                   // atv summon | mount | off | drive <frames> <gas 0|1> <steer> <lean> <hop 0|1> | stat (testing the ATV)
+            std::string a; ls >> a;
+            if (a == "summon") here->sim.summonAtv(player.uuid, player.position, player.facing);
+            else if (a == "mount") { for (const auto& v : here->sim.atvs()) if (v->owner == player.uuid) { player.position = v->seat() - glm::vec3(0, 7, 0); if (here->sim.mountAtv(player, v->id)) { rideWasThird = controller.thirdPersonWanted; controller.thirdPersonWanted = true; camera.setLook(glm::degrees(v->heading), -14.0f); } } }
+            else if (a == "off") { here->sim.dismountAtv(player); controller.thirdPersonWanted = rideWasThird; }
+            else if (a == "drive") { int g = 0, hp = 0; ls >> scriptRideFrames >> g >> scriptRide.rideSteer >> scriptRide.rideLean >> hp; scriptRide.rideGas = g != 0; scriptRide.rideHop = hp != 0; }
+            else if (a == "stat") {
+                for (const auto& v : here->sim.atvs())
+                    std::printf("script: atv %u owner %s rider %s at %.1f %.1f %.1f speed %.1f heading %.2f pitch %.2f roll %.2f health %.0f %s\n", v->id, v->owner == player.uuid ? "me" : "other",
+                                v->rider == player.uuid ? "me" : v->rider ? "other" : "none", v->pos.x, v->pos.y, v->pos.z, v->speed(), v->heading, v->pitch, v->roll, v->health, v->grounded ? "grounded" : "airborne");
+                std::printf("script: atv riding %u, player at %.1f %.1f %.1f\n", player.riding, player.position.x, player.position.y, player.position.z);
+            }
         } else if (w == "die") {                   // die: drop dead where you stand (testing respawns)
             player.health = 0.0f; player.sinceHurt = 0.0f;
         } else if (w == "rest") {                  // rest: E on the nearest bonfire or bed within 16 voxels (testing: as if aimed at)
@@ -3822,6 +3863,17 @@ int main() {
                     PlayerInteraction::blocksToolbarKeys(dev) || talkingTo != 0 || portals.menuOpen;   // (talking: the hotbar stays put)
                 controller.wheelBlocked = buildCam.on;
                 controller.readInput(player, camera, dt);
+                if (scriptRideFrames > 0 && player.riding) {
+                    scriptRideFrames--;
+                    controller.intent.rideGas = scriptRide.rideGas; controller.intent.rideSteer = scriptRide.rideSteer;
+                    controller.intent.rideLean = scriptRide.rideLean; controller.intent.rideHop = scriptRide.rideHop;
+                }
+                // riding: the camera swings round behind the ATV (look about freely; it drifts back)
+                if (player.riding)
+                    if (Atv* ra = here->sim.atvById(player.riding)) {
+                        float want = glm::degrees(ra->heading), d = std::fmod(want - camera.yaw + 540.0f, 360.0f) - 180.0f;
+                        if (std::fabs(ra->speed()) > 8.0f) camera.setLook(camera.yaw + d * (1.0f - std::exp(-2.2f * dt)), camera.pitch);
+                    }
                 // the build camera: on / off (B, the hammer in the Build tab);
                 // while on, the keys move it and the body stands still
                 {
@@ -3987,7 +4039,10 @@ int main() {
                     for (const auto& w : portals.wanted(*here, player.position))
                         if (GameSession* s = worlds.open(w.world, portals.realm.dev)) {
                             glm::vec3 at = w.point;
-                            if (w.entry) { if (const dungeon::Run* r = s->dungeon(); r && r->hasEntryGate()) at = r->entryGate().arrival(); }
+                            if (w.entry) {
+                                if (const dungeon::Run* r = s->dungeon(); r && r->hasEntryGate()) at = r->entryGate().arrival();
+                                else if (Gate tg; portals.tripGate(*s, tg)) at = tg.arrival();        // (a trip world: its gate home)
+                            }
                             worlds.watch(s->name(), at);
                         }
                 // the world's village sites, built when a player first comes near
@@ -4210,6 +4265,19 @@ int main() {
                     case SimEvent::Kind::Respawned:
                         if (e.b == player.uuid) controller.snap(player);
                         break;
+                    case SimEvent::Kind::AtvSummoned:                       // the Spectral ATV: out of a burst of ghost light
+                        gParticles.burst("spell_arcane_hit", e.at, glm::vec3(0, 1, 0), 1.0f, 2.5f, 1.0f);
+                        gParticles.burst("spell_arcane_cast", e.at + glm::vec3(0, 4, 0), glm::vec3(0, 1, 0), 1.0f, 2.0f, 1.0f);
+                        break;
+                    case SimEvent::Kind::AtvWrecked:
+                        gParticles.burst("impact_flash", e.at, glm::vec3(0, 1, 0), 1.0f, 2.0f, 1.0f);
+                        gParticles.burst("death_dust", e.at, glm::vec3(0, 1, 0), 1.0f, 3.0f, 1.0f);
+                        if (e.a == player.uuid) say("Your ATV is wrecked. Cast Spectral ATV for a new one.");
+                        break;
+                    case SimEvent::Kind::AtvThrown:
+                        if (e.b == player.uuid) { controller.thirdPersonWanted = rideWasThird; controller.snap(player); say("Thrown off!"); }
+                        gParticles.burst("land_dust", e.at, glm::vec3(0, 1, 0), 1.0f, 1.5f, 1.0f);
+                        break;
                     case SimEvent::Kind::EncounterStarted:
                     case SimEvent::Kind::EncounterMerged:
                         if (auto* en = here->sim.encounters().byId(e.encounter); en && en->has(en->players, player.uuid)) {
@@ -4360,6 +4428,17 @@ int main() {
                     return best;
                 };
 
+                // An ATV you could get on (sim/Atv.h): nobody on it, its seat in reach
+                auto atvInReach = [&]() -> Atv* {
+                    Atv* best = nullptr; float bestD = Simulation::MOUNT_REACH;
+                    for (const auto& a : here->sim.atvs()) {
+                        if (a->rider) continue;
+                        const float d = glm::length(a->seat() - player.position);
+                        if (d < bestD) { bestD = d; best = a.get(); }
+                    }
+                    return best;
+                };
+
                 // E: search the body in front of you, or talk to the
                 // NPC in front of you (it waits in its 'unavailable'
                 // state until you leave)
@@ -4367,6 +4446,18 @@ int main() {
                 if (gInput.isPressed(InputAction::Interact)) {
                     if (talkingTo) { here->sim.closeMenu(talkingTo); }
                     else if (portals.menuOpen) { portals.menuOpen = false; }
+                    else if (!remote && player.riding) {                 // off the ATV
+                        here->sim.dismountAtv(player);
+                        controller.thirdPersonWanted = rideWasThird;
+                        controller.snap(player);
+                    }
+                    else if (Atv* atv = remote ? nullptr : atvInReach(); atv && rules.hasBody && !player.dead()) {   // on it
+                        if (here->sim.mountAtv(player, atv->id)) {
+                            rideWasThird = controller.thirdPersonWanted;
+                            controller.thirdPersonWanted = true;
+                            camera.setLook(glm::degrees(atv->heading), -14.0f);
+                        }
+                    }
                     else if (fadePhase == 0 && portals.interact(*here, player, camera.front)) {
                         talkSel = 0;
                         talkPadPrev = gInput.padNow();
@@ -4534,6 +4625,8 @@ int main() {
                         if (Npc* body = bodyInView()) hands.aimLabel = body->name + (body->pack.mayHoldItems() ? "   {interact}: search" : "   searched - empty");
                     if (hands.aimLabel.empty() && !talkingTo && !portals.menuOpen && portals.gateInReach(*here, player, camera.front))
                         hands.aimLabel = "Portal   {interact}: use";
+                    if (hands.aimLabel.empty() && !talkingTo && !player.riding && !remote && atvInReach())
+                        hands.aimLabel = "ATV   {interact}: ride";
                     // the grapple's prompt goes under its frame on the target (Hud::drawGrappleMark)
                     hud.grappleLabel = grappleButton.empty() || talkingTo || !grappleAim.ok || player.grapple.active() ? std::string()
                                      : grappleAim.on ? grappleButton + ": grapple (lunge)" : grappleButton + ": grapple   hold: swing";

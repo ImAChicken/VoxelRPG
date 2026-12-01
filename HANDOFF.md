@@ -46,6 +46,8 @@ notes are in docs/handoff-history.md.
   ValleyGenerator::gateSite). A trade menu (traders.toml, game/Trade.h, ui/TradeScreen.h) opens from a trade chest
   (structure trade_chest; one by the starter fish market). The MP3 player, internet radio and the radio structure are
   built (game/MusicPlayer.h, ui/Mp3PlayerView.h, audio/MusicStream.cpp, radio_stations.toml). The River Valley's
+  ATV (steps 1-3 of 8: driving, riding, the Spectral ATV spell) is built (sim/Atv.h, Simulation atvs, render/AtvModel.h,
+  main.cpp mount / camera / draw; ROADMAP "The ATV" for what's next). The trip gate is seamless now (untested in game). The
   climb is built (2026-12-01: tiers, fish by tier, bonfires, camps, 2 hours, erosion; ValleyGenerator sites,
   GameSession::tickValley, ValleyChart erode); Eddie to try it. The music has audiobooks on
   shelves (audiobooks.toml, LibriVox feeds) and https (audio/Net.cpp: WinHTTP / OpenSSL): needs a CMake re-configure

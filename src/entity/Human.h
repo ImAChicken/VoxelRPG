@@ -67,6 +67,13 @@ struct HumanIntent {
     uint64_t  grappleOn   = 0;         // a body's id (0: the block at grappleAt)
     bool      grappleSwing = true;     // that body can be swung from (a flyer's grapple point). Not sent: the server works it out
 
+    // Riding an ATV (sim/Atv.h): the stick's sideways for steering and
+    // forward / back for leaning (back with gas: reverse; back alone:
+    // brake; in the air: nose up / down), gas (A / W) and the hop (held:
+    // LB / Space). Only read while riding
+    float rideSteer = 0.0f, rideLean = 0.0f;
+    bool  rideGas = false, rideHop = false;
+
     void clearOneShots() { jump = false; dodge = false; attackLight = false; attackHeavy = false; useItem = 0; special = nullptr; grapple = false; }
 };
 

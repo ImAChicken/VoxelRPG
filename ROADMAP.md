@@ -199,6 +199,21 @@ the trailhead at the gate where you arrive, a portal home at the lake.
 - Landmarks from the lab: a ruined bridge, a watchtower on a bench, a fishing lodge at the lake (once we have them).
 - Waterfalls as places: a pool at the foot, a ledge path up the side.
 
+## The ATV (Eddie, 2026-12-01; steps 1-3 built, CHANGELOG)
+Our own ATV with the feel of ATV Offroad Fury 2 (not its code or models: Sony's). Decided: summoned by the
+Spectral ATV spell (a starter item for now; shops later); wrecked at 0 health, always summoned at full health;
+left stick steers, A gas, stick back + A reverse, LB hop; Elden Ring-style weapons from the saddle; one
+trick / emote button; hold D-pad up for the MP3 player's menu (then the full D-pad as normal).
+Next, in order:
+4. The voxel model polished (dust trail, a spectral shimmer when it appears, suspension visibly working).
+5. Mounted combat: RB / RT swing to the side you steer to, speed adds to the hit; spells and items from X / Y / B
+   and the off hand; ramming hurts.
+6. The trick / emote button (L3): a trick in the air (cycling a set: superman, heel clicker, can-can, no-hander),
+   scored on landing, lost in a crash; a wheelie or emote on the ground.
+7. The MP3 player while riding (hold D-pad up: the menu, the full D-pad); the ATV as a speaker (pair it like the radio).
+8. Multiplayer: the ATV through the server; others hear its internet station by streaming it themselves.
+Open: an ATV item / shop, fuel (no), damage numbers, flipping it back over without the spell.
+
 ## Eddie's list (2026-11-28 / 29): animations, combos, fishing, tools, the build HUD
 Talked through with Claude on 2026-11-28 and 29. In order of priority (Eddie, 2026-11-29:
 build mode after fishing, "I want a working mini game in the game"):

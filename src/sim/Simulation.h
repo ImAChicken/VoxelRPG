@@ -12,6 +12,7 @@
 #include "../physics/IPhysics.h"
 #include "../game/Grapple.h"
 #include "SpellSystem.h"
+#include "Atv.h"
 #include "../world/Woodcutting.h"
 #include "../world/PortalLinks.h"
 #include "../chunk/ChunkManager.h"
@@ -63,6 +64,9 @@ struct SimEvent {
         Quake,              // a: who slammed; at (where the shockwave starts), dir (its way), amount (its range)
         PortalCrossed,      // b: who went through a portal; at (where they came out)
         Spell,              // spell: its index (gSpells.at), stage (SpellSystem::Stage); at, dir; a: its caster, b: a body it reached
+        AtvSummoned,        // a: whose, count: its id; at (where it appeared)
+        AtvWrecked,         // a: whose, count: its id; at, dir (its way)
+        AtvThrown,          // b: the rider thrown off; at
     };
     uint32_t   encounter = 0;
     Kind       kind = Kind::Hit;
@@ -273,6 +277,7 @@ public:
         landings.push_back(l);
     }
     void spellSummon(const std::string& type, glm::vec3 at, glm::vec3 facing, uint64_t summoner, float life) override {
+        if (type == "atv") { summonAtv(summoner, at, facing); return; }   // the Spectral ATV (sim/Atv.h)
         Npc* n = npcList.spawn(type, at, facing);
         if (!n) return;
         n->summoner = summoner;
@@ -385,6 +390,50 @@ public:
     // given a list this tick step once with setIntent's intent.
     void setInputs(EntityId player, std::vector<HumanIntent> list) { queued[player] = std::move(list); }
 
+    // ── ATVs (sim/Atv.h) ──────────────────────────────────
+    // One per player: the Spectral ATV spell calls yours (summon = "atv"
+    // in spells.toml): a new one at full health beside you, and the old
+    // one (wherever it was) gone. E (Interact) by one gets on or off.
+    // Not saved: call it again in a new world.
+    const std::vector<std::unique_ptr<Atv>>& atvs() const { return atvList; }
+    Atv* atvById(uint32_t id) { for (auto& a : atvList) if (a->id == id) return a.get(); return nullptr; }
+    Atv* atvOf(uint64_t owner) { for (auto& a : atvList) if (a->owner == owner) return a.get(); return nullptr; }
+    Atv* summonAtv(uint64_t owner, glm::vec3 at, glm::vec3 facing) {
+        if (Atv* old = atvOf(owner)) removeAtv(old->id, false);
+        auto a = std::make_unique<Atv>();
+        a->id = nextAtv++;
+        a->owner = owner;
+        const float hd = glm::length(glm::vec2(facing.x, facing.z)) > 0.01f ? std::atan2(facing.z, facing.x) : 0.0f;
+        glm::vec3 feet = at + glm::vec3(facing.x, 0.0f, facing.z) * 6.0f;     // (clear of the caster: it's 18 long)
+        if (physics) { glm::vec3 spot; if (physics->findStandingSpot(feet.x, feet.z, 6.0f, Atv::HEIGHT, spot)) feet = spot; }
+        a->place(feet, hd);
+        SimEvent e; e.kind = SimEvent::Kind::AtvSummoned; e.a = owner; e.count = (int)a->id; e.at = a->pos; events.push_back(e);
+        atvList.push_back(std::move(a));
+        return atvList.back().get();
+    }
+    // On (within reach of its seat, nobody on it) / off (beside it)
+    bool mountAtv(Player& p, uint32_t id) {
+        Atv* a = atvById(id);
+        if (!a || a->rider || p.riding || p.dead()) return false;
+        if (glm::length(a->seat() - p.position) > MOUNT_REACH) return false;
+        a->rider = p.uuid; p.riding = a->id;
+        p.velocity = glm::vec3(0.0f);
+        return true;
+    }
+    void dismountAtv(Player& p, glm::vec3 fling = glm::vec3(0.0f)) {
+        Atv* a = atvById(p.riding);
+        p.riding = 0;
+        if (!a) return;
+        a->rider = 0;
+        glm::vec3 side = a->pos + a->right() * -(Atv::WIDTH * 0.5f + 3.0f), spot;
+        if (physics && glm::length(fling) < 1.0f && physics->findStandingSpot(side.x, side.z, Human::RADIUS, Human::STAND_HEIGHT, spot)) p.position = spot;
+        else p.position = a->seat() + glm::vec3(0.0f, 2.0f, 0.0f);
+        p.velocity = fling;
+        p.resetMotion();
+        if (glm::length(fling) > 1.0f) p.velocity = fling;
+    }
+    static constexpr float MOUNT_REACH = 16.0f;
+
     // ── One fixed tick ────────────────────────────────────
     void step(float dt) {
         if (!physics) return;
@@ -403,6 +452,7 @@ public:
             p.refreshWeapon();
             p.refreshGrapple();
             followGrapple(p);
+            if (p.riding) { rideTick(p, dt); continue; }
             auto q = queued.find(p.uuid);
             // an item used must be one it carries; a grapple thrown must be
             // one it carries, at something it may catch on
@@ -422,6 +472,14 @@ public:
             physics->moveHuman(p, in, dt);
             physics->stepRagdoll(p, dt);
             in.clearOneShots();
+        }
+
+        // ATVs nobody's on roll on by themselves; wrecks go
+        for (auto& a : atvList) if (!a->rider) a->step(AtvInput(), dt, atvWorld());
+        for (size_t i = 0; i < atvList.size();) {
+            Atv& a = *atvList[i];
+            if (a.wrecked()) removeAtv(a.id, true);
+            else i++;
         }
 
         // NPCs: they hear the noises made last tick
@@ -1675,6 +1733,51 @@ private:
         SimEvent e; e.kind = SimEvent::Kind::Respawned; e.b = p.uuid;
         events.push_back(e);
     }
+
+    // One tick of a player riding: their stick drives it, they sit on it
+    void rideTick(Player& p, float dt) {
+        Atv* a = atvById(p.riding);
+        if (!a || p.dead()) { dismountAtv(p); return; }
+        HumanIntent& in = intents[p.uuid];
+        queued.erase(p.uuid);
+        AtvInput ai;
+        ai.steer = in.rideSteer; ai.lean = in.rideLean; ai.gas = in.rideGas; ai.hop = in.rideHop;
+        a->step(ai, dt, atvWorld());
+        in.clearOneShots();
+        // the rider: on the seat, going its way
+        p.position = a->seat() - glm::vec3(0.0f, SEAT_SINK, 0.0f);
+        p.velocity = a->vel;
+        p.facing = a->forward();
+        if (a->throwRider || a->wrecked()) {
+            a->throwRider = false;
+            const glm::vec3 fling = a->vel * 0.7f + glm::vec3(0.0f, 22.0f, 0.0f);
+            dismountAtv(p, fling);
+            p.hit(p.bodyPoint(0.6f), fling * p.mass * 0.6f);       // thrown: limp for a moment
+            SimEvent e; e.kind = SimEvent::Kind::AtvThrown; e.b = p.uuid; e.at = p.position; events.push_back(e);
+        }
+    }
+    static constexpr float SEAT_SINK = 7.0f;   // the rider's feet below the seat (sitting)
+    Atv::World atvWorld() {
+        Atv::World w;
+        w.solid = [this](int x, int y, int z) { return physics && physics->solidAt(x, y, z); };
+        w.water = [this](int x, int y, int z) { return physics && physics->blockAt(x, y, z) == BLOCK_WATER; };
+        return w;
+    }
+    void removeAtv(uint32_t id, bool wreck) {
+        for (size_t i = 0; i < atvList.size(); i++) {
+            if (atvList[i]->id != id) continue;
+            Atv& a = *atvList[i];
+            if (a.rider) if (Player* r = findPlayer(a.rider)) {
+                const glm::vec3 fling = wreck ? a.vel * 0.6f + glm::vec3(0.0f, 18.0f, 0.0f) : glm::vec3(0.0f);
+                dismountAtv(*r, fling);
+            }
+            if (wreck) { SimEvent e; e.kind = SimEvent::Kind::AtvWrecked; e.a = a.owner; e.count = (int)a.id; e.at = a.pos; e.dir = a.vel; events.push_back(e); }
+            atvList.erase(atvList.begin() + (long)i);
+            return;
+        }
+    }
+    std::vector<std::unique_ptr<Atv>> atvList;
+    uint32_t nextAtv = 1;
 
     // Falling out of this world kills instead of being set back on
     // the ground (the sky world; GameSession sets it from the generator)

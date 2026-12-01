@@ -133,6 +133,26 @@ public:
         }
 
         intent.move   = forward * ahead + right * side;
+        // Riding an ATV (sim/Atv.h; Eddie, 2026-12-01): the stick steers
+        // (sideways) and leans (forward / back), A is the gas (back + A:
+        // reverse; back alone: brake), LB hops (held: load it). Keys: W
+        // gas, S back (brake; with W: reverse), A / D steer, Space hops
+        intent.rideSteer = 0.0f; intent.rideLean = 0.0f; intent.rideGas = false; intent.rideHop = false;
+        if (player.riding) {
+            const bool onPad = gInput.padConnected();
+            const auto& pn = gInput.padNow();
+            float steer = 0.0f, lean = 0.0f;
+            if (gInput.isHeld(InputAction::StrafeRight)) steer += 1.0f;
+            if (gInput.isHeld(InputAction::StrafeLeft))  steer -= 1.0f;
+            if (gInput.isHeld(InputAction::MoveBackward)) lean -= 1.0f;
+            if (gInput.isHeld(InputAction::MoveForward) && lean == 0.0f) lean = 1.0f;   // (in the air: nose down)
+            if (onPad && glm::length(stick) > 0.15f) { steer = stick.x; lean = stick.y; }
+            intent.rideSteer = std::clamp(steer, -1.0f, 1.0f);
+            intent.rideLean = std::clamp(lean, -1.0f, 1.0f);
+            intent.rideGas = gInput.isHeld(InputAction::MoveForward) || (onPad && pn.down[pad::A]);
+            intent.rideHop = (gInput.isHeld(InputAction::Jump) && !(onPad && pn.down[pad::A])) || (onPad && pn.down[pad::LB]);
+            intent.move = glm::vec2(0.0f);
+        }
         // L3 (crouch) is a toggle on the controller; the key is held
         bool l3 = gInput.padConnected() && gInput.padNow().down[pad::L3];
         if (l3 && !padCrouchWas) padCrouch = !padCrouch;
@@ -258,7 +278,7 @@ public:
         // The pivot sits a little above the head, so the
         // body is framed below the middle of the screen —
         // but never up inside a low ceiling
-        float raise = THIRD_PERSON_RAISE;
+        float raise = THIRD_PERSON_RAISE + (player.riding ? RIDE_RAISE : 0.0f);   // (an ATV: up over it)
         if (physics) {
             RaycastResult roof = physics->raycast(
                 eyes, glm::vec3(0.0f, 1.0f, 0.0f), raise);
@@ -266,13 +286,14 @@ public:
                 raise = std::max(0.0f, roof.distance - 0.5f);
         }
         glm::vec3 pivot = eyes + glm::vec3(0.0f, raise, 0.0f);
-        float back = THIRD_PERSON_DISTANCE;
+        float back = THIRD_PERSON_DISTANCE + (player.riding ? RIDE_BACK : 0.0f);   // (an ATV: further back)
+        const float far = back;
 
         // Something solid between the player and the camera?
         // Pull the camera in front of it.
         if (physics) {
             RaycastResult hit = physics->raycast(
-                pivot, -camera.front, THIRD_PERSON_DISTANCE);
+                pivot, -camera.front, far);
             if (hit.hit)
                 back = std::max(THIRD_PERSON_MIN,
                                 hit.distance - 1.0f);
@@ -315,6 +336,8 @@ private:
     float     prevEye      = Human::eyeStand;
     float     stepOffset   = 0.0f;
     float     cameraBack   = 0.0f;   // current third-person distance
+    static constexpr float RIDE_BACK = 18.0f;     // further back while riding an ATV
+    static constexpr float RIDE_RAISE = 7.0f;     // … and higher
 
     bool  padCrouch = false, padCrouchWas = false;   // L3 toggles sneaking
     bool  rollArmed = false;   // a press is waiting to become a tap

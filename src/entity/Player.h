@@ -26,6 +26,7 @@ public:
     // (game/PlayerInteraction.h): saved, so you come back there
     // after dying. Off: the world's own spawn
     bool      spawnChosen = false;
+    uint32_t  riding = 0;                      // the ATV it's on (sim/Atv.h; 0: on foot). Not saved
     void chooseSpawn(glm::vec3 at) { spawnPoint = at; spawnChosen = true; }
     // the player's bank (game/Market.h): no limit, kept in the player
     // file, opened at any bank chest

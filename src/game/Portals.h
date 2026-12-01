@@ -104,6 +104,7 @@ public:
             s.editor->submit(std::move(b));
             return;
         }
+        if (seamlessInstance) return;                               // (through it as a portal: syncGates)
         if (!g.isOpen(*s.world)) {
             EditBatch b; b.source = EditSource::Script; b.label = "portal opens"; b.undoable = false;
             g.setOpen(b, *s.world, true);
@@ -261,7 +262,16 @@ public:
         const dungeon::Run* run = I && I->world ? I->dungeon() : nullptr;
         Gate mg = mainGate();
         bool mainUp = M && M->world && realm.hasGate && realm.gateBuilt && mg.loaded(*M->world) && mg.isBuilt(*M->world);
-        bool entryUp = run && run->hasEntryGate() && run->entryGate().loaded(*I->world) && run->entryGate().isBuilt(*I->world);
+        // the far gate: a dungeon's entry gate, or a trip world's gate home (the River Valley's)
+        Gate tg;
+        const bool trip = !run && I && I->world && tripGate(*I, tg);
+        const Gate* ig = run && run->hasEntryGate() ? &run->entryGate() : trip ? &tg : nullptr;
+        if (trip && I->editor && tg.loaded(*I->world) && !tg.isBuilt(*I->world)) {   // (built while it's only watched, so it can open through)
+            EditBatch b; b.source = EditSource::Script; b.label = "portal gate home"; b.undoable = false;
+            tg.build(b, *I->world, false);
+            I->editor->submit(std::move(b));
+        }
+        bool entryUp = ig && ig->loaded(*I->world) && ig->isBuilt(*I->world);
         bool both = mainUp && entryUp;
         auto link = [&](GameSession& s, const std::string& kind, const Gate& near, const Gate& far, const std::string& farWorld) {
             PortalEnd a = near.end(), b = far.end();
@@ -280,11 +290,11 @@ public:
         };
         seamlessMain = both;
         seamlessInstance = both;
-        if (M && M->world) { if (both) { link(*M, "gate", mg, run->entryGate(), I->name()); shut(*M, mg); } else M->portals.removeKind("gate"); }
+        if (M && M->world) { if (both) { link(*M, "gate", mg, *ig, I->name()); shut(*M, mg); } else M->portals.removeKind("gate"); }
         if (I && I->world) {
             if (both) {
-                link(*I, "gate", run->entryGate(), mg, M->name()); shut(*I, run->entryGate());
-                if (run->exitOpen() && run->exitGateRef().loaded(*I->world) && run->exitGateRef().isBuilt(*I->world)) {
+                link(*I, "gate", *ig, mg, M->name()); shut(*I, *ig);
+                if (run && run->exitOpen() && run->exitGateRef().loaded(*I->world) && run->exitGateRef().isBuilt(*I->world)) {
                     link(*I, "exit", run->exitGateRef(), mg, M->name()); shut(*I, run->exitGateRef());
                 }
             } else { I->portals.removeKind("gate"); I->portals.removeKind("exit"); }

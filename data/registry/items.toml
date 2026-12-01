@@ -606,6 +606,16 @@ weight = 0.6
 color = [0.75, 0.50, 1.00]
 
 [[item]]
+id = 1415
+name = "book_spectral_atv"
+display = "Spectral ATV Spellbook"
+categories = ["spellbook"]
+spell = "spectral_atv"
+held_model = "spellbook_arcane"
+weight = 0.6
+color = [0.55, 0.85, 1.00]
+
+[[item]]
 id = 1410
 name = "book_mending"
 display = "Mending Light Spellbook"

@@ -310,6 +310,26 @@ cost = { stamina = 15, cooldown = 3 }
 effects = [ { kind = "blink", amount = 30 } ]
 look = { color = [0.8, 0.5, 1.0] }
 
+# Your ATV, out of a burst of ghost light (sim/Atv.h; Eddie, 2026-12-01:
+# "a spectral atv spell"): summon = "atv" calls the caster's own, always
+# at full health; the one it had (wherever it was) is gone. On the
+# ground only (not while falling or swimming)
+[[spell]]
+id = "spectral_atv"
+name = "Spectral ATV"
+school = "arcane"
+delivery = "summon"
+use = "cast"
+anim = "place"
+when = ["ground"]
+tags = ["arcane", "summon", "mount"]
+cost = { stamina = 10, cooldown = 5 }
+cast_time = 0.45
+recover = 0.25
+summon = "atv"
+count = 1
+look = { color = [0.55, 0.85, 1.0] }
+
 # ── Nature (the sky world's fungal magic) ─────────────────
 [[spell]]
 id = "mending"
