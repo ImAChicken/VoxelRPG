@@ -17,6 +17,7 @@
 //                in Now Playing: the next / previous station or song)
 //   right        choose (in Now Playing: play / stop)
 //   left         back; at the top menu: put it away
+// Drawn as a D-pad, each arm labelled with what it does on this screen.
 // The menus:
 //   Now Playing  what's on, the song (from the station), its state
 //   Stations     radio_stations.toml's stations
@@ -75,8 +76,9 @@ public:
         if (!open) return;
         t += dt;
         flashT = std::max(0.0f, flashT - dt);
-        const float W = 330.0f, H = 470.0f;
-        const float x = 30.0f, y = std::max(20.0f, (float)ui.getHeight() * 0.5f - H * 0.5f - 30.0f);
+        const float W = 340.0f, H = 500.0f;
+        // (clear of the health bars at the bottom left)
+        const float x = 30.0f, y = std::max(16.0f, (float)ui.getHeight() * 0.5f - H * 0.5f - 90.0f);
         ui.begin();
         // the body
         static const float BODY[4] = { 232, 234, 238, 250 }, EDGE[4] = { 170, 174, 182, 255 }, SHADOW[4] = { 0, 0, 0, 70 };
@@ -89,39 +91,39 @@ public:
         ui.drawRect(sx - 4, sy - 4, sw + 8, sh + 8, BEZEL);
         ui.drawRect(sx, sy, sw, sh, SCREEN);
         drawScreen(ui, p, sx, sy, sw, sh);
-        // the click wheel
-        const glm::vec2 c(x + W * 0.5f, y + H - 125.0f);
-        static const float WHEEL[4] = { 250, 250, 252, 255 }, RING[4] = { 190, 194, 202, 255 }, HUB[4] = { 214, 217, 224, 255 }, PRESS[4] = { 160, 190, 235, 255 };
-        disc(ui, c, 102.0f, RING);
-        disc(ui, c, 100.0f, WHEEL);
-        if (flashT > 0.0f && flashDir >= 0) {
-            const glm::vec2 o[4] = { { 0, -66 }, { 0, 66 }, { -66, 0 }, { 66, 0 } };
-            disc(ui, c + o[flashDir], 26.0f, PRESS);
+        // the D-pad (Eddie: "a glyph similar to a controller dpad. More
+        // obvious"): a cross, an arrow on each arm, the one pressed lit,
+        // and beside each what it does on this screen
+        const glm::vec2 c(x + W * 0.5f, y + H - 122.0f);
+        static const float PAD[4] = { 58, 60, 68, 255 }, PADEDGE[4] = { 30, 32, 38, 255 }, ARROW[4] = { 222, 226, 234, 255 },
+                           LIT[4] = { 96, 150, 235, 255 }, HUB[4] = { 46, 48, 56, 255 }, WORD[4] = { 70, 74, 86, 255 };
+        const float arm = 30.0f, reach = 74.0f;                   // half an arm's width; centre to an arm's end
+        ui.drawRect(c.x - arm - 2, c.y - reach - 2, arm * 2 + 4, reach * 2 + 4, PADEDGE);
+        ui.drawRect(c.x - reach - 2, c.y - arm - 2, reach * 2 + 4, arm * 2 + 4, PADEDGE);
+        ui.drawRect(c.x - arm, c.y - reach, arm * 2, reach * 2, PAD);
+        ui.drawRect(c.x - reach, c.y - arm, reach * 2, arm * 2, PAD);
+        const glm::vec2 dirs[4] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };   // up, down, left, right
+        for (int d = 0; d < 4; d++) {
+            const glm::vec2 v = dirs[d], side(-v.y, v.x);
+            if (flashT > 0.0f && flashDir == d) {
+                const glm::vec2 lo = c + v * (arm + 2.0f) - glm::abs(side) * (arm - 3.0f);
+                const glm::vec2 hi = c + v * (reach - 3.0f) + glm::abs(side) * (arm - 3.0f);
+                ui.drawRect(std::min(lo.x, hi.x), std::min(lo.y, hi.y), std::fabs(hi.x - lo.x), std::fabs(hi.y - lo.y), LIT);
+            }
+            const glm::vec2 tip = c + v * (reach - 14.0f), base = c + v * (reach - 34.0f);
+            ui.drawTriangle(tip, base + side * 13.0f, base - side * 13.0f, ARROW);
         }
-        disc(ui, c, 38.0f, RING);
-        disc(ui, c, 36.0f, HUB);
-        static const float LABEL[4] = { 120, 124, 134, 255 };
-        label(ui, "MENU", c + glm::vec2(0, -70), LABEL);
-        // the wheel's marks: play / pause below, skip back and on at the sides
-        const glm::vec2 pp = c + glm::vec2(-10, 68), bk = c + glm::vec2(-72, 0), fw = c + glm::vec2(72, 0);
-        ui.drawTriangle(pp + glm::vec2(-6, -8), pp + glm::vec2(-6, 8), pp + glm::vec2(6, 0), LABEL);
-        ui.drawRect(pp.x + 10, pp.y - 8, 4, 16, LABEL);
-        ui.drawRect(pp.x + 17, pp.y - 8, 4, 16, LABEL);
-        for (int k = 0; k < 2; k++) {
-            const float o = k * 10.0f;
-            ui.drawTriangle(bk + glm::vec2(4 - o, -7), bk + glm::vec2(4 - o, 7), bk + glm::vec2(-6 - o, 0), LABEL);
-            ui.drawTriangle(fw + glm::vec2(-4 + o, -7), fw + glm::vec2(-4 + o, 7), fw + glm::vec2(6 + o, 0), LABEL);
-        }
-        ui.drawRect(bk.x - 19, bk.y - 7, 3, 14, LABEL);
-        ui.drawRect(fw.x + 16, fw.y - 7, 3, 14, LABEL);
-        // what the D-pad does, beside it
-        static const float HINT[4] = { 240, 242, 246, 235 }, HINTBG[4] = { 0, 0, 0, 120 };
-        const char* hints[] = { "D-pad", "up / down  move", "right  choose", "left  back" };
-        for (int i = 0; i < 4; i++) {
-            const float hy = y + H - 92 + i * 22;
-            ui.drawRect(x + W + 8, hy - 3, (float)ui.textWidth(hints[i], 2) + 12, 22, HINTBG);
-            ui.drawText(hints[i], x + W + 14, hy, HINT, 2);
-        }
+        disc(ui, c, 18.0f, HUB);
+        // what each way does here
+        const DpadWords w = words();
+        auto word = [&](const std::string& s, float wx, float wy, bool centre) {
+            const float tw = (float)ui.textWidth(s, 2);
+            ui.drawText(s, centre ? wx - tw * 0.5f : wx, wy, WORD, 2);
+        };
+        word(w.up, c.x, c.y - reach - 24, true);
+        word(w.down, c.x, c.y + reach + 8, true);
+        word(w.left, c.x - reach - 8 - (float)ui.textWidth(w.left, 2), c.y - 8, false);
+        word(w.right, c.x + reach + 8, c.y - 8, false);
         ui.end();
     }
 
@@ -131,6 +133,16 @@ private:
     float heldT = 0.0f, t = 0.0f, flashT = 0.0f;
     int flashDir = -1;
 
+    struct DpadWords { std::string up, down, left, right; };
+    DpadWords words() const {
+        switch (screen) {
+        case Screen::Root:       return { "up", "down", "close", "open" };
+        case Screen::NowPlaying: return { "prev", "next", "back", "play" };
+        case Screen::Volume:     return { "louder", "quieter", "back", "" };
+        case Screen::Output:     return { "up", "down", "back", "pick" };
+        default:                 return { "up", "down", "back", "play" };
+        }
+    }
     static const char* rootItem(int i) {
         static const char* R[] = { "Now Playing", "Stations", "My Music", "Volume", "Output" };
         return R[i];

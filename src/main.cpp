@@ -3035,9 +3035,10 @@ int main() {
             std::string mk;
             if (ls >> mk) { if (mk == "off") e.makeupOn = false; else { int g2, b2; ls >> g2 >> b2; e.makeup = glm::u8vec3(std::atoi(mk.c_str()), g2, b2); e.makeupOn = true; } }
             gState = GameState::Character;
-            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);                   // mp3 open | up | down | left | right | url <link> | stat (testing the MP3 player)
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        } else if (w == "mp3") {                   // mp3 open | up | down | left | right | url <link> | stat | look (testing the MP3 player)
             std::string a; ls >> a;
-            if (a == "open") mp3View.show(music::gMusic);
+            if (a == "open") { mp3View.show(music::gMusic); mp3View.input(music::gMusic, 0.0f, false, false, false, false); }
             else if (a == "up" || a == "down" || a == "left" || a == "right") {
                 mp3View.input(music::gMusic, 0.0f, a == "up", a == "down", a == "left", a == "right");
                 mp3View.input(music::gMusic, 0.0f, false, false, false, false);
@@ -3052,8 +3053,9 @@ int main() {
                     camera.setLook(glm::degrees(std::atan2(d.z, d.x)), glm::degrees(std::asin(d.y / glm::length(d))));
                 }
             } else if (a == "stat") {
-                std::printf("script: mp3 %s | %s | %s | out %s\n", music::gMusic.sourceName().c_str(), music::gMusic.title().c_str(),
-                            music::gMusic.status().c_str(), music::gMusic.radio ? music::gMusic.radioName.c_str() : "ears");
+                std::printf("script: mp3 %s | %s | %s | out %s | view %s, held tool %d\n", music::gMusic.sourceName().c_str(), music::gMusic.title().c_str(),
+                            music::gMusic.status().c_str(), music::gMusic.radio ? music::gMusic.radioName.c_str() : "ears",
+                            mp3View.open ? "open" : "shut", (int)player.activeInventory().heldDef().tool);
             }
         } else if (w == "tradetab") {              // tradetab 0|1: the trade menu's Buy / Sell tab (testing)
             int t = 0; ls >> t; tradeScreen.setTab(t);

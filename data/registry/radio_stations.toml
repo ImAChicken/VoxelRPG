@@ -13,14 +13,26 @@
 #           station says so and doesn't play)
 #
 # The game plays what the station sends, the way a web radio player
-# does; it doesn't record or keep any of it. These are SomaFM's
-# (listener-supported internet radio from San Francisco, somafm.com).
+# does; it doesn't record or keep any of it. What ships here: stations
+# that run their own licensed broadcast and publish their stream links
+# for outside players. Most are SomaFM's (listener-supported internet
+# radio from San Francisco: somafm.com, support them there).
+# Your own stations: add them here for yourself; what the game ships
+# stays to stations like these.
 # F6 reloads this file.
 
 [[station]]
 name = "Boot Liquor"
 genre = "Americana roots"
 url = "http://ice1.somafm.com/bootliquor-128-mp3"
+
+# WWOZ 90.7 New Orleans: listener-supported, non-commercial; jazz, blues,
+# Cajun, zydeco, brass bands. Its own streaming help gives this link for
+# outside players (wwoz.org)
+[[station]]
+name = "WWOZ New Orleans"
+genre = "Jazz, blues, Cajun, zydeco"
+url = "http://wwoz-sc.streamguys.com/wwoz-hi.mp3"
 
 [[station]]
 name = "Groove Salad"
@@ -41,3 +53,51 @@ url = "http://ice1.somafm.com/indiepop-128-mp3"
 name = "Drone Zone"
 genre = "Atmospheric ambient"
 url = "http://ice1.somafm.com/dronezone-128-mp3"
+
+[[station]]
+name = "Folk Forward"
+genre = "Indie folk, alt-folk"
+url = "http://ice1.somafm.com/folkfwd-128-mp3"
+
+[[station]]
+name = "Heavyweight Reggae"
+genre = "Reggae, ska, rocksteady"
+url = "http://ice1.somafm.com/reggae-128-mp3"
+
+[[station]]
+name = "Left Coast 70s"
+genre = "Mellow 70s album rock"
+url = "http://ice1.somafm.com/seventies-128-mp3"
+
+[[station]]
+name = "Seven Inch Soul"
+genre = "Vintage soul 45s"
+url = "http://ice1.somafm.com/7soul-128-mp3"
+
+[[station]]
+name = "Tiki Time"
+genre = "Exotica, island lounge"
+url = "http://ice1.somafm.com/tikitime-128-mp3"
+
+# KEXP 90.3 Seattle: listener-supported, offers its streams for outside
+# players (kexp.org/streaming-urls); a .pls playlist, followed to its MP3
+[[station]]
+name = "KEXP Seattle"
+genre = "Eclectic, live sessions"
+url = "http://live-mp3-128.kexp.org/listen.pls"
+
+# Radio Paradise (Eureka, California): listener-supported, publishes its
+# stream links for outside players (radioparadise.com). Its Rock Mix.
+# (It may answer with https only: then the player says so until https
+# streams are supported.)
+[[station]]
+name = "Radio Paradise Rock"
+genre = "Rock mix"
+url = "http://stream.radioparadise.com/rock-192"
+
+# Klassik Radio (Germany): a licensed broadcaster's Games channel,
+# orchestral video game music
+[[station]]
+name = "Klassik Radio Games"
+genre = "Orchestral game music"
+url = "http://stream.klassikradio.de/games/mp3-192/www.klassikradio.de/"
