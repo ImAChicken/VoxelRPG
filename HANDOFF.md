@@ -92,7 +92,10 @@ notes are in docs/handoff-history.md.
   colour grading, painted ground textures (needs art). Then plants lit by the slope (smooth::groundCode on the plant's
   first corner). Then the water's shape (Mesher.h waterLevel / waterCorner / emitShore, SmoothMesher onShore).
   Then toon water (Settings > Water look) and lighter leaf cards (CARD_RANGE, flat core). Merged the valley agent's
-  canyon-gorges zip (its docs merged by hand). Next: grass (ROADMAP step 8), tree LOD past the cards, round trunks,
+  canyon-gorges zip (its docs merged by hand). Then the crowns' soft middles (render/CrownMesher.h, shaders/crown.*)
+  and card groups. Eddie's F3 on his laptop: shadows 13-21 ms, world 9-14, far land 5.5, water 1-3.5; frame 57-65 ms
+  (CPU-bound too). Next: the shadow savings (far map every few frames, the blobs in it), card density by distance,
+  the blob as the far trees' look; then grass (ROADMAP step 8), tree LOD past the cards, round trunks,
   falls. Eddie's laptop drags with
   everything on: profile (F3 shows GPU time per pass, "shadows" among them) before more. Touches render/Mesher.h,
   render/SmoothMesher.h, render/ChunkMesh.h, renderer/OpenGLRenderer.h, shaders/smooth.* / fog.glsl / chunk.frag,

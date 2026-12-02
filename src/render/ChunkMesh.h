@@ -43,6 +43,9 @@ public:
     void upload(const ChunkMeshData& data) {
         uploadSmooth(data.smooth);
         uploadCards(data.cards);
+        for (int g = 0; g <= leafcards::GROUPS; g++) cardStart[g] = (GLint)data.cardStart[g];
+        if (cardStart[leafcards::GROUPS] != cardCount) { for (int g = 0; g < leafcards::GROUPS; g++) cardStart[g] = 0; cardStart[leafcards::GROUPS] = cardCount; }
+        uploadCrown(data.crown);
         opaqueCount = (GLsizei)data.opaqueCount;
         for (int f = 0; f < 7; f++) faceStart[f] = (GLint)data.faceStart[f];
         if (faceStart[6] != opaqueCount) { for (int f = 0; f < 6; f++) faceStart[f] = 0; faceStart[6] = opaqueCount; }   // (no ranges: all one)
@@ -144,10 +147,29 @@ public:
     bool hasSmooth() const { return smoothCount > 0; }
     // the leaf cards (render/LeafCards.h)
     bool hasCards() const { return cardCount > 0; }
-    void drawCards() const {
+    // 'cam': the camera from the section's corner; the groups of cards facing
+    // out the far side of their crowns from it are skipped (behind the blobs)
+    void drawCards(glm::vec3 cam = glm::vec3(64.0f)) const {
         if (cvao == 0 || cardCount == 0) return;
+        const float S = 128.0f;
+        const bool see[leafcards::GROUPS] = { cam.y > 0.0f, cam.y < S, cam.z > 0.0f, cam.z < S, cam.x < S, cam.x > 0.0f, true };
+        GLint first[leafcards::GROUPS]; GLsizei count[leafcards::GROUPS]; int n = 0;
+        for (int g = 0; g < leafcards::GROUPS; g++) {
+            const GLsizei c = cardStart[g + 1] - cardStart[g];
+            if (!see[g] || c <= 0) continue;
+            if (n > 0 && first[n - 1] + count[n - 1] == cardStart[g]) count[n - 1] += c;
+            else { first[n] = cardStart[g]; count[n] = c; n++; }
+        }
+        if (n == 0) return;
         glBindVertexArray(cvao);
-        glDrawArrays(GL_TRIANGLES, 0, cardCount);
+        glMultiDrawArrays(GL_TRIANGLES, first, count, n);
+    }
+    // the crowns' soft middles (render/CrownMesher.h)
+    bool hasCrown() const { return crownCount > 0; }
+    void drawCrown() const {
+        if (kvao == 0 || crownCount == 0) return;
+        glBindVertexArray(kvao);
+        glDrawElements(GL_TRIANGLES, crownCount, GL_UNSIGNED_INT, nullptr);
     }
     GLsizei smoothIndices() const { return smoothCount; }
     const uint8_t (&smoothSlots() const)[8][4] { return slots; }
@@ -157,10 +179,10 @@ public:
         glDrawElements(GL_TRIANGLES, smoothCount, smoothType, nullptr);
     }
 
-    bool    isEmpty()     const { return opaqueCount + cutoutCount + paneCount + waterCount + smoothCount + cardCount == 0; }
+    bool    isEmpty()     const { return opaqueCount + cutoutCount + paneCount + waterCount + smoothCount + cardCount + crownCount == 0; }
     bool    hasCutout()   const { return cutoutCount > 0; }
     bool    hasPanes()    const { return paneCount > 0; }
-    GLsizei vertexCount() const { return opaqueCount + cutoutCount + paneCount + waterCount + smoothCount + cardCount; }
+    GLsizei vertexCount() const { return opaqueCount + cutoutCount + paneCount + waterCount + smoothCount + cardCount + crownCount; }
     GLsizei opaqueVertices() const { return opaqueCount; }
 
 private:
@@ -179,6 +201,33 @@ private:
 
     GLuint  cvao = 0, cvbo = 0;
     GLsizei cardCount = 0;
+    GLint   cardStart[leafcards::GROUPS + 1] = {};
+    GLuint  kvao = 0, kvbo = 0, kebo = 0;
+    GLsizei crownCount = 0;
+    void uploadCrown(const crown::Mesh& m) {
+        crownCount = (GLsizei)m.idx.size();
+        if (m.idx.empty()) { releaseCrown(); return; }
+        if (kvao == 0) { glGenVertexArrays(1, &kvao); glGenBuffers(1, &kvbo); glGenBuffers(1, &kebo); }
+        glBindVertexArray(kvao);
+        glBindBuffer(GL_ARRAY_BUFFER, kvbo);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(m.verts.size() * sizeof(crown::Vertex)), m.verts.data(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, kebo);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(m.idx.size() * sizeof(uint32_t)), m.idx.data(), GL_STATIC_DRAW);
+        const GLsizei st = sizeof(crown::Vertex);
+        glVertexAttribIPointer(0, 3, GL_UNSIGNED_SHORT, st, (void*)offsetof(crown::Vertex, x));
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(1, 3, GL_BYTE, GL_TRUE, st, (void*)offsetof(crown::Vertex, nx));
+        glEnableVertexAttribArray(1);
+        glVertexAttribIPointer(2, 2, GL_UNSIGNED_BYTE, st, (void*)offsetof(crown::Vertex, tileX));
+        glEnableVertexAttribArray(2);
+        glBindVertexArray(0);
+    }
+    void releaseCrown() {
+        if (kvao) { glDeleteVertexArrays(1, &kvao); kvao = 0; }
+        if (kvbo) { glDeleteBuffers(1, &kvbo); kvbo = 0; }
+        if (kebo) { glDeleteBuffers(1, &kebo); kebo = 0; }
+        crownCount = 0;
+    }
     void uploadCards(const std::vector<leafcards::Vertex>& v) {
         cardCount = (GLsizei)v.size();
         if (v.empty()) { releaseCards(); return; }
@@ -204,7 +253,10 @@ private:
     }
     void takeCards(ChunkMesh& o) {
         cvao = o.cvao; cvbo = o.cvbo; cardCount = o.cardCount;
+        std::copy(o.cardStart, o.cardStart + leafcards::GROUPS + 1, cardStart);
         o.cvao = 0; o.cvbo = 0; o.cardCount = 0;
+        kvao = o.kvao; kvbo = o.kvbo; kebo = o.kebo; crownCount = o.crownCount;
+        o.kvao = 0; o.kvbo = 0; o.kebo = 0; o.crownCount = 0;
     }
 
     void takeSmooth(ChunkMesh& o) {
@@ -256,5 +308,5 @@ private:
         if (vao) { glDeleteVertexArrays(1, &vao); vao = 0; }
         if (vbo) { glDeleteBuffers(1, &vbo);      vbo = 0; }
     }
-    void releaseBuffers() { releaseCubeBuffers(); releaseSmooth(); releaseCards(); }
+    void releaseBuffers() { releaseCubeBuffers(); releaseSmooth(); releaseCards(); releaseCrown(); }
 };

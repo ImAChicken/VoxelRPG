@@ -58,6 +58,14 @@ public:
             loadCardTexture("data/textures/leaf_cards.png");
         }
 
+        // the crowns' soft middles under the cards (render/CrownMesher.h)
+        if (!crownShader.load("shaders/crown.vert", "shaders/crown.frag"))
+            std::cerr << "OpenGLRenderer: crown shader failed (no blobs under the leaf cards)\n";
+        else {
+            kLocOrigin = glGetUniformLocation(crownShader.id, "uChunkOrigin");
+            kLocProjection = glGetUniformLocation(crownShader.id, "uProjection");
+        }
+
         // the smooth ground (render/SmoothMesher.h): its own shader
         if (!smoothShader.load("shaders/smooth.vert", "shaders/smooth.frag"))
             std::cerr << "OpenGLRenderer: smooth ground shader failed (the ground stays cubes)\n";
@@ -166,6 +174,7 @@ public:
 
         if (smoothShader.id) { smoothShader.use(); frameUniforms(smoothShader.id); }
         if (cardShader.id) { cardShader.use(); frameUniforms(cardShader.id); glUniform1i(glGetUniformLocation(cardShader.id, "uCards"), 9); }
+        if (crownShader.id) { crownShader.use(); frameUniforms(crownShader.id); }
         shader.use();
         frameUniforms(shader.id);
         atlas.bind(0);
@@ -262,11 +271,20 @@ public:
 
         // leaf cards: their own shader for a moment, two-sided; only within
         // their reach (past it the leaf blocks are the trees: shaders/chunk.frag)
-        if (mesh.hasCards() && cardShader.id && cardTex && nearestTo(origin, cameraPos) < CARD_RANGE) {
+        const bool cardsHere = mesh.hasCards() && cardShader.id && cardTex && nearestTo(origin, cameraPos) < CARD_RANGE;
+        // first the crowns' soft middles (they hide what's behind them: the
+        // cards on the crowns' far sides, the trunks, the ground)
+        if (cardsHere && mesh.hasCrown() && crownShader.id) {
+            crownShader.use();
+            glUniform3f(kLocOrigin, origin.x, origin.y, origin.z);
+            mesh.drawCrown();
+            shader.use();
+        }
+        if (cardsHere) {
             cardShader.use();
             glUniform3f(cLocOrigin, origin.x, origin.y, origin.z);
             glDisable(GL_CULL_FACE);
-            mesh.drawCards();
+            mesh.drawCards(cameraPos - origin);
             glEnable(GL_CULL_FACE);
             shader.use();
         }
@@ -355,6 +373,7 @@ public:
         };
         if (smoothShader.id) set(smoothShader.id);
         if (cardShader.id) { set(cardShader.id); glUniform1i(glGetUniformLocation(cardShader.id, "uCards"), 9); }
+        if (crownShader.id) set(crownShader.id);
         set(shader.id);
         extractFrustum(gShadows.vp[c]);
     }
@@ -372,10 +391,16 @@ public:
         if (mesh.hasCutout()) mesh.drawCutout();
         // cards: in the near map only, and within their reach (the far map's
         // trees cast with their leaf blocks)
+        if (mesh.hasCrown() && crownShader.id && nearestTo(origin, cameraPos) < CARD_RANGE) {
+            crownShader.use();
+            glUniform3f(kLocOrigin, origin.x, origin.y, origin.z);
+            mesh.drawCrown();
+            shader.use();
+        }
         if (mesh.hasCards() && cardShader.id && cardTex && shadowLayer == 0 && nearestTo(origin, cameraPos) < CARD_RANGE) {
             cardShader.use();
             glUniform3f(cLocOrigin, origin.x, origin.y, origin.z);
-            mesh.drawCards();
+            mesh.drawCards(shadowLightPoint - origin);
             shader.use();
         }
         if (mesh.hasSmooth() && smoothShader.id) {
@@ -399,6 +424,7 @@ public:
         // the programs' own camera again (uShadowPass back to 0 in frameUniforms)
         if (smoothShader.id) { smoothShader.use(); frameUniforms(smoothShader.id); }
         if (cardShader.id) { cardShader.use(); frameUniforms(cardShader.id); }
+        if (crownShader.id) { crownShader.use(); frameUniforms(crownShader.id); }
         shader.use();
         frameUniforms(shader.id);
         extractFrustum(projMatrix * viewMatrix);
@@ -764,6 +790,11 @@ public:
             glUniformMatrix4fv(cLocProjection, 1, GL_FALSE, glm::value_ptr(p));
             shader.use();
         }
+        if (crownShader.id) {                                      // (and the crowns')
+            crownShader.use();
+            glUniformMatrix4fv(kLocProjection, 1, GL_FALSE, glm::value_ptr(p));
+            shader.use();
+        }
     }
 
     // A block's colour seen from far away: the average of its
@@ -775,6 +806,8 @@ private:
     Shader      smoothShader;                 // the smooth ground (render/SmoothMesher.h)
     Shader      cardShader;                   // leaf cards (render/LeafCards.h)
     GLint       cLocOrigin = -1, cLocProjection = -1;
+    Shader      crownShader;                  // the crowns' soft middles (render/CrownMesher.h)
+    GLint       kLocOrigin = -1, kLocProjection = -1;
     GLuint      cardTex = 0;                  // the leaf clusters, a layer a variant (data/textures/leaf_cards.png)
     void loadCardTexture(const char* path) {
         int w = 0, h = 0, n = 0;

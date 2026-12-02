@@ -5,6 +5,19 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The crowns' soft middles (2026-12-02, Claude; Eddie: "I'm still a bit upset by the inner leaf voxels showing too
+  prominently up close ... Just put a green gradient behind our billboards instead?", "we should cull based on our
+  soft blob"). With Leaves: Cards, the leaf cubes under the cards are no longer drawn near (still past the cards'
+  reach, and in the sun's maps); in their place each crown gets one rounded blob (render/CrownMesher.h: a surface-nets
+  skin over the leaf voxels, a 5 x 5 x 5 count, cut at 80 of 125 so it sits about a voxel inside the leaves and never
+  pokes past the cards; a crown two voxels thin has none, only cards), shaded as a soft gradient (shaders/crown.*:
+  the leaf block's colour, lighter at the crown's top and toward the sun, darker under and inside; no texture, no
+  edges). Drawn before the cards, so the cards on crowns' far sides, trunks and the ground behind are thrown away
+  before they're shaded, and the occlusion queries see the crowns. The cards now come in groups by which way they
+  face out of their crowns (LeafCards.h `groupOf`); a camera wholly on one side of a section skips the groups facing
+  away (behind their blobs), and the sun's map draws only the sun-facing ones. Reads 3 voxels into the sections
+  round (WorldStreamer now passes them for leaf cards too). tests/smooth_test: the blob inside the leaves, facing
+  out, none for a thin crown, the card groups, a crown across a section's edge closed (0 open edges).
 - Fix: a crash on quitting (Eddie's crash report 2026-12-02: AudioEngine::mix reading address 0x4 on the sound
   thread). The engine's globals were freed bank first, engine after, so for a moment the sound thread mixed
   recordings already freed. main now stops the sound device before quitting, the globals are declared the other

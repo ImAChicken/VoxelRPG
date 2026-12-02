@@ -268,6 +268,7 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    flowers) or on paths; lit as one soft mass (normals from a smooth noise field over the ground, not each blade's own),
    two greens mixed by noise and the ground's colour at their roots; bending with our wind and darker where bent; no
    shadows cast. Settings > Grass: Off / Short / Full.
+   (Built 2026-12-02: the crowns' soft middles, render/CrownMesher.h, and the cards grouped by facing.)
    Trees, cheaper (Eddie: "some culling and optimizations on trees"): leaf cards only within a few chunks (Soft leaves
    past that, then the far view's), fewer and smaller cards further out, none in the far shadow map; the dark core's
    faces only where a gap shows them; a card-density setting; measure overdraw on a laptop GPU first (F3).

@@ -9,6 +9,7 @@
 #include "render/ResourcePack.h"
 #include "render/SmoothMesher.h"
 #include "render/LeafCards.h"
+#include "render/CrownMesher.h"
 
 // ══════════════════════════════════════════════════════════
 // Greedy chunk mesher — CPU only
@@ -56,6 +57,8 @@ struct ChunkMeshData {
     std::vector<ChunkVertex> vertices;   // solid, then cut-out, then panes
     SmoothMesh smooth;                   // the smooth ground (render/SmoothMesher.h), drawn with its own shader
     std::vector<leafcards::Vertex> cards;   // leaf cards over the crowns (render/LeafCards.h), their own shader
+    uint32_t cardStart[leafcards::GROUPS + 1] = {};   // the cards by which way they face (LeafCards.h groupOf)
+    crown::Mesh crown;                   // the crowns' soft middles under the cards (render/CrownMesher.h)
     uint32_t opaqueCount = 0;
     uint32_t paneCount = 0;              // after the cut-outs: see-through sheets (window glass)
     uint32_t waterCount = 0;             // the last ones: the water's top with waves (drawn after the solid world)
@@ -192,6 +195,8 @@ public:
         out.vertices.clear();
         out.smooth.clear();
         out.cards.clear();
+        out.crown.clear();
+        for (auto& c : out.cardStart) c = 0;
         out.opaqueCount = 0;
         out.paneCount = 0;
         out.waterCount = 0;
@@ -264,7 +269,22 @@ public:
                     [&](int x, int y, int z) { return (int)table.get(s.vol[(size_t)pidx(x, y, z)]).card; },
                     [&](int x, int y, int z, uint8_t& tx, uint8_t& ty) { const BlockRenderInfo& b = table.get(s.vol[(size_t)pidx(x, y, z)]); tx = b.tileX[FACE_TOP]; ty = b.tileY[FACE_TOP]; },
                     [&](int x, int y, int z) { return s.vol[(size_t)pidx(x, y, z)] == BLOCK_AIR; },
-                    out.cards);
+                    out.cards, out.cardStart);
+            // the crowns' soft middles (reading 3 voxels into the sections round)
+            if (any) {
+                auto blockAt = [&](int x, int y, int z) -> uint16_t {
+                    if (x >= -1 && y >= -1 && z >= -1 && x <= DIM && y <= DIM && z <= DIM) return s.vol[(size_t)pidx(x, y, z)];
+                    if (!in.around) return BLOCK_AIR;
+                    const int sx = x < 0 ? 0 : x >= DIM ? 2 : 1, sy = y < 0 ? 0 : y >= DIM ? 2 : 1, sz = z < 0 ? 0 : z >= DIM ? 2 : 1;
+                    const RleData* r = (*in.around)[(size_t)(sy * 9 + sx * 3 + sz)].get();
+                    if (!r) return BLOCK_AIR;
+                    return r->at((uint32_t)Chunk::index(x - (sx - 1) * DIM, y - (sy - 1) * DIM, z - (sz - 1) * DIM));
+                };
+                crown::build(DIM,
+                    [&](int x, int y, int z) { return table.get(blockAt(x, y, z)).card >= 0; },
+                    [&](int x, int y, int z, uint8_t& tx, uint8_t& ty) { const BlockRenderInfo& b = table.get(blockAt(x, y, z)); tx = b.tileX[FACE_TOP]; ty = b.tileY[FACE_TOP]; },
+                    out.crown);
+            }
         }
 
         sprites(in, s, table, smoothHere ? &s.smooth : nullptr);

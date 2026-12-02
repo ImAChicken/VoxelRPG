@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-02 12:22:49, network version 12)
+Starting VoxelRPG... (2026-12-02 16:00:35, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -17,7 +17,7 @@ Dungeons: 2 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
 Monster models: 4 from data/models/monsters
 Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
-Structure registry: 212 types from data/registry/structures.toml
+Structure registry: 213 types from data/registry/structures.toml
 Blueprints: 9 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -37,41 +37,19 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh2
-Starter Island world, 8 x 8 chunks
+Creating world: mush111 seed=42
+Mushroom Islands world, 48 x 48 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-welcome back
 Game mode: Survival
 World streaming on 7 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-Save committed: saves/fsh2
+Game mode: Spectator
+Game mode: Test Play
+Game mode: Survival
+weapon 2: Spear
+weapon 1: Iron Sword
+enemy killed
+Saved 2 chunks
+Save committed: saves/mush111
 world saved
-time 07:40 (day 20 min)
-Save committed: saves/fsh2
-world saved
-debug overlay on (console: debug)
-debug overlay off
-You'll come back by this portal.
-The gate opens onto the River Valley. Walk through. (120:00)
-VoxelPhysics initialized
-opened fsh2/instances/river_valley-072669
-Shaders loaded OK
-through to fsh2/instances/river_valley-072669
-River Valley: the bonfire (the Foothills) at 1775 139 2885
-River Valley: the bonfire (the Woods) at 1565 145 2782
-River Valley: the slime_den (the Foothills) at 1730 138 2787
-debug overlay on (console: debug)
-debug overlay off
-River Valley: the bandit_camp (the Woods) at 1420 147 2714
-River Valley: the slime_den (the Woods) at 1356 143 2677
-River Valley: the bonfire (the Highlands) at 1269 154 2540
-River Valley: the highland_camp (the Highlands) at 1191 145 2471
-Saved 7 chunks
-Save committed: saves/fsh2/instances/river_valley-072669
-Saved 3 chunks
-Save committed: saves/fsh2
-world saved
-
-***  crashed: access violation (0xc0000005) at VoxelRPG.exe+0x63660  sound::AudioEngine::mix  AudioEngine.cpp:286, reading address 0x4
-*** report: logs/crash-20261202-123215.txt

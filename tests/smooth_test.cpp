@@ -575,6 +575,62 @@ int main() {
         for (uint32_t i = m.opaqueCount; i < (uint32_t)m.vertices.size() - m.paneCount - m.waterCount; i++) if (m.vertices[i].pad0 & 64) core++;
         check(core > 0, "  the leaf cubes under them are marked as the crown's core");
         check(off.cards.empty(), "  Leaves: Plain or Soft: no cards");
+
+        // the crown's soft middle (render/CrownMesher.h)
+        const crown::Mesh& k = m.crown;
+        int inside = 0, outN = 0, outW = 0;
+        float far = 0.0f;
+        for (const crown::Vertex& v : k.verts) {
+            const glm::vec3 p = crown::position(v), d = p - glm::vec3(60.0f);
+            far = std::max(far, glm::length(d));
+            if (glm::length(d) < 6.6f) inside++;
+            if (glm::dot(glm::vec3(v.nx, v.ny, v.nz), d) > 0.0f) outN++;
+        }
+        const int tris = (int)k.idx.size() / 3;
+        for (size_t i = 0; i + 2 < k.idx.size(); i += 3) {
+            const glm::vec3 a = crown::position(k.verts[k.idx[i]]), b = crown::position(k.verts[k.idx[i + 1]]), c = crown::position(k.verts[k.idx[i + 2]]);
+            if (glm::dot(glm::cross(b - a, c - a), (a + b + c) / 3.0f - glm::vec3(60.0f)) > 0.0f) outW++;
+        }
+        std::printf("    the crown's blob: %d vertices, %d triangles, out to %.2f of the leaves' 7\n", (int)k.verts.size(), tris, far);
+        check(tris > 100 && inside == (int)k.verts.size(), "  a blob inside it, pulled in from the leaves' edge (all within 6.6 of the middle)");
+        check(outN >= (int)k.verts.size() * 98 / 100 && outW >= tris * 98 / 100, "  facing out: its normals and its triangles' winding (" + std::to_string(outW) + " of " + std::to_string(tris) + ")");
+        // a crown two voxels thin: cards only, no blob
+        auto thin = [&](int x, int y, int z) -> uint16_t {
+            if (y >= 60 && y < 62 && x >= 40 && x < 80 && z >= 40 && z < 80) return LEAF;
+            return y < 40 ? GRASS : BLOCK_AIR;
+        };
+        ChunkMeshData t = meshAt(0, 0, 0, thin, cardsT);
+        check(!t.cards.empty() && t.crown.idx.empty(), "  a crown two voxels thin: cards, no blob");
+        // the cards in groups by their way out; a camera east of the section skips the west-facing ones
+        int grouped = 0;
+        for (int g = 0; g < leafcards::GROUPS; g++) {
+            for (uint32_t i = m.cardStart[g]; i < m.cardStart[g + 1]; i += 6)
+                if (leafcards::groupOf(glm::normalize(glm::vec3(m.cards[i].nx, m.cards[i].ny, m.cards[i].nz))) == g) grouped++;
+        }
+        check(m.cardStart[leafcards::GROUPS] == m.cards.size() && grouped == (int)m.cards.size() / 6,
+              "  the cards come in groups by which way they face (" + std::to_string(m.cardStart[6] / 6) + " of " + std::to_string(m.cards.size() / 6) + " in the six ways)");
+        // a crown across a section's edge: the two sections' blobs meet (every edge of the pair's triangles used twice)
+        auto seam = [&](int x, int y, int z) -> uint16_t {
+            const glm::vec3 d = glm::vec3((float)x, (float)y, (float)z) + 0.5f - glm::vec3(128.0f, 60.0f, 60.0f);
+            if (glm::length(d) < 7.0f) return LEAF;
+            return y < 40 ? GRASS : BLOCK_AIR;
+        };
+        ChunkMeshData sa = meshAt(0, 0, 0, seam, cardsT), sb = meshAt(1, 0, 0, seam, cardsT);
+        std::map<std::array<int, 6>, int> edges;
+        auto key = [](glm::vec3 p) { return glm::ivec3(glm::round(p * 128.0f)); };
+        auto addEdges = [&](const crown::Mesh& mm, float shift) {
+            for (size_t i = 0; i + 2 < mm.idx.size(); i += 3)
+                for (int e = 0; e < 3; e++) {
+                    glm::ivec3 p = key(crown::position(mm.verts[mm.idx[i + e]]) + glm::vec3(shift, 0, 0));
+                    glm::ivec3 q = key(crown::position(mm.verts[mm.idx[i + (e + 1) % 3]]) + glm::vec3(shift, 0, 0));
+                    if (std::tie(p.x, p.y, p.z) > std::tie(q.x, q.y, q.z)) std::swap(p, q);
+                    edges[{ p.x, p.y, p.z, q.x, q.y, q.z }]++;
+                }
+        };
+        addEdges(sa.crown, 0.0f); addEdges(sb.crown, 128.0f);
+        int open = 0;
+        for (auto& [e, c] : edges) if (c != 2) open++;
+        check(!sa.crown.idx.empty() && !sb.crown.idx.empty() && open == 0, "  a crown across a section's edge: one closed blob from the two (" + std::to_string(open) + " open edges)");
     }
 
     std::printf("edits remesh what they can reach\n");

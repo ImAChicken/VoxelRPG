@@ -129,6 +129,9 @@ void main() {
     // solid core, the crown's inside (the cards over it are the leaves)
     // (far off, past the cards' reach, the leaf blocks themselves: the trees' far look)
     bool leafCore = uLeafStyle == 2 && vLeaf > 1.5 && vDist < uCardRange;
+    // (near, the crowns' soft middles stand in for these cubes: render/CrownMesher.h;
+    // they still cast in the sun's maps)
+    if (leafCore && uShadowPass == 0) discard;
     // leaves, soft: the leaf picture twice the size (clumps of leaves, not a pixel grid)
     if (uLeafStyle == 1 && vLeaf > 0.5) {
         facePos *= 0.5;

@@ -66,10 +66,24 @@ inline float rnd(int x, int y, int z, uint32_t salt) { return (float)(hash3(x, y
 // there (section voxels, -1 .. D), or -1; tileOf(x, y, z, tx, ty): its
 // atlas tile; open(x, y, z): air (a card's voxel must face some). wx0, wy0,
 // wz0: the section's first voxel in the world (for the hashes)
+// The cards come out in groups by which way they face out of their crown
+// (Face order: up, down, +z, -z, -x, +x; then 6: the rest, leaning between),
+// starts[g] .. starts[g + 1]: a camera wholly on the other side of the section
+// from a group's way skips it (they're behind their crowns' blobs:
+// render/CrownMesher.h; ChunkMesh::drawCards)
+constexpr int GROUPS = 7;
+inline int groupOf(glm::vec3 n) {
+    const glm::vec3 a = glm::abs(n);
+    if (a.y >= 0.8f) return n.y > 0.0f ? 0 : 1;
+    if (a.z >= 0.8f) return n.z > 0.0f ? 2 : 3;
+    if (a.x >= 0.8f) return n.x < 0.0f ? 4 : 5;
+    return 6;
+}
 template <class LeafFn, class TileFn, class OpenFn>
 void build(int D, int wx0, int wy0, int wz0, const LeafFn& leafAt, const TileFn& tileOf, const OpenFn& open,
-           std::vector<Vertex>& out) {
+           std::vector<Vertex>& out, uint32_t* starts = nullptr) {
     out.clear();
+    std::vector<Vertex> grp[GROUPS];
     for (int y = 0; y < D; y++)
     for (int x = 0; x < D; x++)
     for (int z = 0; z < D; z++) {
@@ -116,8 +130,13 @@ void build(int D, int wx0, int wy0, int wz0, const LeafFn& leafAt, const TileFn&
             return v;
         };
         const Vertex a = vert(0, 0), bq = vert(1, 0), cq = vert(1, 1), d = vert(0, 1);
-        out.insert(out.end(), { a, bq, cq, a, cq, d });
+        grp[groupOf(n)].insert(grp[groupOf(n)].end(), { a, bq, cq, a, cq, d });
     }
+    for (int g = 0; g < GROUPS; g++) {
+        if (starts) starts[g] = (uint32_t)out.size();
+        out.insert(out.end(), grp[g].begin(), grp[g].end());
+    }
+    if (starts) starts[GROUPS] = (uint32_t)out.size();
 }
 
 } // namespace leafcards
