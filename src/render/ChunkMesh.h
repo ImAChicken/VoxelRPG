@@ -22,7 +22,7 @@ public:
         : vao(o.vao), vbo(o.vbo)
         , opaqueCount(o.opaqueCount)
         , cutoutCount(o.cutoutCount), paneCount(o.paneCount)
-    { std::copy(o.faceStart, o.faceStart + 7, faceStart); o.vao = 0; o.vbo = 0; o.opaqueCount = 0; o.cutoutCount = 0; o.paneCount = 0; }
+    { std::copy(o.faceStart, o.faceStart + 7, faceStart); o.vao = 0; o.vbo = 0; o.opaqueCount = 0; o.cutoutCount = 0; o.paneCount = 0; takeSmooth(o); }
 
     ChunkMesh& operator=(ChunkMesh&& o) noexcept {
         if (this != &o) {
@@ -34,11 +34,13 @@ public:
             std::copy(o.faceStart, o.faceStart + 7, faceStart);
             o.vao = 0; o.vbo = 0;
             o.opaqueCount = 0; o.cutoutCount = 0; o.paneCount = 0;
+            takeSmooth(o);
         }
         return *this;
     }
 
     void upload(const ChunkMeshData& data) {
+        uploadSmooth(data.smooth);
         opaqueCount = (GLsizei)data.opaqueCount;
         for (int f = 0; f < 7; f++) faceStart[f] = (GLint)data.faceStart[f];
         if (faceStart[6] != opaqueCount) { for (int f = 0; f < 6; f++) faceStart[f] = 0; faceStart[6] = opaqueCount; }   // (no ranges: all one)
@@ -47,8 +49,8 @@ public:
                                 - data.opaqueCount - data.paneCount);
 
         if (data.vertices.empty()) {
-            // Nothing to draw — release any old buffers
-            releaseBuffers();
+            // Nothing to draw — release any old buffers (the smooth ground has its own)
+            releaseCubeBuffers();
             return;
         }
 
@@ -121,12 +123,24 @@ public:
         opaqueCount = 0;
         cutoutCount = 0;
         paneCount = 0;
+        smoothCount = 0;
     }
 
-    bool    isEmpty()     const { return opaqueCount + cutoutCount + paneCount == 0; }
+    // ── The smooth ground (render/SmoothMesher.h) ─────────
+    // Its own buffers and shader (OpenGLRenderer::drawMesh switches to it)
+    bool hasSmooth() const { return smoothCount > 0; }
+    GLsizei smoothIndices() const { return smoothCount; }
+    const uint8_t (&smoothSlots() const)[8][4] { return slots; }
+    void drawSmooth() const {
+        if (svao == 0 || smoothCount == 0) return;
+        glBindVertexArray(svao);
+        glDrawElements(GL_TRIANGLES, smoothCount, smoothType, nullptr);
+    }
+
+    bool    isEmpty()     const { return opaqueCount + cutoutCount + paneCount + smoothCount == 0; }
     bool    hasCutout()   const { return cutoutCount > 0; }
     bool    hasPanes()    const { return paneCount > 0; }
-    GLsizei vertexCount() const { return opaqueCount + cutoutCount + paneCount; }
+    GLsizei vertexCount() const { return opaqueCount + cutoutCount + paneCount + smoothCount; }
     GLsizei opaqueVertices() const { return opaqueCount; }
 
 private:
@@ -136,8 +150,57 @@ private:
     GLsizei paneCount = 0;
     GLint   faceStart[7] = { 0, 0, 0, 0, 0, 0, 0 };
 
-    void releaseBuffers() {
+    // the smooth ground's
+    GLuint  svao = 0, svbo = 0, sebo = 0;
+    GLsizei smoothCount = 0;
+    GLenum  smoothType = GL_UNSIGNED_INT;
+    uint8_t slots[8][4] = {};
+
+    void takeSmooth(ChunkMesh& o) {
+        svao = o.svao; svbo = o.svbo; sebo = o.sebo; smoothCount = o.smoothCount; smoothType = o.smoothType;
+        std::copy(&o.slots[0][0], &o.slots[0][0] + 32, &slots[0][0]);
+        o.svao = 0; o.svbo = 0; o.sebo = 0; o.smoothCount = 0;
+    }
+
+    void uploadSmooth(const SmoothMesh& m) {
+        smoothCount = (GLsizei)m.idx.size();
+        std::copy(&m.slots[0][0], &m.slots[0][0] + 32, &slots[0][0]);
+        if (m.idx.empty()) { releaseSmooth(); return; }
+        if (svao == 0) { glGenVertexArrays(1, &svao); glGenBuffers(1, &svbo); glGenBuffers(1, &sebo); }
+        glBindVertexArray(svao);
+        glBindBuffer(GL_ARRAY_BUFFER, svbo);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(m.verts.size() * sizeof(SmoothVertex)), m.verts.data(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sebo);
+        if (m.verts.size() < 65536) {                               // (16-bit indices: half the memory)
+            std::vector<uint16_t> i16(m.idx.begin(), m.idx.end());
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(i16.size() * 2), i16.data(), GL_STATIC_DRAW);
+            smoothType = GL_UNSIGNED_SHORT;
+        } else {
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(m.idx.size() * 4), m.idx.data(), GL_STATIC_DRAW);
+            smoothType = GL_UNSIGNED_INT;
+        }
+        const GLsizei st = sizeof(SmoothVertex);
+        glVertexAttribIPointer(0, 3, GL_UNSIGNED_SHORT, st, (void*)offsetof(SmoothVertex, x));
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(1, 3, GL_BYTE, GL_TRUE, st, (void*)offsetof(SmoothVertex, nx));
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, st, (void*)offsetof(SmoothVertex, w));
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, st, (void*)(offsetof(SmoothVertex, w) + 4));
+        glEnableVertexAttribArray(3);
+        glBindVertexArray(0);
+    }
+
+    void releaseSmooth() {
+        if (svao) { glDeleteVertexArrays(1, &svao); svao = 0; }
+        if (svbo) { glDeleteBuffers(1, &svbo); svbo = 0; }
+        if (sebo) { glDeleteBuffers(1, &sebo); sebo = 0; }
+        smoothCount = 0;
+    }
+
+    void releaseCubeBuffers() {
         if (vao) { glDeleteVertexArrays(1, &vao); vao = 0; }
         if (vbo) { glDeleteBuffers(1, &vbo);      vbo = 0; }
     }
+    void releaseBuffers() { releaseCubeBuffers(); releaseSmooth(); }
 };

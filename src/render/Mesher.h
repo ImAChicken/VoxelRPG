@@ -7,6 +7,7 @@
 #include "chunk/Chunk.h"
 #include "voxel/VoxelRegistry.h"
 #include "render/ResourcePack.h"
+#include "render/SmoothMesher.h"
 
 // ══════════════════════════════════════════════════════════
 // Greedy chunk mesher — CPU only
@@ -52,6 +53,7 @@ struct ChunkVertex {
 //                                the far side through the gaps
 struct ChunkMeshData {
     std::vector<ChunkVertex> vertices;   // solid, then cut-out, then panes
+    SmoothMesh smooth;                   // the smooth ground (render/SmoothMesher.h), drawn with its own shader
     uint32_t opaqueCount = 0;
     uint32_t paneCount = 0;              // the last ones: see-through sheets (window glass)
     // the solid range by face direction (Face order): faceStart[f] to
@@ -76,22 +78,30 @@ struct BlockRenderInfo {
     bool    glow     = false;   // gives off light: drawn at full brightness
     bool    sprite   = false;   // crossed flat pictures (flowers, reeds), not a cube
     bool    pane     = false;   // one see-through sheet through the voxel (window glass)
+    bool    smooth   = false;   // ground drawn as the smooth skin (render/SmoothMesher.h; only when Ground: Smooth)
     uint8_t spriteW  = 1;       // voxels wide
     uint8_t spanW    = 1, spanH = 1;   // atlas tiles the picture covers
 };
 
 struct BlockRenderTable {
     std::vector<BlockRenderInfo> blocks;
+    // the smooth ground's tables (render/SmoothMesher.h), by block id
+    bool anySmooth = false;
+    std::vector<uint8_t> solidById, smoothById;
+    std::vector<std::array<uint8_t, 4>> groundTiles;
+    smooth::Tables smoothTables() const { smooth::Tables t; t.solid = &solidById; t.smooth = &smoothById; t.tiles = &groundTiles; return t; }
 
     const BlockRenderInfo& get(uint16_t id) const {
         return blocks[id < blocks.size() ? id : 0];
     }
 
-    //   panes  false: glass drawn as plain cubes (Settings → Glass: Plain)
+    //   panes   false: glass drawn as plain cubes (Settings → Glass: Plain)
+    //   smooth  true: ground blocks as one smooth skin (Settings → Ground: Smooth)
     static std::shared_ptr<const BlockRenderTable> build(
             const VoxelRegistry&       registry,
             const ResourcePackManager& packs,
-            bool                       panes = true) {
+            bool                       panes = true,
+            bool                       smoothGround = false) {
         auto table = std::make_shared<BlockRenderTable>();
         table->blocks.resize(std::max<size_t>(registry.size(), 1));
 
@@ -119,6 +129,16 @@ struct BlockRenderTable {
                 info.tileX[f] = (uint8_t)uv.sideX;
                 info.tileY[f] = (uint8_t)uv.sideY;
             }
+            info.smooth = smoothGround && def.smooth && info.opaque;
+        }
+        const size_t n = table->blocks.size();
+        table->solidById.assign(n, 0); table->smoothById.assign(n, 0); table->groundTiles.assign(n, { 0, 0, 0, 0 });
+        for (size_t id = 1; id < n; id++) {
+            const BlockRenderInfo& b = table->blocks[id];
+            table->solidById[id] = b.opaque ? 1 : 0;
+            table->smoothById[id] = b.smooth ? 1 : 0;
+            table->groundTiles[id] = { b.tileX[FACE_TOP], b.tileY[FACE_TOP], b.tileX[FACE_BOTTOM], b.tileY[FACE_BOTTOM] };
+            table->anySmooth |= b.smooth;
         }
         return table;
     }
@@ -146,6 +166,8 @@ struct MeshInput {
     std::shared_ptr<const RleData> below;   // section sy - 1
     bool bottomOfWorld = false;
     std::shared_ptr<const BlockRenderTable> table;
+    // the 27 sections round this one, for the smooth ground (null: not wanted)
+    std::shared_ptr<const smooth::Around> around;
 };
 
 class ChunkMesher {
@@ -154,6 +176,7 @@ public:
     // its inputs and per-thread scratch memory.
     static void build(const MeshInput& in, ChunkMeshData& out) {
         out.vertices.clear();
+        out.smooth.clear();
         out.opaqueCount = 0;
         for (uint32_t& f : out.faceStart) f = 0;
         if (!in.center || !in.table) return;
@@ -182,21 +205,34 @@ public:
         const BlockRenderTable& table = *in.table;
         s.cutout.clear();
 
+        // The smooth ground: its density first (ground blocks inside it
+        // show no cube faces), its skin after the cubes
+        const uint8_t* hide = nullptr;
+        bool smoothHere = false;
+        if (table.anySmooth && in.around)
+            for (uint16_t t : in.center->types) if (table.get(t).smooth) { smoothHere = true; break; }
+        if (smoothHere) {
+            s.smooth.density(s.vol.data(), pidx, *in.around, in.bottomOfWorld, table.smoothTables());
+            hide = s.smooth.dens.data();
+        }
+
         // (in Face order, each direction's start kept: faceStart)
         //            normal  u  v   sign  face
         out.faceStart[FACE_TOP] = (uint32_t)out.vertices.size();
-        sweep(s, table, 1,    2, 0,  +1,   FACE_TOP,    out.vertices);
+        sweep(s, table, 1,    2, 0,  +1,   FACE_TOP,    out.vertices, hide);
         out.faceStart[FACE_BOTTOM] = (uint32_t)out.vertices.size();
-        sweep(s, table, 1,    2, 0,  -1,   FACE_BOTTOM, out.vertices);
+        sweep(s, table, 1,    2, 0,  -1,   FACE_BOTTOM, out.vertices, hide);
         out.faceStart[FACE_NORTH] = (uint32_t)out.vertices.size();
-        sweep(s, table, 2,    0, 1,  +1,   FACE_NORTH,  out.vertices);
+        sweep(s, table, 2,    0, 1,  +1,   FACE_NORTH,  out.vertices, hide);
         out.faceStart[FACE_SOUTH] = (uint32_t)out.vertices.size();
-        sweep(s, table, 2,    0, 1,  -1,   FACE_SOUTH,  out.vertices);
+        sweep(s, table, 2,    0, 1,  -1,   FACE_SOUTH,  out.vertices, hide);
         out.faceStart[FACE_WEST] = (uint32_t)out.vertices.size();
-        sweep(s, table, 0,    1, 2,  -1,   FACE_WEST,   out.vertices);
+        sweep(s, table, 0,    1, 2,  -1,   FACE_WEST,   out.vertices, hide);
         out.faceStart[FACE_EAST] = (uint32_t)out.vertices.size();
-        sweep(s, table, 0,    1, 2,  +1,   FACE_EAST,   out.vertices);
+        sweep(s, table, 0,    1, 2,  +1,   FACE_EAST,   out.vertices, hide);
         out.faceStart[6] = (uint32_t)out.vertices.size();
+
+        if (smoothHere) s.smooth.skin(s.vol.data(), pidx, table.smoothTables(), out.smooth);
 
         sprites(in, s, table);
         s.panes.clear();
@@ -231,6 +267,7 @@ private:
         std::vector<uint16_t>    mask;     // one slice of faces
         std::vector<ChunkVertex> cutout;   // two-sided quads
         std::vector<ChunkVertex> panes;    // see-through sheets
+        smooth::Mesher smooth;             // the smooth ground's working memory
     };
 
     // One set of buffers per thread, reused for every chunk
@@ -306,7 +343,8 @@ private:
                       const BlockRenderTable& table,
                       int n, int u, int v,
                       int sign, uint8_t face,
-                      std::vector<ChunkVertex>& opaqueOut) {
+                      std::vector<ChunkVertex>& opaqueOut,
+                      const uint8_t* hide = nullptr) {
         const uint16_t* vol  = s.vol.data();
         uint16_t*       mask = s.mask.data();
         const int sn = STRIDE[n], su = STRIDE[u], sv = STRIDE[v];
@@ -332,6 +370,9 @@ private:
                         show = ((other == BLOCK_AIR) || !oi.opaque) &&
                                !table.get(id).sprite && !table.get(id).pane &&
                                !(id == BLOCK_WATER && oi.sprite);
+                        // smooth ground inside the skin: the skin draws it
+                        // (the density's index is the padded volume's)
+                        if (show && hide && table.get(id).smooth && hide[idx] > smooth::ISO) show = false;
                     }
                     row[i] = show ? id : (uint16_t)0;
                     any |= show;

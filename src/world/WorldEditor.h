@@ -397,6 +397,7 @@ private:
 
         size_t    changedHere = 0;
         uint8_t   sections = 0;             // which sections changed
+        glm::ivec3 boxLo(1 << 30), boxHi(-(1 << 30));   // round what changed (column-local x, z; world y)
         ChunkUndo cu;
         cu.cx = ce.cx;
         cu.cz = ce.cz;
@@ -425,6 +426,7 @@ private:
             if (onVoxel) onVoxel(worldPos(ce.cx, ce.cz, at), id);
             if (onEdit) onEdit(worldPos(ce.cx, ce.cz, at), id, b.label);
             sections |= (uint8_t)(1u << (at / VOXEL_COUNT));
+            { const glm::ivec3 lp = worldPos(0, 0, at); boxLo = glm::min(boxLo, lp); boxHi = glm::max(boxHi, lp); }
             changedHere++;
             job.result.changed++;
             if (b.undoable) {
@@ -439,7 +441,8 @@ private:
 
         if (small) chunk->patchIndices(std::move(spliced));
         chunk->compress();                  // recompress once (sections expanded by a big edit)
-        if (changedHere) world.markDirty(ce.cx, ce.cz, sections);  // save + remesh
+        (void)sections;
+        if (changedHere) world.markDirtyBox(ce.cx, ce.cz, boxLo, boxHi);  // save + remesh (round what changed)
         if (!cu.idx.empty()) {
             job.undo.voxels += cu.idx.size();
             job.undo.chunks.push_back(std::move(cu));
@@ -475,7 +478,7 @@ private:
             Chunk* chunk = world.getChunk(cu.cx, cu.cz);
             if (!chunk) continue;
             size_t n = cu.idx.size();
-            uint8_t sections = 0;
+            uint8_t sections = 0; (void)sections;
             if (forward)
                 for (size_t i = 0; i < n; i++)
                     chunk->setIndex(cu.idx[i], cu.newIDs[i]);
@@ -486,10 +489,13 @@ private:
                 for (size_t i = 0; i < n; i++) onVoxel(worldPos(cu.cx, cu.cz, cu.idx[i]), forward ? cu.newIDs[i] : chunk->getIndex(cu.idx[i]));
             if (onEdit)
                 for (size_t i = 0; i < n; i++) onEdit(worldPos(cu.cx, cu.cz, cu.idx[i]), forward ? cu.newIDs[i] : chunk->getIndex(cu.idx[i]), e.label);
-            for (size_t i = 0; i < n; i++)
+            glm::ivec3 lo(1 << 30), hi(-(1 << 30));
+            for (size_t i = 0; i < n; i++) {
                 sections |= (uint8_t)(1u << (cu.idx[i] / VOXEL_COUNT));
+                const glm::ivec3 lp = worldPos(0, 0, cu.idx[i]); lo = glm::min(lo, lp); hi = glm::max(hi, lp);
+            }
             chunk->compress();
-            world.markDirty(cu.cx, cu.cz, sections);
+            if (n) world.markDirtyBox(cu.cx, cu.cz, lo, hi);
         }
     }
 

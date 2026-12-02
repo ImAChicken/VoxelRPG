@@ -65,6 +65,11 @@ struct VoxelTypeDef {
     // the world seen through it too. 1, 1, 1 (the default): clear
     bool    pane        = false;
     float   filter[3]   = {1, 1, 1};
+    // smooth = true: ground (grass, dirt, sand, stone ...): with
+    // Settings > Ground: Smooth it's drawn as one smooth skin over the
+    // land (render/SmoothMesher.h), not cubes. Drawing only: it's still
+    // voxels to walk on, mine and store
+    bool    smooth      = false;
     // fish_tag: fishing near it (a few voxels round the bobber) takes
     // the fish.toml entries with this tag (game/Fishing.h Spot)
     std::string fishTag;
@@ -166,6 +171,7 @@ public:
                               : def.opacity == VoxelOpacity::Translucent ? 1 : 0;
                 def.sprite = (*tbl2)["render"].value_or(std::string()) == "sprite";
                 def.pane = (*tbl2)["render"].value_or(std::string()) == "pane";
+                def.smooth = (*tbl2)["smooth"].value_or(false);
                 if (auto* f = (*tbl2)["filter"].as_array())
                     for (int k = 0; k < 3 && k < (int)f->size(); k++)
                         def.filter[k] = std::clamp((float)(*f)[k].value_or(1.0), 0.0f, 1.0f);

@@ -36,6 +36,46 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **OPEN TASK, for a new agent: rebuild the River Valley's generation (Eddie, 2026-12-01).** Unclaimed: put your name
+  and date here when you take it. Read first: ROADMAP "Terrain (planned)" (the runevision notes: erosion filter,
+  natural paths, LayerProcGen) and ROADMAP "Open issues" / the water diagnosis below. The aim, in Eddie's words: no
+  "wide as an ocean, shallow as a puddle" land. What to build, as one rework:
+  1. **A middle scale.** Today the valley is a 256 x 256 chart (worldgen/ValleyChart.h) over 3072 voxels (12 voxels a
+     cell) plus per-column noise (ValleyGenerator.h), nothing between, so anything under ~30 voxels is only noise. Add
+     a layer of tiles (a few hundred voxels; built on worker threads; cached) with **padding declared per dependency**
+     (LayerProcGen's pattern: a layer reads lower layers over its bounds plus a stated margin, and a debug check
+     complains when something reaches further). Keep the whole-world chart for the big shapes: our worlds are finite,
+     so whole-world passes (tracing real rivers) are an advantage to keep, not something to remove.
+  2. **The erosion filter** (blog.runevision.com 2026/03; MPL 2.0: if you port its code, its own file with its licence
+     header) in the middle layer: gullies and ridges at voxel detail. Its fade target from what the chart knows (river,
+     lake, climb tiers), not plain altitude (its known weakness). Gullies are looks only: water comes from step 3.
+  3. **One owner for water.** A hydrology step fixes the lake, river and tributary levels first (never uphill, joins at
+     the same level, falls only where it drops on purpose with a rock lip), then the land is carved to it. This is the
+     tabled water bug (seed 42: lake 257, river starting at 242; tributaries joining 14 up; ~220 water columns beside
+     lower dry ground). Add a test that walks every water column and fails on water next to lower open air.
+  4. **A planning layer for sites** (camps, bonfires, dens, graves; and trails between them: natural paths, A* with
+     steepness squared in the cost, 16 directions). Eddie's conditions, not optional:
+     - **a toggle**: per world type (portals.toml / the world's params) and a dev switch; off = today's behaviour;
+     - **destroyed stays destroyed**: the plan only says where. Voxels are stamped once, when a chunk is first made,
+       and saved after; the generator never re-runs on a saved chunk. What lives there (bandits, a lit bonfire, a den
+       refilling) is runtime and must check the place still stands;
+     - **never half a site**: a site reaching into chunks already made (old saves) is placed whole at runtime, as
+       GameSession::tickValley does now.
+     Today's runtime placement (tickValley, the `valley` bitmask in sky.dat, order-sensitive: AGENTS.md) stays as the
+     toggle-off path and the old-save fallback.
+  5. Reach declared once per feature (trees' maxTreeRadius, decor's "+ 40 for meadows") and checked in debug.
+  Keep: the climb tiers (TIERS, climbTier, fish by tier), the trip gate (gateSite), the 2-hour expiry, sites'
+  kinds. Don't touch: rendering (another agent is on ROADMAP "Rendering: the look": render/Mesher.h,
+  render/SmoothMesher.h, shaders/, ChunkMesh, OpenGLRenderer, ChunkManager::markDirtyBox). Note the smooth ground
+  (Settings > Ground) shows terrain detail and water mistakes much more than cubes: check both settings.
+  Tests: tests/valley_test.cpp, fishing_test (tiers); add the water test and the planning toggle / destroyed-stays /
+  no-half-site cases. In-game check: `newvalley _x 42` scripts on Xvfb (AGENTS.md: the MESA override), then delete
+  saves/_x. Eddie's standing rules above apply (zip, CHANGELOG entry, no commits unless asked).
+- **Claude (2026-12-01): Rendering, ROADMAP "Rendering: the look".** Step 1 (smooth ground, Settings > Ground) built;
+  Kenney Skyboxes in art/skyboxes for step 7. Next: painted ground textures (Eddie chose painted; needs a texture set),
+  characters' feet / ragdoll on the drawn ground, water waves, leaves as cards. Touches render/Mesher.h,
+  render/SmoothMesher.h, render/ChunkMesh.h, renderer/OpenGLRenderer.h, shaders/smooth.* / fog.glsl / chunk.frag,
+  world/WorldStreamer.h (mesh jobs), chunk/ChunkManager.h (markDirtyBox).
 - **Direction (Eddie, 2026-11-29): the main loop is now a fishing adventure** — hubs, portals to destinations generated
   fresh each trip (first: the river valley world type), fight up to the spot at the top, bonfires, coins. Read
   ROADMAP "The main loop: a fishing adventure" before starting on worlds, NPC camps, fish or progression.

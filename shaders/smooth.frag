@@ -1,0 +1,93 @@
+#version 330 core
+// The smooth ground: see shaders/smooth.vert. The light, the canopy, the
+// sun and the haze are the cubes' (shaders/chunk.frag), from a real
+// normal instead of a face's.
+
+in vec3 vLocal;
+in vec3 vWorld;
+in vec3 vNormal;
+in float vDist;
+in vec4 vW0;
+in vec4 vW1;
+
+out vec4 outColor;
+
+uniform sampler2D  uAtlas;
+uniform vec2       uTileUV;          // size of one tile in atlas UVs
+uniform float      uVoxelsPerTile;   // voxels one tile stretches over
+uniform vec3       uCamPos;
+uniform ivec4      uSlots[8];        // the section's ground materials: top tile x, y; under tile x, y
+uniform usampler2D uCanopy;
+uniform sampler3D  uLight;           // the section's baked light (66³ cells, RGB block light, A sky)
+uniform sampler3D  uTint;
+
+uniform vec3  uSkyLight;
+uniform vec3  uLightDir;
+uniform vec3  uAmbient;
+uniform vec3  uFogHorizon, uFogSunGlow, uSunDir;
+uniform float uFogDensity, uSeamStart, uSeamEnd, uSeamHaze, uNight;
+uniform int   uLightCurve;
+
+#include "fog.glsl"
+#include "terrainlight.glsl"
+vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
+
+// one tile, laid across a plane (pos: voxels across it)
+vec4 tile(vec2 t, vec2 pos) {
+    return texture(uAtlas, (t + fract(pos / uVoxelsPerTile)) * uTileUV);
+}
+
+// a material from three sides: the top tile from above, the under tile
+// from below and the sides (grass on the flat, dirt as it steepens)
+vec3 material(int s, vec3 p, vec3 bw, float up) {
+    ivec4 t = uSlots[s];
+    vec3 c = vec3(0.0);
+    if (bw.y > 0.0) c += bw.y * (up > 0.0 ? tile(vec2(t.xy), p.xz).rgb : tile(vec2(t.zw), p.xz).rgb);
+    if (bw.x > 0.0) c += bw.x * tile(vec2(t.zw), vec2(p.z, -p.y)).rgb;
+    if (bw.z > 0.0) c += bw.z * tile(vec2(t.zw), vec2(p.x, -p.y)).rgb;
+    return c;
+}
+
+void main() {
+    vec3 n = normalize(vNormal);
+    // which sides it's seen from: mostly the one it faces (sharpened, so a
+    // slope is mostly one or the other, not a smear of both)
+    vec3 bw = pow(abs(n), vec3(4.0));
+    bw /= (bw.x + bw.y + bw.z);
+    bw = max(bw - 0.02, 0.0);
+    bw /= (bw.x + bw.y + bw.z);
+
+    float w[8] = float[8](vW0.x, vW0.y, vW0.z, vW0.w, vW1.x, vW1.y, vW1.z, vW1.w);
+    vec3 rgb = vec3(0.0); float sum = 0.0;
+    for (int s = 0; s < 8; s++) {
+        if (w[s] < 0.02) continue;
+        rgb += w[s] * material(s, vLocal, bw, n.y);
+        sum += w[s];
+    }
+    rgb /= max(sum, 0.001);
+
+    // the light: half a voxel out from the surface, blended from cell to cell
+    vec3 p  = vLocal + n * 0.75;
+    vec3 tc = p * 0.5 + 1.0;
+    vec4 L  = texture(uLight, tc / 66.0);
+    float sky = L.a * L.a;
+    uvec3 cn = texelFetch(uCanopy, clamp(ivec2(floor(p.xz * 0.5)) + 1, ivec2(0), textureSize(uCanopy, 0) - 1), 0).rgb;
+    vec3 skyTint = vec3(1.0);
+    if (cn.r > 0u) {
+        float cy = (vWorld.y + n.y * 0.5) * 0.5;
+        float top = float(cn.b) + 1.0, bottom = float(cn.g);
+        float above = cy < bottom ? float(cn.r) : float(cn.r) * clamp((top - cy) / max(1.0, top - bottom), 0.0, 1.0);
+        skyTint = mix(vec3(1.0), vec3(0.30, 0.50, 0.24), clamp(above / 5.0, 0.0, 1.0));
+    }
+    skyTint *= texture(uTint, tc / 66.0).rgb;
+    vec3 block = blockCurve(L.rgb);
+    float sunVis = sunLight(vWorld + n * 0.5);
+    float facing = 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(n, uLightDir), 0.0) * sunVis;
+    float shade = mix(0.6, 1.0, n.y * 0.5 + 0.5);        // the cubes' face shading, smoothly (tops 1, sides ~0.8, under 0.6)
+    facing *= mix(1.0, shade, 0.35);
+    vec3 lit = uSkyLight * skyTint * sky * facing + block * mix(1.0, shade, 0.5) + uAmbient;
+
+    rgb *= lit;
+    vec3 viewDir = normalize(vWorld - uCamPos);
+    outColor = vec4(mix(rgb, fogColor(viewDir), fogAmount(vDist)), 1.0);
+}

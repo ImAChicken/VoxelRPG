@@ -523,6 +523,20 @@ private:
                     in.table  = job.table;
                     in.origin = glm::ivec3(job.cx * VOXEL_DIM, sy * VOXEL_DIM, job.cz * VOXEL_DIM);
                     in.cuts   = job.cuts;
+                    // the smooth ground reads 3 voxels into all 26 neighbours
+                    if (job.table && job.table->anySmooth) {
+                        auto around = std::make_shared<smooth::Around>();
+                        const ColumnSnap* cols[3][3] = { { &job.sw, &job.west, &job.nw },        // [dx + 1][dz + 1]
+                                                         { &job.south, &job.center, &job.north },
+                                                         { &job.se, &job.east, &job.ne } };
+                        for (int dy = -1; dy <= 1; dy++) {
+                            const int y = sy + dy;
+                            if (y < 0 || y >= SECTIONS) continue;
+                            for (int dx = 0; dx < 3; dx++) for (int dz = 0; dz < 3; dz++)
+                                (*around)[(size_t)((dy + 1) * 9 + dx * 3 + dz)] = (*cols[dx][dz])[(size_t)y];
+                        }
+                        in.around = around;
+                    }
                     ChunkMesher::build(in, result.meshes[sy]);
                 }
             }

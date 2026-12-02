@@ -381,7 +381,7 @@ private:
                 Chunk* c = world->getChunk(cx, cz);
                 if (!c || e.p.y < 0 || e.p.y >= WORLD_HEIGHT) continue;
                 c->setBlock(e.p.x - cx * VOXEL_DIM, e.p.y, e.p.z - cz * VOXEL_DIM, e.block);
-                world->markDirty(cx, cz, ChunkManager::sectionBit(e.p.y));
+                { const glm::ivec3 lp(e.p.x - cx * VOXEL_DIM, e.p.y, e.p.z - cz * VOXEL_DIM); world->markDirtyBox(cx, cz, lp, lp); }
                 world->clearDirty(cx, cz);           // remeshed, not saved: the server keeps the world
             }
             break;

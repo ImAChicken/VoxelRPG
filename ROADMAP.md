@@ -199,6 +199,34 @@ the trailhead at the gate where you arrive, a portal home at the lake.
 - Landmarks from the lab: a ruined bridge, a watchtower on a bench, a fishing lodge at the lake (once we have them).
 - Waterfalls as places: a pool at the foot, a ledge path up the side.
 
+## Rendering: the look (Eddie, 2026-12-01: "we're getting to a point where we should go over shaders and rendering"; step 1 started)
+The world stays voxels, stored and simulated as voxels: everything here is drawing only, and every piece has a
+setting that puts back today's simple rendering (for testing: scripts and tests use the simple one).
+1. **Smooth ground** (setting `terrain_shape`: 0 blocky, 1 smooth). Ground blocks (blocks.toml `smooth = true`:
+   grass, dirt, sand, stone, gravel, snow ...) get a surface-nets skin (world/SurfaceNets.h, already used for the far
+   sky islands) in the section mesher; built blocks stay cubes, and the ground meets them. Its own vertex format and
+   shader (positions aren't on the grid). Painted textures (Eddie: "a painted texture style is the way to go"),
+   triplanar, chosen by slope (grass on the flat, dirt, then rock as it steepens) and blended between materials.
+   Collision, mining, the block highlight stay voxels. (Built: the skin, the setting, triplanar from the atlas,
+   material blending. Left: painted textures, plants on the skin, flat stretches merged, the far terrain.)
+2. **Characters on the smooth ground**: the ragdoll and the animations (feet) meet the drawn surface, not the
+   hitboxes (Eddie: "our ragdoll and animations need to collide with the mesh, but not the hitboxes"): a CPU query
+   of the smooth height; foot IK; the ragdoll's ground. Walking and running look odd now (to look at); the fishing
+   cast and reel animations better, and turning the reel in the minigame moves the player (the arm with the wheel).
+3. **Water** (setting `water`: 0 flat as now, 1 waves, 2 full): its own finer surface, height from layered noise
+   (lakes calm, rivers along their flow, still at the shore); normals from the waves; then sky reflection (Fresnel),
+   colour by depth, see-through shallows, shore foam. Floating things can follow the same waves later. With it: the
+   tabled water bugs (floating water, rivers and lakes not meeting).
+4. **Trees** (Eddie: "the leaves are a bunch of bigger textures with altered normals and sway with our wind"):
+   leaves as larger textured cards round the canopy with normals bent outward from its middle (soft, round
+   shading), swaying with the wind; and the wind's shake in the far view too (the far terrain's trees move).
+5. **The light**: linear colour, an HDR target, tone mapping and exposure; ambient occlusion; mipmaps on textures.
+6. **Shadows** near the player (trees, buildings, characters), then bloom and colour grading.
+7. **Sky**: the Kenney Skyboxes (CC0; Eddie to drop the zip in art/) as layers: stars and space at night and in
+   the portal worlds, cloud boxes over the day gradient.
+Alongside: the inline shaders (characters, sky, particles, trails) into shaders/ files (F5 reloads them); the
+characters lit the same way as the world.
+
 ## The ATV (Eddie, 2026-12-01; steps 1-3 and 5-7 built, CHANGELOG)
 Our own ATV with the feel of ATV Offroad Fury 2 (not its code or models: Sony's). Decided: summoned by the
 Spectral ATV spell (a starter item for now; shops later); wrecked at 0 health, always summoned at full health;
@@ -819,6 +847,26 @@ Target: at least 20 players per server for now.
 - **Downloads** (Eddie): one build makes VoxelRPG (with its single-player server) and VoxelRPG-Server; a packaging step makes zips friends can download and run. Phase 5.
 
 ## Terrain (planned)
+- **Ideas from Rune Skovbo Johansen's blog** (Eddie, 2026-12-01; aim: no "wide as an ocean, shallow as a puddle" land):
+  - *Erosion filter* (blog.runevision.com, 2026/03; MPL 2.0 code and Shadertoys): erosion's look (branching
+    gullies, sharp ridges) as a filter on any height function, no water simulated; local, so per chunk at full
+    voxel detail. To try on the valley after ValleyChart's droplet pass, its fade target from what we know
+    (river and lake, the climb tiers) rather than plain altitude; the river and lake carved again after so
+    water stays in its channels. A new file keeping its MPL header if we port their code.
+  - *LayerProcGen* (runevision.com/tech/layerprocgen; C#, MPL 2.0): the patterns, not the framework. (1) A middle
+    scale: the valley is a 256 x 256 chart over 3072 voxels (12 a cell) plus per-column noise, nothing between; a
+    layer of tiles with declared padding (a few hundred voxels, worker threads) for the erosion filter, gullies,
+    trails and site layout. (2) Plan in generation, not at runtime: the valley's camps and bonfires are placed by
+    GameSession::tickValley when watched (a saved bitmask, order-sensitive); a planning layer makes them part of the
+    land. Eddie (2026-12-01): it must be a toggle (per world type, and a dev switch), and nothing may come back after
+    it's destroyed: the plan only says where; voxels are stamped once, when a chunk is first made, and saved after
+    (destroyed stays destroyed); what lives there (bandits, a lit bonfire) is runtime, and checks the place still
+    stands. A site reaching into chunks already made (an old save) is placed whole at runtime as now, never half. (3) One owner for water: a hydrology step that fixes the lake, river and tributary levels (never uphill,
+    joins level), then the land carved to it (the tabled water bugs). (4) Reach declared once per feature (trees'
+    maxTreeRadius, decor's "+ 40 for meadows", the smooth ground's 3) and checked in debug.
+  - *Natural paths* (2016/03): A* over the height with steepness squared in the cost (multiplier ~3-15: straight
+    to winding), 16 directions; trails between the valley's sites (camps, bonfires, the gate) and village roads,
+    graded into the ground with a path block.
 - Rock formations from structure files, so they can be designed in game (now generated from noise)
 - Plants that need new block art: reeds, tall grass, flowers, mushrooms, ferns
 - Waterfalls with falling-water blocks once water can flow

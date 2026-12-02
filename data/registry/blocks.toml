@@ -21,6 +21,7 @@
 [[block]]
 id = 1
 name = "stone"
+smooth = true
 material = "stone"
 hardness = 4
 opacity = "full"
@@ -51,6 +52,7 @@ color = [0.42, 0.40, 0.38]
 [[block]]
 id = 4
 name = "dirt"
+smooth = true
 material = "dirt"
 hardness = 2
 opacity = "full"
@@ -61,6 +63,7 @@ color = [0.60, 0.40, 0.20]
 [[block]]
 id = 5
 name = "grass"
+smooth = true
 material = "dirt"
 hardness = 2
 opacity = "full"
@@ -216,6 +219,7 @@ light = [14, 9, 3]
 [[block]]
 id = 20
 name = "snow"
+smooth = true
 material = "none"
 hardness = 1
 opacity = "translucent"
@@ -226,6 +230,7 @@ color = [0.92, 0.95, 1.00]
 [[block]]
 id = 21
 name = "sand"
+smooth = true
 material = "dirt"
 hardness = 2
 opacity = "full"
@@ -246,6 +251,7 @@ color = [0.45, 0.45, 0.45]
 [[block]]
 id = 23
 name = "moss_stone"
+smooth = true
 material = "stone"
 hardness = 3
 opacity = "full"
@@ -256,6 +262,7 @@ color = [0.35, 0.48, 0.30]
 [[block]]
 id = 24
 name = "mud"
+smooth = true
 material = "dirt"
 hardness = 1
 opacity = "full"
@@ -266,6 +273,7 @@ color = [0.38, 0.28, 0.18]
 [[block]]
 id = 25
 name = "gravel"
+smooth = true
 material = "stone"
 hardness = 2
 opacity = "full"
@@ -276,6 +284,7 @@ color = [0.55, 0.52, 0.50]
 [[block]]
 id = 26
 name = "volcanic_rock"
+smooth = true
 material = "stone"
 hardness = 7
 opacity = "full"
@@ -676,6 +685,7 @@ light_pass = "clear"
 [[block]]
 id = 62
 name = "moss"
+smooth = true
 material = "dirt"
 hardness = 2
 opacity = "full"
@@ -686,6 +696,7 @@ color = [0.25, 0.45, 0.18]
 [[block]]
 id = 63
 name = "leaf_litter"
+smooth = true
 material = "dirt"
 hardness = 2
 opacity = "full"
@@ -696,6 +707,7 @@ color = [0.45, 0.33, 0.18]
 [[block]]
 id = 64
 name = "sulphur"
+smooth = true
 material = "stone"
 hardness = 3
 opacity = "full"
@@ -747,6 +759,7 @@ color = [0.40, 0.62, 0.25]
 [[block]]
 id = 69
 name = "lichen_stone"
+smooth = true
 material = "stone"
 hardness = 6
 opacity = "full"
@@ -1003,6 +1016,7 @@ color = [0.24, 0.20, 0.15]
 [[block]]
 id = 91
 name = "limestone"
+smooth = true
 material = "stone"
 hardness = 6
 opacity = "full"
@@ -1013,6 +1027,7 @@ color = [0.80, 0.78, 0.70]
 [[block]]
 id = 92
 name = "sandstone_red"
+smooth = true
 material = "stone"
 hardness = 5
 opacity = "full"
@@ -1023,6 +1038,7 @@ color = [0.70, 0.32, 0.20]
 [[block]]
 id = 93
 name = "sandstone_orange"
+smooth = true
 material = "stone"
 hardness = 5
 opacity = "full"
@@ -1033,6 +1049,7 @@ color = [0.82, 0.50, 0.26]
 [[block]]
 id = 94
 name = "sandstone_cream"
+smooth = true
 material = "stone"
 hardness = 5
 opacity = "full"
@@ -1043,6 +1060,7 @@ color = [0.88, 0.76, 0.56]
 [[block]]
 id = 95
 name = "red_sand"
+smooth = true
 material = "dirt"
 hardness = 2
 opacity = "full"
@@ -1053,6 +1071,7 @@ color = [0.78, 0.45, 0.28]
 [[block]]
 id = 96
 name = "ash"
+smooth = true
 material = "dirt"
 hardness = 2
 opacity = "full"
@@ -1063,6 +1082,7 @@ color = [0.55, 0.54, 0.53]
 [[block]]
 id = 97
 name = "cinder"
+smooth = true
 material = "stone"
 hardness = 3
 opacity = "full"
@@ -1073,6 +1093,7 @@ color = [0.36, 0.20, 0.17]
 [[block]]
 id = 98
 name = "pumice"
+smooth = true
 material = "stone"
 hardness = 3
 opacity = "full"
@@ -1123,6 +1144,7 @@ color = [0.12, 0.10, 0.09]
 [[block]]
 id = 103
 name = "sandstone_dark"
+smooth = true
 material = "stone"
 hardness = 5
 opacity = "full"
@@ -1133,6 +1155,7 @@ color = [0.45, 0.22, 0.16]
 [[block]]
 id = 104
 name = "limestone_dark"
+smooth = true
 material = "stone"
 hardness = 6
 opacity = "full"
@@ -1176,6 +1199,7 @@ color = [0.79, 0.63, 0.23]
 [[block]]
 id = 108
 name = "slate"
+smooth = true
 material = "stone"
 hardness = 6
 opacity = "full"
@@ -1615,6 +1639,7 @@ color = [0.88, 0.85, 0.80]
 [[block]]
 id = 147
 name = "mycelium"
+smooth = true
 material = "dirt"
 hardness = 2
 opacity = "full"

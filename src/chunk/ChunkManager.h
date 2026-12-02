@@ -90,6 +90,27 @@ public:
         markMeshDirty(cx, cz + 1, m);
     }
 
+    // An edit inside a known box (column-local x, z 0..VOXEL_DIM-1; world y):
+    // saved, and remeshed where it can show: its own sections, and the
+    // sections and columns round it (diagonals too) only when it's within
+    // REACH voxels of their side (the smooth ground reads 3 voxels into its
+    // neighbours, render/SmoothMesher.h; the cubes 1)
+    static constexpr int REACH = 3;
+    void markDirtyBox(int cx, int cz, glm::ivec3 lo, glm::ivec3 hi) {
+        if (!inWorld(cx, cz)) return;
+        dirty[index(cx, cz)] = 1;
+        uint8_t m = 0;
+        for (int s = std::max(0, lo.y / VOXEL_DIM); s <= std::min(SECTIONS - 1, hi.y / VOXEL_DIM); s++) m |= (uint8_t)(1u << s);
+        if (lo.y >= 0 && lo.y % VOXEL_DIM < REACH && lo.y >= VOXEL_DIM) m |= sectionBit(lo.y - VOXEL_DIM);
+        if (hi.y % VOXEL_DIM >= VOXEL_DIM - REACH && hi.y + VOXEL_DIM < SECTIONS * VOXEL_DIM) m |= sectionBit(hi.y + VOXEL_DIM);
+        const bool w = lo.x < REACH, e = hi.x >= VOXEL_DIM - REACH, s = lo.z < REACH, n = hi.z >= VOXEL_DIM - REACH;
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++) {
+                if ((dx < 0 && !w) || (dx > 0 && !e) || (dz < 0 && !s) || (dz > 0 && !n)) continue;
+                markMeshDirty(cx + dx, cz + dz, m);
+            }
+    }
+
     // Which section a world height is in, as a bit
     static uint8_t sectionBit(int y) {
         return (uint8_t)(1u << std::clamp(y / VOXEL_DIM, 0, SECTIONS - 1));

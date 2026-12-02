@@ -363,7 +363,7 @@ int main() {
     // What the mesher needs to know about each block:
     // which atlas tiles it uses and whether it is see-through
     std::shared_ptr<const BlockRenderTable> blockTable =
-        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1);
+        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1);
 
     // ── Characters ────────────────────────────────────────
     // The player's body (drawn in third person) and the one
@@ -3019,6 +3019,8 @@ int main() {
         } else if (w == "look") {
             float y = 0, pt = 0; ls >> y >> pt;
             camera.setLook(y, pt);
+        } else if (w == "ground") {                // ground 0|1: Settings > Ground (blocky / smooth), for comparing shots
+            int g = 1; ls >> g; gSettings.groundStyle = std::clamp(g, 0, 1);
         } else if (w == "third") {                 // third 0|1: the camera behind the body, or first person
             int on = 1; ls >> on;
             controller.thirdPersonWanted = on != 0;
@@ -3276,10 +3278,10 @@ int main() {
         Ragdoll::hitPhysics = (Ragdoll::HitPhysics)gSettings.hitPhysics;   // Settings > Hit physics
         // Settings → Glass changed: glass is meshed differently (panes or cubes)
         {
-            static int glassWas = gSettings.glassStyle;
-            if (gSettings.glassStyle != glassWas) {
-                glassWas = gSettings.glassStyle;
-                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1);
+            static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle;
+            if (gSettings.glassStyle != glassWas || gSettings.groundStyle != groundWas) {    // (and Ground: the smooth skin or cubes)
+                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle;
+                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1);
                 if (streamer) streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
                 dropWoodMeshes();
@@ -3518,7 +3520,7 @@ int main() {
                 gStructures.load("data/registry/structures.toml"); gStructures.addDecorTrees(*decor::current()); gBlueprints.load(); gBuildPalettes.load();
                 buildItemIcons();   // tools, weapons and gear drawn from their models (ui/ItemIcon.h)
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
@@ -3537,7 +3539,7 @@ int main() {
                 // Blocks may use different tiles now —
                 // rebuild every mesh in the background
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);

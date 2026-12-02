@@ -42,6 +42,15 @@ public:
             return false;
         }
 
+        // the smooth ground (render/SmoothMesher.h): its own shader
+        if (!smoothShader.load("shaders/smooth.vert", "shaders/smooth.frag"))
+            std::cerr << "OpenGLRenderer: smooth ground shader failed (the ground stays cubes)\n";
+        else {
+            sLocOrigin = glGetUniformLocation(smoothShader.id, "uChunkOrigin");
+            sLocSlots  = glGetUniformLocation(smoothShader.id, "uSlots");
+            sLocProjection = glGetUniformLocation(smoothShader.id, "uProjection");
+        }
+
         // Look the uniforms up once instead of every draw call
         locView        = glGetUniformLocation(shader.id, "uView");
         locProjection  = glGetUniformLocation(shader.id, "uProjection");
@@ -138,21 +147,30 @@ public:
         glCullFace(GL_BACK);
         glFrontFace(GL_CCW);
 
+        if (smoothShader.id) { smoothShader.use(); frameUniforms(smoothShader.id); }
         shader.use();
-        glUniformMatrix4fv(locView, 1, GL_FALSE,
+        frameUniforms(shader.id);
+        atlas.bind(0);
+
+        extractFrustum(projMatrix * viewMatrix);
+    }
+
+    // What's the same for every section this frame, for one of the world's
+    // shaders (the cubes', the smooth ground's)
+    void frameUniforms(GLuint p) {
+        glUniformMatrix4fv(glGetUniformLocation(p, "uView"), 1, GL_FALSE,
                            glm::value_ptr(viewMatrix));
-        glUniformMatrix4fv(locProjection, 1, GL_FALSE,
+        glUniformMatrix4fv(glGetUniformLocation(p, "uProjection"), 1, GL_FALSE,
                            glm::value_ptr(projMatrix));
 
         // Texture tiling: how big one atlas tile is in UVs,
         // and how many voxels it stretches over
-        glUniform1i(locAtlas, 0);
-        glUniform2f(locTileUV, atlas.tileU(), atlas.tileV());
-        glUniform1f(locVoxelsPerTile, atlas.voxelsPerTile());
-        glUniform3f(locCamPos, cameraPos.x, cameraPos.y, cameraPos.z);
+        glUniform1i(glGetUniformLocation(p, "uAtlas"), 0);
+        glUniform2f(glGetUniformLocation(p, "uTileUV"), atlas.tileU(), atlas.tileV());
+        glUniform1f(glGetUniformLocation(p, "uVoxelsPerTile"), atlas.voxelsPerTile());
+        glUniform3f(glGetUniformLocation(p, "uCamPos"), cameraPos.x, cameraPos.y, cameraPos.z);
         {   // light and haze for this frame (render/Sky.h)
             const FrameLight& fl = gFrameLight;
-            GLuint p = shader.id;
             auto v3 = [&](const char* n, glm::vec3 v) { glUniform3f(glGetUniformLocation(p, n), v.x, v.y, v.z); };
             auto f1 = [&](const char* n, float v) { glUniform1f(glGetUniformLocation(p, n), v); };
             v3("uSkyLight", fl.sky.skyLight); v3("uLightDir", fl.sky.lightDir()); v3("uAmbient", fl.sky.ambient);
@@ -179,9 +197,6 @@ public:
             glUniform1i(glGetUniformLocation(p, "uPanePass"), 0);
             terrainlight::bindFrame(p);
         }
-        atlas.bind(0);
-
-        extractFrustum(projMatrix * viewMatrix);
     }
 
     // The block atlas (props draw with it too)
@@ -202,6 +217,18 @@ public:
 
         const int skipped = (int)mesh.opaqueVertices() - (int)mesh.drawOpaque(cameraPos - origin);
         facesSkipped += skipped;
+
+        // the smooth ground: its own shader for a moment
+        if (mesh.hasSmooth() && smoothShader.id) {
+            smoothShader.use();
+            glUniform3f(sLocOrigin, origin.x, origin.y, origin.z);
+            GLint sl[32];
+            const auto& S = mesh.smoothSlots();
+            for (int k = 0; k < 32; k++) sl[k] = S[k / 4][k % 4];
+            glUniform4iv(sLocSlots, 8, sl);
+            mesh.drawSmooth();
+            shader.use();
+        }
 
         // Leaves: two-sided, so the far side of a canopy
         // shows through the gaps in the near side
@@ -477,6 +504,11 @@ public:
     }
     void overrideProjection(const glm::mat4& p) {
         glUniformMatrix4fv(locProjection, 1, GL_FALSE, glm::value_ptr(p));
+        if (smoothShader.id) {                                     // (the smooth ground's too, then back)
+            smoothShader.use();
+            glUniformMatrix4fv(sLocProjection, 1, GL_FALSE, glm::value_ptr(p));
+            shader.use();
+        }
     }
 
     // A block's colour seen from far away: the average of its
@@ -485,6 +517,8 @@ public:
 
 private:
     Shader      shader;
+    Shader      smoothShader;                 // the smooth ground (render/SmoothMesher.h)
+    GLint       sLocOrigin = -1, sLocSlots = -1, sLocProjection = -1;
     AtlasTexture atlas;
     UIRenderer  uiRenderer;
     BoxRenderer boxRenderer;
