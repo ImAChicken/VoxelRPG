@@ -75,6 +75,7 @@ public:
                     glm::u8vec3((uint8_t)(r / n), (uint8_t)(g / n), (uint8_t)(b / n));
         }
 
+        buildTileArray(data, rows);
         stbi_image_free(data);
         glBindTexture(GL_TEXTURE_2D, 0);
 
@@ -116,12 +117,65 @@ public:
         return (float)tileSize / (float)VOXEL_SAMPLE;
     }
 
+    // ── The tiles one by one, mipmapped (Settings > Textures: Smooth far) ──
+    // (Claude, 2026-12-02; ROADMAP "Rendering: the look" step 5.) The atlas
+    // itself can't have mipmaps: its small images would bleed into each
+    // other far off. A 2D array with one layer a tile can: each tile
+    // shrinks on its own, repeats on its own (GL_REPEAT), and is filtered
+    // with anisotropy. Close up it's still nearest-neighbour (crisp pixel
+    // art); far off it fades down instead of shimmering. Layer of tile
+    // (x, y): y * cols + x. See-through pixels take the tile's average
+    // colour first, so leaves don't go dark at the edges far off
+    void buildTileArray(const unsigned char* data, int rows) {
+        if (arrayId) { glDeleteTextures(1, &arrayId); arrayId = 0; }
+        layers = atlasCols * std::max(rows, 0);
+        if (layers <= 0 || tileSize <= 0) return;
+        std::vector<unsigned char> px((size_t)tileSize * tileSize * 4 * (size_t)layers);
+        for (int ty = 0; ty < rows; ty++)
+        for (int tx = 0; tx < atlasCols; tx++) {
+            const size_t L = (size_t)ty * atlasCols + tx;
+            const glm::u8vec3 avg = tileAverage[L];
+            for (int y = 0; y < tileSize; y++)
+            for (int x = 0; x < tileSize; x++) {
+                const int sx = tx * tileSize + x, sy = ty * tileSize + y;
+                unsigned char* o = px.data() + ((L * tileSize + y) * tileSize + x) * 4;
+                if (sx >= width || sy >= height) { o[0] = o[1] = o[2] = o[3] = 0; continue; }
+                const unsigned char* p = data + ((size_t)sy * width + sx) * 4;
+                if (p[3] < 128) { o[0] = avg.r; o[1] = avg.g; o[2] = avg.b; o[3] = p[3]; }
+                else { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = p[3]; }
+            }
+        }
+        glGenTextures(1, &arrayId);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, arrayId);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, tileSize, tileSize, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+        glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        GLfloat maxAniso = 1.0f;
+        glGetFloatv(0x84FF /* GL_MAX_TEXTURE_MAX_ANISOTROPY */, &maxAniso);
+        if (glGetError() == GL_NO_ERROR && maxAniso > 1.0f)
+            glTexParameterf(GL_TEXTURE_2D_ARRAY, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY */, std::min(maxAniso, 8.0f));
+        while (glGetError() != GL_NO_ERROR) {}
+        glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+    }
+    void bindTiles(int unit) const {
+        glActiveTexture(GL_TEXTURE0 + unit);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, arrayId);
+        glActiveTexture(GL_TEXTURE0);
+    }
+    int columns() const { return atlasCols; }
+
     void bind(int unit = 0) const {
         glActiveTexture(GL_TEXTURE0 + unit);
         glBindTexture(GL_TEXTURE_2D, id);
     }
 
+    GLuint arrayId = 0;
+    int    layers  = 0;
     void cleanup() {
+        if (arrayId) { glDeleteTextures(1, &arrayId); arrayId = 0; }
         if (id) { glDeleteTextures(1, &id); id = 0; }
     }
 };

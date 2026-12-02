@@ -70,6 +70,9 @@ struct VoxelTypeDef {
     // land (render/SmoothMesher.h), not cubes. Drawing only: it's still
     // voxels to walk on, mine and store
     bool    smooth      = false;
+    // leaf_card = "broad" (render/LeafCards.h VARIANTS): with Settings >
+    // Leaves: Cards its crowns are drawn as cards of that leaf cluster
+    int8_t  leafCard    = -1;
     // fish_tag: fishing near it (a few voxels round the bobber) takes
     // the fish.toml entries with this tag (game/Fishing.h Spot)
     std::string fishTag;
@@ -172,6 +175,10 @@ public:
                 def.sprite = (*tbl2)["render"].value_or(std::string()) == "sprite";
                 def.pane = (*tbl2)["render"].value_or(std::string()) == "pane";
                 def.smooth = (*tbl2)["smooth"].value_or(false);
+                if (auto lc = (*tbl2)["leaf_card"].value<std::string>()) {
+                    static const char* V[] = { "broad", "oak", "maple", "needle", "small", "radial", "radial2", "sprig" };
+                    for (int k = 0; k < 8; k++) if (*lc == V[k]) def.leafCard = (int8_t)k;
+                }
                 if (auto* f = (*tbl2)["filter"].as_array())
                     for (int k = 0; k < 3 && k < (int)f->size(); k++)
                         def.filter[k] = std::clamp((float)(*f)[k].value_or(1.0), 0.0f, 1.0f);

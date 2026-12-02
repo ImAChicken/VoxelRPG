@@ -72,8 +72,11 @@ notes are in docs/handoff-history.md.
   no-half-site cases. In-game check: `newvalley _x 42` scripts on Xvfb (AGENTS.md: the MESA override), then delete
   saves/_x. Eddie's standing rules above apply (zip, CHANGELOG entry, no commits unless asked).
 - **Claude (2026-12-01): Rendering, ROADMAP "Rendering: the look".** Step 1 (smooth ground, Settings > Ground) built;
-  Kenney Skyboxes in art/skyboxes for step 7. Plants, feet and ragdolls on the drawn ground built (step 2). Next:
-  painted ground textures (Eddie chose painted; needs a texture set), water waves, leaves as cards. Touches render/Mesher.h,
+  Plants, feet and ragdolls on the drawn ground built (step 2). Overnight 2026-12-02: mipmapped textures, occlusion on
+  the skin, water waves (own pass), painted skies, bloom (render/PostFx.h). Next: leaves as cards (step 4), shadows
+  (6), painted ground textures (needs a texture set). Eddie's settings.toml still says water = 1: Waves is 2.
+  Then (01:30) leaf cards like The Witness: render/LeafCards.h, shaders/leaves.*, data/textures/leaf_cards.png from
+  tools/gen_leaf_cards.py (Kenney Foliage Sprites in art/foliage); Settings > Leaves: Cards. Next: shadows (6). Touches render/Mesher.h,
   render/SmoothMesher.h, render/ChunkMesh.h, renderer/OpenGLRenderer.h, shaders/smooth.* / fog.glsl / chunk.frag,
   world/WorldStreamer.h (mesh jobs), chunk/ChunkManager.h (markDirtyBox).
 - **Direction (Eddie, 2026-11-29): the main loop is now a fishing adventure** — hubs, portals to destinations generated

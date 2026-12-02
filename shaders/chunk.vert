@@ -34,6 +34,16 @@ flat out float vSprite;        // 1 for sprite quads (flowers, reeds)
 out      vec3  vSpriteNormal;  // sprites: the rounded clump's normal here
 out      float vSpriteLow;     // sprites: 0 at the ground .. 1 at the top (the base is shaded)
 flat out float vPane;          // 1 for window glass sheets (Mesher.h panes)
+// the water's top with waves (Settings > Water: Waves; Mesher.h emitWaterTop)
+out      float vWave;          // 1 on a wave surface
+out      float vWaveAmp;       // how high its waves are here (voxels)
+out      float vCalm;          // 0 open water .. 1 at the shore
+out      float vDepthW;        // 0 shallow .. 1 deep
+flat out float vLeaf;          // 1 on a leaf (cut-out) face (Mesher.h pad0 bit 7)
+uniform int   uLeafStyle;      // Settings > Leaves: 0 plain, 1 soft (bigger, rounded, swaying)
+uniform int   uWaterStyle;
+uniform sampler2D uFlow;       // rivers' flow (as the fragment shader reads it)
+#include "waves.glsl"
 
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -49,6 +59,8 @@ const float FACE_SHADE[6] = float[6](
 void main() {
     vec3 local = vec3(aPosFace.xyz);
     uint face  = aPosFace.w & 15u;
+    vWave = 0.0; vWaveAmp = 0.0; vCalm = 0.0; vDepthW = 0.0;
+    vLeaf = (face < 6u && (aTile.z & 128u) != 0u) ? ((aTile.z & 64u) != 0u ? 2.0 : 1.0) : 0.0;   // 2: under leaf cards
     // a plant on the smooth ground: lifted onto the skin (Mesher.h sprites(), face bits 4-7)
     uint liftCode = aPosFace.w >> 4u;
     if (face >= 6u && face <= 7u && liftCode != 0u) local.y += (float(liftCode) - 8.0) / 8.0;
@@ -161,6 +173,33 @@ void main() {
     vNormal = NORMALS[min(face, 5u)];
     vLocal = local;
 
+    // the water's top: moved by the waves (less toward the shore; along the
+    // current on a river), kept under the rim at its crests
+    if (uWaterStyle == 2 && face == 0u && (aTile.z & 2u) != 0u) {
+        vWave = 1.0;
+        vCalm = float((aTile.z >> 4) & 3u) / 3.0;
+        vDepthW = float((aTile.z >> 2) & 3u) / 3.0;
+        vec2 fl = texture(uFlow, (local.xz * 0.5 + 1.0) / 66.0).rg;
+        float run = min(length(fl), 1.0);
+        vWaveAmp = 0.28 * (1.0 - vCalm) * mix(1.0, 0.45, run) * mix(0.55, 1.0, vDepthW);
+        vec2 g;
+        float h = waveAt(local.xz + uChunkOrigin.xz - fl * uTime * 9.0, uTime, g);
+        local.y += vWaveAmp * (h - 1.0) - 0.04;
+        vLocal = local;
+    }
+    // leaves: swaying with the wind (Settings > Leaves: Soft). A smooth function
+    // of where it is, so corners shared by neighbouring faces move together (no
+    // cracks); more out in the open, gusts rolling through downwind
+    if (uLeafStyle == 1 && vLeaf > 0.5) {               // (not under cards: the cards sway)
+        vec3 wp = local + uChunkOrigin;
+        float sky = texture(uLight, (local * 0.5 + 1.0) / 66.0).a;
+        float along = dot(wp.xz, uWind.xy);
+        float gust = 0.55 + 0.45 * sin(along * 0.035 - uTime * 1.3);
+        vec3 sway = vec3(uWind.x, 0.0, uWind.y) * (0.5 + 0.5 * sin(uTime * 1.9 + dot(wp, vec3(0.31, 0.17, 0.23))))
+                  + vec3(sin(uTime * 2.7 + wp.y * 0.4 + wp.x * 0.21), sin(uTime * 2.3 + wp.z * 0.37) * 0.5, cos(uTime * 2.5 + wp.z * 0.29)) * 0.25;
+        local += sway * uWind.z * gust * sky * 0.35;
+        vLocal = local;
+    }
     vec3 world = local + uChunkOrigin;
     vWorld = world;
     vDist = length(world - uCamPos);

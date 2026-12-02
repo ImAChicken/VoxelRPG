@@ -9,10 +9,15 @@ in vec3 vNormal;
 in float vDist;
 in vec4 vW0;
 in vec4 vW1;
+in float vAO;
+uniform int uAO;                     // Settings > Ambient occlusion
 
 out vec4 outColor;
 
 uniform sampler2D  uAtlas;
+uniform sampler2DArray uTiles;       // the tiles one a layer, mipmapped (Settings > Textures)
+uniform int        uTexFilter;
+uniform int        uAtlasCols;
 uniform vec2       uTileUV;          // size of one tile in atlas UVs
 uniform float      uVoxelsPerTile;   // voxels one tile stretches over
 uniform vec3       uCamPos;
@@ -56,6 +61,7 @@ vec4 lightAt(vec3 p) {
 
 // one tile, laid across a plane (pos: voxels across it)
 vec4 tile(vec2 t, vec2 pos) {
+    if (uTexFilter == 1) return texture(uTiles, vec3(pos / uVoxelsPerTile, t.y * float(uAtlasCols) + t.x));
     return texture(uAtlas, (t + fract(pos / uVoxelsPerTile)) * uTileUV);
 }
 
@@ -107,7 +113,10 @@ void main() {
     float facing = 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(n, uLightDir), 0.0) * sunVis;
     float shade = mix(0.6, 1.0, n.y * 0.5 + 0.5);        // the cubes' face shading, smoothly (tops 1, sides ~0.8, under 0.6)
     facing *= mix(1.0, shade, 0.35);
-    vec3 lit = uSkyLight * skyTint * sky * facing + block * mix(1.0, shade, 0.5) + uAmbient;
+    // ambient occlusion: the sky's light and the floor light less in creases
+    // and hollows (the sun too, a little: it's soft light, not a shadow)
+    float ao = uAO == 1 ? vAO : 1.0;
+    vec3 lit = uSkyLight * skyTint * sky * facing * mix(1.0, ao, 0.8) + block * mix(1.0, shade, 0.5) * mix(1.0, ao, 0.5) + uAmbient * ao;
 
     rgb *= lit;
     vec3 viewDir = normalize(vWorld - uCamPos);

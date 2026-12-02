@@ -45,9 +45,14 @@ struct GameSettings {
     // look, for speed and for building (Eddie, 2026-11-18)
     int plantStyle    = 1;   // 0 plain crossed pictures, 1 natural: each plant a little off its
                              // spot, rounded light, swaying in the wind (shaders/chunk.vert)
-    int waterStyle    = 1;   // 0 plain, 1 moving: rivers run downstream, still water ripples
+    int waterStyle    = 2;   // 0 plain, 1 moving: rivers run downstream, still water ripples; 2 waves: a moving surface, reflections, depth
+    int aoStyle       = 1;   // ambient occlusion on the smooth ground: 0 off, 1 on (creases and hollows darker)
+    int texFilter     = 1;   // 0 sharp (nearest everywhere: shimmers far off), 1 smooth far (mipmaps, AtlasTexture tile array)
     int groundStyle   = 1;   // 0 blocky (cubes), 1 smooth: one skin over the ground blocks (render/SmoothMesher.h)
     int glassStyle    = 1;   // 0 plain cubes, 1 panes: one see-through sheet, tinting what's behind
+    int leafStyle     = 2;   // leaves: 0 plain cubes, 1 soft (bigger leaf pictures, rounded light, swaying), 2 cards (a green cloud of leaf clusters: render/LeafCards.h)
+    int glowStyle     = 1;   // after the scene: 0 off, 1 bloom on bright things and soft highlights (render/PostFx.h)
+    int skyStyle      = 1;   // the sky: 0 a gradient, 1 painted (Kenney's skyboxes, art/skyboxes; render/SkyBox.h)
     int skyFarView    = 2;   // the sky world's distant islands (render/SkyFarView.h): 0 off, 1 tops only, 2 full
     int skyFarShape   = 1;   // … their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)
     int roofStyle     = 1;   // 0 plain voxels, 1 smooth: one sloped surface with courses and overhanging eaves
@@ -93,7 +98,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1;
-        plantStyle = 1; waterStyle = 1; roofStyle = 1; glassStyle = 1; groundStyle = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -112,11 +117,16 @@ struct GameSettings {
         charLineColor = std::clamp(charLineColor, 0, 1);
         charHairMesh  = std::clamp(charHairMesh, 0, 2);
         plantStyle    = std::clamp(plantStyle, 0, 1);
-        waterStyle    = std::clamp(waterStyle, 0, 1);
+        waterStyle    = std::clamp(waterStyle, 0, 2);
         roofStyle     = std::clamp(roofStyle, 0, 1);
         glassStyle    = std::clamp(glassStyle, 0, 1);
         groundStyle   = std::clamp(groundStyle, 0, 1);
+        texFilter     = std::clamp(texFilter, 0, 1);
+        aoStyle       = std::clamp(aoStyle, 0, 1);
         skyFarView    = std::clamp(skyFarView, 0, 2);
+        skyStyle      = std::clamp(skyStyle, 0, 1);
+        glowStyle     = std::clamp(glowStyle, 0, 1);
+        leafStyle     = std::clamp(leafStyle, 0, 2);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
         autosave      = std::clamp(autosave, 0, 1);
         controlHints  = std::clamp(controlHints, 0, 1);
@@ -158,6 +168,11 @@ struct GameSettings {
             roofStyle     = (int)t["world"]["roofs"].value_or((int64_t)roofStyle);
             glassStyle    = (int)t["world"]["glass"].value_or((int64_t)glassStyle);
             groundStyle   = (int)t["world"]["ground"].value_or((int64_t)groundStyle);
+            texFilter     = (int)t["world"]["textures"].value_or((int64_t)texFilter);
+            aoStyle       = (int)t["world"]["occlusion"].value_or((int64_t)aoStyle);
+            skyStyle      = (int)t["world"]["sky"].value_or((int64_t)skyStyle);
+            glowStyle     = (int)t["world"]["glow"].value_or((int64_t)glowStyle);
+            leafStyle     = (int)t["world"]["leaves"].value_or((int64_t)leafStyle);
             skyFarView    = (int)t["world"]["sky_far"].value_or((int64_t)skyFarView);
             skyFarShape   = (int)t["world"]["sky_far_shape"].value_or((int64_t)skyFarShape);
             autosave      = (int)t["game"]["autosave"].value_or((int64_t)autosave);
@@ -215,9 +230,14 @@ struct GameSettings {
           << "hair_mesh  = " << charHairMesh  << "   # 0 voxels, 1 shards, 2 soft shards\n\n"
           << "[world]\n"
           << "plants = " << plantStyle << "   # 0 plain pictures, 1 natural: off-grid, rounded light, wind\n"
-          << "water  = " << waterStyle << "   # 0 plain, 1 moving: rivers run downstream\n"
+          << "water  = " << waterStyle << "   # 0 plain, 1 moving: rivers run downstream, 2 waves: a moving surface, reflections, depth\n"
           << "glass  = " << glassStyle << "   # 0 plain cubes, 1 panes: see-through sheets that tint what's behind\n"
           << "ground = " << groundStyle << "   # 0 blocky, 1 smooth: one skin over the ground (drawing only: still voxels)\n"
+          << "textures = " << texFilter << "   # 0 sharp (shimmers far off), 1 smooth far (mipmaps)\n"
+          << "occlusion = " << aoStyle << "   # ambient occlusion on the smooth ground: 0 off, 1 on\n"
+          << "sky    = " << skyStyle << "   # 0 a gradient, 1 painted (Kenney's skyboxes)\n"
+          << "glow   = " << glowStyle << "   # 0 off, 1 bloom on bright things and soft highlights\n"
+          << "leaves = " << leafStyle << "   # 0 plain cubes, 1 soft: bigger, rounded light, swaying, 2 cards: a green cloud of leaf clusters\n"
           << "sky_far = " << skyFarView << "   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full\n"
           << "sky_far_shape = " << skyFarShape << "   # their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)\n"
           << "roofs  = " << roofStyle << "   # 0 plain voxels, 1 smooth: sloped, with courses and overhanging eaves\n"

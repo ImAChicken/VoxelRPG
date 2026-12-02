@@ -18,6 +18,10 @@
 #include "../render/BoxRenderer.h"
 #include "../ui/UIRenderer.h"
 #include "../render/Camera.h"
+#include "../render/PostFx.h"
+#include "../vendor/stb_image.h"
+#include <cstring>
+#include <vector>
 #include "../chunk/Chunk.h"
 
 // OpenGL mesh-based renderer
@@ -40,6 +44,18 @@ public:
                          "shaders/chunk.frag")) {
             std::cerr << "OpenGLRenderer: shader load failed\n";
             return false;
+        }
+
+        // bloom and soft highlights after the scene (render/PostFx.h; Settings > Glow)
+        post.init();
+
+        // leaf cards (render/LeafCards.h): their shader and the clusters' picture
+        if (!cardShader.load("shaders/leaves.vert", "shaders/leaves.frag"))
+            std::cerr << "OpenGLRenderer: leaf card shader failed (leaves stay cubes)\n";
+        else {
+            cLocOrigin = glGetUniformLocation(cardShader.id, "uChunkOrigin");
+            cLocProjection = glGetUniformLocation(cardShader.id, "uProjection");
+            loadCardTexture("data/textures/leaf_cards.png");
         }
 
         // the smooth ground (render/SmoothMesher.h): its own shader
@@ -84,6 +100,7 @@ public:
     }
 
     void shutdown() override {
+        post.cleanup();
         atlas.cleanup();
         boxRenderer.cleanup();
         uiRenderer.cleanup();
@@ -148,9 +165,12 @@ public:
         glFrontFace(GL_CCW);
 
         if (smoothShader.id) { smoothShader.use(); frameUniforms(smoothShader.id); }
+        if (cardShader.id) { cardShader.use(); frameUniforms(cardShader.id); glUniform1i(glGetUniformLocation(cardShader.id, "uCards"), 6); }
         shader.use();
         frameUniforms(shader.id);
         atlas.bind(0);
+        atlas.bindTiles(5);
+        glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex); glActiveTexture(GL_TEXTURE0);
 
         extractFrustum(projMatrix * viewMatrix);
     }
@@ -191,6 +211,11 @@ public:
                 FaceUV wf = gResourcePacks.getFaceUV("water");
                 glUniform4f(glGetUniformLocation(p, "uWaterTiles"), (float)wf.topX, (float)wf.topY, (float)wf.sideX, (float)wf.sideY);
             }
+            glUniform1i(glGetUniformLocation(p, "uTiles"), 5);
+            glUniform1i(glGetUniformLocation(p, "uAO"), gSettings.aoStyle);
+            glUniform1i(glGetUniformLocation(p, "uLeafStyle"), gSettings.leafStyle);
+            glUniform1i(glGetUniformLocation(p, "uTexFilter"), atlas.arrayId ? gSettings.texFilter : 0);
+            glUniform1i(glGetUniformLocation(p, "uAtlasCols"), atlas.columns());
             glUniform1i(glGetUniformLocation(p, "uLight"), 1);
             glUniform1i(glGetUniformLocation(p, "uCanopy"), 2);
             glUniform1i(glGetUniformLocation(p, "uTint"), 4);
@@ -218,6 +243,15 @@ public:
         const int skipped = (int)mesh.opaqueVertices() - (int)mesh.drawOpaque(cameraPos - origin);
         facesSkipped += skipped;
 
+        // leaf cards: their own shader for a moment, two-sided
+        if (mesh.hasCards() && cardShader.id && cardTex) {
+            cardShader.use();
+            glUniform3f(cLocOrigin, origin.x, origin.y, origin.z);
+            glDisable(GL_CULL_FACE);
+            mesh.drawCards();
+            glEnable(GL_CULL_FACE);
+            shader.use();
+        }
         // the smooth ground: its own shader for a moment
         if (mesh.hasSmooth() && smoothShader.id) {
             smoothShader.use();
@@ -228,6 +262,13 @@ public:
             glUniform4iv(sLocSlots, 8, sl);
             mesh.drawSmooth();
             shader.use();
+        }
+
+        // the water's top with waves: here only where there's no later water
+        // pass (a portal's view); the world's own comes after everything solid
+        if (waterInline && mesh.hasWater()) {
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            mesh.drawWater();
         }
 
         // Leaves: two-sided, so the far side of a canopy
@@ -247,8 +288,38 @@ public:
     // each section with any, endPanes. A pane both shows its own colour
     // (the lead, a sheen) and filters what's behind it: dual-source
     // blending, out = pane + behind * filter (shaders/chunk.frag)
+    // ── The water's top with waves (Settings > Water: Waves) ──
+    // After everything solid, far sections first: blended over what's
+    // under it (see-through shallows), not writing depth
+    bool waterInline = true;              // false while the world's own water pass is to come (main)
+    void beginWater() {
+        shader.use();
+        frameUniforms(shader.id);                 // (this frame's camera again: a portal's view may have changed them)
+        extractFrustum(projMatrix * viewMatrix);
+        atlas.bind(0);
+        atlas.bindTiles(5);
+        glEnable(GL_DEPTH_TEST);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        glEnable(GL_CULL_FACE);
+    }
+    void drawWater(const ChunkMesh& mesh, glm::vec3 origin, GLuint lightTex = 0, GLuint canopyTex = 0, GLuint flowTex = 0,
+                   GLuint tintTex = 0) {
+        if (!atlasLoaded || !mesh.hasWater()) return;
+        if (!boxInFrustum(origin, origin + glm::vec3((float)VOXEL_DIM))) return;
+        bindSection(origin, lightTex, canopyTex, flowTex, tintTex);
+        mesh.drawWater();
+    }
+    void endWater() {
+        glDepthMask(GL_TRUE);
+        glDisable(GL_CULL_FACE);
+    }
+
     void beginPanes() {
         shader.use();
+        frameUniforms(shader.id);                 // (this frame's camera again: a portal's view may have changed them)
+        extractFrustum(projMatrix * viewMatrix);
         atlas.bind(0);
         glEnable(GL_DEPTH_TEST);
         glUniform1i(glGetUniformLocation(shader.id, "uPanePass"), 1);
@@ -450,18 +521,30 @@ public:
             if (!sceneQBusy[qAt]) { glBeginQuery(GL_TIME_ELAPSED, sceneQ[qAt]); sceneQBusy[qAt] = true; qOpen = true; }
             else qOpen = false;
         }
-        sceneActive = scale < 0.999f;
+        usePost = postOn && post.ok();
+        sceneActive = scale < 0.999f || usePost;
         if (!sceneActive) return;
-        if (!sceneFbo || tw != width || th != height) makeSceneTarget();
         sw = std::max(1, (int)std::round(width * scale));
         sh = std::max(1, (int)std::round(height * scale));
-        glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
+        if (usePost) {                                       // into the float buffer (render/PostFx.h)
+            post.ensureTarget(width, height);
+            tw = width; th = height;
+            glBindFramebuffer(GL_FRAMEBUFFER, post.sceneFbo());
+        } else {
+            if (!sceneFbo || tw != width || th != height) makeSceneTarget();
+            glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
+        }
         glViewport(0, 0, sw, sh);
         glClearColor(FOG_COLOR.r, FOG_COLOR.g, FOG_COLOR.b, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     }
     void endScene() {
-        if (sceneActive) {
+        if (sceneActive && usePost) {
+            post.finish(sw, sh, width, height);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, width, height);
+            sceneActive = false;
+        } else if (sceneActive) {
             glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFbo);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
             glBlitFramebuffer(0, 0, sw, sh, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
@@ -509,6 +592,11 @@ public:
             glUniformMatrix4fv(sLocProjection, 1, GL_FALSE, glm::value_ptr(p));
             shader.use();
         }
+        if (cardShader.id) {                                       // (and the leaf cards')
+            cardShader.use();
+            glUniformMatrix4fv(cLocProjection, 1, GL_FALSE, glm::value_ptr(p));
+            shader.use();
+        }
     }
 
     // A block's colour seen from far away: the average of its
@@ -518,6 +606,29 @@ public:
 private:
     Shader      shader;
     Shader      smoothShader;                 // the smooth ground (render/SmoothMesher.h)
+    Shader      cardShader;                   // leaf cards (render/LeafCards.h)
+    GLint       cLocOrigin = -1, cLocProjection = -1;
+    GLuint      cardTex = 0;                  // the leaf clusters, a layer a variant (data/textures/leaf_cards.png)
+    void loadCardTexture(const char* path) {
+        int w = 0, h = 0, n = 0;
+        unsigned char* px = stbi_load(path, &w, &h, &n, 4);
+        if (!px || h <= 0 || w % h != 0) { std::cerr << "OpenGLRenderer: no leaf cards (" << path << ")\n"; if (px) stbi_image_free(px); return; }
+        const int layers = w / h;
+        std::vector<unsigned char> arr((size_t)h * h * 4 * layers);
+        for (int L = 0; L < layers; L++)
+            for (int y = 0; y < h; y++)
+                std::memcpy(&arr[(((size_t)L * h + y) * h) * 4], px + ((size_t)y * w + (size_t)L * h) * 4, (size_t)h * 4);
+        stbi_image_free(px);
+        glGenTextures(1, &cardTex);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, h, h, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, arr.data());
+        glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+    }
     GLint       sLocOrigin = -1, sLocSlots = -1, sLocProjection = -1;
     AtlasTexture atlas;
     UIRenderer  uiRenderer;
@@ -627,6 +738,11 @@ private:
     int  vertexCount   = 0;
     int  facesSkipped  = 0;       // solid vertices not drawn this frame: their faces all faced away (ChunkMesh::drawOpaque)
     GLuint sceneFbo = 0, sceneColor = 0, sceneDepth = 0;
+    PostFx post;
+    bool   usePost = false;
+public:
+    bool   postOn = true;                // Settings > Glow (main sets it each frame)
+private:
     int    tw = 0, th = 0, sw = 0, sh = 0;
     bool   sceneActive = false, timing = false, qOpen = false;
     GLuint sceneQ[4] = {};

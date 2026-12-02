@@ -214,17 +214,22 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    query smooth::groundHeight, feet planted, ragdolls on it. Left: the feet tilting to the slope; a ragdoll part
    resting on a voxel corner the skin rounds off still sits up to half a voxel above it.) Walking and running look odd now (to look at); the fishing
    cast and reel animations better, and turning the reel in the minigame moves the player (the arm with the wheel).
-3. **Water** (setting `water`: 0 flat as now, 1 waves, 2 full): its own finer surface, height from layered noise
+3. **Water** (built 2026-12-02 as `water = 2`, Waves: grid, waves, reflection, depth, foam, its own pass. Left: floating
+   things on the waves; the tabled water bugs are the valley agent's): its own finer surface, height from layered noise
    (lakes calm, rivers along their flow, still at the shore); normals from the waves; then sky reflection (Fresnel),
    colour by depth, see-through shallows, shore foam. Floating things can follow the same waves later. With it: the
    tabled water bugs (floating water, rivers and lakes not meeting).
-4. **Trees** (Eddie: "the leaves are a bunch of bigger textures with altered normals and sway with our wind"):
+4. **Trees** (built 2026-12-02: leaf cards, Settings > Leaves: Cards, and the far forests in the wind. Left: the
+   clusters are stand-ins from tools/gen_leaf_cards.py: tune or paint them; needles for pines need a pine leaf
+   block; card density as a setting) (Eddie: "the leaves are a bunch of bigger textures with altered normals and sway with our wind"):
    leaves as larger textured cards round the canopy with normals bent outward from its middle (soft, round
    shading), swaying with the wind; and the wind's shake in the far view too (the far terrain's trees move).
-5. **The light**: linear colour, an HDR target, tone mapping and exposure; ambient occlusion; mipmaps on textures.
-6. **Shadows** near the player (trees, buildings, characters), then bloom and colour grading.
-7. **Sky**: the Kenney Skyboxes (CC0; Eddie to drop the zip in art/) as layers: stars and space at night and in
-   the portal worlds, cloud boxes over the day gradient.
+5. **The light** (built 2026-12-02: a float scene buffer, a soft highlight shoulder, ambient occlusion on the smooth
+   ground, mipmapped textures. Left: true linear lighting and exposure would re-tune every colour, so not done blind;
+   occlusion on the cubes).
+6. **Shadows** near the player (trees, buildings, characters); colour grading. (Bloom built 2026-12-02: Settings > Glow.)
+7. **Sky** (built 2026-12-02: the painted day, morning and night, Settings > Sky. Left: the space and alien boxes for
+   the portal worlds and the sky islands).
 Alongside: the inline shaders (characters, sky, particles, trails) into shaders/ files (F5 reloads them); the
 characters lit the same way as the world.
 

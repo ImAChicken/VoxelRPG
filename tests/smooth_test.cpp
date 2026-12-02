@@ -7,6 +7,7 @@
 #include "render/Mesher.h"
 #include "chunk/ChunkManager.h"
 #include "world/LightBake.h"
+#include "render/SkyState.h"
 #include <chrono>
 #include <cstdio>
 #include <functional>
@@ -77,6 +78,9 @@ int main() {
         }
         check(!m.smooth.empty() && topFaces(m) == 0, "the grass is one skin, no cube tops (" + std::to_string(m.smooth.idx.size() / 3) + " triangles)");
         check(lo > 39.99f && hi < 40.01f && minNy > 0.99f, "  exactly where the cube tops were, facing straight up (y " + f1(lo) + " to " + f1(hi) + ")");
+        int aoLo = 255;
+        for (const SmoothVertex& v : m.smooth.verts) aoLo = std::min(aoLo, (int)v.ao);
+        check(aoLo >= 250, "  open flat ground: no occlusion (" + std::to_string(aoLo) + " of 255)");
         ChunkMeshData c = meshAt(0, 0, 0, flat, cubeT);
         check(c.smooth.empty() && topFaces(c) > 0, "Ground: Blocks: cubes as before, no skin");
     }
@@ -155,9 +159,21 @@ int main() {
         for (const SmoothVertex& v : m.smooth.verts) { glm::vec3 p = smooth::position(v); if (p.x > 29.0f && p.x < 32.0f && p.z > 22 && p.z < 38) wallSkin = std::max(wallSkin, p.y); }
         check(wallTops == 0 && wallSkin > 45.0f, "a 1-wide dirt wall is in the skin, to its top (" + f1(wallSkin) + " of 46), no cubes poking out");
         check(brickTops > 0, "bricks are cubes");
+        // the ground at the foot of the brick wall is darker than open ground
+        int foot = 255, open = 0;
+        for (const SmoothVertex& v : m.smooth.verts) {
+            const glm::vec3 p = smooth::position(v);
+            if (p.z > 24 && p.z < 36 && p.x > 57.5f && p.x < 59.5f && p.y < 41.5f) foot = std::min(foot, (int)v.ao);
+            if (p.z > 24 && p.z < 36 && p.x > 80 && p.x < 90) open = std::max(open, (int)v.ao);
+        }
+        check(foot < open - 40, "  ambient occlusion: the ground at the wall's foot is darker than open ground (" + std::to_string(foot) + " / " + std::to_string(open) + ")");
         float nearBrick = -1e9f;
         for (const SmoothVertex& v : m.smooth.verts) { glm::vec3 p = smooth::position(v); if (p.x > 59.5f && p.x < 63.5f && p.z > 25 && p.z < 35) nearBrick = std::max(nearBrick, p.y); }
-        check(nearBrick < 40.5f, "  and the skin doesn't climb over them (highest skin in the wall " + f1(nearBrick) + ")");
+        check(nearBrick < 43.0f, "  and the skin doesn't climb over them, only skirts their foot, inside them (highest skin in the wall " + f1(nearBrick) + ")");
+        // no slit at the wall's foot: the skin reaches the wall's face
+        float reach = -1e9f;
+        for (const SmoothVertex& v : m.smooth.verts) { glm::vec3 p = smooth::position(v); if (p.z > 25 && p.z < 35 && p.x < 61.5f && p.y < 44.0f) reach = std::max(reach, p.x); }
+        check(reach >= 59.5f, "  the ground runs up against the wall's face, no slit to see through (reaches x " + f1(reach) + ", face at 60)");
     }
     std::printf("nothing pokes out (Eddie: \"single block towers poke out\", \"certain angled slopes\")\n");
     {
@@ -359,6 +375,87 @@ int main() {
         float h2 = 0.0f;
         check(!smooth::groundHeight(solid2, smooth2, 22.5f, 44.5f, 22.5f, h2) && smooth::groundHeight(solid2, smooth2, 10.5f, 40.5f, 10.5f, h2) && std::fabs(h2 - 40.0f) < 0.01f,
               "  on a brick block: no answer (its cube top is the ground); on the grass beside it: 40");
+    }
+
+    std::printf("the water's top, for waves (Settings > Water: Waves)\n");
+    {
+        // a pond: x 20..100 (crossing into the next section at 128? no: 100..140), depth 6, in flat grass
+        auto f = [&](int x, int y, int z) -> uint16_t {
+            const bool pond = x >= 100 && x < 160 && z >= 30 && z < 90;
+            if (pond && y >= 34 && y < 40) return BLOCK_WATER;
+            return y < 40 ? GRASS : BLOCK_AIR;
+        };
+        auto waveT = std::make_shared<BlockRenderTable>(*smoothT); waveT->waterWaves = true;
+        ChunkMeshData a = meshAt(0, 0, 0, f, waveT), b = meshAt(1, 0, 0, f, waveT), off = meshAt(0, 0, 0, f, smoothT);
+        auto corners = [](const ChunkMeshData& m, int shift) {
+            std::map<std::pair<int, int>, int> c;                  // (x, z) -> pad0
+            const uint32_t w0 = (uint32_t)m.vertices.size() - m.waterCount;
+            for (uint32_t i = w0; i < m.vertices.size(); i++) c[{ m.vertices[i].x + shift, m.vertices[i].z }] = m.vertices[i].pad0;
+            return c;
+        };
+        auto ca = corners(a, 0), cb = corners(b, 128);
+        int open = 0, shore = 0, deep = 0;
+        for (auto& [k, p0] : ca) { if (((p0 >> 4) & 3) == 0) open++; else shore++; if (((p0 >> 2) & 3) == 2) deep++; }
+        check(a.waterCount > 0 && open > 100 && shore > 10, "the pond's top is a grid: open water and shore corners (" + std::to_string(open) + " open, " + std::to_string(shore) + " shore)");
+        check(deep > 100, "  6 deep: the depth class says so (" + std::to_string(deep) + ")");
+        int same = 0, both = 0;
+        for (auto& [k, p0] : ca) { auto it = cb.find(k); if (it == cb.end()) continue; both++; if (it->second == p0) same++; }
+        check(both > 20 && same == both, "  the corners on the seam with the next section agree (" + std::to_string(same) + " of " + std::to_string(both) + ")");
+        check(off.waterCount == 0, "  Water: Moving or Plain: no grid, the water's top as before");
+    }
+
+    std::printf("painted skies through the day (render/SkyBox.h)\n");
+    {
+        auto at = [](float t) { return skybox::weights(SkyState::at(t).sunDir); };
+        const glm::vec3 noon = at(0.5f), dawn = at(0.27f), midnight = at(0.0f), dusk = at(0.74f);
+        auto sum1 = [](glm::vec3 w) { return std::fabs(w.x + w.y + w.z - 1.0f) < 1e-4f; };
+        std::printf("    night / morning / day: noon %.2f %.2f %.2f, dawn %.2f %.2f %.2f, dusk %.2f %.2f %.2f, midnight %.2f %.2f %.2f\n",
+                    noon.x, noon.y, noon.z, dawn.x, dawn.y, dawn.z, dusk.x, dusk.y, dusk.z, midnight.x, midnight.y, midnight.z);
+        check(noon.z > 0.95f && midnight.x > 0.95f && dawn.y > 0.5f && dusk.y > 0.5f, "noon the day sky, midnight the night one, dawn and dusk the morning one");
+        bool smoothDay = true, all1 = true; glm::vec3 last = at(0.0f);
+        for (int i = 1; i <= 480; i++) {
+            const glm::vec3 w = at(i / 480.0f);
+            all1 = all1 && sum1(w);
+            smoothDay = smoothDay && glm::length(w - last) < 0.15f;        // (a step: 2.5 s of a 20-minute day; dawn fades over ~40 s)
+            last = w;
+        }
+        check(all1 && smoothDay, "  they always add up to the whole sky, and change gently (no jumps over a day)");
+    }
+
+    std::printf("leaf cards (Settings > Leaves: Cards; render/LeafCards.h)\n");
+    {
+        // a ball of leaves on a trunk, radius 7, centre (60, 60, 60)
+        const uint16_t LEAF = gRegistry.getIDByName("leaves"), LOG = gRegistry.getIDByName("log_y");
+        check(gRegistry.get(LEAF).leafCard == 0, "leaves have a card (blocks.toml leaf_card = \"broad\")");
+        auto f = [&](int x, int y, int z) -> uint16_t {
+            const glm::vec3 d = glm::vec3((float)x, (float)y, (float)z) + 0.5f - glm::vec3(60.0f);
+            if (glm::length(d) < 7.0f) return LEAF;
+            if (x == 60 && z == 60 && y < 60 && y >= 40) return LOG;
+            return y < 40 ? GRASS : BLOCK_AIR;
+        };
+        auto cardsT = std::make_shared<BlockRenderTable>(*BlockRenderTable::build(gRegistry, packs, true, true, false, true));
+        ChunkMeshData m = meshAt(0, 0, 0, f, cardsT), again = meshAt(0, 0, 0, f, cardsT), off = meshAt(0, 0, 0, f, smoothT);
+        int surface = 0;
+        for (int x = 50; x < 70; x++) for (int y = 50; y < 70; y++) for (int z = 50; z < 70; z++)
+            if (f(x, y, z) == LEAF && (f(x + 1, y, z) == BLOCK_AIR || f(x - 1, y, z) == BLOCK_AIR || f(x, y + 1, z) == BLOCK_AIR ||
+                                      f(x, y - 1, z) == BLOCK_AIR || f(x, y, z + 1) == BLOCK_AIR || f(x, y, z - 1) == BLOCK_AIR)) surface++;
+        const int cards = (int)m.cards.size() / 6;
+        check(cards > surface / 5 && cards < surface / 2, "a crown gets cards over its outside (" + std::to_string(cards) + " for " + std::to_string(surface) + " outside voxels)");
+        int out = 0;
+        for (size_t i = 0; i < m.cards.size(); i += 6) {
+            glm::vec3 c(0.0f);
+            for (int k = 0; k < 6; k++) c += leafcards::position(m.cards[i + k]);
+            c /= 6.0f;
+            const glm::vec3 n(m.cards[i].nx, m.cards[i].ny, m.cards[i].nz);
+            if (glm::dot(n, c - glm::vec3(60.0f)) > 0.0f) out++;
+        }
+        check(out >= cards * 95 / 100, "  their light points out of the crown, a ball (" + std::to_string(out) + " of " + std::to_string(cards) + ")");
+        check(m.cards.size() == again.cards.size() && std::memcmp(m.cards.data(), again.cards.data(), m.cards.size() * sizeof(leafcards::Vertex)) == 0,
+              "  the same cards every time (placed by a hash of the voxel)");
+        int core = 0;
+        for (uint32_t i = m.opaqueCount; i < (uint32_t)m.vertices.size() - m.paneCount - m.waterCount; i++) if (m.vertices[i].pad0 & 64) core++;
+        check(core > 0, "  the leaf cubes under them are marked as the crown's core");
+        check(off.cards.empty(), "  Leaves: Plain or Soft: no cards");
     }
 
     std::printf("edits remesh what they can reach\n");

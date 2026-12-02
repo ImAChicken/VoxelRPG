@@ -8,6 +8,7 @@
 #include "voxel/VoxelRegistry.h"
 #include "render/ResourcePack.h"
 #include "render/SmoothMesher.h"
+#include "render/LeafCards.h"
 
 // ══════════════════════════════════════════════════════════
 // Greedy chunk mesher — CPU only
@@ -54,8 +55,10 @@ struct ChunkVertex {
 struct ChunkMeshData {
     std::vector<ChunkVertex> vertices;   // solid, then cut-out, then panes
     SmoothMesh smooth;                   // the smooth ground (render/SmoothMesher.h), drawn with its own shader
+    std::vector<leafcards::Vertex> cards;   // leaf cards over the crowns (render/LeafCards.h), their own shader
     uint32_t opaqueCount = 0;
-    uint32_t paneCount = 0;              // the last ones: see-through sheets (window glass)
+    uint32_t paneCount = 0;              // after the cut-outs: see-through sheets (window glass)
+    uint32_t waterCount = 0;             // the last ones: the water's top with waves (drawn after the solid world)
     // the solid range by face direction (Face order): faceStart[f] to
     // faceStart[f + 1]; a camera wholly on the back side of a section's
     // faces of one direction skips them (ChunkMesh::drawOpaque)
@@ -79,6 +82,7 @@ struct BlockRenderInfo {
     bool    sprite   = false;   // crossed flat pictures (flowers, reeds), not a cube
     bool    pane     = false;   // one see-through sheet through the voxel (window glass)
     bool    smooth   = false;   // ground drawn as the smooth skin (render/SmoothMesher.h; only when Ground: Smooth)
+    int8_t  card     = -1;      // leaves drawn as cards of this cluster (render/LeafCards.h; only when Leaves: Cards)
     uint8_t spriteW  = 1;       // voxels wide
     uint8_t spanW    = 1, spanH = 1;   // atlas tiles the picture covers
 };
@@ -87,6 +91,11 @@ struct BlockRenderTable {
     std::vector<BlockRenderInfo> blocks;
     // the smooth ground's tables (render/SmoothMesher.h), by block id
     bool anySmooth = false;
+    // Settings > Water: Waves: the water's top cut into a grid of 2-voxel
+    // cells that the shader can move (ChunkMesher::emitWaterTop)
+    bool waterWaves = false;
+    // Settings > Leaves: Cards: leaf blocks with a card get cards (render/LeafCards.h)
+    bool leafCards = false;
     std::vector<uint8_t> solidById, smoothById;
     std::vector<std::array<uint8_t, 4>> groundTiles;
     smooth::Tables smoothTables() const { smooth::Tables t; t.solid = &solidById; t.smooth = &smoothById; t.tiles = &groundTiles; return t; }
@@ -101,9 +110,12 @@ struct BlockRenderTable {
             const VoxelRegistry&       registry,
             const ResourcePackManager& packs,
             bool                       panes = true,
-            bool                       smoothGround = false) {
+            bool                       smoothGround = false,
+            bool                       waterWaves = false,
+            bool                       leafCards = false) {
         auto table = std::make_shared<BlockRenderTable>();
         table->blocks.resize(std::max<size_t>(registry.size(), 1));
+        table->waterWaves = waterWaves;
 
         for (size_t id = 1; id < registry.size(); id++) {
             const VoxelTypeDef& def = registry.get((uint16_t)id);
@@ -130,6 +142,8 @@ struct BlockRenderTable {
                 info.tileY[f] = (uint8_t)uv.sideY;
             }
             info.smooth = smoothGround && def.smooth && info.opaque;
+            info.card = leafCards && info.cutout ? def.leafCard : (int8_t)-1;
+            if (info.card >= 0) table->leafCards = true;
         }
         const size_t n = table->blocks.size();
         table->solidById.assign(n, 0); table->smoothById.assign(n, 0); table->groundTiles.assign(n, { 0, 0, 0, 0 });
@@ -177,7 +191,10 @@ public:
     static void build(const MeshInput& in, ChunkMeshData& out) {
         out.vertices.clear();
         out.smooth.clear();
+        out.cards.clear();
         out.opaqueCount = 0;
+        out.paneCount = 0;
+        out.waterCount = 0;
         for (uint32_t& f : out.faceStart) f = 0;
         if (!in.center || !in.table) return;
 
@@ -204,6 +221,7 @@ public:
 
         const BlockRenderTable& table = *in.table;
         s.cutout.clear();
+        s.water.clear();
 
         // The smooth ground: its density first (ground blocks inside it
         // show no cube faces), its skin after the cubes
@@ -233,6 +251,17 @@ public:
         out.faceStart[6] = (uint32_t)out.vertices.size();
 
         if (smoothHere) s.smooth.skin(s.vol.data(), pidx, table.smoothTables(), out.smooth);
+        // leaf cards over the crowns (Settings > Leaves: Cards)
+        if (table.leafCards) {
+            bool any = false;
+            for (uint16_t t : in.center->types) if (table.get(t).card >= 0) { any = true; break; }
+            if (any)
+                leafcards::build(DIM, in.origin.x, in.origin.y, in.origin.z,
+                    [&](int x, int y, int z) { return (int)table.get(s.vol[(size_t)pidx(x, y, z)]).card; },
+                    [&](int x, int y, int z, uint8_t& tx, uint8_t& ty) { const BlockRenderInfo& b = table.get(s.vol[(size_t)pidx(x, y, z)]); tx = b.tileX[FACE_TOP]; ty = b.tileY[FACE_TOP]; },
+                    [&](int x, int y, int z) { return s.vol[(size_t)pidx(x, y, z)] == BLOCK_AIR; },
+                    out.cards);
+        }
 
         sprites(in, s, table, smoothHere ? &s.smooth : nullptr);
         s.panes.clear();
@@ -244,6 +273,8 @@ public:
                             s.cutout.begin(), s.cutout.end());
         out.paneCount = (uint32_t)s.panes.size();
         out.vertices.insert(out.vertices.end(), s.panes.begin(), s.panes.end());
+        out.waterCount = (uint32_t)s.water.size();
+        out.vertices.insert(out.vertices.end(), s.water.begin(), s.water.end());
     }
 
 private:
@@ -267,6 +298,7 @@ private:
         std::vector<uint16_t>    mask;     // one slice of faces
         std::vector<ChunkVertex> cutout;   // two-sided quads
         std::vector<ChunkVertex> panes;    // see-through sheets
+        std::vector<ChunkVertex> water;    // the water's top with waves
         smooth::Mesher smooth;             // the smooth ground's working memory
     };
 
@@ -408,10 +440,17 @@ private:
                 }
 
                 const BlockRenderInfo& info = table.get(id);
+                if (table.waterWaves && face == FACE_TOP && id == BLOCK_WATER) {
+                    emitWaterTop(s, s.water, slice, i, j, w, h, info.tileX[face], info.tileY[face]);
+                    for (int jj = j; jj < j + h; jj++) std::memset(mask + jj * DIM + i, 0, (size_t)w * sizeof(uint16_t));
+                    i += w;
+                    continue;
+                }
                 emitQuad(info.cutout ? s.cutout : opaqueOut,
                          n, u, v, sign, face,
                          slice, i, j, w, h,
-                         info.tileX[face], info.tileY[face], info.glow ? 1 : 0);
+                         info.tileX[face], info.tileY[face],
+                         (uint8_t)((info.glow ? 1 : 0) | (info.cutout ? 128 : 0) | (info.card >= 0 ? 64 : 0)));   // (bit 7: leaves, bit 6: under cards: Settings > Leaves)
 
                 // Mark the merged area as done
                 for (int jj = j; jj < j + h; jj++)
@@ -543,6 +582,53 @@ private:
                     quad(7, x0, z1, x1, z0);
                 }
             start = end;
+        }
+    }
+
+    // ── The water's top, for waves (Settings > Water: Waves) ──
+    // A merged rectangle of water top (y = slice, z from i, x from j) cut
+    // into cells on the even voxels (world-aligned, so sections meet) that
+    // the shader moves (shaders/chunk.vert). Each corner carries, in pad0:
+    //   bit 1      a wave surface corner
+    //   bits 2-3   how deep the water under it is (0: 1 voxel, 1: 2-3,
+    //              2: 4-7, 3: 8 or more)
+    //   bits 4-5   how many of the 4 columns round the corner aren't open
+    //              water (0: open; the waves die toward the shore)
+    // (from voxels next to the corner only, which both sections at a seam
+    // can see: the surface never cracks there). No edge nudge (pad1 0)
+    static void emitWaterTop(Scratch& s, std::vector<ChunkVertex>& out, int y, int i0, int j0, int w, int h,
+                             uint8_t tx, uint8_t ty) {
+        const uint16_t* vol = s.vol.data();
+        auto openWater = [&](int x, int z) {          // a water column with air (not water) on it, at this height
+            return vol[(size_t)pidx(x, y, z)] == BLOCK_WATER && vol[(size_t)pidx(x, y + 1, z)] != BLOCK_WATER;
+        };
+        auto depthOf = [&](int x, int z) {
+            int d = 0;
+            while (d < 9 && y - d >= -1 && vol[(size_t)pidx(x, y - d, z)] == BLOCK_WATER) d++;
+            return d;
+        };
+        auto corner = [&](int x, int z) {
+            int land = 0, deep = 0;
+            for (int dx = -1; dx <= 0; dx++) for (int dz = -1; dz <= 0; dz++) {
+                const int cx = std::clamp(x + dx, -1, DIM), cz = std::clamp(z + dz, -1, DIM);
+                if (!openWater(cx, cz)) land++;
+                else deep = std::max(deep, depthOf(cx, cz));
+            }
+            const int dc = deep <= 1 ? 0 : deep <= 3 ? 1 : deep <= 7 ? 2 : 3;
+            const uint8_t p0 = (uint8_t)(2 | (dc << 2) | (std::min(land, 3) << 4));
+            return ChunkVertex{ (uint8_t)x, (uint8_t)(y + 1), (uint8_t)z, FACE_TOP, tx, ty, p0, 0 };
+        };
+        // (u = z from i0, v = x from j0; the top face winds c0 c1 c2, c0 c2 c3 with
+        // corners (z, x) (i, j) (i+w, j) (i+w, j+h) (i, j+h))
+        for (int x0 = j0; x0 < j0 + h; ) {
+            const int x1 = std::min(j0 + h, (x0 / 2 + 1) * 2);
+            for (int z0 = i0; z0 < i0 + w; ) {
+                const int z1 = std::min(i0 + w, (z0 / 2 + 1) * 2);
+                const ChunkVertex c0 = corner(x0, z0), c1 = corner(x0, z1), c2 = corner(x1, z1), c3 = corner(x1, z0);
+                out.insert(out.end(), { c0, c1, c2, c0, c2, c3 });
+                z0 = z1;
+            }
+            x0 = x1;
         }
     }
 

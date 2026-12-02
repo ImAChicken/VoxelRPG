@@ -779,6 +779,7 @@ private:
         tex(texAlbedo, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
         tex(texGlow, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
         tex(texDepth, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT);
+        GLint before = 0; glGetIntegerv(GL_FRAMEBUFFER_BINDING, &before);    // (put back after: the scene may be drawing into its own target)
         glGenFramebuffers(1, &fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texNormal, 0);
@@ -789,7 +790,7 @@ private:
         glDrawBuffers(3, bufs);
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             std::cerr << "CharacterRenderer: edge buffer incomplete\n";
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)before);
         glBindTexture(GL_TEXTURE_2D, 0);
     }
     void freeTargets() {

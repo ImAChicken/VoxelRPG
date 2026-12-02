@@ -1,6 +1,8 @@
 #pragma once
 #include <glad/glad.h>
 #include "../world/DayClock.h"
+#include "SkyState.h"
+#include "SkyBox.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <algorithm>
@@ -25,56 +27,6 @@
 //
 // time: 0 midnight · 0.25 sunrise · 0.5 noon · 0.75 sunset
 
-struct SkyState {
-    glm::vec3 sunDir{0, 1, 0};        // toward the sun
-    glm::vec3 moonDir{0, -1, 0};
-    glm::vec3 skyLight{1};            // what full sky light looks like now (sun or moon)
-    glm::vec3 ambient{0.02f};         // the floor in enclosed places
-    glm::vec3 zenith{0.3f, 0.5f, 0.9f}, horizon{0.6f, 0.75f, 0.95f};
-    glm::vec3 sunGlow{1.0f, 0.8f, 0.6f};
-    float     night = 0.0f;           // 0 day … 1 full night
-    float     sunUp = 1.0f;           // 0..1 how far the sun is above the horizon
-
-    // The light coming down from the sky (the side the light layer
-    // calls 'sky') is from the sun by day, the moon by night
-    glm::vec3 lightDir() const { return night > 0.5f ? moonDir : sunDir; }
-
-    static glm::vec3 mix3(glm::vec3 a, glm::vec3 b, float t) { return a + (b - a) * std::clamp(t, 0.0f, 1.0f); }
-    static float smooth(float a, float b, float x) {
-        float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
-        return t * t * (3 - 2 * t);
-    }
-
-    static SkyState at(float time) {
-        SkyState s;
-        const float TAU = 6.2831853f;
-        float a = (time - 0.25f) * TAU;               // 0 at sunrise
-        // the sun crosses the sky from east (+X) to west, tilted a little to the south
-        s.sunDir  = glm::normalize(glm::vec3(std::cos(a), std::sin(a), -0.35f));
-        s.moonDir = -s.sunDir;
-        float h = s.sunDir.y;                          // sun height, -1..1
-        s.sunUp = smooth(-0.05f, 0.25f, h);
-        float dusk = smooth(-0.15f, 0.0f, h) * (1.0f - smooth(0.0f, 0.3f, h));   // low sun
-        s.night = 1.0f - smooth(-0.18f, 0.02f, h);
-
-        const glm::vec3 dayZenith(0.28f, 0.50f, 0.90f), dayHorizon(0.62f, 0.76f, 0.95f);
-        const glm::vec3 duskZenith(0.24f, 0.28f, 0.52f), duskHorizon(0.98f, 0.58f, 0.34f);
-        const glm::vec3 nightZenith(0.012f, 0.02f, 0.055f), nightHorizon(0.04f, 0.06f, 0.13f);
-        glm::vec3 z = mix3(nightZenith, dayZenith, 1.0f - s.night);
-        glm::vec3 hz = mix3(nightHorizon, dayHorizon, 1.0f - s.night);
-        s.zenith  = mix3(z, duskZenith, dusk * 0.6f);
-        s.horizon = mix3(hz, duskHorizon, dusk);
-        s.sunGlow = mix3(glm::vec3(1.0f, 0.92f, 0.8f), glm::vec3(1.0f, 0.5f, 0.22f), dusk);
-
-        // light from the sky: white-warm noon, orange dusk, blue moon
-        glm::vec3 noon(1.0f, 0.97f, 0.9f), duskLight(1.0f, 0.62f, 0.38f), moon(0.20f, 0.27f, 0.50f);
-        glm::vec3 sunLight = mix3(noon, duskLight, dusk) * (0.35f + 0.65f * s.sunUp);
-        s.skyLight = mix3(sunLight, moon, s.night);
-        s.ambient  = mix3(glm::vec3(0.035f, 0.035f, 0.04f), glm::vec3(0.012f, 0.014f, 0.025f), s.night);
-        return s;
-    }
-};
-
 // The sky dome: one full-screen triangle drawn behind everything
 class SkyRenderer {
 public:
@@ -88,7 +40,19 @@ in vec2 vNdc;
 uniform mat4 uInvViewProj;
 uniform vec3 uZenith, uHorizon, uSunGlow, uSunDir, uMoonDir;
 uniform float uNight;
+// painted skies (render/SkyBox.h): night, morning, day, how much of each,
+// and how far each is turned (its sun, or moon, where ours is)
+uniform int uPainted;
+uniform sampler2D uPano0, uPano1, uPano2;
+uniform vec3 uPanoW, uPanoTurn;
 out vec4 outColor;
+vec3 pano(sampler2D t, vec3 d, float turn) {
+    float c = cos(turn), s = sin(turn);
+    vec3 r = vec3(c * d.x + s * d.z, d.y, -s * d.x + c * d.z);      // turned back by 'turn' round the up axis
+    float u = atan(r.z, r.x) / 6.2831853 + 0.5;
+    float v = acos(clamp(r.y, -1.0, 1.0)) / 3.14159265;
+    return textureLod(t, vec2(u, v), 0.0).rgb;
+}
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main() {
     vec4 w = uInvViewProj * vec4(vNdc, 1.0, 1.0);
@@ -96,13 +60,19 @@ void main() {
     float up = clamp(d.y, -1.0, 1.0);
     vec3 col = mix(uHorizon, uZenith, pow(max(up, 0.0), 0.55));
     if (up < 0.0) col = mix(uHorizon, uHorizon * 0.7, min(1.0, -up * 3.0));     // below the horizon (ocean edge)
+    if (uPainted == 1) {
+        col = vec3(0.0);
+        if (uPanoW.x > 0.001) col += uPanoW.x * pano(uPano0, d, uPanoTurn.x);
+        if (uPanoW.y > 0.001) col += uPanoW.y * pano(uPano1, d, uPanoTurn.y);
+        if (uPanoW.z > 0.001) col += uPanoW.z * pano(uPano2, d, uPanoTurn.z);
+    }
     float s = max(dot(d, uSunDir), 0.0);
     col += uSunGlow * (pow(s, 8.0) * 0.35 + pow(s, 64.0) * 0.4) * (1.0 - uNight * 0.85);
     if (s > 0.9994) col = mix(col, vec3(1.0, 0.97, 0.88), 1.0 - uNight);          // sun disc
     float m = dot(d, uMoonDir);
     if (m > 0.9990) col = mix(col, vec3(0.82, 0.86, 0.95), uNight);               // moon disc
     col += vec3(0.25, 0.3, 0.45) * pow(max(m, 0.0), 32.0) * 0.15 * uNight;          // moon glow
-    if (uNight > 0.01 && up > 0.02) {                                              // stars
+    if (uPainted == 0 && uNight > 0.01 && up > 0.02) {                             // stars (the painted night has its own)
         vec3 g = floor(d * 380.0);
         float h = hash(g);
         if (h > 0.9965) col += vec3(0.75 + 0.25 * hash(g + 3.1)) * uNight * (h - 0.9965) / 0.0035 * smoothstep(0.02, 0.2, up);
@@ -125,19 +95,54 @@ void main() {
         v3("uZenith", s.zenith); v3("uHorizon", s.horizon); v3("uSunGlow", s.sunGlow);
         v3("uSunDir", s.sunDir); v3("uMoonDir", s.moonDir);
         glUniform1f(glGetUniformLocation(prog, "uNight"), s.night);
+        // painted skies (Settings > Sky: Painted)
+        int painted = 0;
+        if (style == 1) {
+            panos.ensure();
+            if (panos.ready()) {
+                painted = 1;
+                const glm::vec3 w = skybox::weights(s.sunDir);
+                const float sunAz = std::atan2(s.sunDir.z, s.sunDir.x), moonAz = std::atan2(s.moonDir.z, s.moonDir.x);
+                const skybox::Pano* P[3] = { &panos.night, &panos.morning, &panos.day };
+                for (int k = 0; k < 3; k++) { glActiveTexture(GL_TEXTURE0 + k); glBindTexture(GL_TEXTURE_2D, P[k]->tex); }
+                glActiveTexture(GL_TEXTURE0);
+                glUniform1i(glGetUniformLocation(prog, "uPano0"), 0);
+                glUniform1i(glGetUniformLocation(prog, "uPano1"), 1);
+                glUniform1i(glGetUniformLocation(prog, "uPano2"), 2);
+                glUniform3f(glGetUniformLocation(prog, "uPanoW"), w.x, w.y, w.z);
+                glUniform3f(glGetUniformLocation(prog, "uPanoTurn"), moonAz - panos.night.yaw, sunAz - panos.morning.yaw, sunAz - panos.day.yaw);
+            }
+        }
+        glUniform1i(glGetUniformLocation(prog, "uPainted"), painted);
         glBindVertexArray(vao);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glBindVertexArray(0);
         glDepthMask(GL_TRUE);
         glEnable(GL_DEPTH_TEST);
     }
+    // Settings > Sky: 0 the gradient, 1 painted (render/SkyBox.h); main sets it each frame
+    int style = 1;
+    // With painted skies, the haze's colours from them (so the far land fades
+    // into the painting); call after SkyState::at, before anything uses it
+    void tint(SkyState& s) {
+        if (style != 1) return;
+        panos.ensure();
+        if (!panos.ready()) return;
+        const glm::vec3 w = skybox::weights(s.sunDir);
+        const glm::vec3 hz = panos.night.horizon * w.x + panos.morning.horizon * w.y + panos.day.horizon * w.z;
+        const glm::vec3 zn = panos.night.zenith * w.x + panos.morning.zenith * w.y + panos.day.zenith * w.z;
+        s.horizon = SkyState::mix3(s.horizon, hz, 0.85f);
+        s.zenith = SkyState::mix3(s.zenith, zn, 0.85f);
+    }
     void cleanup() {
+        panos.cleanup();
         if (prog) glDeleteProgram(prog);
         if (vao) glDeleteVertexArrays(1, &vao);
         prog = vao = 0;
     }
 private:
     GLuint prog = 0, vao = 0;
+    skybox::Set panos;
     static GLuint compile(GLenum t, const char* src) {
         GLuint s = glCreateShader(t);
         glShaderSource(s, 1, &src, nullptr);

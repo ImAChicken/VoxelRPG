@@ -8,6 +8,7 @@ in vec3 vColor;
 in float vDist;
 in vec3 vWorld;
 in float vGlow;
+in float vGust;
 
 out vec4 outColor;
 
@@ -40,7 +41,7 @@ void main() {
     float facing = (uSunShading != 0 || uTerrainShadows != 0 || uCloudShadows != 0)
                  ? 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(n, uLightDir), 0.0) * sunVis
                  : 0.82;
-    vec3 lit = vColor * (uSkyLight * facing + uAmbient);
+    vec3 lit = vColor * (uSkyLight * facing * (1.0 + vGust * 0.12) + uAmbient);   // (a gust shows the leaves' paler undersides)
     if (vGlow > 0.5) { lit = vColor * 1.1; fog *= 0.3; }
     outColor = vec4(mix(lit, fogCol, fog), 1.0);
 }

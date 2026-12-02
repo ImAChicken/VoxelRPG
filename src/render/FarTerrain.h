@@ -1,5 +1,8 @@
 #pragma once
 #include <glad/glad.h>
+#include <GLFW/glfw3.h>
+#include "Wind.h"
+#include "../game/Settings.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -241,6 +244,13 @@ public:
             GLuint p = shader.id;
             auto v3 = [&](const char* n, glm::vec3 v) { glUniform3f(glGetUniformLocation(p, n), v.x, v.y, v.z); };
             auto f1 = [&](const char* n, float v) { glUniform1f(glGetUniformLocation(p, n), v); };
+            // the wind in the forests far off (shaders/far.vert; Settings > Leaves: Soft)
+            {
+                const double now = glfwGetTime();
+                const wind::Now w = wind::at(now);
+                f1("uTime", (float)std::fmod(now, 3600.0));
+                glUniform3f(glGetUniformLocation(p, "uWind"), w.dir.x, w.dir.y, gSettings.leafStyle == 1 ? w.strength : 0.0f);
+            }
             v3("uSkyLight", fl.sky.skyLight); v3("uAmbient", fl.sky.ambient);
             v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
             f1("uFogDensity", fl.fogDensity); f1("uSeamStart", fl.seamStart); f1("uSeamEnd", fl.seamEnd);
@@ -457,6 +467,7 @@ private:
         std::vector<float>       h((size_t)G * G);
         std::vector<glm::u8vec3> col((size_t)G * G);
         std::vector<uint8_t>     glow((size_t)G * G, 0);
+        std::vector<uint8_t>     forest((size_t)G * G, 0);     // how much forest (0..120): the canopy sways in the wind (shaders/far.vert)
         std::shared_ptr<const Summaries> sums;
         {
             std::lock_guard<std::mutex> lock(mutex);
@@ -505,6 +516,7 @@ private:
                     glm::vec3 lc = (L && L->hasLeaf) ? L->leaf : glm::vec3(leaf);
                     rgb = glm::mix(rgb, lc * 0.85f, std::min(1.0f, cover * 1.1f));
                     y  += cover * 40.0f;
+                    forest[(size_t)j * G + i] = (uint8_t)std::lround(std::min(1.0f, cover) * 120.0f);
                 }
             }
             h[(size_t)j * G + i]   = y;
@@ -544,7 +556,9 @@ private:
             float y = H(gi, gj);
             out.verts.push_back({ (float)(x0 + i * step), y, (float)(z0 + j * step),
                                   (uint8_t)std::min(255.0f, c.r), (uint8_t)std::min(255.0f, c.g),
-                                  (uint8_t)std::min(255.0f, c.b), (uint8_t)(glow[(size_t)(j + 1) * G + (i + 1)] ? 0 : 255) });
+                                  (uint8_t)std::min(255.0f, c.b),
+                                  // alpha: 0 glowing (lava), else 255 less the forest's cover (0..120)
+                                  (uint8_t)(glow[(size_t)(j + 1) * G + (i + 1)] ? 0 : 255 - forest[(size_t)(j + 1) * G + (i + 1)]) });
             out.minY = std::min(out.minY, y);
             out.maxY = std::max(out.maxY, y);
         }

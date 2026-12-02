@@ -363,7 +363,7 @@ int main() {
     // What the mesher needs to know about each block:
     // which atlas tiles it uses and whether it is see-through
     std::shared_ptr<const BlockRenderTable> blockTable =
-        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1);
+        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2);
 
     // ── Characters ────────────────────────────────────────
     // The player's body (drawn in third person) and the one
@@ -1510,6 +1510,8 @@ int main() {
         {
             FrameLight& fl = gFrameLight;
             fl.sky = SkyState::at(here->sim.day.time);
+            skyRenderer.style = gSettings.skyStyle;          // Settings > Sky (render/SkyBox.h)
+            skyRenderer.tint(fl.sky);
             // clear air: only a thin haze, a little more where
             // the voxel chunks hand over to the distant terrain
             float edge = MESH_DISTANCE * (float)VOXEL_DIM;
@@ -1590,6 +1592,7 @@ int main() {
         gpuTimers.mark("far land");
         // World pass: depth test + back-face culling ON
         glr->beginWorldDraw();
+        glr->waterInline = false;                      // (the water's top comes after everything solid, below)
 
         // near to far: what's nearest fills the depth first, so the
         // pixels of what's behind it are thrown away before shading
@@ -1631,6 +1634,7 @@ int main() {
 
         // Culling OFF again so the UI draws normally
         glr->endWorldDraw();
+        glr->waterInline = true;
         gpuTimers.mark("world");
 
         // The player's body, posed from what it is doing this
@@ -2294,6 +2298,7 @@ int main() {
                     const FrameLight ownLight = gFrameLight;
                     if (fw != here) {
                         gFrameLight.sky = SkyState::at(fw->sim.day.time);
+                        skyRenderer.tint(gFrameLight.sky);
                         auto fk = farKept.find(fw->name());
                         gFrameLight.terrain = fk != farKept.end() && fk->second.view ? &fk->second.view->lightMap() : nullptr;
                         if (fk != farKept.end() && fk->second.view) fk->second.view->lightMap().update(gFrameLight.sky.lightDir());
@@ -2654,6 +2659,34 @@ int main() {
         // where it would go — green if it can be placed, red
         // if not — plus its anchor voxel
         gpuTimers.mark("effects");
+        // The water's top with waves, after everything solid, far sections first
+        // (Settings > Water: Waves; Mesher.h emitWaterTop, OpenGLRenderer::beginWater)
+        {
+            struct WSec { float d; int cx, sy, cz; };
+            static std::vector<WSec> wsecs;
+            wsecs.clear();
+            for (int cx = pc.x - MESH_DISTANCE; cx <= pc.x + MESH_DISTANCE; cx++)
+            for (int cz = pc.y - MESH_DISTANCE; cz <= pc.y + MESH_DISTANCE; cz++) {
+                if (!streamer->hasMesh(cx, cz)) continue;
+                for (int sy = 0; sy < SECTIONS; sy++) {
+                    const ChunkMesh* mesh = streamer->getMesh(cx, sy, cz);
+                    if (!mesh || !mesh->hasWater()) continue;
+                    glm::vec3 c = here->world->chunkOrigin(cx, cz) + glm::vec3(VOXEL_DIM * 0.5f, (sy + 0.5f) * VOXEL_DIM, VOXEL_DIM * 0.5f);
+                    wsecs.push_back({ glm::length(c - camera.position), cx, sy, cz });
+                }
+            }
+            if (!wsecs.empty()) {
+                std::sort(wsecs.begin(), wsecs.end(), [](const WSec& a, const WSec& b) { return a.d > b.d; });
+                glr->beginWater();
+                for (const WSec& w : wsecs)
+                    glr->drawWater(*streamer->getMesh(w.cx, w.sy, w.cz),
+                                   here->world->chunkOrigin(w.cx, w.cz) + glm::vec3(0.0f, (float)(w.sy * VOXEL_DIM), 0.0f),
+                                   streamer->getLightTexture(w.cx, w.sy, w.cz), streamer->getCanopyTexture(w.cx, w.cz),
+                                   streamer->getFlowTexture(w.cx, w.cz), streamer->getTintTexture(w.cx, w.sy, w.cz));
+                glr->endWater();
+                gpuTimers.mark("water");
+            }
+        }
         // Window glass, after everything solid (chunks, roofs, bodies, props), far sections first
         // (Mesher.h panes, OpenGLRenderer::beginPanes)
         {
@@ -2795,6 +2828,7 @@ int main() {
     auto drawWorld = [&]() {
         auto* g = dynamic_cast<OpenGLRenderer*>(gRenderer.get());
         if (!g) { drawWorldScene(); gFrameLight.terrain = nullptr; return; }
+        g->postOn = gSettings.glowStyle == 1;                // Settings > Glow (render/PostFx.h)
         g->beginScene(g->scaleFor(gSettings.renderScale), gSettings.renderScale == 1 || gDebug.on);
         drawWorldScene();
         g->endScene();
@@ -3296,10 +3330,10 @@ int main() {
         Ragdoll::hitPhysics = (Ragdoll::HitPhysics)gSettings.hitPhysics;   // Settings > Hit physics
         // Settings → Glass changed: glass is meshed differently (panes or cubes)
         {
-            static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle;
-            if (gSettings.glassStyle != glassWas || gSettings.groundStyle != groundWas) {    // (and Ground: the smooth skin or cubes)
-                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle;
-                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1);
+            static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle, wavesWas = gSettings.waterStyle == 2, cardsWas = gSettings.leafStyle == 2;
+            if (gSettings.glassStyle != glassWas || gSettings.groundStyle != groundWas || (gSettings.waterStyle == 2) != wavesWas || (gSettings.leafStyle == 2) != cardsWas) {    // (and Ground, Water: Waves, Leaves: Cards)
+                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2;
+                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2);
                 if (streamer) streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
                 dropWoodMeshes();
@@ -3557,7 +3591,7 @@ int main() {
                 gStructures.load("data/registry/structures.toml"); gStructures.addDecorTrees(*decor::current()); gBlueprints.load(); gBuildPalettes.load();
                 buildItemIcons();   // tools, weapons and gear drawn from their models (ui/ItemIcon.h)
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
@@ -3576,7 +3610,7 @@ int main() {
                 // Blocks may use different tiles now —
                 // rebuild every mesh in the background
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);

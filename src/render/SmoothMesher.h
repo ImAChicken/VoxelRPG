@@ -54,7 +54,7 @@
 struct SmoothVertex {
     uint16_t x = 0, y = 0, z = 0;
     int8_t   nx = 0, ny = 127, nz = 0;
-    uint8_t  pad = 0;
+    uint8_t  ao = 255;            // how open it is round here (255 open; ambient occlusion)
     uint8_t  w[8] = {};           // weight of each of the section's material slots (sum 255)
     uint8_t  pad2[2] = {};        // (a 4-byte stride)
 };
@@ -263,8 +263,21 @@ public:
         auto groundAt = [&](int x, int y, int z) -> uint16_t {
             const uint16_t id = raw(x, y, z);
             if (isSmooth(id)) return id;
-            if (isSolid(id)) return 0;                       // a cube block: drawn as one
-            static const int N[6][3] = { {0,-1,0}, {-1,0,0}, {1,0,0}, {0,0,-1}, {0,0,1}, {0,1,0} };
+            if (isSolid(id)) {
+                // a cube block: drawn as one, but its bottom course, standing on
+                // ground, takes the skin (the ground runs into the wall or trunk:
+                // no slit at its foot)
+                if (y > -1 && isSmooth(raw(x, y - 1, z))) return raw(x, y - 1, z);
+                return 0;
+            }
+            // open air the averaging filled (a hollow, the foot of a wall): the
+            // ground under it (up to 3 down), else beside it
+            for (int dy = 1; dy <= 3 && y - dy >= -1; dy++) {
+                const uint16_t q = raw(x, y - dy, z);
+                if (isSmooth(q)) return q;
+                if (isSolid(q)) break;
+            }
+            static const int N[5][3] = { {-1,0,0}, {1,0,0}, {0,0,-1}, {0,0,1}, {0,1,0} };
             for (const auto& o : N) {
                 const int qx = x + o[0], qy = y + o[1], qz = z + o[2];
                 if (qx < -1 || qy < -1 || qz < -1 || qx > D || qy > D || qz > D) continue;
@@ -306,6 +319,28 @@ public:
                 }
             if (total == 0) { cnt[slotOf(fallback)] = 1; total = 1; }
             SmoothVertex sv;
+            // ambient occlusion: how much more solid there is round it than its own
+            // slope accounts for. Samples 2 voxels out along the normal, there
+            // and 4 voxels along the slope four ways; a sample at distance t over
+            // a plane would read e(t) solid (the 5-voxel box dipping under it);
+            // anything over that is something else closing in (a wall, the far
+            // side of a hollow). 255 open .. 89 shut in
+            {
+                auto densAt = [&](glm::vec3 a) {
+                    const glm::ivec3 s = glm::clamp(glm::ivec3(glm::floor(a)), glm::ivec3(-1), glm::ivec3(D));
+                    return std::min(1.0f, (float)density(s.x, s.y, s.z) / (float)FULL);
+                };
+                const float T = 2.0f, expect = std::clamp((R + 0.5f - T) / (2.0f * R + 1.0f), 0.0f, 1.0f);
+                glm::vec3 tx = glm::vec3(1, 0, 0) - nrm * nrm.x, tz = glm::vec3(0, 0, 1) - nrm * nrm.z;
+                tx = glm::length(tx) > 0.1f ? glm::normalize(tx) : glm::vec3(0, 1, 0);
+                tz = glm::length(tz) > 0.1f ? glm::normalize(tz) : glm::vec3(0, 1, 0);
+                const glm::vec3 o = p + nrm * T;
+                const glm::vec3 S[5] = { o, o + tx * 4.0f, o - tx * 4.0f, o + tz * 4.0f, o - tz * 4.0f };
+                float occ = 0.0f;
+                for (const glm::vec3& a : S) occ += std::max(0.0f, densAt(a) - expect);
+                occ /= 5.0f;
+                sv.ao = (uint8_t)std::lround(255.0f * std::clamp(1.0f - occ * 2.6f, 0.35f, 1.0f));
+            }
             const glm::vec3 q = (p + POS_BIAS) * POS_SCALE;
             sv.x = (uint16_t)std::lround(q.x); sv.y = (uint16_t)std::lround(q.y); sv.z = (uint16_t)std::lround(q.z);
             sv.nx = (int8_t)std::lround(nrm.x * 127.0f); sv.ny = (int8_t)std::lround(nrm.y * 127.0f); sv.nz = (int8_t)std::lround(nrm.z * 127.0f);
@@ -405,11 +440,19 @@ inline bool groundHeight(const SolidFn& solid, const SmoothFn& smoothAt, float x
         // drawn as skin? (the mesher's rule: the inside voxel smooth ground, or
         // air the averaging filled with smooth ground beside or under it)
         bool ok = false;
-        if (solid(qx, k, qz)) ok = smoothAt(qx, k, qz);
+        if (solid(qx, k, qz)) ok = smoothAt(qx, k, qz) || (solid(qx, k - 1, qz) && smoothAt(qx, k - 1, qz));   // (a block's bottom course on ground: skinned)
         else {
-            static const int N6[6][3] = { {0,-1,0}, {-1,0,0}, {1,0,0}, {0,0,-1}, {0,0,1}, {0,1,0} };
-            for (const auto& o : N6) if (solid(qx + o[0], k + o[1], qz + o[2]) && smoothAt(qx + o[0], k + o[1], qz + o[2])) { ok = true; break; }
+            for (int dy = 1; dy <= 3 && !ok; dy++) {
+                if (!solid(qx, k - dy, qz)) continue;
+                ok = smoothAt(qx, k - dy, qz);
+                break;
+            }
+            static const int N5[5][3] = { {-1,0,0}, {1,0,0}, {0,0,-1}, {0,0,1}, {0,1,0} };
+            for (const auto& o : N5) if (!ok && solid(qx + o[0], k + o[1], qz + o[2]) && smoothAt(qx + o[0], k + o[1], qz + o[2])) ok = true;
         }
+        // skin with a cube block sitting on it is hidden inside the block (its
+        // skirt): the ground there is the block's top, not this
+        if (ok && solid(qx, k + 1, qz) && !smoothAt(qx, k + 1, qz)) ok = false;
         if (!ok) continue;
         // the quad's 4 vertices: cubes (qx-1 .. qx, k, qz-1 .. qz), in the mesher's order
         static const int ORD[4][2] = { {-1,-1}, {0,-1}, {0,0}, {-1,0} };      // (z, x) offsets

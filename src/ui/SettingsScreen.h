@@ -49,10 +49,15 @@ public:
         addChoice("Edge line colour", &gSettings.charLineColor, { "Black", "Tinted" });
         addChoice("Hair mesh", &gSettings.charHairMesh, { "Voxels", "Shards", "Soft shards" });
         addChoice("Plants", &gSettings.plantStyle, { "Plain", "Windy" });
-        addChoice("Water", &gSettings.waterStyle, { "Plain", "Moving" });
+        addChoice("Water", &gSettings.waterStyle, { "Plain", "Moving", "Waves" });
         addChoice("Roofs", &gSettings.roofStyle, { "Plain", "Smooth" });
         addChoice("Glass", &gSettings.glassStyle, { "Plain", "Panes" });
         addChoice("Ground", &gSettings.groundStyle, { "Blocky", "Smooth" });
+        addChoice("Textures", &gSettings.texFilter, { "Sharp", "Smooth far" });
+        addChoice("Ambient occlusion", &gSettings.aoStyle, { "Off", "On" });
+        addChoice("Sky", &gSettings.skyStyle, { "Gradient", "Painted" });
+        addChoice("Glow", &gSettings.glowStyle, { "Off", "Bloom" });
+        addChoice("Leaves", &gSettings.leafStyle, { "Plain", "Soft", "Cards" });
         addChoice("Sky far view", &gSettings.skyFarView, { "Off", "Tops only", "Full" });
         addChoice("Sky far shape", &gSettings.skyFarShape, { "Blocky", "Smooth" });
         addChoice("Particles", &gSettings.particles, { "Off", "Fewer", "All" });

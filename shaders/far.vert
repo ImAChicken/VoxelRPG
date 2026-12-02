@@ -23,6 +23,9 @@ out vec3 vColor;
 out float vDist;
 out vec3 vWorld;
 out float vGlow;
+out float vGust;              // the wind on a forest's canopy here, now (-1 .. 1; 0 not forest)
+uniform float uTime;
+uniform vec3  uWind;          // direction (xz), strength (0: still, or Settings > Leaves: Plain)
 
 const float SINK = 120.0;
 
@@ -40,7 +43,17 @@ void main() {
         p.y -= SINK;
 
     vColor = aColor.rgb;
-    vGlow  = aColor.a < 0.5 ? 1.0 : 0.0;      // alpha 0 marks glowing ground (lava)
+    vGlow  = aColor.a < 0.25 ? 1.0 : 0.0;     // alpha 0 marks glowing ground (lava)
+    // a forest far off in the wind: gusts rolling across its canopy downwind,
+    // the canopy bobbing a little with them (alpha: 1 less the forest's cover)
+    float forest = vGlow > 0.5 ? 0.0 : clamp((1.0 - aColor.a) / (120.0 / 255.0), 0.0, 1.0);
+    vGust = 0.0;
+    if (forest > 0.01 && uWind.z > 0.0) {
+        float along = dot(p.xz, uWind.xy);
+        float g = sin(along * 0.012 - uTime * 1.1) * 0.6 + sin(along * 0.031 + p.x * 0.004 - uTime * 1.9) * 0.4;
+        vGust = g * forest * uWind.z;
+        p.y += vGust * 1.5;
+    }
     vDist  = length(p - uCamPos);
     vWorld = p;
     gl_Position = uViewProj * vec4(p, 1.0);
