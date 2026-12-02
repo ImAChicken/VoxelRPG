@@ -158,6 +158,42 @@ int main() {
         }
     }
 
+    std::printf("\nfeet on the drawn ground (smooth ground: CharacterAnimator::plantFeet)\n");
+    {
+        // standing at x 100 facing +x; the ground under one foot drawn 0.6
+        // voxels higher (a step in the skin), under the other where the voxels are
+        const glm::vec3 feet(100.0f, 40.0f, 100.0f);
+        const float DT = 1.0f / 60.0f;
+        CharacterAnimator an; AnimInput in;
+        for (int i = 0; i < 60; i++) an.update(model, in, DT);
+        std::array<glm::mat4, BONE_COUNT> m0;
+        worldBoneMatrices(model, an.current(), feet, m0);
+        const float zL = m0[B_ANKLE_L][3].z, zR = m0[B_ANKLE_R][3].z;
+        const bool leftUp = zL > zR;                                     // (the step under the foot with the larger z)
+        const float midZ = (zL + zR) * 0.5f;
+        auto ground = [&](float, float, float z, float& h) { h = 40.0f + (z > midZ ? 0.6f : 0.0f); return true; };
+        for (int i = 0; i < 60; i++) { an.update(model, in, DT); an.plantFeet(model, feet, ground, DT); }
+        std::array<glm::mat4, BONE_COUNT> m1;
+        worldBoneMatrices(model, an.current(), feet, m1);
+        const int up = leftUp ? B_ANKLE_L : B_ANKLE_R, down = leftUp ? B_ANKLE_R : B_ANKLE_L;
+        const float rise = m1[up][3].y - m0[up][3].y, stay = m1[down][3].y - m0[down][3].y;
+        const float slide = glm::length(glm::vec2(m1[up][3].x - m0[up][3].x, m1[up][3].z - m0[up][3].z));
+        std::printf("    the foot on the step rose %.2f vox (slid %.2f), the other moved %.2f\n", rise, slide, stay);
+        check(std::fabs(rise - 0.6f) < 0.06f && std::fabs(stay) < 0.03f, "a foot on higher drawn ground is lifted onto it; the other stays");
+        check(slide < 0.15f, "  straight up, not sliding off");
+        // both feet on ground drawn lower: the body comes down to it
+        auto low = [&](float, float, float, float& h) { h = 39.6f; return true; };
+        for (int i = 0; i < 60; i++) { an.update(model, in, DT); an.plantFeet(model, feet, low, DT); }
+        std::array<glm::mat4, BONE_COUNT> m2;
+        worldBoneMatrices(model, an.current(), feet, m2);
+        check(std::fabs((m2[B_ANKLE_L][3].y - m0[B_ANKLE_L][3].y) + 0.4f) < 0.03f && std::fabs((m2[B_ANKLE_R][3].y - m0[B_ANKLE_R][3].y) + 0.4f) < 0.03f,
+              "  both on lower drawn ground: the body down to it");
+        // off smooth ground: back to the voxels
+        auto none = [&](float, float, float, float&) { return false; };
+        for (int i = 0; i < 60; i++) { an.update(model, in, DT); an.plantFeet(model, feet, none, DT); }
+        check(glm::length(an.footPlant()) < 0.01f, "  off it, the feet ease back to the voxels");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

@@ -150,12 +150,159 @@ int main() {
             if (v.y == 46 && v.x >= 30 && v.x <= 31) wallTops++;
             if (v.y == 50 && v.x >= 60 && v.x <= 63) brickTops++;
         }
-        check(wallTops > 0, "a 1-wide dirt wall stays cubes (it'd vanish in the skin)");
+        float wallSkin = -1e9f;
+        for (const SmoothVertex& v : m.smooth.verts) { glm::vec3 p = smooth::position(v); if (p.x > 29.0f && p.x < 32.0f && p.z > 22 && p.z < 38) wallSkin = std::max(wallSkin, p.y); }
+        check(wallTops == 0 && wallSkin > 45.0f, "a 1-wide dirt wall is in the skin, to its top (" + f1(wallSkin) + " of 46), no cubes poking out");
         check(brickTops > 0, "bricks are cubes");
         float nearBrick = -1e9f;
         for (const SmoothVertex& v : m.smooth.verts) { glm::vec3 p = smooth::position(v); if (p.x > 59.5f && p.x < 63.5f && p.z > 25 && p.z < 35) nearBrick = std::max(nearBrick, p.y); }
         check(nearBrick < 40.5f, "  and the skin doesn't climb over them (highest skin in the wall " + f1(nearBrick) + ")");
     }
+    std::printf("nothing pokes out (Eddie: \"single block towers poke out\", \"certain angled slopes\")\n");
+    {
+        // a one-block tower 3 high on flat grass; a staircase running diagonally (x + z)
+        auto f = [&](int x, int y, int z) -> uint16_t {
+            if (x == 20 && z == 20 && y >= 40 && y < 43) return DIRT;
+            const int h = x > 50 ? 40 + (x + z - 50) / 2 : 40;
+            return y < std::min(h, 100) ? (y == std::min(h, 100) - 1 ? GRASS : DIRT) : BLOCK_AIR;
+        };
+        ChunkMeshData m = meshAt(0, 0, 0, f, smoothT);
+        int cubes = 0;
+        for (uint32_t i = 0; i < m.opaqueCount; i++) cubes++;
+        float top = -1e9f;
+        for (const SmoothVertex& v : m.smooth.verts) { glm::vec3 p = smooth::position(v); if (p.x > 19.0f && p.x < 22.0f && p.z > 19.0f && p.z < 22.0f) top = std::max(top, p.y); }
+        check(cubes == 0, "ground is never drawn as cubes: a one-block tower and a diagonal staircase (cube vertices: " + std::to_string(cubes) + ")");
+        check(top > 42.0f && top < 43.2f, "  the tower is a lump in the skin, about as high as it is (" + f1(top) + " of 43)");
+        // every ground voxel's middle is inside the skin: above it, the skin, not open air
+        auto solid = [&](int x, int y, int z) { return f(x, y, z) != BLOCK_AIR; };
+        auto smoothAt = [&](int x, int y, int z) { return gRegistry.get(f(x, y, z)).smooth; };
+        int out = 0, tried = 0;
+        for (int x = 52; x < 120; x += 3) for (int z = 4; z < 120; z += 5) {
+            int y = 99; while (y > 0 && !solid(x, y, z)) y--;
+            float h = 0.0f;
+            if (!smooth::groundHeight(solid, smoothAt, x + 0.5f, (float)y + 1.0f, z + 0.5f, h)) continue;
+            tried++;
+            if (h < (float)y + 0.5f) out++;
+        }
+        check(tried > 100 && out == 0, "  on the diagonal slope, every top voxel's middle is under the skin (" + std::to_string(out) + " of " + std::to_string(tried) + " outside)");
+    }
+
+    std::printf("no gaps under trees (Eddie: \"gaps between terrain and some trees\")\n");
+    {
+        // a 2 x 2 trunk standing on the step of a slope
+        const uint16_t LOG = gRegistry.getIDByName("log_y");
+        auto f = [&](int x, int y, int z) -> uint16_t {
+            const int h = 40 + x / 3;
+            if (y < h) return y == h - 1 ? GRASS : DIRT;
+            if (x >= 30 && x < 32 && z >= 30 && z < 32 && y < 60 && y >= 40 + 30 / 3) return LOG;
+            return BLOCK_AIR;
+        };
+        ChunkMeshData m = meshAt(0, 0, 0, f, smoothT);
+        int bottoms = 0;
+        for (uint32_t i = m.faceStart[FACE_BOTTOM]; i < m.faceStart[FACE_BOTTOM + 1]; i += 6)
+            if (m.vertices[i].x >= 30 && m.vertices[i].x <= 32 && m.vertices[i].z >= 30 && m.vertices[i].z <= 32) bottoms++;
+        ChunkMeshData c = meshAt(0, 0, 0, f, cubeT);
+        int cubeBottoms = 0;
+        for (uint32_t i = c.faceStart[FACE_BOTTOM]; i < c.faceStart[FACE_BOTTOM + 1]; i += 6)
+            if (c.vertices[i].x >= 30 && c.vertices[i].x <= 32 && c.vertices[i].z >= 30 && c.vertices[i].z <= 32) cubeBottoms++;
+        check(bottoms > 0 && cubeBottoms == 0, "a trunk on a slope shows its base where the skin can dip under it (Blocky: hidden, as before)");
+    }
+
+    std::printf("plants on the skin\n");
+    {
+        // a slope of 1-voxel steps every 3 voxels, a grass tuft on every step
+        const uint16_t TUFT = gRegistry.getIDByName("daisy_flower");
+        auto f = [&](int x, int y, int z) -> uint16_t {
+            const int h = 40 + x / 3;
+            if (y < h) return y == h - 1 ? GRASS : DIRT;
+            if (y == h && z > 20 && z < 100 && x > 10 && x < 110) return TUFT;
+            return BLOCK_AIR;
+        };
+        ChunkMeshData m = meshAt(0, 0, 0, f, smoothT);
+        // each tuft's lift against the skin straight under its middle
+        int lifted = 0, n = 0; float worst = 0.0f;
+        for (uint32_t i = m.opaqueCount; i < (uint32_t)m.vertices.size() - m.paneCount; i++) {
+            const ChunkVertex& v = m.vertices[i];
+            if ((v.face & 15) < 6 || (v.face & 15) > 7 || (v.pad1 & 2)) continue;      // sprite bottoms
+            n++;
+            const int code = v.face >> 4;
+            if (code) lifted++;
+            const float base = (float)v.y + (code ? (code - 8) / 8.0f : 0.0f);
+            // the skin there: the triangle over the plant's middle
+            // (a corner of the crossed pictures: the plant's middle is half a voxel in)
+            const bool cu = v.pad1 & 1;
+            const float in = 0.5f + (float)((v.pad0 >> 2) & 3);          // (half its footprint: a 3-wide picture's corners are 1.5 out)
+            const float cx = (v.x - 8) + (cu ? -in : in);
+            const float cz = (v.face & 15) == 6 ? (v.z - 8) + (cu ? -in : in) : (v.z - 8) + (cu ? in : -in);
+            float skinY = -1e9f;
+            for (size_t t = 0; t + 2 < m.smooth.idx.size() && skinY < -1e8f; t += 3) {
+                const glm::vec3 a = smooth::position(m.smooth.verts[m.smooth.idx[t]]), b = smooth::position(m.smooth.verts[m.smooth.idx[t + 1]]),
+                                c = smooth::position(m.smooth.verts[m.smooth.idx[t + 2]]);
+                if (glm::cross(b - a, c - a).y < 0.05f * glm::length(glm::cross(b - a, c - a))) continue;   // (facing up only)
+                const float den = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                if (std::fabs(den) < 1e-6f) continue;
+                const float l1 = ((b.z - c.z) * (cx - c.x) + (c.x - b.x) * (cz - c.z)) / den;
+                const float l2 = ((c.z - a.z) * (cx - c.x) + (a.x - c.x) * (cz - c.z)) / den;
+                const float l3 = 1.0f - l1 - l2;
+                if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                skinY = l1 * a.y + l2 * b.y + l3 * c.y;
+            }
+            if (skinY < -1e8f) continue;
+            if (std::fabs(base - skinY) > worst) { worst = std::fabs(base - skinY); }
+        }
+        check(n > 0 && lifted == n, "every flower on a slope is moved onto the skin (" + std::to_string(lifted) + " of " + std::to_string(n) + " corners)");
+        check(worst < 0.2f, "  sitting on it (worst "  + f1(worst) + ")");
+        ChunkMeshData c = meshAt(0, 0, 0, f, cubeT);
+        int any = 0;
+        for (const ChunkVertex& v : c.vertices) if ((v.face & 15) >= 6 && (v.face & 15) <= 7 && (v.face >> 4)) any++;
+        check(any == 0, "  Blocky: plants where they always were");
+    }
+
+    std::printf("asking where the drawn ground is\n");
+    {
+        // smooth::groundHeight against the hilly section's real triangles
+        ChunkMeshData m = meshAt(0, 0, 0, hills, smoothT);
+        auto solid = [&](int x, int y, int z) { const uint16_t id = hills(x, y, z); return id != BLOCK_AIR && gRegistry.get(id).opacity == VoxelOpacity::Full; };
+        auto smoothAt = [&](int x, int y, int z) { return gRegistry.get(hills(x, y, z)).smooth; };
+        auto meshY = [&](float x, float z) {
+            float best = -1e9f;
+            for (size_t t = 0; t + 2 < m.smooth.idx.size(); t += 3) {
+                const glm::vec3 a = smooth::position(m.smooth.verts[m.smooth.idx[t]]), b = smooth::position(m.smooth.verts[m.smooth.idx[t + 1]]),
+                                c = smooth::position(m.smooth.verts[m.smooth.idx[t + 2]]);
+                if (glm::cross(b - a, c - a).y <= 0.0f) continue;
+                const float den = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                if (std::fabs(den) < 1e-6f) continue;
+                const float l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / den;
+                const float l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / den;
+                const float l3 = 1.0f - l1 - l2;
+                if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                best = std::max(best, l1 * a.y + l2 * b.y + l3 * c.y);
+            }
+            return best;
+        };
+        uint32_t r = 12345;
+        auto rnd = [&]() { r = r * 1664525u + 1013904223u; return (float)(r >> 8) / 16777216.0f; };
+        float worst = 0.0f, sum = 0.0f; int n = 0, misses = 0;
+        for (int i = 0; i < 300; i++) {
+            const float x = 4.0f + rnd() * 120.0f, z = 4.0f + rnd() * 120.0f;
+            const float want = meshY(x, z);
+            if (want < -1e8f) continue;
+            float h = 0.0f;
+            if (!smooth::groundHeight(solid, smoothAt, x, want + 1.0f, z, h)) { misses++; continue; }
+            worst = std::max(worst, std::fabs(h - want)); sum += std::fabs(h - want); n++;
+        }
+        check(n > 250 && misses == 0, "the ground's height asked for anywhere on the hills (" + std::to_string(n) + " points, " + std::to_string(misses) + " not found)");
+        // (steep spots: the skin there can be a sideways quad, which the query doesn't use; under an inch)
+        check(worst < 0.25f, "  is the drawn skin's (off by " + f1(sum / std::max(1, n)) + " on average, " + f1(worst) + " at most)");
+        // a brick block standing on it: no answer there (its top is a cube's)
+        auto f2 = [&](int x, int y, int z) -> uint16_t { if (y < 40) return GRASS; if (x >= 20 && x < 24 && z >= 20 && z < 24 && y < 44) return BRICK; return BLOCK_AIR; };
+        auto solid2 = [&](int x, int y, int z) { return f2(x, y, z) != BLOCK_AIR; };
+        auto smooth2 = [&](int x, int y, int z) { return gRegistry.get(f2(x, y, z)).smooth; };
+        float h2 = 0.0f;
+        check(!smooth::groundHeight(solid2, smooth2, 22.5f, 44.5f, 22.5f, h2) && smooth::groundHeight(solid2, smooth2, 10.5f, 40.5f, 10.5f, h2) && std::fabs(h2 - 40.0f) < 0.01f,
+              "  on a brick block: no answer (its cube top is the ground); on the grass beside it: 40");
+    }
+
     std::printf("edits remesh what they can reach\n");
     {
         auto marks = [](glm::ivec3 lo, glm::ivec3 hi) {

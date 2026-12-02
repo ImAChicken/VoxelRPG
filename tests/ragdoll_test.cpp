@@ -352,6 +352,29 @@ int main() {
         check(us < 500.0, "under 0.5 ms per tick");
     }
 
+    // ── The drawn ground (smooth ground: Ragdoll::GroundFn) ──
+    {
+        std::printf("on the drawn ground\n");
+        // the voxels' tops are at 0; the ground drawn 0.6 above them
+        auto fall = [&](bool drawn) {
+            Body b;
+            b.tick(5);
+            b.rd.hit(shoveAt(b), shove(55.0f) + glm::vec3(0, 20 * 70.0f, 0), b.mass.total());
+            SolidFn s = [&b](int x, int y, int z) { return b.world.solid(x, y, z); };
+            Ragdoll::GroundFn g = [](float, float, float, float& h, glm::vec3& n) { h = 0.6f; n = glm::vec3(0, 1, 0); return true; };
+            float lowest = 1e9f;
+            for (int i = 0; i < 60 * 3; i++) {
+                b.feed();
+                b.rd.step(DT, s, drawn ? g : Ragdoll::GroundFn());
+                if (i > 60) for (int k = 0; k < RP_COUNT; k++) lowest = std::min(lowest, b.rd.point(k).y - b.rd.pointRadius(k));
+            }
+            return lowest;
+        };
+        const float onVoxels = fall(false), onSkin = fall(true);
+        std::printf("    lowest part: %.2f on the voxels, %.2f with the ground drawn at 0.6\n", onVoxels, onSkin);
+        check(onVoxels < 0.1f && onSkin > 0.55f && onSkin < 0.75f, "a knocked-down body lies on the drawn ground, not the voxels under it");
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-01 18:25:41, network version 12)
+Starting VoxelRPG... (2026-12-01 23:19:37, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -23,6 +23,7 @@ Palettes: 8
 Default pack loaded
 Active pack: jrpg
 Shaders loaded OK
+Shaders loaded OK
 UIRenderer initialized
 Font loaded: "data/resourcepacks\\jrpg\\ui\\font.png"
 OpenGLRenderer initialized 1280x720
@@ -31,196 +32,24 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh5
-Starter Island world, 8 x 8 chunks
+Loading world: test13
+Island world, 96 x 96 chunks
+Canyon mesa: 174 cells around 5312 8128, village placed
+River banks: 363 dips became ponds, 154 built up
+Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 209 ms (guided rivers, from the saved bake)
 VoxelPhysics initialized
 Shaders loaded OK
 welcome back
 Game mode: Survival
 World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-The gate opens onto the River Valley. Walk through. (120:00)
 VoxelPhysics initialized
-opened fsh5/instances/river_valley-86d789
-Shaders loaded OK
-through to fsh5/instances/river_valley-86d789
-River Valley: the bonfire (the Foothills) at 1293 148 2883
-River Valley: the slime_den (the Foothills) at 1185 149 2768
-River Valley: the bonfire (the Woods) at 1081 153 2607
-Thrown off!
-Your ATV is wrecked. Cast Spectral ATV for a new one.
-River Valley: the bandit_camp (the Woods) at 1154 149 2425
-Thrown off!
-River Valley: the slime_den (the Woods) at 1166 187 2312
-River Valley: the bonfire (the Highlands) at 1259 208 2186
-River Valley: the highland_camp (the Highlands) at 1093 207 2093
-River Valley: the grave (the Highlands) at 1045 205 2038
-River Valley: the highland_camp (the Highlands) at 1098 202 1922
-River Valley: the bonfire (the Headwaters) at 1161 202 1815
-River Valley: the grave (the Headwaters) at 1154 213 1653
-River Valley: the headwaters_camp (the Headwaters) at 1095 230 1581
-River Valley: the grave (the Headwaters) at 1111 245 1465
-Bailed! The tricks are lost.
-Thrown off!
-Bailed! The tricks are lost.
-Thrown off!
-Swordsman won't talk now
-Swordsman won't talk now
-Swordsman won't talk now
-Saved 14 chunks
-Save committed: saves/fsh5/instances/river_valley-86d789
-Saved 2 chunks
-Save committed: saves/fsh5
-world saved
-Thrown off!
-Your ATV is wrecked. Cast Spectral ATV for a new one.
-Thrown off!
-Your ATV is wrecked. Cast Spectral ATV for a new one.
-Thrown off!
-Thrown off!
-Thrown off!
-Your ATV is wrecked. Cast Spectral ATV for a new one.
-Saved 1 chunks
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
+village built at 2624 200 5312: Plains hamlet: 8 buildings, 6 villagers, 2 guards (8 lots, 4 roads)
+a village: Plains hamlet: 8 buildings, 6 villagers, 2 guards
+you were parried
+you were parried
+loadout 1: Iron Sword
 enemy killed
-Thrown off!
-it needs to land in water
-it needs to land in water
-Saved 3 chunks
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
-world saved
-Save committed: saves/fsh5/instances/river_valley-86d789
-Save committed: saves/fsh5
+Saved 6 chunks
+Save committed: saves/test13
 world saved

@@ -208,10 +208,11 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    shader (positions aren't on the grid). Painted textures (Eddie: "a painted texture style is the way to go"),
    triplanar, chosen by slope (grass on the flat, dirt, then rock as it steepens) and blended between materials.
    Collision, mining, the block highlight stay voxels. (Built: the skin, the setting, triplanar from the atlas,
-   material blending. Left: painted textures, plants on the skin, flat stretches merged, the far terrain.)
+   material blending, plants on the skin. Left: painted textures, flat stretches merged, the far terrain.)
 2. **Characters on the smooth ground**: the ragdoll and the animations (feet) meet the drawn surface, not the
-   hitboxes (Eddie: "our ragdoll and animations need to collide with the mesh, but not the hitboxes"): a CPU query
-   of the smooth height; foot IK; the ragdoll's ground. Walking and running look odd now (to look at); the fishing
+   hitboxes (Eddie: "our ragdoll and animations need to collide with the mesh, but not the hitboxes"). (Built: the
+   query smooth::groundHeight, feet planted, ragdolls on it. Left: the feet tilting to the slope; a ragdoll part
+   resting on a voxel corner the skin rounds off still sits up to half a voxel above it.) Walking and running look odd now (to look at); the fishing
    cast and reel animations better, and turning the reel in the minigame moves the player (the arm with the wheel).
 3. **Water** (setting `water`: 0 flat as now, 1 waves, 2 full): its own finer surface, height from layered noise
    (lakes calm, rivers along their flow, still at the shore); normals from the waves; then sky reflection (Fresnel),

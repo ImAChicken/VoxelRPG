@@ -491,7 +491,7 @@ public:
         }
         h.hits.clear();
 
-        rd.step(dt, [this](int x, int y, int z) { return isSolid(x, y, z); });
+        rd.step(dt, [this](int x, int y, int z) { return isSolid(x, y, z); }, drawnGround);
 
         if (rd.isLimp()) {
             // the capsule lies under the body, so the camera and
@@ -651,6 +651,11 @@ public:
 
 private:
     ChunkManager*        world = nullptr;
+public:
+    // The drawn ground (Settings > Ground: Smooth): ragdolls lie on it, not on
+    // the voxels' tops (Ragdoll::GroundFn). Set by the game each frame; empty: off
+    Ragdoll::GroundFn drawnGround;
+private:
     std::vector<uint8_t> solid;   // indexed by block ID
 
     // Body fell this far below the world → respawn

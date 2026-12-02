@@ -48,7 +48,10 @@ const float FACE_SHADE[6] = float[6](
 
 void main() {
     vec3 local = vec3(aPosFace.xyz);
-    uint face  = aPosFace.w;
+    uint face  = aPosFace.w & 15u;
+    // a plant on the smooth ground: lifted onto the skin (Mesher.h sprites(), face bits 4-7)
+    uint liftCode = aPosFace.w >> 4u;
+    if (face >= 6u && face <= 7u && liftCode != 0u) local.y += (float(liftCode) - 8.0) / 8.0;
 
     vPane = 0.0;
     // ── Panes: one sheet through the middle of the voxels (Mesher.h panes()) ──

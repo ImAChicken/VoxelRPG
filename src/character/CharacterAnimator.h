@@ -130,7 +130,8 @@ public:
     // Advance one frame and return the pose to draw
     const Pose& update(const CharacterModel& model, const AnimInput& in, float dt) {
         dt = std::clamp(dt, 0.0f, 0.1f);
-        if (in.stopped && !firstFrame) return shown;     // a hit's stop: held still
+        if (in.stopped && !firstFrame) return current();     // a hit's stop: held still
+        plantedValid = false;                                  // (plantFeet again for this frame)
         time += dt;
 
         // ── The animation viewer: a clip exactly as it is ──
@@ -443,9 +444,74 @@ public:
         return shown;
     }
 
-    const Pose& current() const { return shown; }
+    const Pose& current() const { return plantedValid ? planted : shown; }
+
+    // ── Feet on the drawn ground (Settings > Ground: Smooth) ──
+    // (Claude, 2026-12-01; Eddie: "our ragdoll and animations need to collide
+    // with the mesh, but not the hitboxes".) The body stands where the
+    // voxels say (feet at 'feet'); the smooth ground is drawn up to a voxel
+    // off that. Each foot looks at the drawn ground under it
+    // (groundAt(x, y, z, h): its height near y, false where the voxels are
+    // the ground); the body moves so the lower foot is on it, and the other
+    // foot is lifted onto its own by bending its hip and knee (solved by
+    // trying, so it works whatever way the joints turn), the sole kept level.
+    // Eased in and out (no popping on steps). Works on a copy: current()
+    // shows it, the animation underneath goes on as it was. Call each frame
+    // after update (or not at all: the feet ease back)
+    template <class GroundFn>
+    void plantFeet(const CharacterModel& model, glm::vec3 feet, const GroundFn& groundAt, float dt) {
+        const float scale = model.worldScale;                  // voxels an inch
+        std::array<glm::mat4, BONE_COUNT> mats;
+        worldBoneMatrices(model, shown, feet, mats);
+        const int ANK[2] = { B_ANKLE_L, B_ANKLE_R }, KNE[2] = { B_KNEE_L, B_KNEE_R }, HIP[2] = { B_HIP_L, B_HIP_R };
+        for (int i = 0; i < 2; i++) {
+            const glm::vec3 a = glm::vec3(mats[(size_t)ANK[i]][3]);
+            float h = 0.0f, want = 0.0f;
+            if (groundAt(a.x, feet.y, a.z, h)) want = std::clamp(h - feet.y, -1.5f, 1.5f);
+            plantOff[i] += (want - plantOff[i]) * std::min(1.0f, dt * 14.0f);
+        }
+        planted = shown;
+        plantedValid = true;
+        const float pelvis = std::min(plantOff[0], plantOff[1]);           // voxels
+        if (std::fabs(plantOff[0]) < 1e-3f && std::fabs(plantOff[1]) < 1e-3f) return;
+        planted.rootOffset.y += pelvis / scale;
+        // the higher foot: lifted by its hip and knee (model space, inches)
+        for (int i = 0; i < 2; i++) {
+            const float lift = (plantOff[i] - pelvis) / scale;
+            if (lift < 0.05f) continue;
+            // three joints (hip pitch, hip roll, knee bend) to put the ankle exactly
+            // straight above where it was: solved by trying each a degree
+            auto ankleAt = [&](const glm::vec3& q) {
+                Pose p = planted;
+                p.rot[(size_t)HIP[i]].x += q.x; p.rot[(size_t)HIP[i]].z += q.y; p.rot[(size_t)KNE[i]].x += q.z;
+                std::array<glm::mat4, BONE_COUNT> m;
+                boneMatrices(model, p, m);
+                return glm::vec3(m[(size_t)ANK[i]][3]);
+            };
+            const glm::vec3 start = ankleAt(glm::vec3(0.0f));
+            const glm::vec3 target = start + glm::vec3(0.0f, lift, 0.0f);
+            glm::vec3 q(0.0f);
+            for (int it = 0; it < 5; it++) {
+                const glm::vec3 c = ankleAt(q);
+                const glm::vec3 err = target - c;
+                if (glm::length(err) < 0.01f) break;
+                glm::mat3 J;
+                for (int k = 0; k < 3; k++) { glm::vec3 dq(0.0f); dq[k] = 1.0f; J[k] = ankleAt(q + dq) - c; }
+                if (std::fabs(glm::determinant(J)) < 1e-6f) break;
+                q += glm::inverse(J) * err;
+                q = glm::clamp(q, glm::vec3(-60.0f, -25.0f, -90.0f), glm::vec3(60.0f, 25.0f, 90.0f));
+            }
+            planted.rot[(size_t)HIP[i]].x += q.x;
+            planted.rot[(size_t)HIP[i]].z += q.y;
+            planted.rot[(size_t)KNE[i]].x += q.z;
+            planted.rot[(size_t)ANK[i]].x -= q.x + q.z;        // the sole stays about as it was
+        }
+    }
+    // the feet's drawn-ground offsets now (voxels, left and right), for tests
+    glm::vec2 footPlant() const { return glm::vec2(plantOff[0], plantOff[1]); }
     void reset() {
         pose = shown = Pose(); phase = 0.0f; guardW = 0.0f; firstFrame = true; haveLast = false; inertT = 1.0f;
+        plantedValid = false; plantOff[0] = plantOff[1] = 0.0f;
         leanA = leanV = headA = headV = glm::vec3(0.0f); haveHurt = false;
     }
     // the lean spring now (degrees: spine pitch, twist, roll), for tests
@@ -700,6 +766,9 @@ private:
     // inertialization (update): what was drawn last, the offset fading out
     static constexpr float INERT_TIME = 0.2f;
     std::array<glm::vec3, BONE_COUNT> lastOut{}, inertOff{};
+    Pose  planted;                     // shown, with the feet on the drawn ground (plantFeet)
+    bool  plantedValid = false;
+    float plantOff[2] = { 0.0f, 0.0f };
     float inertT = 1.0f;
     bool  haveLast = false;
     const AttackDef* lastAttack = nullptr;

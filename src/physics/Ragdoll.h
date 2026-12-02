@@ -253,7 +253,12 @@ public:
     }
 
     // ── One physics tick ──────────────────────────────────
-    void step(float dt, const SolidFn& solid) {
+    // ground(x, y, z, h, n): the drawn ground's height and slope under a point
+    // near y (Settings > Ground: Smooth; false or empty: the voxels are it).
+    // Parts lie on it rather than on the voxels' tops (VoxelPhysics::drawnGround)
+    using GroundFn = std::function<bool(float, float, float, float&, glm::vec3&)>;
+    void step(float dt, const SolidFn& solid, const GroundFn& ground = {}) {
+        groundFn = ground ? &ground : nullptr;
         if (!hasTarget || !linksBuilt) return;
         snap = pos;
         const float h = dt / SUBSTEPS;
@@ -543,6 +548,7 @@ private:
     }
 
     // ── One substep ───────────────────────────────────────
+    const GroundFn* groundFn = nullptr;           // (during step)
     void substep(float h, const SolidFn& solid, bool first) {
         // integrate: Verlet, with gravity and the hits waiting
         const glm::vec3 g(0.0f, -GRAVITY * h * h, 0.0f);
@@ -696,7 +702,23 @@ private:
     // ── Collision with the voxels ─────────────────────────
     // Each point is a ball (physics/VoxelBall.h)
     bool collide(int i, const SolidFn& solid, glm::vec3& nOut) {
-        return collideBall(pos[i], radius[i], solid, nOut);
+        bool hit = collideBall(pos[i], radius[i], solid, nOut);
+        // the drawn ground: a part that's sunk below the skin comes up onto it
+        // (only near solid ground: the question costs a few hundred voxels)
+        if (groundFn && *groundFn) {
+            const glm::vec3 p = pos[i];
+            const float r = radius[i];
+            const int gx = (int)std::floor(p.x), gz = (int)std::floor(p.z), gy = (int)std::floor(p.y - r - 1.0f);
+            if (solid(gx, gy, gz) || solid(gx, gy + 1, gz)) {
+                float gh = 0.0f; glm::vec3 gn(0.0f, 1.0f, 0.0f);
+                if ((*groundFn)(p.x, p.y - r, p.z, gh, gn) && p.y - r < gh) {
+                    pos[i].y = gh + r;
+                    nOut = glm::length(gn) > 0.5f ? gn : glm::vec3(0.0f, 1.0f, 0.0f);
+                    hit = true;
+                }
+            }
+        }
+        return hit;
     }
 
     // ── Helpers ───────────────────────────────────────────

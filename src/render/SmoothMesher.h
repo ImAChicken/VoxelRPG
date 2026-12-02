@@ -35,8 +35,9 @@
 // Who's drawn how:
 //   - ground blocks (blocks.toml smooth = true) inside the averaged
 //     solid: no cube faces; the skin covers them
-//   - ground too thin to survive the averaging (a 1-wide dirt wall, a
-//     pillar): still cubes, so nothing built of dirt disappears
+//   - ground the averaging would leave outside (a slope's edge, a tower,
+//     a 1-wide dirt wall) is held inside the skin (holdIn): nothing pokes
+//     out as a cube, nothing disappears
 //   - everything else solid (bricks, logs, planks): cubes as ever; the
 //     skin counts them as solid, so the ground runs up to them
 // A quad is only made where the ground is a smooth block (the raw voxel
@@ -85,6 +86,48 @@ inline glm::vec3 position(const SmoothVertex& v) {
 // (null: open air, or for the one under the bottom of the world, solid)
 using Around = std::array<std::shared_ptr<const RleData>, 27>;
 
+// Every ground voxel is kept inside the skin (Eddie, 2026-12-01: "single
+// block towers poke out ... gaps between terrain and some trees"): one the
+// averaging left outside is held in, a little if it nearly made it (a
+// slope's edge: the slope stays smooth), firmly if it's thin (a tower, a
+// 1-wide wall: a rounded lump, never a cube and never gone). 'd' its averaged
+// density; the density it gets
+inline float holdIn(float d) {
+    if (d > ISO) return d;
+    return std::min((float)FULL, ISO + 1.0f + 0.6f * (ISO - d));
+}
+
+// Where a cube's vertex goes from its 8 corner densities (corner k at
+// (k & 1, k >> 1 & 1, k >> 2 & 1)): the average of where the surface
+// crosses its edges, in the cube (0..1); and the normal. False if the
+// surface doesn't pass through it. Shared by the mesher and Query, so a
+// height asked for is exactly what's drawn
+inline bool cubeVertex(const float d[8], glm::vec3& at, glm::vec3& nrm) {
+    int mask = 0;
+    for (int k = 0; k < 8; k++) if (d[k] > ISO) mask |= 1 << k;
+    if (mask == 0 || mask == 255) return false;
+    static const int E[12][2] = { {0,1},{2,3},{4,5},{6,7}, {0,2},{1,3},{4,6},{5,7}, {0,4},{1,5},{2,6},{3,7} };
+    glm::vec3 sum(0.0f); int n = 0;
+    for (const auto& e : E) {
+        const bool a = (mask >> e[0]) & 1, b = (mask >> e[1]) & 1;
+        if (a == b) continue;
+        const float tt = std::clamp((ISO - d[e[0]]) / (d[e[1]] - d[e[0]]), 0.0f, 1.0f);
+        const glm::vec3 pa((float)(e[0] & 1), (float)((e[0] >> 1) & 1), (float)((e[0] >> 2) & 1));
+        const glm::vec3 pb((float)(e[1] & 1), (float)((e[1] >> 1) & 1), (float)((e[1] >> 2) & 1));
+        sum += pa + (pb - pa) * tt;
+        n++;
+    }
+    at = sum / (float)n;
+    glm::vec3 g(0.0f);
+    for (int k = 0; k < 8; k++) {
+        g.x += (k & 1) ? d[k] : -d[k];
+        g.y += ((k >> 1) & 1) ? d[k] : -d[k];
+        g.z += ((k >> 2) & 1) ? d[k] : -d[k];
+    }
+    nrm = glm::length(g) > 1e-4f ? -glm::normalize(g) : glm::vec3(0.0f, 1.0f, 0.0f);
+    return true;
+}
+
 struct Tables {
     // per block id
     const std::vector<uint8_t>* solid = nullptr;     // opaque
@@ -109,6 +152,25 @@ public:
     static int cidx(int x, int y, int z) { return ((y + 1) * (DN - 1) + (x + 1)) * (DN - 1) + (z + 1); }   // cubes -1 .. D-1
 
     uint8_t density(int x, int y, int z) const { return dens[(size_t)didx(x, y, z)]; }
+
+    // After skin(): how high the drawn skin is over the middle of voxel
+    // column (x, z), where it crosses between voxel k and k + 1 (the quad
+    // of the 4 cubes round that edge, cut along its shorter diagonal: the
+    // middle is on the diagonal). False if no skin was made there
+    bool skinHeight(int x, int k, int z, float& h) const {
+        if (x < 0 || z < 0 || x >= D || z >= D || k < -1 || k >= D - 1 || cubeVert.empty()) return false;
+        int32_t v[4];
+        static const int ORD[4][2] = { {-1,-1}, {0,-1}, {0,0}, {-1,0} };      // (z, x), as skin() walks them for a = y
+        for (int i = 0; i < 4; i++) {
+            const int cz = z + ORD[i][0], cx = x + ORD[i][1];
+            if (cx < -1 || cz < -1) return false;
+            v[i] = cubeVert[(size_t)cidx(cx, k, cz)];
+            if (v[i] < 0 || (size_t)v[i] >= verts.size()) return false;
+        }
+        const glm::vec3 &A = verts[(size_t)v[0]].p, &B = verts[(size_t)v[1]].p, &C = verts[(size_t)v[2]].p, &Dd = verts[(size_t)v[3]].p;
+        h = glm::dot(A - C, A - C) <= glm::dot(B - Dd, B - Dd) ? (A.y + C.y) * 0.5f : (B.y + Dd.y) * 0.5f;
+        return true;
+    }
     bool    inside(int x, int y, int z) const { return dens[(size_t)didx(x, y, z)] > ISO; }
 
     // 1. The density over the section and one voxel round it. 'vol' is the
@@ -116,7 +178,9 @@ public:
     template <class PIdx>
     void density(const uint16_t* vol, PIdx pidx, const Around& around, bool bottomOfWorld, const Tables& t) {
         const std::vector<uint8_t>& sol = *t.solid;
-        auto solidId = [&](uint16_t id) -> uint8_t { return id < sol.size() ? sol[id] : 0; };
+        const std::vector<uint8_t>& smo = *t.smooth;
+        // 0 open, 1 solid, 2 solid smooth ground
+        auto solidId = [&](uint16_t id) -> uint8_t { return id < sol.size() && sol[id] ? (id < smo.size() && smo[id] ? 2 : 1) : 0; };
         solidG.assign((size_t)SN * SN * SN, 0);
         for (int y = -HALO; y < D + HALO; y++)
         for (int x = -HALO; x < D + HALO; x++) {
@@ -140,7 +204,7 @@ public:
         for (int x = -HALO; x < D + HALO; x++)
         for (int z = -1; z <= D; z++) {
             int s = 0;
-            for (int k = -R; k <= R; k++) s += solidG[(size_t)sidx(x, y, z + k)];
+            for (int k = -R; k <= R; k++) s += solidG[(size_t)sidx(x, y, z + k)] ? 1 : 0;
             sumZ[(size_t)sidx(x, y, z)] = (uint8_t)s;
         }
         sumXZ.assign(solidG.size(), 0);
@@ -158,6 +222,7 @@ public:
             for (int z = -1; z <= D; z++) {
                 int s = 0;
                 for (int k = -R; k <= R; k++) s += sumXZ[(size_t)sidx(x, y + k, z)];
+                if (solidG[(size_t)sidx(x, y, z)] == 2) s = (int)holdIn((float)s);     // ground: inside the skin
                 dens[(size_t)didx(x, y, z)] = (uint8_t)s;
                 in += s > ISO ? 1 : 0;
             }
@@ -225,31 +290,10 @@ public:
             int32_t& slot = cubeVert[(size_t)cidx(x, y, z)];
             if (slot >= 0) return slot;
             float d[8];
-            int mask = 0;
-            for (int k = 0; k < 8; k++) {
-                d[k] = density(x + (k & 1), y + ((k >> 1) & 1), z + ((k >> 2) & 1));
-                if (d[k] > ISO) mask |= 1 << k;
-            }
-            if (mask == 0 || mask == 255) return -1;
-            static const int E[12][2] = { {0,1},{2,3},{4,5},{6,7}, {0,2},{1,3},{4,6},{5,7}, {0,4},{1,5},{2,6},{3,7} };
-            glm::vec3 sum(0.0f); int n = 0;
-            for (const auto& e : E) {
-                const bool a = (mask >> e[0]) & 1, b = (mask >> e[1]) & 1;
-                if (a == b) continue;
-                const float tt = std::clamp((ISO - d[e[0]]) / (d[e[1]] - d[e[0]]), 0.0f, 1.0f);
-                const glm::vec3 pa((float)(e[0] & 1), (float)((e[0] >> 1) & 1), (float)((e[0] >> 2) & 1));
-                const glm::vec3 pb((float)(e[1] & 1), (float)((e[1] >> 1) & 1), (float)((e[1] >> 2) & 1));
-                sum += pa + (pb - pa) * tt;
-                n++;
-            }
-            const glm::vec3 p = glm::vec3((float)x, (float)y, (float)z) + sum / (float)n + 0.5f;   // (+0.5: voxel centres)
-            glm::vec3 g(0.0f);
-            for (int k = 0; k < 8; k++) {
-                g.x += (k & 1) ? d[k] : -d[k];
-                g.y += ((k >> 1) & 1) ? d[k] : -d[k];
-                g.z += ((k >> 2) & 1) ? d[k] : -d[k];
-            }
-            const glm::vec3 nrm = glm::length(g) > 1e-4f ? -glm::normalize(g) : glm::vec3(0.0f, 1.0f, 0.0f);
+            for (int k = 0; k < 8; k++) d[k] = density(x + (k & 1), y + ((k >> 1) & 1), z + ((k >> 2) & 1));
+            glm::vec3 in, nrm;
+            if (!cubeVertex(d, in, nrm)) return -1;
+            const glm::vec3 p = glm::vec3((float)x, (float)y, (float)z) + in + 0.5f;   // (+0.5: voxel centres)
             // its materials: in each of the 4 x 4 columns round it, the top-most
             // ground block near its height (y - 1 .. y + 2)
             int cnt[8] = {}; int total = 0;
@@ -311,5 +355,96 @@ public:
         }
     }
 };
+
+// ── Asking where the drawn ground is ──────────────────────
+// The skin's height under a point, from the voxels round it, with the same
+// sums, vertices and triangles as the mesher (for the characters' feet and
+// ragdolls: Eddie, "our ragdoll and animations need to collide with the
+// mesh, but not the hitboxes"). World coordinates. 'solid' says whether a
+// voxel counts as solid (any opaque block), 'smoothAt' whether it's ground
+// drawn smooth. Looks for ground within 'reach' voxels of y. False where
+// the ground there is cubes (built blocks, thin ground) or there's none
+// near: then the voxels are the ground.
+template <class SolidFn, class SmoothFn>
+inline bool groundHeight(const SolidFn& solid, const SmoothFn& smoothAt, float x, float y, float z,
+                         float& h, glm::vec3* normal = nullptr, int reach = 3) {
+    // the skin over voxel column (qx, qz) is the quad of the 4 cubes round
+    // that column's sample, where the column goes from inside to out. The
+    // point is under that quad, or (vertices sit anywhere in their cube)
+    // a neighbouring column's: each is tried, the one holding it wins
+    const int fx = (int)std::floor(x), fz = (int)std::floor(z);
+    const int ylo = (int)std::floor(y) - reach - 1, yhi = (int)std::floor(y) + reach;   // sample rows looked at
+    // the solid voxels round (samples fx-2 .. fx+2, ylo-1 .. yhi+2, and R round them)
+    const int X0 = fx - 2 - R, Z0 = fz - 2 - R, Y0 = ylo - 1 - R;
+    const int NX = 5 + 2 * R, NZ = 5 + 2 * R, NY = (yhi + 2 - (ylo - 1) + 1) + 2 * R;
+    if (NY > 40) return false;
+    uint8_t S[9][40][9];
+    for (int ix = 0; ix < NX; ix++) for (int iy = 0; iy < NY; iy++) for (int iz = 0; iz < NZ; iz++)
+        S[ix][iy][iz] = solid(X0 + ix, Y0 + iy, Z0 + iz) ? (smoothAt(X0 + ix, Y0 + iy, Z0 + iz) ? 2 : 1) : 0;
+    auto dens = [&](int vx, int vy, int vz) -> float {
+        int s = 0;
+        const int bx = vx - X0, by = vy - Y0, bz = vz - Z0;
+        for (int dx = -R; dx <= R; dx++) for (int dy = -R; dy <= R; dy++) for (int dz = -R; dz <= R; dz++)
+            s += S[bx + dx][by + dy][bz + dz] ? 1 : 0;
+        return S[bx][by][bz] == 2 ? (float)(int)holdIn((float)s) : (float)s;   // (as the mesher: ground held in)
+    };
+    float best = -1e9f;
+    for (int ox : { 0, -1, 1 })
+    for (int oz : { 0, -1, 1 }) {
+        if (best >= -1e-4f) break;                       // (held already)
+        const int qx = fx + ox, qz = fz + oz;
+        // where this column crosses from inside to out: the top one at or under yhi
+        int k = yhi;
+        float dk1 = dens(qx, k + 1, qz);
+        for (; k >= ylo; k--) {
+            const float dk = dens(qx, k, qz);
+            if (dk > ISO && dk1 <= ISO) break;
+            dk1 = dk;
+        }
+        if (k < ylo) continue;
+        // drawn as skin? (the mesher's rule: the inside voxel smooth ground, or
+        // air the averaging filled with smooth ground beside or under it)
+        bool ok = false;
+        if (solid(qx, k, qz)) ok = smoothAt(qx, k, qz);
+        else {
+            static const int N6[6][3] = { {0,-1,0}, {-1,0,0}, {1,0,0}, {0,0,-1}, {0,0,1}, {0,1,0} };
+            for (const auto& o : N6) if (solid(qx + o[0], k + o[1], qz + o[2]) && smoothAt(qx + o[0], k + o[1], qz + o[2])) { ok = true; break; }
+        }
+        if (!ok) continue;
+        // the quad's 4 vertices: cubes (qx-1 .. qx, k, qz-1 .. qz), in the mesher's order
+        static const int ORD[4][2] = { {-1,-1}, {0,-1}, {0,0}, {-1,0} };      // (z, x) offsets
+        glm::vec3 V[4], N[4];
+        for (int q = 0; q < 4 && ok; q++) {
+            const int cz = qz + ORD[q][0], cx = qx + ORD[q][1];
+            float d[8];
+            for (int c = 0; c < 8; c++) d[c] = dens(cx + (c & 1), k + ((c >> 1) & 1), cz + ((c >> 2) & 1));
+            glm::vec3 in;
+            if (!cubeVertex(d, in, N[q])) { ok = false; break; }
+            V[q] = glm::vec3((float)cx, (float)k, (float)cz) + in + 0.5f;
+        }
+        if (!ok) continue;
+        // split along the shorter diagonal as the mesher does; the triangle under the point
+        const bool diag02 = glm::dot(V[0] - V[2], V[0] - V[2]) <= glm::dot(V[1] - V[3], V[1] - V[3]);
+        const int T[2][3] = { { 0, 1, diag02 ? 2 : 3 }, { diag02 ? 0 : 1, 2, 3 } };
+        for (const auto& t : T) {
+            const glm::vec3 &a = V[t[0]], &b = V[t[1]], &c = V[t[2]];
+            const float den = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if (std::fabs(den) < 1e-6f) continue;
+            float l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / den;
+            float l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / den;
+            float l3 = 1.0f - l1 - l2;
+            const float out = std::min(l1, std::min(l2, l3));      // how far outside (negative)
+            if (out <= best) continue;
+            best = out;
+            // (a point just off every quad: held to the nearest one's edge)
+            l1 = std::max(l1, 0.0f); l2 = std::max(l2, 0.0f); l3 = std::max(l3, 0.0f);
+            const float sum = l1 + l2 + l3;
+            l1 /= sum; l2 /= sum; l3 /= sum;
+            h = l1 * a.y + l2 * b.y + l3 * c.y;
+            if (normal) *normal = glm::normalize(N[t[0]] * l1 + N[t[1]] * l2 + N[t[2]] * l3);
+        }
+    }
+    return best > -1e8f;
+}
 
 } // namespace smooth

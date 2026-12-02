@@ -65,6 +65,9 @@ public:
         return animator.update(model, in, dt);
     }
     bool posed() const { return animatedOnce; }
+    // the feet on the drawn ground (CharacterAnimator::plantFeet)
+    template <class GroundFn>
+    void plantFeet(glm::vec3 feet, const GroundFn& g, float dt) { animator.plantFeet(model, feet, g, dt); }
 
     const Appearance&     appearance() const { return look; }
     const CharacterModel& getModel()   const { return model; }

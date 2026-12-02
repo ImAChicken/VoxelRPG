@@ -234,7 +234,7 @@ public:
 
         if (smoothHere) s.smooth.skin(s.vol.data(), pidx, table.smoothTables(), out.smooth);
 
-        sprites(in, s, table);
+        sprites(in, s, table, smoothHere ? &s.smooth : nullptr);
         s.panes.clear();
         panes(in, s, table);
 
@@ -370,9 +370,15 @@ private:
                         show = ((other == BLOCK_AIR) || !oi.opaque) &&
                                !table.get(id).sprite && !table.get(id).pane &&
                                !(id == BLOCK_WATER && oi.sprite);
-                        // smooth ground inside the skin: the skin draws it
-                        // (the density's index is the padded volume's)
-                        if (show && hide && table.get(id).smooth && hide[idx] > smooth::ISO) show = false;
+                        // smooth ground: the skin draws it (all of it is inside)
+                        if (show && hide && table.get(id).smooth) show = false;
+                        // a cube block against smooth ground: the skin can dip under
+                        // its edge (a trunk on a slope), so that face shows, unless
+                        // the ground there is buried deep (the density's index is the
+                        // padded volume's)
+                        if (!show && hide && other != BLOCK_AIR && oi.smooth && !table.get(id).smooth &&
+                            !table.get(id).sprite && !table.get(id).pane && table.get(id).opaque && hide[idx + toNeighbour] < 118)
+                            show = true;
                     }
                     row[i] = show ? id : (uint16_t)0;
                     any |= show;
@@ -482,7 +488,9 @@ private:
     //          a flower head on a stem bends with the stem's top)
     //   pad1   bit 0 corner u, bit 1 corner v (top),
     //          bits 2-3 tiles wide - 1, bits 4-6 tiles tall - 1
-    static void sprites(const MeshInput& in, Scratch& s, const BlockRenderTable& table) {
+    //   face   bits 0-3: 6 or 7; bits 4-7: with the smooth ground, how far
+    //          the plant is lifted onto the skin ((n - 8) / 8 voxels; 0 none)
+    static void sprites(const MeshInput& in, Scratch& s, const BlockRenderTable& table, const smooth::Mesher* sm = nullptr) {
         const RleData& r = *in.center;
         bool any = false;
         for (uint16_t t : r.types) if (table.get(t).sprite) { any = true; break; }
@@ -507,10 +515,24 @@ private:
                     int rootDepth = 0;
                     while (rootDepth < 15 && y - 1 - rootDepth >= -1 && table.get(s.vol[(size_t)pidx(x, y - 1 - rootDepth, z)]).sprite) rootDepth++;
                     uint8_t span = (uint8_t)(((info.spanW - 1) & 3) << 2 | ((info.spanH - 1) & 7) << 4);
+                    // standing on smooth ground: onto the skin, where it crosses this column
+                    uint8_t lift = 0;
+                    if (sm && table.get(s.vol[(size_t)pidx(x, y - 1, z)]).smooth) {
+                        for (int k = std::max(-1, y - 3); k <= std::min(DIM - 1, y + 1); k++) {
+                            const float d0 = sm->density(x, k, z), d1 = sm->density(x, k + 1, z);
+                            if (d0 > smooth::ISO && d1 <= smooth::ISO) {
+                                float h = (float)k + 0.5f + (d0 - smooth::ISO) / (d0 - d1);
+                                sm->skinHeight(x, k, z, h);              // (the drawn skin's height, where it was made)
+                                const int code = (int)std::lround(std::clamp(h - (float)y, -0.875f, 0.875f) * 8.0f) + 8;
+                                lift = (uint8_t)(std::clamp(code, 1, 15) << 4);
+                                break;
+                            }
+                        }
+                    }
                     auto quad = [&](uint8_t face, int ax, int az, int bx, int bz) {
                         auto v = [&](int cu, int cv) {
                             return ChunkVertex{ (uint8_t)(cu ? bx : ax), (uint8_t)(y + (cv ? h : 0)), (uint8_t)(cu ? bz : az),
-                                                face, info.tileX[FACE_NORTH], info.tileY[FACE_NORTH],
+                                                (uint8_t)(face | lift), info.tileX[FACE_NORTH], info.tileY[FACE_NORTH],
                                                 (uint8_t)(p0 | (std::min(15, rootDepth + (cv ? h : 0)) << 4)),
                                                 (uint8_t)(span | (cu ? 1 : 0) | (cv ? 2 : 0)) };
                         };

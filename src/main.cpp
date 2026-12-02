@@ -1641,6 +1641,20 @@ int main() {
         // What any human is doing, for its animation (shared with
         // the simulation's poses: character/HumanAnim.h)
         auto animFor = [](const Human& h, bool combat, float pitch) { return animInputFor(h, combat, pitch); };
+        // the drawn ground under a point (Settings > Ground: Smooth): where
+        // feet go (render/SmoothMesher.h groundHeight; false: the voxels are it)
+        const ChunkManager* groundWorld = here->world.get();
+        auto drawnGround = [&](float x, float y, float z, float& h) -> bool {
+            if (gSettings.groundStyle != 1 || !groundWorld || !blockTable) return false;
+            const BlockRenderTable& T = *blockTable;
+            auto solid = [&](int vx, int vy, int vz) { return T.get(groundWorld->typeAtVoxel(vx, vy, vz)).opaque; };
+            auto smoothAt = [&](int vx, int vy, int vz) { return T.get(groundWorld->typeAtVoxel(vx, vy, vz)).smooth; };
+            return smooth::groundHeight(solid, smoothAt, x, y, z, h);
+        };
+        // feet planted when standing or walking on the ground (not flying, rolling, lying, riding)
+        auto plantable = [](const AnimInput& in) {
+            return in.grounded && !in.flying && !in.lying && in.move == AnimInput::Move::None && in.down < 0.0f && !in.dead && in.getUp < 0.0f;
+        };
         if (rules.hasBody) {
             playerBody->setAppearance(player.appearance, hairMesh(), false, gearLooksOf(player.activeInventory()));
             const ItemDef* wielded = player.wielded();
@@ -1677,6 +1691,7 @@ int main() {
             playerBody->setOffhandModel(Simulation::offHandOf(player));
             playerBody->setTalk(sound::gAudio.mouthOf(player.uuid));
             playerBody->animate(in, frameDt);
+            if (plantable(in) && !player.riding) playerBody->plantFeet(controller.renderPosition, drawnGround, frameDt);
 
             // Ragdoll: follows this pose (at the physics position);
             // while it is visible (hit, limp, getting up) it is
@@ -1779,8 +1794,11 @@ int main() {
                     owed += frameDt;
                     const bool hurt = n.ragdoll.isLimp() || n.attack.active();
                     if (every == 1 || hurt || ((animFrame + (uint32_t)n.uuid) % (uint32_t)every) == 0 || !ch->posed()) {
-                        ch->animate(animFor(n, true, 0.0f), owed);
+                        const AnimInput nin = animFor(n, true, 0.0f);
+                        const float stepDt = owed;
+                        ch->animate(nin, owed);
                         owed = 0.0f;
+                        if (plantable(nin) && dist < 100.0f) ch->plantFeet(glm::mix(n.prevPosition, n.position, alpha), drawnGround, stepDt);
                     }
                 }
                 const CharacterModel& model = ch->getModel();
@@ -3285,6 +3303,25 @@ int main() {
                 if (streamer) streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
                 dropWoodMeshes();
+            }
+        }
+        // ragdolls lie on the drawn ground (Settings > Ground: Smooth): the
+        // physics gets the question (render/SmoothMesher.h groundHeight)
+        if (here && here->physics) {
+            static const void* forPhysics = nullptr; static const void* forTable = nullptr; static int forStyle = -1;
+            if (here->physics.get() != forPhysics || blockTable.get() != forTable || gSettings.groundStyle != forStyle) {
+                forPhysics = here->physics.get(); forTable = blockTable.get(); forStyle = gSettings.groundStyle;
+                if (auto* vp = dynamic_cast<VoxelPhysics*>(here->physics.get())) {
+                    if (gSettings.groundStyle == 1 && here->world && blockTable) {
+                        const ChunkManager* gw = here->world.get();
+                        std::shared_ptr<const BlockRenderTable> T = blockTable;
+                        vp->drawnGround = [gw, T](float x, float y, float z, float& h, glm::vec3& n) {
+                            auto solid = [&](int vx, int vy, int vz) { return T->get(gw->typeAtVoxel(vx, vy, vz)).opaque; };
+                            auto smoothAt = [&](int vx, int vy, int vz) { return T->get(gw->typeAtVoxel(vx, vy, vz)).smooth; };
+                            return smooth::groundHeight(solid, smoothAt, x, y, z, h, &n);
+                        };
+                    } else vp->drawnGround = nullptr;
+                }
             }
         }
         frameDt = dt;
