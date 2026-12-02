@@ -30,6 +30,7 @@ in float vWave;
 in float vWaveAmp;
 in float vCalm;
 in float vDepthW;
+in float vShore;
 flat in float vOnSkin;
 flat in float vLeaf;
 uniform int uLeafStyle;
@@ -159,7 +160,7 @@ void main() {
     // sun / moon side brighter, the rest lit by the sky dome
     vec3 nrm = vNormal;
     if (vSprite > 0.5 && uPlantStyle == 1) nrm = normalize(vSpriteNormal);    // a rounded clump
-    if (vOnSkin > 0.5) nrm = normalize(nrm + vNormal - vec3(0.0, 1.0, 0.0));  // tipped with the slope it grows on
+    if (vOnSkin > 0.5) nrm = normalize(mix(normalize(nrm + vNormal - vec3(0.0, 1.0, 0.0)), vNormal, 0.4));  // tipped with the slope it grows on, and closer to it
     // leaves, soft: lit as a rounded mass, not as cubes. Out from the canopy:
     // up near its top, down near its bottom (the column's leaves, uCanopy),
     // and outward where it thins toward its edge (the next columns')
@@ -216,6 +217,7 @@ void main() {
         float foam = smoothstep(0.3, 1.0, vCalm) * (0.55 + 0.45 * sin(dot(vWorld.xz, vec2(0.9, 1.3)) + uTime * 1.3));
         rgb = mix(body, skyRefl, fres) + spec * uSkyLight + foam * 0.32 * lit;
         alpha = clamp(mix(0.62, 0.93, vDepthW) + fres * 0.5 + foam * 0.2, 0.0, 1.0);
+        alpha *= 1.0 - smoothstep(0.75, 1.0, vShore);    // (its overlap onto the shore thins away at its outer edge; the ground cuts it first)
     }
     // with waves, water's sides (where water stands over lower ground: a
     // waterfall's face, a pool's edge) in the same water colour, not the old tile

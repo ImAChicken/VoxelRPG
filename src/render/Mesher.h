@@ -223,6 +223,10 @@ public:
         s.cutout.clear();
         s.water.clear();
 
+        // any water here or just over the edge (the shore's overlap: emitShore)
+        s.anyWater = false;
+        if (table.waterWaves)
+            for (uint16_t v : s.vol) if (v == BLOCK_WATER) { s.anyWater = true; break; }
         // The smooth ground: its density first (ground blocks inside it
         // show no cube faces), its skin after the cubes
         const uint8_t* hide = nullptr;
@@ -299,6 +303,7 @@ private:
         std::vector<ChunkVertex> cutout;   // two-sided quads
         std::vector<ChunkVertex> panes;    // see-through sheets
         std::vector<ChunkVertex> water;    // the water's top with waves
+        bool anyWater = false;             // any water in the padded volume (the shore's overlap: emitShore)
         smooth::Mesher smooth;             // the smooth ground's working memory
     };
 
@@ -402,6 +407,17 @@ private:
                         show = ((other == BLOCK_AIR) || !oi.opaque) &&
                                !table.get(id).sprite && !table.get(id).pane &&
                                !(id == BLOCK_WATER && oi.sprite);
+                        // with waves, a river stepping down a level: the two tops meet in
+                        // a slope (waterCorner), which covers the step's side
+                        if (show && table.waterWaves && id == BLOCK_WATER && n != 1 && other == BLOCK_AIR &&
+                            vol[idx + toNeighbour - STRIDE[1]] == BLOCK_WATER)
+                            show = false;
+                        // ... and a shore a level under the water: its edge slopes down to it
+                        // (waterCorner, DRY_LOW) instead of standing as a wall
+                        if (show && table.waterWaves && id == BLOCK_WATER && n != 1 && (other == BLOCK_AIR || oi.sprite) &&
+                            vol[idx + toNeighbour - STRIDE[1]] != BLOCK_AIR && vol[idx + toNeighbour - STRIDE[1]] != BLOCK_WATER &&
+                            table.get(vol[idx + toNeighbour - STRIDE[1]]).opaque && vol[idx + STRIDE[1]] != BLOCK_WATER)
+                            show = false;
                         // smooth ground: the skin draws it (all of it is inside)
                         if (show && hide && table.get(id).smooth) show = false;
                         // a cube block against smooth ground: the skin can dip under
@@ -417,6 +433,7 @@ private:
                 }
             }
             if (!any) continue;
+            bool waterHere = false;                 // (a water top in this slice)
 
             // ── Merge faces into the largest rectangles ───
             for (int j = 0; j < DIM; j++)
@@ -441,7 +458,8 @@ private:
 
                 const BlockRenderInfo& info = table.get(id);
                 if (table.waterWaves && face == FACE_TOP && id == BLOCK_WATER) {
-                    emitWaterTop(s, s.water, slice, i, j, w, h, info.tileX[face], info.tileY[face]);
+                    emitWaterTop(s, table, s.water, slice, i, j, w, h, info.tileX[face], info.tileY[face]);
+                    waterHere = true;
                     for (int jj = j; jj < j + h; jj++) std::memset(mask + jj * DIM + i, 0, (size_t)w * sizeof(uint16_t));
                     i += w;
                     continue;
@@ -458,6 +476,10 @@ private:
                                 (size_t)w * sizeof(uint16_t));
                 i += w;
             }
+            // (the shore's overlap on this section's land, even when the water is
+            // all in the next section: its own mesher doesn't reach this side)
+            if (face == FACE_TOP && table.waterWaves && s.anyWater)
+                emitShore(s, table, s.water, slice, table.get(BLOCK_WATER).tileX[FACE_TOP], table.get(BLOCK_WATER).tileY[FACE_TOP]);
         }
     }
 
@@ -603,43 +625,109 @@ private:
     //   bit 1      a wave surface corner
     //   bits 2-3   how deep the water under it is (0: 1 voxel, 1: 2-3,
     //              2: 4-7, 3: 8 or more)
-    //   bits 4-5   how many of the 4 columns round the corner aren't open
-    //              water (0: open; the waves die toward the shore)
+    //   bits 4-5   how many of the 4 columns round the corner aren't water
+    //              (0: open; the waves die toward the shore)
+    // and in pad1 (not the edge nudge other faces have there):
+    //   bit 0      over land: none of the 4 columns is water (the shore's
+    //              overlap, emitShore: faded out)
+    //   bits 1-5   the corner's height off the slice's top, in twelfths + 12:
+    //              the average top of the water columns round it, so where a
+    //              river steps down a level the two meet in a slope (rapids)
     // (from voxels next to the corner only, which both sections at a seam
-    // can see: the surface never cracks there). No edge nudge (pad1 0)
-    static void emitWaterTop(Scratch& s, std::vector<ChunkVertex>& out, int y, int i0, int j0, int w, int h,
-                             uint8_t tx, uint8_t ty) {
+    // can see: the surface never cracks there)
+    static constexpr int DRY_LOW = -2;
+    static int waterLevel(const BlockRenderTable& table, const uint16_t* vol, int x, int y, int z) {
+        // the top of the water in this column near slice y, off y: 1 (its top
+        // is y + 1), 2 (a level up), 0 (a level down), -1 (no water there),
+        // DRY_LOW: no water, but its ground a level down (open at y, solid
+        // under): a shore lower than the water (the water's edge slopes down
+        // to it rather than standing as a wall)
+        auto at = [&](int yy) { return yy >= -1 && yy <= DIM ? vol[(size_t)pidx(x, yy, z)] : (uint16_t)BLOCK_AIR; };
+        const uint16_t a = at(y), up = at(y + 1);
+        if (a == BLOCK_WATER) {
+            if (up != BLOCK_WATER) return 1;
+            if (y + 2 <= DIM && at(y + 2) != BLOCK_WATER) return 2;
+            return -1;                                  // (deep under the top: not a surface here)
+        }
+        const uint16_t below = at(y - 1);
+        if (a == BLOCK_AIR && below == BLOCK_WATER) return 0;
+        if ((a == BLOCK_AIR || table.get(a).sprite) && below != BLOCK_AIR && below != BLOCK_WATER && table.get(below).opaque) return DRY_LOW;
+        return -1;
+    }
+    static ChunkVertex waterCorner(const Scratch& s, const BlockRenderTable& table, int x, int y, int z, uint8_t tx, uint8_t ty) {
         const uint16_t* vol = s.vol.data();
-        auto openWater = [&](int x, int z) {          // a water column with air (not water) on it, at this height
-            return vol[(size_t)pidx(x, y, z)] == BLOCK_WATER && vol[(size_t)pidx(x, y + 1, z)] != BLOCK_WATER;
-        };
-        auto depthOf = [&](int x, int z) {
+        int land = 0, deep = 0, sum = 0, n = 0, wet = 0;
+        for (int dx = -1; dx <= 0; dx++) for (int dz = -1; dz <= 0; dz++) {
+            const int cx = std::clamp(x + dx, -1, DIM), cz = std::clamp(z + dz, -1, DIM);
+            const int lv = waterLevel(table, vol, cx, y, cz);
+            if (lv == DRY_LOW) { land++; n++; continue; }     // (pulls the corner down a level: sum + 0)
+            if (lv < 0) { land++; continue; }
+            wet++;
+            sum += lv; n++;
+            const int top = y + lv - 1;                 // (the column's top water voxel)
             int d = 0;
-            while (d < 9 && y - d >= -1 && vol[(size_t)pidx(x, y - d, z)] == BLOCK_WATER) d++;
-            return d;
-        };
-        auto corner = [&](int x, int z) {
-            int land = 0, deep = 0;
-            for (int dx = -1; dx <= 0; dx++) for (int dz = -1; dz <= 0; dz++) {
-                const int cx = std::clamp(x + dx, -1, DIM), cz = std::clamp(z + dz, -1, DIM);
-                if (!openWater(cx, cz)) land++;
-                else deep = std::max(deep, depthOf(cx, cz));
-            }
-            const int dc = deep <= 1 ? 0 : deep <= 3 ? 1 : deep <= 7 ? 2 : 3;
-            const uint8_t p0 = (uint8_t)(2 | (dc << 2) | (std::min(land, 3) << 4));
-            return ChunkVertex{ (uint8_t)x, (uint8_t)(y + 1), (uint8_t)z, FACE_TOP, tx, ty, p0, 0 };
-        };
+            while (d < 9 && top - d >= -1 && vol[(size_t)pidx(cx, top - d, cz)] == BLOCK_WATER) d++;
+            deep = std::max(deep, d);
+        }
+        const int dc = deep <= 1 ? 0 : deep <= 3 ? 1 : deep <= 7 ? 2 : 3;
+        const uint8_t p0 = (uint8_t)(2 | (dc << 2) | (std::min(land, 3) << 4));
+        int off = 12;                                   // (twelfths + 12: 0 when all are this level)
+        if (n > 0) off = (int)std::lround((float)(sum - n) * 12.0f / (float)n) + 12;
+        if (wet == 0) off = 12;                         // (over land: the overlap stays level)
+        const uint8_t p1 = (uint8_t)((wet == 0 ? 1 : 0) | (std::clamp(off, 0, 24) << 1));
+        return ChunkVertex{ (uint8_t)x, (uint8_t)(y + 1), (uint8_t)z, FACE_TOP, tx, ty, p0, p1 };
+    }
+    static void emitWaterTop(Scratch& s, const BlockRenderTable& table, std::vector<ChunkVertex>& out, int y, int i0, int j0, int w, int h,
+                             uint8_t tx, uint8_t ty) {
         // (u = z from i0, v = x from j0; the top face winds c0 c1 c2, c0 c2 c3 with
         // corners (z, x) (i, j) (i+w, j) (i+w, j+h) (i, j+h))
+        // (near a shore or a step, where the corners' heights don't run straight
+        // across a 2-voxel cell, its 1-voxel cells instead: no cracks against
+        // the shore's 1-voxel overlap)
+        auto plain = [&](const ChunkVertex& c) { return ((c.pad0 >> 4) & 3) == 0 && ((c.pad1 >> 1) & 31) == 12; };
+        auto cell = [&](int xa, int za, int xb, int zb) {
+            const ChunkVertex c0 = waterCorner(s, table, xa, y, za, tx, ty), c1 = waterCorner(s, table, xa, y, zb, tx, ty),
+                              c2 = waterCorner(s, table, xb, y, zb, tx, ty), c3 = waterCorner(s, table, xb, y, za, tx, ty);
+            out.insert(out.end(), { c0, c1, c2, c0, c2, c3 });
+        };
         for (int x0 = j0; x0 < j0 + h; ) {
             const int x1 = std::min(j0 + h, (x0 / 2 + 1) * 2);
             for (int z0 = i0; z0 < i0 + w; ) {
                 const int z1 = std::min(i0 + w, (z0 / 2 + 1) * 2);
-                const ChunkVertex c0 = corner(x0, z0), c1 = corner(x0, z1), c2 = corner(x1, z1), c3 = corner(x1, z0);
-                out.insert(out.end(), { c0, c1, c2, c0, c2, c3 });
+                const int bx = x0 & ~1, bz = z0 & ~1;      // (the whole 2 x 2 block, so both sides of a seam decide alike)
+                bool open = true;
+                for (int a = 0; a <= 2 && open; a++) for (int b = 0; b <= 2 && open; b++)
+                    open = plain(waterCorner(s, table, bx + a, y, bz + b, tx, ty));
+                if (open) cell(x0, z0, x1, z1);
+                else for (int xa = x0; xa < x1; xa++) for (int za = z0; za < z1; za++) cell(xa, za, xa + 1, za + 1);
                 z0 = z1;
             }
             x0 = x1;
+        }
+    }
+    // The shore's overlap: the water's top carried one voxel onto the land
+    // round it (columns whose block at the water's height is solid, with
+    // open air over it), so it laps up the beach: where the smooth ground
+    // dips under it the water shows, where it rises the ground hides it (the
+    // shoreline's curve); faded out toward its outer edge (pad1 bit 0). Over
+    // a cube block it sits under the block's top (hidden)
+    static void emitShore(Scratch& s, const BlockRenderTable& table, std::vector<ChunkVertex>& out, int y, uint8_t tx, uint8_t ty) {
+        const uint16_t* vol = s.vol.data();
+        for (int x = 0; x < DIM; x++)
+        for (int z = 0; z < DIM; z++) {
+            const uint16_t id = vol[(size_t)pidx(x, y, z)], up = vol[(size_t)pidx(x, y + 1, z)];
+            const bool low = waterLevel(table, vol, x, y, z) == DRY_LOW;     // (a shore a level under the water)
+            if (!low) {
+                if (id == BLOCK_WATER || id == BLOCK_AIR || !table.get(id).opaque) continue;
+                if (up == BLOCK_WATER || table.get(up).opaque) continue;
+            }
+            bool by = false;
+            for (int dx = -1; dx <= 1 && !by; dx++) for (int dz = -1; dz <= 1 && !by; dz++)
+                by = waterLevel(table, vol, x + dx, y, z + dz) == 1;
+            if (!by) continue;
+            const ChunkVertex c0 = waterCorner(s, table, x, y, z, tx, ty), c1 = waterCorner(s, table, x, y, z + 1, tx, ty),
+                              c2 = waterCorner(s, table, x + 1, y, z + 1, tx, ty), c3 = waterCorner(s, table, x + 1, y, z, tx, ty);
+            out.insert(out.end(), { c0, c1, c2, c0, c2, c3 });
         }
     }
 

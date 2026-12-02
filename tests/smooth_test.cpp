@@ -428,6 +428,99 @@ int main() {
         for (auto& [k, p0] : ca) { auto it = cb.find(k); if (it == cb.end()) continue; both++; if (it->second == p0) same++; }
         check(both > 20 && same == both, "  the corners on the seam with the next section agree (" + std::to_string(same) + " of " + std::to_string(both) + ")");
         check(off.waterCount == 0, "  Water: Moving or Plain: no grid, the water's top as before");
+        // the shore's overlap: a ring of cells on the grass round the pond, their outer corners marked over land
+        int overLand = 0, ring = 0, wrong = 0;
+        const uint32_t w0 = (uint32_t)a.vertices.size() - a.waterCount;
+        for (uint32_t i = w0; i < a.vertices.size(); i++) {
+            const ChunkVertex& v = a.vertices[i];
+            if (v.pad1 & 1) overLand++;
+            const int x = v.x, z = v.z;
+            if ((v.pad1 & 1) && x >= 101 && x <= 159 && z >= 31 && z <= 89) wrong++;      // (inside the pond: never)
+            if (x == 99 || z == 29 || z == 91) ring++;
+        }
+        check(overLand > 50 && ring > 50 && wrong == 0, "  the top reaches a voxel onto the shore, faded at its outer edge (" + std::to_string(overLand) + " corners over land)");
+        // the ground on the water's edge isn't held in: the skin slopes under the water there (a curved shoreline)
+        {
+            auto solidF = [&](int x, int y, int z) { return f(x, y, z) == GRASS; };
+            auto smoothF = [&](int x, int y, int z) { return f(x, y, z) == GRASS; };
+            auto waterF = [&](int x, int y, int z) { return f(x, y, z) == BLOCK_WATER; };
+            float edge = 0, inland = 0, edgeNoWater = 0;
+            const bool a1 = smooth::groundHeight(solidF, smoothF, 99.5f, 40.5f, 60.5f, edge, nullptr, 3, waterF);
+            const bool a2 = smooth::groundHeight(solidF, smoothF, 95.5f, 40.5f, 60.5f, inland, nullptr, 3, waterF);
+            smooth::groundHeight(solidF, smoothF, 99.5f, 40.5f, 60.5f, edgeNoWater);
+            std::printf("    the shore's column: %.2f (held in, as before: %.2f); four voxels in: %.2f\n", edge, edgeNoWater, inland);
+            check(a1 && a2 && edge < 40.0f - 0.12f && inland > 39.9f, "  the skin on the water's edge dips under the water's top, inland it stays at the grass's top");
+            // and the mesh says the same: some skin vertex in the edge column under the water's rest
+            int under = 0;
+            for (const SmoothVertex& v : a.smooth.verts) {
+                const glm::vec3 p = smooth::position(v);
+                if (p.x > 99.0f && p.x < 100.0f && p.z > 35 && p.z < 85 && p.y < 39.88f && p.y > 38.0f) under++;
+            }
+            check(under > 10, "  the mesh too (" + std::to_string(under) + " vertices in the edge column under the water's rest)");
+        }
+    }
+
+    std::printf("a river stepping down a level (Settings > Water: Waves)\n");
+    {
+        // an upper pool (top 40) beside a lower one (top 39), meeting at x = 60
+        auto f = [&](int x, int y, int z) -> uint16_t {
+            const bool across = z >= 30 && z < 90;
+            if (across && x >= 20 && x < 60 && y >= 34 && y < 40) return BLOCK_WATER;
+            if (across && x >= 60 && x < 100 && y >= 34 && y < 39) return BLOCK_WATER;
+            if (across && x >= 60 && x < 100 && y == 39) return BLOCK_AIR;
+            return y < 40 ? GRASS : BLOCK_AIR;
+        };
+        auto waveT = std::make_shared<BlockRenderTable>(*smoothT); waveT->waterWaves = true;
+        ChunkMeshData m = meshAt(0, 0, 0, f, waveT);
+        std::map<std::pair<int, int>, std::vector<float>> h;          // (x, z) -> the heights the corners there are drawn at
+        const uint32_t w0 = (uint32_t)m.vertices.size() - m.waterCount;
+        for (uint32_t i = w0; i < m.vertices.size(); i++) {
+            const ChunkVertex& v = m.vertices[i];
+            if (v.pad1 & 1) continue;                                   // (the shore's overlap)
+            h[{ v.x, v.z }].push_back((float)v.y + (float)(((v.pad1 >> 1) & 31) - 12) / 12.0f);
+        }
+        int seam = 0, agree = 0; float lo = 99, hi = -99;
+        for (auto& [k, hs] : h) {
+            if (k.first != 60 || k.second <= 30 || k.second >= 90) continue;
+            seam++;
+            bool same = true;
+            for (float y : hs) { same = same && std::fabs(y - hs[0]) < 1e-4f; lo = std::min(lo, y); hi = std::max(hi, y); }
+            if (same && hs.size() >= 2) agree++;
+        }
+        check(seam > 20 && agree == seam && lo > 39.4f && hi < 39.6f, "the two tops meet halfway along the step, the same height from both (" + std::to_string(agree) + " of " + std::to_string(seam) + ", " + f1(lo) + " to " + f1(hi) + ")");
+        int sides = 0;
+        for (uint32_t i = 0; i < w0; i++) {
+            const ChunkVertex& v = m.vertices[i];
+            if (((v.face & 15) == FACE_EAST || (v.face & 15) == FACE_WEST) && v.x == 60 && v.y >= 39 && v.z > 30 && v.z < 90) sides++;
+        }
+        check(sides == 0, "  no wall of water at the step: the slope covers it (" + std::to_string(sides) + " side corners)");
+    }
+
+    std::printf("water beside a shore a level lower (Settings > Water: Waves)\n");
+    {
+        // a pool with its top at 40 (x 20..60) beside grass whose top is 39 (x >= 60): no wall of water, a slope down
+        auto f = [&](int x, int y, int z) -> uint16_t {
+            const bool across = z >= 30 && z < 90;
+            if (across && x >= 20 && x < 60 && y >= 34 && y < 40) return BLOCK_WATER;
+            if (x >= 60) return y < 39 ? GRASS : BLOCK_AIR;
+            return y < 40 ? GRASS : BLOCK_AIR;
+        };
+        auto waveT = std::make_shared<BlockRenderTable>(*smoothT); waveT->waterWaves = true;
+        ChunkMeshData m = meshAt(0, 0, 0, f, waveT);
+        const uint32_t w0 = (uint32_t)m.vertices.size() - m.waterCount;
+        int sides = 0, lowered = 0, edge = 0;
+        for (uint32_t i = 0; i < w0; i++) {
+            const ChunkVertex& v = m.vertices[i];
+            if (((v.face & 15) == FACE_EAST) && v.x == 60 && v.y >= 39 && v.z > 30 && v.z < 90) sides++;
+        }
+        for (uint32_t i = w0; i < m.vertices.size(); i++) {
+            const ChunkVertex& v = m.vertices[i];
+            if (v.x != 60 || v.z <= 30 || v.z >= 90 || v.y != 40) continue;
+            edge++;
+            if (((v.pad1 >> 1) & 31) < 12) lowered++;
+        }
+        check(sides == 0, "the water's edge stands as no wall over the lower shore (" + std::to_string(sides) + " side corners)");
+        check(edge > 20 && lowered == edge, "  its corners there come down toward the shore (" + std::to_string(lowered) + " of " + std::to_string(edge) + ")");
     }
 
     std::printf("painted skies through the day (render/SkyBox.h)\n");

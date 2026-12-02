@@ -220,6 +220,8 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    (lakes calm, rivers along their flow, still at the shore); normals from the waves; then sky reflection (Fresnel),
    colour by depth, see-through shallows, shore foam. Floating things can follow the same waves later. With it: the
    tabled water bugs (floating water, rivers and lakes not meeting).
+   (Built 2026-12-02: the shape: resting 0.12 under, levels meeting in slopes, lower shores sloped to, the overlap,
+   no cracks. Left: the foam line from the scene's depth, swash, the glint; falls.)
    Next (Eddie, 2026-12-02: "water needs to slightly overlap over neighboring blocks so we can have little waves on
    shore ... white foamy edges and waves climbing the shore"): the water's top reaching a voxel or so past its edge
    onto the shore, faded where it's over ground; a toon foam line where the water meets anything (from the scene's

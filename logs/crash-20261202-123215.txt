@@ -1,0 +1,79 @@
+ crashed
+when:  20261202-123215
+what:  access violation (0xc0000005) at VoxelRPG.exe+0x63660  sound::AudioEngine::mix  AudioEngine.cpp:286, reading address 0x4
+
+build:
+(no version.txt: a developer build)
+
+stack (newest first):
+  0  VoxelRPG.exe+0x63660  sound::AudioEngine::mix  AudioEngine.cpp:286
+  1  VoxelRPG.exe+0x30898  ma_device__on_data  miniaudio.h:18774
+  2  VoxelRPG.exe+0x2f379  ma_device__handle_data_callback  miniaudio.h:18827
+  3  VoxelRPG.exe+0x31338  ma_device__read_frames_from_client  miniaudio.h:18854
+  4  VoxelRPG.exe+0x3282d  ma_device_audio_thread__default_read_write  miniaudio.h:19345
+  5  VoxelRPG.exe+0x613b1  ma_worker_thread  miniaudio.h:40917
+  6  KERNEL32.DLL+0x2dda7  BaseThreadInitThunk
+  7  ntdll.dll+0x7ee4c  RtlUserThreadStart
+
+last lines printed (logs\game.txt):
+NPC types: 13, looks: 7
+Dungeons: 2 from data/registry/portals.toml
+Animations: 253 clips in 2 pack(s)
+Monster models: 4 from data/models/monsters
+Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
+Structure registry: 212 types from data/registry/structures.toml
+Blueprints: 9 from data/blueprints
+Palettes: 8
+Default pack loaded
+Active pack: jrpg
+Shaders loaded OK
+Shaders loaded OK
+Shaders loaded OK
+Shaders loaded OK
+Shaders loaded OK
+Shaders loaded OK
+Shaders loaded OK
+UIRenderer initialized
+Font loaded: "data/resourcepacks\\jrpg\\ui\\font.png"
+OpenGLRenderer initialized 1280x720
+Atlas loaded: data/resourcepacks\jrpg\atlas.png (256x256)
+Shaders loaded OK
+Shaders loaded OK
+Shaders loaded OK
+Entering main loop
+Loading world: fsh2
+Starter Island world, 8 x 8 chunks
+VoxelPhysics initialized
+Shaders loaded OK
+welcome back
+Game mode: Survival
+World streaming on 7 worker thread(s)
+Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
+Save committed: saves/fsh2
+world saved
+time 07:40 (day 20 min)
+Save committed: saves/fsh2
+world saved
+debug overlay on (console: debug)
+debug overlay off
+You'll come back by this portal.
+The gate opens onto the River Valley. Walk through. (120:00)
+VoxelPhysics initialized
+opened fsh2/instances/river_valley-072669
+Shaders loaded OK
+through to fsh2/instances/river_valley-072669
+River Valley: the bonfire (the Foothills) at 1775 139 2885
+River Valley: the bonfire (the Woods) at 1565 145 2782
+River Valley: the slime_den (the Foothills) at 1730 138 2787
+debug overlay on (console: debug)
+debug overlay off
+River Valley: the bandit_camp (the Woods) at 1420 147 2714
+River Valley: the slime_den (the Woods) at 1356 143 2677
+River Valley: the bonfire (the Highlands) at 1269 154 2540
+River Valley: the highland_camp (the Highlands) at 1191 145 2471
+Saved 7 chunks
+Save committed: saves/fsh2/instances/river_valley-072669
+Saved 3 chunks
+Save committed: saves/fsh2
+world saved
+

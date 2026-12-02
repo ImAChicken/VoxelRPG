@@ -1673,7 +1673,8 @@ int main() {
             const BlockRenderTable& T = *blockTable;
             auto solid = [&](int vx, int vy, int vz) { return T.get(groundWorld->typeAtVoxel(vx, vy, vz)).opaque; };
             auto smoothAt = [&](int vx, int vy, int vz) { return T.get(groundWorld->typeAtVoxel(vx, vy, vz)).smooth; };
-            return smooth::groundHeight(solid, smoothAt, x, y, z, h);
+            auto waterAt = [&](int vx, int vy, int vz) { return groundWorld->typeAtVoxel(vx, vy, vz) == BLOCK_WATER; };   // (the shore dips: SmoothMesher onShore)
+            return smooth::groundHeight(solid, smoothAt, x, y, z, h, nullptr, 3, waterAt);
         };
         // feet planted when standing or walking on the ground (not flying, rolling, lying, riding)
         auto plantable = [](const AnimInput& in) {
@@ -3098,6 +3099,8 @@ int main() {
             int g = 1; ls >> g; gSettings.groundStyle = std::clamp(g, 0, 1);
         } else if (w == "shadows") {               // shadows 0|1|2: Settings > Shadows, for comparing shots
             int g = 2; ls >> g; gSettings.shadowStyle = std::clamp(g, 0, 2);
+        } else if (w == "water") {                 // water 0|1|2: Settings > Water (plain, moving, waves), for comparing shots
+            int g = 2; ls >> g; gSettings.waterStyle = std::clamp(g, 0, 2);
         } else if (w == "plantslope") {            // plantslope 0|1: Settings > Plants on slopes, for comparing shots
             int g = 1; ls >> g; gSettings.plantSlope = std::clamp(g, 0, 1);
         } else if (w == "third") {                 // third 0|1: the camera behind the body, or first person
@@ -3379,7 +3382,8 @@ int main() {
                         vp->drawnGround = [gw, T](float x, float y, float z, float& h, glm::vec3& n) {
                             auto solid = [&](int vx, int vy, int vz) { return T->get(gw->typeAtVoxel(vx, vy, vz)).opaque; };
                             auto smoothAt = [&](int vx, int vy, int vz) { return T->get(gw->typeAtVoxel(vx, vy, vz)).smooth; };
-                            return smooth::groundHeight(solid, smoothAt, x, y, z, h, &n);
+                            auto waterAt = [&](int vx, int vy, int vz) { return gw->typeAtVoxel(vx, vy, vz) == BLOCK_WATER; };
+                            return smooth::groundHeight(solid, smoothAt, x, y, z, h, &n, 3, waterAt);
                         };
                     } else vp->drawnGround = nullptr;
                 }

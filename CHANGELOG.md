@@ -5,6 +5,28 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The water's shape at the shore and between levels (2026-12-02, Claude; Eddie: "water needs to slightly overlap over
+  neighboring blocks so we can have little waves on shore", "if height was slightly moved down relative to other
+  blocks like minecraft ... the wave surface noise should be able to allow it to rise up with the waves"). Settings >
+  Water: Waves only (Plain and Moving unchanged):
+  - **Resting lower**: the top sits 0.12 voxel under its block's top and the waves rise and fall round that (crests
+    can come over the block line), not held under the rim.
+  - **Levels meet in slopes**: each corner's height is the average top of the water columns round it, so where a river
+    steps down a level the two tops meet halfway (rapids) and the step's wall of water is gone. Where the shore is a
+    level lower than the water (the generator's floating edges), the edge slopes down to it instead of standing as a
+    dark wall (the "dark ticks along some shores").
+  - **The shore's overlap**: the top reaches a voxel onto the land round it (emitShore; also from the land's own
+    section when the water is all in the next one), fading out at its outer edge; the ground on the water's edge isn't
+    held in the smooth skin any more (SmoothMesher `onShore`), so the skin slopes under the water there. The feet query
+    takes water too (`groundHeight` `waterAt`).
+  - **No cracks**: near a shore or a step the cells are 1 voxel (from the whole 2 x 2 block, so sections agree), and
+    every corner's wave height is blended from the 2-voxel grid's corners round it.
+  - Mesher.h `waterLevel` / `waterCorner` (pad1: the corner's level in twelfths, bit 0 over land), shaders/chunk.vert
+    (`WATER_REST`, the blend), chunk.frag (the fade). tests/smooth_test: the overlap, the river step (both tops meet
+    at 39.5, no wall), the lower shore (no wall, its corners come down), the shore's skin dipping (mesh and query).
+  - Still voxel-stepped: the shoreline's outline (the overlap's fade follows the voxels); the foam line from the scene's
+    depth (next) softens it. Script command `water 0|1|2`. Note: data/settings.toml (Eddie's) has `water = 1`
+    (Moving): Waves is 2.
 - Plants lit by the slope they grow on (2026-12-02, Claude; Eddie: "Plants and such should have altered normals to be
   tangent to the now smoothed terrain"). **Settings > Plants on slopes: Upright light / Slope light** (`[world]
   plant_slope`, default Slope light). With the smooth ground, each plant takes the skin's own normal under it (where

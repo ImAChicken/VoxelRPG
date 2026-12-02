@@ -111,6 +111,17 @@ using Around = std::array<std::shared_ptr<const RleData>, 27>;
 // slope's edge: the slope stays smooth), firmly if it's thin (a tower, a
 // 1-wide wall: a rounded lump, never a cube and never gone). 'd' its averaged
 // density; the density it gets
+// A ground voxel on the water's edge (open air over it, water beside it at
+// its height) isn't held in: the skin there slopes down under the water,
+// so the shoreline is where the two cross, a curve, not the voxels' steps
+// (the water's top reaches over it: render/Mesher.h emitShore). 3 marks
+// water in the solid grids (it counts as open in the sums)
+constexpr uint8_t WATER_CELL = 3;
+template <class At>
+inline bool onShore(const At& at, int x, int y, int z) {
+    if (at(x, y + 1, z) != 0) return false;
+    return at(x + 1, y, z) == WATER_CELL || at(x - 1, y, z) == WATER_CELL || at(x, y, z + 1) == WATER_CELL || at(x, y, z - 1) == WATER_CELL;
+}
 inline float holdIn(float d) {
     if (d > ISO) return d;
     return std::min((float)FULL, ISO + 1.0f + 0.6f * (ISO - d));
@@ -216,8 +227,11 @@ public:
     void density(const uint16_t* vol, PIdx pidx, const Around& around, bool bottomOfWorld, const Tables& t) {
         const std::vector<uint8_t>& sol = *t.solid;
         const std::vector<uint8_t>& smo = *t.smooth;
-        // 0 open, 1 solid, 2 solid smooth ground
-        auto solidId = [&](uint16_t id) -> uint8_t { return id < sol.size() && sol[id] ? (id < smo.size() && smo[id] ? 2 : 1) : 0; };
+        // 0 open, 1 solid, 2 solid smooth ground, 3 water (open, for onShore)
+        auto solidId = [&](uint16_t id) -> uint8_t {
+            if (id == BLOCK_WATER) return WATER_CELL;
+            return id < sol.size() && sol[id] ? (id < smo.size() && smo[id] ? 2 : 1) : 0;
+        };
         solidG.assign((size_t)SN * SN * SN, 0);
         for (int y = -HALO; y < D + HALO; y++)
         for (int x = -HALO; x < D + HALO; x++) {
@@ -241,7 +255,7 @@ public:
         for (int x = -HALO; x < D + HALO; x++)
         for (int z = -1; z <= D; z++) {
             int s = 0;
-            for (int k = -R; k <= R; k++) s += solidG[(size_t)sidx(x, y, z + k)] ? 1 : 0;
+            for (int k = -R; k <= R; k++) { const uint8_t g = solidG[(size_t)sidx(x, y, z + k)]; s += (g == 1 || g == 2) ? 1 : 0; }
             sumZ[(size_t)sidx(x, y, z)] = (uint8_t)s;
         }
         sumXZ.assign(solidG.size(), 0);
@@ -259,7 +273,9 @@ public:
             for (int z = -1; z <= D; z++) {
                 int s = 0;
                 for (int k = -R; k <= R; k++) s += sumXZ[(size_t)sidx(x, y + k, z)];
-                if (solidG[(size_t)sidx(x, y, z)] == 2) s = (int)holdIn((float)s);     // ground: inside the skin
+                if (solidG[(size_t)sidx(x, y, z)] == 2 &&                               // ground: inside the skin,
+                    !onShore([&](int ax, int ay, int az) { return solidG[(size_t)sidx(ax, ay, az)]; }, x, y, z))   // (not on the water's edge)
+                    s = (int)holdIn((float)s);
                 dens[(size_t)didx(x, y, z)] = (uint8_t)s;
                 in += s > ISO ? 1 : 0;
             }
@@ -437,9 +453,10 @@ public:
 // drawn smooth. Looks for ground within 'reach' voxels of y. False where
 // the ground there is cubes (built blocks, thin ground) or there's none
 // near: then the voxels are the ground.
-template <class SolidFn, class SmoothFn>
+struct NoWater { bool operator()(int, int, int) const { return false; } };
+template <class SolidFn, class SmoothFn, class WaterFn = NoWater>
 inline bool groundHeight(const SolidFn& solid, const SmoothFn& smoothAt, float x, float y, float z,
-                         float& h, glm::vec3* normal = nullptr, int reach = 3) {
+                         float& h, glm::vec3* normal = nullptr, int reach = 3, const WaterFn& waterAt = WaterFn()) {
     // the skin over voxel column (qx, qz) is the quad of the 4 cubes round
     // that column's sample, where the column goes from inside to out. The
     // point is under that quad, or (vertices sit anywhere in their cube)
@@ -452,13 +469,15 @@ inline bool groundHeight(const SolidFn& solid, const SmoothFn& smoothAt, float x
     if (NY > 40) return false;
     uint8_t S[9][40][9];
     for (int ix = 0; ix < NX; ix++) for (int iy = 0; iy < NY; iy++) for (int iz = 0; iz < NZ; iz++)
-        S[ix][iy][iz] = solid(X0 + ix, Y0 + iy, Z0 + iz) ? (smoothAt(X0 + ix, Y0 + iy, Z0 + iz) ? 2 : 1) : 0;
+        S[ix][iy][iz] = solid(X0 + ix, Y0 + iy, Z0 + iz) ? (smoothAt(X0 + ix, Y0 + iy, Z0 + iz) ? 2 : 1)
+                      : waterAt(X0 + ix, Y0 + iy, Z0 + iz) ? WATER_CELL : 0;
     auto dens = [&](int vx, int vy, int vz) -> float {
         int s = 0;
         const int bx = vx - X0, by = vy - Y0, bz = vz - Z0;
         for (int dx = -R; dx <= R; dx++) for (int dy = -R; dy <= R; dy++) for (int dz = -R; dz <= R; dz++)
-            s += S[bx + dx][by + dy][bz + dz] ? 1 : 0;
-        return S[bx][by][bz] == 2 ? (float)(int)holdIn((float)s) : (float)s;   // (as the mesher: ground held in)
+            s += (S[bx + dx][by + dy][bz + dz] == 1 || S[bx + dx][by + dy][bz + dz] == 2) ? 1 : 0;
+        const bool shore = onShore([&](int ax, int ay, int az) { return S[ax][ay][az]; }, bx, by, bz);
+        return S[bx][by][bz] == 2 && !shore ? (float)(int)holdIn((float)s) : (float)s;   // (as the mesher: ground held in)
     };
     float best = -1e9f;
     for (int ox : { 0, -1, 1 })

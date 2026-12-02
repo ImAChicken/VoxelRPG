@@ -39,6 +39,8 @@ out      float vWave;          // 1 on a wave surface
 out      float vWaveAmp;       // how high its waves are here (voxels)
 out      float vCalm;          // 0 open water .. 1 at the shore
 out      float vDepthW;        // 0 shallow .. 1 deep
+out      float vShore;         // 1 on the water's overlap onto the land (faded out)
+const float WATER_REST = 0.12;   // the water's top rests this far under its block's top (voxels)
 flat out float vOnSkin;        // 1: a plant on the smooth ground, vNormal its slope
 uniform int uPlantNormals;     // 1: plants lit by the skin's slope under them
 // smooth::groundDir (render/SmoothMesher.h): the same 32 directions
@@ -72,7 +74,7 @@ const float FACE_SHADE[6] = float[6](
 void main() {
     vec3 local = vec3(aPosFace.xyz);
     uint face  = aPosFace.w & 15u;
-    vWave = 0.0; vWaveAmp = 0.0; vCalm = 0.0; vDepthW = 0.0; vOnSkin = 0.0;
+    vWave = 0.0; vWaveAmp = 0.0; vCalm = 0.0; vDepthW = 0.0; vOnSkin = 0.0; vShore = 0.0;
     vLeaf = (face < 6u && (aTile.z & 128u) != 0u) ? ((aTile.z & 64u) != 0u ? 2.0 : 1.0) : 0.0;   // 2: under leaf cards
     // a plant on the smooth ground: lifted onto the skin (Mesher.h sprites(), face bits 4-7)
     uint liftCode = aPosFace.w >> 4u;
@@ -203,8 +205,21 @@ void main() {
         float run = min(length(fl), 1.0);
         vWaveAmp = 0.28 * (1.0 - vCalm) * mix(1.0, 0.45, run) * mix(0.55, 1.0, vDepthW);
         vec2 g;
-        float h = waveAt(local.xz + uChunkOrigin.xz - fl * uTime * 9.0, uTime, g);
-        local.y += vWaveAmp * (h - 1.0) - 0.04;
+        // the height at the 2-voxel grid's corners round it, blended: a corner
+        // between them (a cell cut at a rectangle's edge, the shore's 1-voxel
+        // cells) lands exactly on its bigger neighbour's edge (no cracks)
+        vec2 wq = local.xz + uChunkOrigin.xz;
+        vec2 e0 = floor(wq * 0.5) * 2.0, ef = (wq - e0) * 0.5;
+        vec2 fo = fl * uTime * 9.0;
+        float h00 = waveAt(e0 - fo, uTime, g), h10 = waveAt(e0 + vec2(2.0, 0.0) - fo, uTime, g);
+        float h01 = waveAt(e0 + vec2(0.0, 2.0) - fo, uTime, g), h11 = waveAt(e0 + vec2(2.0) - fo, uTime, g);
+        float h = mix(mix(h00, h10, ef.x), mix(h01, h11, ef.x), ef.y);
+        // resting a little under the block's top (the waves rise over it);
+        // where a river steps down a level the corners meet halfway (Mesher.h
+        // waterCorner: pad1 bits 1-5, the average top round the corner)
+        float level = (float((aTile.w >> 1) & 31u) - 12.0) / 12.0;
+        local.y += level - WATER_REST + vWaveAmp * h;
+        vShore = float(aTile.w & 1u);              // (the overlap onto the land: faded out)
         vLocal = local;
     }
     // leaves: swaying with the wind (Settings > Leaves: Soft). A smooth function
@@ -226,7 +241,7 @@ void main() {
     // A hair outward along the quad's edges (Mesher.h emitQuad: which
     // way in aTile.w), more with distance: seals the pinholes where
     // merged quads meet, which otherwise show the sky through walls
-    uint e = aTile.w;
+    uint e = vWave > 0.5 ? 0u : aTile.w;          // (the water's top: its own data there)
     vec3 grow = vec3(float(e & 1u) * (float((e >> 1) & 1u) * 2.0 - 1.0),
                      float((e >> 2) & 1u) * (float((e >> 3) & 1u) * 2.0 - 1.0),
                      float((e >> 4) & 1u) * (float((e >> 5) & 1u) * 2.0 - 1.0));

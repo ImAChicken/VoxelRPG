@@ -79,7 +79,9 @@ notes are in docs/handoff-history.md.
   tools/gen_leaf_cards.py (Kenney Foliage Sprites in art/foliage); Settings > Leaves: Cards. Then (morning) sun shadows (6): render/Shadows.h, Settings > Shadows,
   read in terrainlight.glsl `sunLight()`; texture units 6, 7 hills, 8 shadows, 9 leaf cards. Next: characters casting,
   colour grading, painted ground textures (needs art). Then plants lit by the slope (smooth::groundCode on the plant's
-  first corner). Next: shore water (shape, foam, swash), round trunks, falls (ROADMAP steps 3-4). Touches render/Mesher.h,
+  first corner). Then the water's shape (Mesher.h waterLevel / waterCorner / emitShore, SmoothMesher onShore).
+  Next: the foam line (scene depth), swash and glint; round trunks; falls (ROADMAP steps 3-4). Eddie's laptop drags with
+  everything on: profile (F3 shows GPU time per pass, "shadows" among them) before more. Touches render/Mesher.h,
   render/SmoothMesher.h, render/ChunkMesh.h, renderer/OpenGLRenderer.h, shaders/smooth.* / fog.glsl / chunk.frag,
   world/WorldStreamer.h (mesh jobs), chunk/ChunkManager.h (markDirtyBox).
 - **Direction (Eddie, 2026-11-29): the main loop is now a fishing adventure** — hubs, portals to destinations generated
