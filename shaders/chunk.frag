@@ -30,6 +30,7 @@ in float vWave;
 in float vWaveAmp;
 in float vCalm;
 in float vDepthW;
+flat in float vOnSkin;
 flat in float vLeaf;
 uniform int uLeafStyle;
 uniform int   uPlantStyle;
@@ -54,6 +55,7 @@ layout(location = 0, index = 1) out vec4 outFilter;
 uniform sampler2D uAtlas;
 uniform sampler2DArray uTiles;        // the tiles one a layer, mipmapped (Settings > Textures)
 uniform int   uTexFilter;
+uniform int   uShadowPass;
 uniform int   uAtlasCols;
 uniform vec2  uTileUV;          // size of one tile in atlas UVs
 uniform vec3  uCamPos;
@@ -122,6 +124,10 @@ void main() {
 
     // Cut-out pixels (gaps between leaves)
     if (color.a < 0.1) discard;
+    if (uShadowPass == 1) {                     // (the sun's shadow maps: depth only; render/Shadows.h)
+        if (vSprite > 0.5) discard;             // (plants cast none: grass shading itself all over)
+        outColor = vec4(0.0); return;
+    }
     outFilter = vec4(0.0);
 
     // light half a voxel out in front of the face, so a face takes
@@ -131,17 +137,18 @@ void main() {
     // that air voxel (and the next cell out, whichever is brighter), so
     // a face never blends in the solid cell behind it — otherwise
     // ground at odd and even heights would shade differently
-    vec3 p  = vLocal + vNormal * 0.5;
-    vec3 an = abs(vNormal);
+    vec3 cellN = vOnSkin > 0.5 ? vec3(0.0, 1.0, 0.0) : vNormal;   // (a plant's slope: still the air cell over its root)
+    vec3 p  = vLocal + cellN * 0.5;
+    vec3 an = abs(cellN);
     vec3 tc = mix(p * 0.5 + 1.0, floor(p * 0.5) + 1.5, an);
-    vec4 L  = max(texture(uLight, tc / 66.0), texture(uLight, (tc + vNormal) / 66.0));
+    vec4 L  = max(texture(uLight, tc / 66.0), texture(uLight, (tc + cellN) / 66.0));
     float sky = L.a * L.a;                       // a gentler fall-off into shade
     // Under leaves the sky comes through filtered: dim, and mostly
     // green (the bake lets it through and counts the leaves above)
     uvec3 cn = texelFetch(uCanopy, clamp(ivec2(floor(p.xz * 0.5)) + 1, ivec2(0), textureSize(uCanopy, 0) - 1), 0).rgb;
     vec3 skyTint = vec3(1.0);
     if (cn.r > 0u) {
-        float cy = (vWorld.y + vNormal.y * 0.5) * 0.5;
+        float cy = (vWorld.y + cellN.y * 0.5) * 0.5;
         float top = float(cn.b) + 1.0, bottom = float(cn.g);
         float above = cy < bottom ? float(cn.r) : float(cn.r) * clamp((top - cy) / max(1.0, top - bottom), 0.0, 1.0);
         float shade = clamp(above / 5.0, 0.0, 1.0);
@@ -152,6 +159,7 @@ void main() {
     // sun / moon side brighter, the rest lit by the sky dome
     vec3 nrm = vNormal;
     if (vSprite > 0.5 && uPlantStyle == 1) nrm = normalize(vSpriteNormal);    // a rounded clump
+    if (vOnSkin > 0.5) nrm = normalize(nrm + vNormal - vec3(0.0, 1.0, 0.0));  // tipped with the slope it grows on
     // leaves, soft: lit as a rounded mass, not as cubes. Out from the canopy:
     // up near its top, down near its bottom (the column's leaves, uCanopy),
     // and outward where it thins toward its edge (the next columns')
@@ -166,7 +174,7 @@ void main() {
         nrm = rounded;
     }
     // Sun shading: tops of the ground (and plants on it) turn with the hillside
-    if (vNormal.y > 0.5 || vSprite > 0.5) {
+    if ((vNormal.y > 0.5 || vSprite > 0.5) && vOnSkin < 0.5) {
         float nt = nearTerrain(vWorld);
         if (nt > 0.0) nrm = normalize(mix(nrm, terrainNormal(vWorld.xz), nt * (vSprite > 0.5 ? 0.5 : 0.8)));
     }

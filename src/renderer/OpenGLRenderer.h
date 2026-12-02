@@ -165,12 +165,12 @@ public:
         glFrontFace(GL_CCW);
 
         if (smoothShader.id) { smoothShader.use(); frameUniforms(smoothShader.id); }
-        if (cardShader.id) { cardShader.use(); frameUniforms(cardShader.id); glUniform1i(glGetUniformLocation(cardShader.id, "uCards"), 6); }
+        if (cardShader.id) { cardShader.use(); frameUniforms(cardShader.id); glUniform1i(glGetUniformLocation(cardShader.id, "uCards"), 9); }
         shader.use();
         frameUniforms(shader.id);
         atlas.bind(0);
         atlas.bindTiles(5);
-        glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex); glActiveTexture(GL_TEXTURE0);
+        glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex); glActiveTexture(GL_TEXTURE0);
 
         extractFrustum(projMatrix * viewMatrix);
     }
@@ -203,6 +203,7 @@ public:
             f1("uTime", (float)std::fmod(now, 3600.0));
             glUniform3f(glGetUniformLocation(p, "uWind"), w.dir.x, w.dir.y, w.strength);
             glUniform1i(glGetUniformLocation(p, "uPlantStyle"), gSettings.plantStyle);
+            glUniform1i(glGetUniformLocation(p, "uPlantNormals"), gSettings.plantSlope);
             glUniform1i(glGetUniformLocation(p, "uLightCurve"), gSettings.lightCurve);
             // water: moving along its flow (world/LightBake.h flow), or plain
             glUniform1i(glGetUniformLocation(p, "uFlow"), 3);
@@ -220,6 +221,7 @@ public:
             glUniform1i(glGetUniformLocation(p, "uCanopy"), 2);
             glUniform1i(glGetUniformLocation(p, "uTint"), 4);
             glUniform1i(glGetUniformLocation(p, "uPanePass"), 0);
+            glUniform1i(glGetUniformLocation(p, "uShadowPass"), 0);
             terrainlight::bindFrame(p);
         }
     }
@@ -281,6 +283,100 @@ public:
 
         drawCallCount++;
         vertexCount += (int)mesh.vertexCount() - skipped;
+    }
+
+    // ── Shadows from the sun (render/Shadows.h; Settings > Shadows) ──
+    // Before the world pass: if (beginShadows()) for each map c:
+    // beginShadowLayer(c), drawShadow for each section, then endShadows.
+    // The world's own shaders, depth only (uShadowPass), every face the
+    // sun sees, two-sided
+    glm::vec3 shadowLightPoint{ 0.0f };
+    GLint shadowPrevFbo = 0, shadowPrevView[4] = { 0, 0, 0, 0 }, shadowPrevDraw = GL_BACK, shadowPrevRead = GL_BACK;
+    bool beginShadows() {
+        const SkyState& sky = gFrameLight.sky;
+        glm::vec3 ld = glm::normalize(sky.lightDir());
+        float strength = SkyState::smooth(0.06f, 0.22f, ld.y) * (sky.night > 0.5f ? 0.55f : 1.0f);
+        if (gSettings.shadowStyle == 0 || strength <= 0.01f || !atlasLoaded) { gShadows.cascades = 0; return false; }
+        const bool high = gSettings.shadowStyle == 2;
+        gShadows.ensure(high ? 2048 : 1024, 2);
+        gShadows.cascades = high ? 2 : 1;
+        gShadows.strength = strength;
+        // centred a little ahead of the camera (more of the map where it looks)
+        glm::vec3 fwd = glm::vec3(glm::inverse(viewMatrix) * glm::vec4(0, 0, -1, 0));
+        fwd.y = 0.0f;
+        if (glm::length(fwd) > 0.01f) fwd = glm::normalize(fwd);
+        if (high) {
+            gShadows.vp[0] = gShadows.cascade(cameraPos + fwd * 20.0f, ld, 48.0f);
+            gShadows.vp[1] = gShadows.cascade(cameraPos + fwd * 90.0f, ld, 200.0f);
+        } else {
+            gShadows.vp[0] = gShadows.cascade(cameraPos + fwd * 40.0f, ld, 96.0f);
+        }
+        shadowLightPoint = cameraPos + ld * 100000.0f;
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &shadowPrevFbo);
+        glGetIntegerv(GL_VIEWPORT, shadowPrevView);
+        glGetIntegerv(GL_DRAW_BUFFER, &shadowPrevDraw);
+        glGetIntegerv(GL_READ_BUFFER, &shadowPrevRead);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(1.5f, 2.0f);
+        atlas.bind(0);
+        atlas.bindTiles(5);
+        glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex); glActiveTexture(GL_TEXTURE0);
+        return true;
+    }
+    void beginShadowLayer(int c) {
+        gShadows.beginLayer(c);
+        const glm::mat4 I(1.0f);
+        auto set = [&](GLuint p) {
+            glUseProgram(p);
+            frameUniforms(p);
+            glUniformMatrix4fv(glGetUniformLocation(p, "uView"), 1, GL_FALSE, glm::value_ptr(I));
+            glUniformMatrix4fv(glGetUniformLocation(p, "uProjection"), 1, GL_FALSE, glm::value_ptr(gShadows.vp[c]));
+            glUniform1i(glGetUniformLocation(p, "uShadowPass"), 1);
+        };
+        if (smoothShader.id) set(smoothShader.id);
+        if (cardShader.id) { set(cardShader.id); glUniform1i(glGetUniformLocation(cardShader.id, "uCards"), 9); }
+        set(shader.id);
+        extractFrustum(gShadows.vp[c]);
+    }
+    void drawShadow(const ChunkMesh& mesh, glm::vec3 origin) {
+        if (mesh.isEmpty()) return;
+        if (!boxInFrustum(origin, origin + glm::vec3((float)VOXEL_DIM))) return;
+        bindSection(origin, 0, 0, 0, 0);
+        mesh.drawOpaque(shadowLightPoint - origin);
+        if (mesh.hasCutout()) mesh.drawCutout();
+        if (mesh.hasCards() && cardShader.id && cardTex) {
+            cardShader.use();
+            glUniform3f(cLocOrigin, origin.x, origin.y, origin.z);
+            mesh.drawCards();
+            shader.use();
+        }
+        if (mesh.hasSmooth() && smoothShader.id) {
+            smoothShader.use();
+            glUniform3f(sLocOrigin, origin.x, origin.y, origin.z);
+            GLint sl[32];
+            const auto& S = mesh.smoothSlots();
+            for (int k = 0; k < 32; k++) sl[k] = S[k / 4][k % 4];
+            glUniform4iv(sLocSlots, 8, sl);
+            mesh.drawSmooth();
+            shader.use();
+        }
+    }
+    void endShadows() {
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)shadowPrevFbo);
+        glDrawBuffer((GLenum)shadowPrevDraw);
+        glReadBuffer((GLenum)shadowPrevRead);
+        glViewport(shadowPrevView[0], shadowPrevView[1], shadowPrevView[2], shadowPrevView[3]);
+        glBindVertexArray(0);
+        // the programs' own camera again (uShadowPass back to 0 in frameUniforms)
+        if (smoothShader.id) { smoothShader.use(); frameUniforms(smoothShader.id); }
+        if (cardShader.id) { cardShader.use(); frameUniforms(cardShader.id); }
+        shader.use();
+        frameUniforms(shader.id);
+        extractFrustum(projMatrix * viewMatrix);
     }
 
     // ── Window glass ──────────────────────────────────────

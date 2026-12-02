@@ -9,8 +9,8 @@ mouse_sensitivity = 0.1   # 0.02 - 0.4
 pad_glyphs = 0   # button pictures: 0 auto (by the controller), 1 Xbox, 2 PlayStation, 3 positions
 
 [view]
-chunk_distance  = 4   # chunks drawn as voxels, 2 - 16
-render_distance = 160   # distant terrain, chunks, 16 - 160 (160 = whole world)
+chunk_distance  = 3   # chunks drawn as voxels, 2 - 16
+render_distance = 78   # distant terrain, chunks, 16 - 160 (160 = whole world)
 eye_height      = 16   # first-person eye height, voxels (4 in each), 13 - 17.5
 occlusion       = 1   # 0 off, 1 on: sections hidden behind others aren't drawn
 render_scale    = 0   # 0 full, 1 auto, 2 85%, 3 70%, 4 50%: the 3D view drawn smaller and stretched
@@ -22,8 +22,16 @@ hair_mesh  = 1   # 0 voxels, 1 shards, 2 soft shards
 
 [world]
 plants = 1   # 0 plain pictures, 1 natural: off-grid, rounded light, wind
-water  = 1   # 0 plain, 1 moving: rivers run downstream
+water  = 1   # 0 plain, 1 moving: rivers run downstream, 2 waves: a moving surface, reflections, depth
 glass  = 1   # 0 plain cubes, 1 panes: see-through sheets that tint what's behind
+ground = 1   # 0 blocky, 1 smooth: one skin over the ground (drawing only: still voxels)
+textures = 1   # 0 sharp (shimmers far off), 1 smooth far (mipmaps)
+occlusion = 1   # ambient occlusion on the smooth ground: 0 off, 1 on
+sky    = 1   # 0 a gradient, 1 painted (Kenney's skyboxes)
+glow   = 1   # 0 off, 1 bloom on bright things and soft highlights
+leaves = 2   # 0 plain cubes, 1 soft: bigger, rounded light, swaying, 2 cards: a green cloud of leaf clusters
+shadows = 2   # sun shadows: 0 off, 1 low, 2 high
+plant_slope = 1   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope
 sky_far = 2   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full
 sky_far_shape = 1   # their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)
 roofs  = 1   # 0 plain voxels, 1 smooth: sloped, with courses and overhanging eaves

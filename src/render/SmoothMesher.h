@@ -72,6 +72,25 @@ struct SmoothMesh {
 
 namespace smooth {
 
+// ── A plant's ground normal in 5 bits (Mesher.h sprites(): the skin's slope
+// under it; shaders/chunk.vert groundDir decodes it the same way).
+// 0 straight up, then rings of directions tipped 18, 35, 50 and 65 degrees
+// (8, 8, 8 and 7 of them round the ring)
+inline glm::vec3 groundDir(int code) {
+    if (code <= 0 || code > 31) return glm::vec3(0.0f, 1.0f, 0.0f);
+    static const float TILT[4] = { 18.0f, 35.0f, 50.0f, 65.0f };
+    const int r = code <= 8 ? 0 : code <= 16 ? 1 : code <= 24 ? 2 : 3;
+    const int k = code - 1 - r * 8, n = r == 3 ? 7 : 8;
+    const float t = glm::radians(TILT[r]), az = (float)k * 6.2831853f / (float)n;
+    return glm::vec3(std::sin(t) * std::cos(az), std::cos(t), std::sin(t) * std::sin(az));
+}
+inline int groundCode(glm::vec3 n) {
+    int best = 0; float bd = -2.0f;
+    for (int c = 0; c < 32; c++) { const float d = glm::dot(groundDir(c), n); if (d > bd) { bd = d; best = c; } }
+    return best;
+}
+
+
 constexpr int   R     = 2;                       // averaging radius (5 x 5 x 5)
 constexpr int   HALO  = R + 1;                   // voxels read past each side
 constexpr int   FULL  = (2 * R + 1) * (2 * R + 1) * (2 * R + 1);   // 125
@@ -169,6 +188,24 @@ public:
         }
         const glm::vec3 &A = verts[(size_t)v[0]].p, &B = verts[(size_t)v[1]].p, &C = verts[(size_t)v[2]].p, &Dd = verts[(size_t)v[3]].p;
         h = glm::dot(A - C, A - C) <= glm::dot(B - Dd, B - Dd) ? (A.y + C.y) * 0.5f : (B.y + Dd.y) * 0.5f;
+        return true;
+    }
+    // The skin's normal there (the same quad as skinHeight; up, not down)
+    bool skinNormal(int x, int k, int z, glm::vec3& n) const {
+        if (x < 0 || z < 0 || x >= D || z >= D || k < -1 || k >= D - 1 || cubeVert.empty()) return false;
+        int32_t v[4];
+        static const int ORD[4][2] = { {-1,-1}, {0,-1}, {0,0}, {-1,0} };
+        for (int i = 0; i < 4; i++) {
+            const int cz = z + ORD[i][0], cx = x + ORD[i][1];
+            if (cx < -1 || cz < -1) return false;
+            v[i] = cubeVert[(size_t)cidx(cx, k, cz)];
+            if (v[i] < 0 || (size_t)v[i] >= verts.size()) return false;
+        }
+        const glm::vec3 &A = verts[(size_t)v[0]].p, &B = verts[(size_t)v[1]].p, &C = verts[(size_t)v[2]].p, &Dd = verts[(size_t)v[3]].p;
+        glm::vec3 c = glm::cross(C - A, Dd - B);
+        if (glm::dot(c, c) < 1e-8f) return false;
+        n = glm::normalize(c);
+        if (n.y < 0.0f) n = -n;
         return true;
     }
     bool    inside(int x, int y, int z) const { return dens[(size_t)didx(x, y, z)] > ISO; }

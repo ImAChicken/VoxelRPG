@@ -294,7 +294,7 @@ int main() {
         };
         ChunkMeshData m = meshAt(0, 0, 0, f, smoothT);
         // each tuft's lift against the skin straight under its middle
-        int lifted = 0, n = 0; float worst = 0.0f;
+        int lifted = 0, n = 0, normals = 0; float worst = 0.0f, worstAngle = 0.0f;
         for (uint32_t i = m.opaqueCount; i < (uint32_t)m.vertices.size() - m.paneCount; i++) {
             const ChunkVertex& v = m.vertices[i];
             if ((v.face & 15) < 6 || (v.face & 15) > 7 || (v.pad1 & 2)) continue;      // sprite bottoms
@@ -309,6 +309,7 @@ int main() {
             const float cx = (v.x - 8) + (cu ? -in : in);
             const float cz = (v.face & 15) == 6 ? (v.z - 8) + (cu ? -in : in) : (v.z - 8) + (cu ? in : -in);
             float skinY = -1e9f;
+            glm::vec3 skinN(0.0f, 1.0f, 0.0f);
             for (size_t t = 0; t + 2 < m.smooth.idx.size() && skinY < -1e8f; t += 3) {
                 const glm::vec3 a = smooth::position(m.smooth.verts[m.smooth.idx[t]]), b = smooth::position(m.smooth.verts[m.smooth.idx[t + 1]]),
                                 c = smooth::position(m.smooth.verts[m.smooth.idx[t + 2]]);
@@ -320,12 +321,37 @@ int main() {
                 const float l3 = 1.0f - l1 - l2;
                 if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
                 skinY = l1 * a.y + l2 * b.y + l3 * c.y;
+                skinN = glm::normalize(glm::cross(b - a, c - a));
+                if (skinN.y < 0.0f) skinN = -skinN;
             }
             if (skinY < -1e8f) continue;
+            if (code && !cu) {                               // the first corner: the skin's normal (smooth::groundCode)
+                const int g = (v.pad0 >> 4) | ((v.pad1 >> 7) << 4);
+                const float ang = glm::degrees(std::acos(std::clamp(glm::dot(smooth::groundDir(g), skinN), -1.0f, 1.0f)));
+                worstAngle = std::max(worstAngle, ang);
+                normals++;
+            }
             if (std::fabs(base - skinY) > worst) { worst = std::fabs(base - skinY); }
         }
         check(n > 0 && lifted == n, "every flower on a slope is moved onto the skin (" + std::to_string(lifted) + " of " + std::to_string(n) + " corners)");
         check(worst < 0.2f, "  sitting on it (worst "  + f1(worst) + ")");
+        // (the skin there is a quad, the test's triangle half of it: within ~25 degrees, the steps' slope is ~18)
+        check(normals > 0 && worstAngle < 25.0f, "  each lit by the skin's slope under it (worst " + f1(worstAngle) + " degrees, " + std::to_string(normals) + " plants)");
+        {
+            int tilted = 0;
+            for (uint32_t i = m.opaqueCount; i + 2 < (uint32_t)m.vertices.size() - m.paneCount; i += 3) {
+                const ChunkVertex& last = m.vertices[i + 2];
+                if ((last.face & 15) < 6 || (last.face & 15) > 7) continue;
+                if ((last.pad1 & 3) != 0) { tilted = -1000000; break; }       // (every triangle ends on the first corner)
+                if ((last.pad0 >> 4) | (last.pad1 >> 7)) tilted++;
+            }
+            check(tilted > 0, "  every plant's triangles end on its first corner (GL's flat values), slopes on them");
+        }
+        {
+            float worstRound = 0.0f;
+            for (int c = 0; c < 32; c++) worstRound = std::max(worstRound, (float)std::abs(smooth::groundCode(smooth::groundDir(c)) - c));
+            check(worstRound == 0.0f, "  the 32 ground directions come back as themselves");
+        }
         ChunkMeshData c = meshAt(0, 0, 0, f, cubeT);
         int any = 0;
         for (const ChunkVertex& v : c.vertices) if ((v.face & 15) >= 6 && (v.face & 15) <= 7 && (v.face >> 4)) any++;

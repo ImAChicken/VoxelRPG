@@ -529,6 +529,10 @@ private:
     //          bits 2-3 tiles wide - 1, bits 4-6 tiles tall - 1
     //   face   bits 0-3: 6 or 7; bits 4-7: with the smooth ground, how far
     //          the plant is lifted onto the skin ((n - 8) / 8 voxels; 0 none)
+    //   lifted onto the skin, the first corner (bottom, u 0; the one each
+    //   triangle ends on, so GL's flat values come from it) carries the
+    //   skin's normal there instead of its height above the root (0 anyway):
+    //   pad0 bits 4-7 and pad1 bit 7, smooth::groundCode (lit like the slope)
     static void sprites(const MeshInput& in, Scratch& s, const BlockRenderTable& table, const smooth::Mesher* sm = nullptr) {
         const RleData& r = *in.center;
         bool any = false;
@@ -556,6 +560,7 @@ private:
                     uint8_t span = (uint8_t)(((info.spanW - 1) & 3) << 2 | ((info.spanH - 1) & 7) << 4);
                     // standing on smooth ground: onto the skin, where it crosses this column
                     uint8_t lift = 0;
+                    int ground = 0;                              // (smooth::groundCode of the skin under it)
                     if (sm && table.get(s.vol[(size_t)pidx(x, y - 1, z)]).smooth) {
                         for (int k = std::max(-1, y - 3); k <= std::min(DIM - 1, y + 1); k++) {
                             const float d0 = sm->density(x, k, z), d1 = sm->density(x, k + 1, z);
@@ -564,6 +569,8 @@ private:
                                 sm->skinHeight(x, k, z, h);              // (the drawn skin's height, where it was made)
                                 const int code = (int)std::lround(std::clamp(h - (float)y, -0.875f, 0.875f) * 8.0f) + 8;
                                 lift = (uint8_t)(std::clamp(code, 1, 15) << 4);
+                                glm::vec3 gn;
+                                if (sm->skinNormal(x, k, z, gn)) ground = smooth::groundCode(gn);
                                 break;
                             }
                         }
@@ -576,7 +583,11 @@ private:
                                                 (uint8_t)(span | (cu ? 1 : 0) | (cv ? 2 : 0)) };
                         };
                         ChunkVertex a = v(0, 0), b = v(1, 0), c = v(1, 1), d = v(0, 1);
-                        s.cutout.insert(s.cutout.end(), { a, b, c, a, c, d });
+                        if (lift) {                              // (the skin's normal on the first corner)
+                            a.pad0 = (uint8_t)((a.pad0 & 0x0F) | ((ground & 15) << 4));
+                            a.pad1 = (uint8_t)(a.pad1 | ((ground >> 4) << 7));
+                        }
+                        s.cutout.insert(s.cutout.end(), { b, c, a, c, d, a });   // (each ends on a: flat values from it)
                     };
                     quad(6, x0, z0, x1, z1);
                     quad(7, x0, z1, x1, z0);

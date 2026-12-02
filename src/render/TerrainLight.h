@@ -1,4 +1,5 @@
 #pragma once
+#include "Shadows.h"
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <algorithm>
@@ -238,6 +239,7 @@ inline void bindUniforms(GLuint prog, const Map* map, int sunShading, int terrai
 
 // The same for the frame (gFrameLight.terrain, the settings)
 inline void bindFrame(GLuint prog) {
+    gShadows.bindUniforms(prog);                      // (the sun's shadow maps: render/Shadows.h)
     double now = glfwGetTime();
     wind::Now w = wind::at(now);
     bindUniforms(prog, gFrameLight.terrain, gSettings.sunShading, gSettings.terrainShadows, gSettings.cloudShadows,

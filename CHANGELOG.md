@@ -5,6 +5,30 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Plants lit by the slope they grow on (2026-12-02, Claude; Eddie: "Plants and such should have altered normals to be
+  tangent to the now smoothed terrain"). **Settings > Plants on slopes: Upright light / Slope light** (`[world]
+  plant_slope`, default Slope light). With the smooth ground, each plant takes the skin's own normal under it (where
+  it's meshed: SmoothMesher `skinNormal`, the same quad its lift comes from), so a tuft on a hillside shades like the
+  hillside (and its rounded-clump normals tip with it), instead of the coarse height map's normal or straight up. Packed
+  in 5 bits on the plant's first corner (`smooth::groundCode` / `groundDir`: up and 31 directions on four rings; the
+  same table in shaders/chunk.vert), which every triangle of the plant now ends on, so GL's flat values come from it.
+  The light texture is still read from the air cell over the root. tests/smooth_test "plants on the skin": within 4
+  degrees of the skin's slope, the triangle order, the directions round-tripping. Script command `plantslope 0|1`.
+- Sun shadows (2026-12-02, Claude; Eddie: "Okay keep going"). ROADMAP "Rendering: the look" step 6:
+  - **Settings > Shadows: Off / Low / High** (`[world] shadows`, default High). The world as the sun sees it, depth
+    only, round the camera: High is a sharp near map (2048, 48 voxels round) and a wide one (2048, 200 round); Low one
+    map (1024, 96 round). Trees, houses, walls, leaf cards (their clusters' shapes) and the smooth ground cast; plants
+    don't (grass shaded itself all over). Soft edges (3 x 3 samples), the far map fading out at its edge, the maps
+    moving with the camera in whole texels (no crawling), a little ahead of where it looks. The moon casts them at
+    night, fainter; they fade out as the sun nears the horizon. Off is the old look (the hills' and clouds' shadows
+    only, which stay with them on).
+  - render/Shadows.h (`gShadows`); OpenGLRenderer `beginShadows` / `beginShadowLayer` / `drawShadow` / `endShadows`,
+    drawn in main.cpp before the far land; the world's own shaders with `uShadowPass` (depth only, so swaying cards
+    cast where they're drawn); read in shaders/terrainlight.glsl `sunLight()`, so the blocks, smooth ground, leaf
+    cards, roofs and props all take them. None through portals (the maps are of round the camera). The shadow map is on
+    texture unit 8 and the leaf cards moved from 6 to 9 (6 and 7 are the hills' maps: the same unit for two kinds of
+    texture stops a draw). Script command `shadows 0|1|2` for comparison shots.
+  - Not yet: characters casting (they're drawn by CharacterRenderer, outside the pass), colour grading.
 - Leaf cards: canopies as a green cloud (2026-12-02, Claude; Eddie: "I was thinking of leaves more like in the game the witness. With those larger leaf textures with altered normals and the green cloud", with Kenney's Foliage Sprites: "make the cluster textures from parts ... grayscale and let the sprites be assigned a color"). ROADMAP "Rendering: the look" step 4:
   - **Settings > Leaves: Plain / Soft / Cards** (`[world] leaves`, default Cards). Cards: over each crown's outside, large cards (4.5-7 voxels) of leaf clusters, about 4 in 10 outside voxels, placed and turned by a hash of the voxel (stable; the same either side of a seam); their normals point out of the crown (from how the leaves round them lie), so it's lit as one rounded mass; wrap-around light, light through it toward the sun, darker deeper in; each card sways in the wind, more at its top and out in the open; edges crisp at any distance (alpha sharpened by its own slope). The leaf cubes under them are a dark solid core. Leaves stay voxels (chopping, collision, light). render/LeafCards.h, shaders/leaves.vert / .frag; blocks.toml `leaf_card` picks a block's cluster (leaves, birch: broad; willow, aspen: small; red oak: oak; the maples: maple; hanging moss keeps its cubes).
   - **The clusters**: tools/gen_leaf_cards.py scatters the pack's leaf shapes (and uses two of its own radial clusters) into 8 grey 256-pixel clusters with alpha, the shaded sprites' gradients kept as light and dark inside a clump: data/textures/leaf_cards.png (broad, oak, maple, needle, small, radial, radial2, sprig). Tinted in the game by the leaf block's own colour (its tile's average), so a re-coloured tree (autumn, blossom) needs no new art. The pack is in art/foliage (CC0); its grass tufts could replace the grass sprites later.

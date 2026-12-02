@@ -38,6 +38,32 @@ float cloudLight(vec2 xz) {
     float n = tlNoise(q) * 0.55 + tlNoise(q * 2.1 + 7.3) * 0.3 + tlNoise(q * 4.3 + 2.1) * 0.15;
     return 1.0 - 0.6 * smoothstep(0.52, 0.68, n);
 }
+// ── Shadows from the sun (src/render/Shadows.h; Settings > Shadows) ──
+uniform sampler2DArrayShadow uShadowMap;
+uniform mat4  uShadowMat[2];
+uniform vec4  uShadowInfo;       // maps in use (0 off), 1 / their size, -, how dark
+// 0..1: how much of the sun gets past what's between: the near map where it
+// reaches, else the far one; 3 x 3 samples (soft edges); fading out at the
+// far map's edge
+float shadowMapLight(vec3 p) {
+    int n = int(uShadowInfo.x + 0.5);
+    for (int c = 0; c < 2; c++) {
+        if (c >= n) break;
+        vec4 q = uShadowMat[c] * vec4(p, 1.0);
+        vec3 s = q.xyz * 0.5 + 0.5;
+        float edge = max(abs(s.x - 0.5), abs(s.y - 0.5)) * 2.0;
+        if (edge > 0.97 || s.z > 1.0 || s.z < 0.0) continue;
+        float bias = c == 0 ? 0.0004 : 0.0009;
+        float sum = 0.0;
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+            sum += texture(uShadowMap, vec4(s.xy + vec2(i, j) * uShadowInfo.y, float(c), s.z - bias));
+        float lit = sum / 9.0;
+        if (c == n - 1) lit = mix(lit, 1.0, smoothstep(0.82, 0.96, edge));
+        return mix(1.0, lit, uShadowInfo.w);
+    }
+    return 1.0;
+}
+
 // 0..1: how much of the sun (or moon) gets to p: past the hills, through the clouds
 float sunLight(vec3 p) {
     float v = 1.0;
@@ -46,5 +72,5 @@ float sunLight(vec3 p) {
         float bias = uTerrainMap.z * 0.75;        // (the map is coarse: the ground itself stays lit)
         v = smoothstep(s - bias - 8.0, s - bias, p.y);
     }
-    return v * cloudLight(p.xz);
+    return v * cloudLight(p.xz) * shadowMapLight(p);
 }

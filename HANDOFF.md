@@ -76,7 +76,10 @@ notes are in docs/handoff-history.md.
   the skin, water waves (own pass), painted skies, bloom (render/PostFx.h). Next: leaves as cards (step 4), shadows
   (6), painted ground textures (needs a texture set). Eddie's settings.toml still says water = 1: Waves is 2.
   Then (01:30) leaf cards like The Witness: render/LeafCards.h, shaders/leaves.*, data/textures/leaf_cards.png from
-  tools/gen_leaf_cards.py (Kenney Foliage Sprites in art/foliage); Settings > Leaves: Cards. Next: shadows (6). Touches render/Mesher.h,
+  tools/gen_leaf_cards.py (Kenney Foliage Sprites in art/foliage); Settings > Leaves: Cards. Then (morning) sun shadows (6): render/Shadows.h, Settings > Shadows,
+  read in terrainlight.glsl `sunLight()`; texture units 6, 7 hills, 8 shadows, 9 leaf cards. Next: characters casting,
+  colour grading, painted ground textures (needs art). Then plants lit by the slope (smooth::groundCode on the plant's
+  first corner). Next: shore water (shape, foam, swash), round trunks, falls (ROADMAP steps 3-4). Touches render/Mesher.h,
   render/SmoothMesher.h, render/ChunkMesh.h, renderer/OpenGLRenderer.h, shaders/smooth.* / fog.glsl / chunk.frag,
   world/WorldStreamer.h (mesh jobs), chunk/ChunkManager.h (markDirtyBox).
 - **Direction (Eddie, 2026-11-29): the main loop is now a fishing adventure** — hubs, portals to destinations generated

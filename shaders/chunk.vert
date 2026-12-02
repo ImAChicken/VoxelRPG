@@ -39,6 +39,19 @@ out      float vWave;          // 1 on a wave surface
 out      float vWaveAmp;       // how high its waves are here (voxels)
 out      float vCalm;          // 0 open water .. 1 at the shore
 out      float vDepthW;        // 0 shallow .. 1 deep
+flat out float vOnSkin;        // 1: a plant on the smooth ground, vNormal its slope
+uniform int uPlantNormals;     // 1: plants lit by the skin's slope under them
+// smooth::groundDir (render/SmoothMesher.h): the same 32 directions
+vec3 groundDir(uint c) {
+    if (c == 0u || c > 31u) return vec3(0.0, 1.0, 0.0);
+    int code = int(c);
+    int r = code <= 8 ? 0 : code <= 16 ? 1 : code <= 24 ? 2 : 3;
+    int k = code - 1 - r * 8;
+    float n = r == 3 ? 7.0 : 8.0;
+    float t = radians(r == 0 ? 18.0 : r == 1 ? 35.0 : r == 2 ? 50.0 : 65.0);
+    float az = float(k) * 6.2831853 / n;
+    return vec3(sin(t) * cos(az), cos(t), sin(t) * sin(az));
+}
 flat out float vLeaf;          // 1 on a leaf (cut-out) face (Mesher.h pad0 bit 7)
 uniform int   uLeafStyle;      // Settings > Leaves: 0 plain, 1 soft (bigger, rounded, swaying)
 uniform int   uWaterStyle;
@@ -59,7 +72,7 @@ const float FACE_SHADE[6] = float[6](
 void main() {
     vec3 local = vec3(aPosFace.xyz);
     uint face  = aPosFace.w & 15u;
-    vWave = 0.0; vWaveAmp = 0.0; vCalm = 0.0; vDepthW = 0.0;
+    vWave = 0.0; vWaveAmp = 0.0; vCalm = 0.0; vDepthW = 0.0; vOnSkin = 0.0;
     vLeaf = (face < 6u && (aTile.z & 128u) != 0u) ? ((aTile.z & 64u) != 0u ? 2.0 : 1.0) : 0.0;   // 2: under leaf cards
     // a plant on the smooth ground: lifted onto the skin (Mesher.h sprites(), face bits 4-7)
     uint liftCode = aPosFace.w >> 4u;
@@ -89,6 +102,10 @@ void main() {
     }
     // ── Sprites: two crossed pictures (see Mesher.h sprites()) ──
     if (face >= 6u) {
+        // on the smooth ground: the first corner carries the skin's normal
+        // under the plant (smooth::groundCode; flat values come from it)
+        const bool onSkin = liftCode != 0u;
+        uint gcode = ((aTile.z >> 4) & 15u) | (((aTile.w >> 7) & 1u) << 4);
         local.xz -= 8.0;
         float cu = float(aTile.w & 1u), cv = float((aTile.w >> 1) & 1u);
         float rawCu = cu;
@@ -114,6 +131,7 @@ void main() {
             // under leaves (canopy), stronger up high; gusts roll across
             // the land downwind; each plant its own phase
             float rootH = float((aTile.z >> 4) & 15u);
+            if (onSkin && ((aTile.w >> 1) & 1u) == 0u) rootH = 0.0;     // (a root on the skin: its bits are the normal)
             if (rootH > 0.0) {
                 vec3 lp = vec3(mid.x, local.y - 0.5, mid.y);
                 float sky = texture(uLight, (lp * 0.5 + 1.0) / 66.0).a;
@@ -144,6 +162,8 @@ void main() {
         vShade    = 0.9;
         vGlow     = float(aTile.z & 1u);
         vNormal   = vec3(0, 1, 0);       // lit like the ground it grows from
+        vOnSkin   = 0.0;
+        if (onSkin && uPlantNormals == 1) { vNormal = groundDir(gcode); vOnSkin = 1.0; }   // (Settings > Plants on slopes)
         vLocal    = local;
         vec3 w = local + uChunkOrigin;
         vWorld = w;

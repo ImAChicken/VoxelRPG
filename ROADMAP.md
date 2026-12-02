@@ -209,6 +209,7 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    triplanar, chosen by slope (grass on the flat, dirt, then rock as it steepens) and blended between materials.
    Collision, mining, the block highlight stay voxels. (Built: the skin, the setting, triplanar from the atlas,
    material blending, plants on the skin. Left: painted textures, flat stretches merged, the far terrain.)
+   (Built 2026-12-02: plants lit by the skin's slope under them, Settings > Plants on slopes.)
 2. **Characters on the smooth ground**: the ragdoll and the animations (feet) meet the drawn surface, not the
    hitboxes (Eddie: "our ragdoll and animations need to collide with the mesh, but not the hitboxes"). (Built: the
    query smooth::groundHeight, feet planted, ragdolls on it. Left: the feet tilting to the slope; a ragdoll part
@@ -219,17 +220,46 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    (lakes calm, rivers along their flow, still at the shore); normals from the waves; then sky reflection (Fresnel),
    colour by depth, see-through shallows, shore foam. Floating things can follow the same waves later. With it: the
    tabled water bugs (floating water, rivers and lakes not meeting).
+   Next (Eddie, 2026-12-02: "water needs to slightly overlap over neighboring blocks so we can have little waves on
+   shore ... white foamy edges and waves climbing the shore"): the water's top reaching a voxel or so past its edge
+   onto the shore, faded where it's over ground; a toon foam line where the water meets anything (from the scene's
+   depth behind the water: a crisp white band, broken up by noise), foam round things standing in it too; and swash,
+   thin sheets running up the beach and sliding back in time with the waves, leaving a wet darker band on the sand.
+   Shape (talked over 2026-12-02): not surface nets (they round a lake's flat top and bulge at its edges); the top
+   stays a height field: each corner's height from the water columns round it (a step down between two levels
+   becomes a slope: rapids), the resting surface a little under the block's top (about 0.12 voxel; the waves rise
+   over it), meeting the smooth ground where they cross (the shoreline's curve for free, with the overlap). Falls
+   (water over a drop with air beside it) get their own ribbon: a rounded lip, a sheet down the drop moving with the
+   flow, white water and spray at the foot. The waves' height in C++ too (the same function as shaders/waves.glsl)
+   for the bobber, swimming, boats and floating things.
+   Look (Eddie, 2026-12-02, two Shadertoys: 4sdfz8 for the Wind Waker foam, ltfGD7 for the specular and reflection;
+   not opened here: Shadertoy refuses fetches; its code is CC BY-NC-SA unless marked, so ideas only, no code): foam as
+   hard-edged shapes (warped noise cut at a threshold, two layers scrolling apart; the wave height pushing it down in
+   the troughs, as Eddie says), white on the crests and in the shore band; a sharp sun glint off the wave normals and
+   a Fresnel reflection of the painted sky.
 4. **Trees** (built 2026-12-02: leaf cards, Settings > Leaves: Cards, and the far forests in the wind. Left: the
    clusters are stand-ins from tools/gen_leaf_cards.py: tune or paint them; needles for pines need a pine leaf
    block; card density as a setting) (Eddie: "the leaves are a bunch of bigger textures with altered normals and sway with our wind"):
    leaves as larger textured cards round the canopy with normals bent outward from its middle (soft, round
    shading), swaying with the wind; and the wind's shake in the far view too (the far terrain's trees move).
+   Next (Eddie, 2026-12-02: "we might want a [shading] or netting trick on trees ... render the trunk different as
+   well"): round trunks and branches, Settings > Trunks: Cubes / Round. Not surface nets (a one-voxel branch comes out
+   lumpy, diagonal steps pinch); a skeleton instead: the tree's log voxels traced into a graph (root at the ground,
+   26 neighbours), each piece's thickness from what it carries (the pipe rule: thicker toward the root; a 2 x 2 or 3 x 3
+   trunk one wide node), the centre lines smoothed (the twisting trees keep their twist, without the stair steps), then
+   swept tubes (6-10 sides by thickness), tapering, bark wrapped round and along them, roots flaring into the smooth
+   ground. Logs stay voxels (chopping, collision, light); a chop remeshes the tree. Trees cross sections: trace with a
+   wider halo, and each section draws the pieces that start in it. Built logs (planks, a log wall) stay cubes: only
+   logs the generator grew (or touching leaves) go round.
 5. **The light** (built 2026-12-02: a float scene buffer, a soft highlight shoulder, ambient occlusion on the smooth
    ground, mipmapped textures. Left: true linear lighting and exposure would re-tune every colour, so not done blind;
    occlusion on the cubes).
-6. **Shadows** near the player (trees, buildings, characters); colour grading. (Bloom built 2026-12-02: Settings > Glow.)
+6. **Shadows** (built 2026-12-02: sun shadows from the world, Settings > Shadows. Left: characters casting, colour
+   grading; maybe stronger shadows, now soft like the hills'). (Bloom built 2026-12-02: Settings > Glow.)
 7. **Sky** (built 2026-12-02: the painted day, morning and night, Settings > Sky. Left: the space and alien boxes for
    the portal worlds and the sky islands).
+8. **Toon touches** (to try, each with a setting): colour grading (a painted palette per time of day); stronger,
+   tinted shadows (blue-ish shade rather than grey).
 Alongside: the inline shaders (characters, sky, particles, trails) into shaders/ files (F5 reloads them); the
 characters lit the same way as the world.
 

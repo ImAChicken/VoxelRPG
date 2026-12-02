@@ -1552,6 +1552,26 @@ int main() {
             }
         }
 
+        // The sun's shadow maps (render/Shadows.h; Settings > Shadows): the
+        // sections round the camera as the sun sees them, depth only
+        if (glr->beginShadows()) {
+            for (int c = 0; c < gShadows.cascades; c++) {
+                glr->beginShadowLayer(c);
+                const int reach = MESH_DISTANCE;          // (the sun's view culls: drawShadow)
+                for (int cx = pc.x - reach; cx <= pc.x + reach; cx++)
+                for (int cz = pc.y - reach; cz <= pc.y + reach; cz++) {
+                    if (!streamer->hasMesh(cx, cz)) continue;
+                    for (int sy = 0; sy < SECTIONS; sy++) {
+                        const ChunkMesh* mesh = streamer->getMesh(cx, sy, cz);
+                        if (!mesh || mesh->isEmpty()) continue;
+                        glr->drawShadow(*mesh, here->world->chunkOrigin(cx, cz) + glm::vec3(0.0f, (float)(sy * VOXEL_DIM), 0.0f));
+                    }
+                }
+            }
+            glr->endShadows();
+        }
+        gpuTimers.mark("shadows");
+
         // Distant terrain first, with its own clip planes,
         // stepping aside wherever voxel chunks are drawn.
         // Then the depth buffer is cleared, so the voxels
@@ -2308,6 +2328,8 @@ int main() {
                         glm::mat4 v = vView; v[3] = glm::vec4(0, 0, 0, 1);
                         skyRenderer.draw(skyProj * v, gFrameLight.sky);
                     }
+                    const int shadowsKept = gShadows.cascades;
+                    gShadows.cascades = 0;                 // (the sun's shadow maps are of round the camera here: none through a portal)
                     glr->beginWorldDraw();
                     glr->overrideProjection(P);
                     if (!tunnel) {                       // (in the tunnel the far camera's past the far face: the whole view)
@@ -2364,6 +2386,7 @@ int main() {
                     }
                     drawCopies(fw, P * vView, vc.position, fs);
                     gFrameLight = ownLight;                  // (back to this world's light)
+                    gShadows.cascades = shadowsKept;
                     glr->setCamera(gCamShake.apply(camera), aspect);
                     portalview::end(blobs, proj * view, E);
                     if (l.kind == "gun") rim(E, e == 0 ? BLUE : ORANGE);     // (a gate has its arch)
@@ -3073,6 +3096,10 @@ int main() {
             camera.setLook(y, pt);
         } else if (w == "ground") {                // ground 0|1: Settings > Ground (blocky / smooth), for comparing shots
             int g = 1; ls >> g; gSettings.groundStyle = std::clamp(g, 0, 1);
+        } else if (w == "shadows") {               // shadows 0|1|2: Settings > Shadows, for comparing shots
+            int g = 2; ls >> g; gSettings.shadowStyle = std::clamp(g, 0, 2);
+        } else if (w == "plantslope") {            // plantslope 0|1: Settings > Plants on slopes, for comparing shots
+            int g = 1; ls >> g; gSettings.plantSlope = std::clamp(g, 0, 1);
         } else if (w == "third") {                 // third 0|1: the camera behind the body, or first person
             int on = 1; ls >> on;
             controller.thirdPersonWanted = on != 0;

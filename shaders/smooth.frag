@@ -76,7 +76,9 @@ vec3 material(int s, vec3 p, vec3 bw, float up) {
     return c;
 }
 
+uniform int uShadowPass;
 void main() {
+    if (uShadowPass == 1) { outColor = vec4(0.0); return; }   // (the sun's shadow maps: depth only)
     vec3 n = normalize(vNormal);
     // which sides it's seen from: mostly the one it faces (sharpened, so a
     // slope is mostly one or the other, not a smear of both)

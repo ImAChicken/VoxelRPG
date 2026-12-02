@@ -24,6 +24,7 @@ uniform vec3  uAmbient;
 uniform vec3  uFogHorizon, uFogSunGlow, uSunDir;
 uniform float uFogDensity, uSeamStart, uSeamEnd, uSeamHaze, uNight;
 uniform int   uLightCurve;
+uniform int   uShadowPass;
 #include "fog.glsl"
 #include "terrainlight.glsl"
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
@@ -50,6 +51,7 @@ void main() {
     // crisp edges at any distance: the alpha sharpened by how fast it changes here
     float a = (tex.a - 0.5) / max(fwidth(tex.a), 1e-3) + 0.5;
     if (a < 0.5) discard;
+    if (uShadowPass == 1) { outColor = vec4(0.0); return; }   // (the sun's shadow maps: depth only)
     vec3 n = normalize(vNormal);
     vec3 viewDir = normalize(vWorld - uCamPos);
     vec4 L = lightAt(vLocal + n * 1.2);
