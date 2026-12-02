@@ -32,6 +32,28 @@ uniform int   uLightCurve;
 #include "terrainlight.glsl"
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
 
+// The baked light at a point (section voxels), blended from the 8 cells
+// round it, but only the open ones: a cell inside the ground is dark, and
+// blending it in darkens the skin wherever it passes close to one, which
+// on a slope is once a step (bands: Eddie, "banding at elevation
+// changes"). The cubes pin their light to the air cell in front of each
+// face instead (shaders/chunk.frag); the skin has no faces to pin to
+vec4 lightAt(vec3 p) {
+    vec3 f = p * 0.5 + 1.0 - 0.5;                 // cell coords, centres on whole numbers
+    ivec3 i0 = ivec3(floor(f));
+    vec3 t = f - vec3(i0);
+    ivec3 hiC = textureSize(uLight, 0) - 1;
+    vec4 sum = vec4(0.0); float ws = 0.0;
+    for (int k = 0; k < 8; k++) {
+        ivec3 o = ivec3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+        vec4 L = texelFetch(uLight, clamp(i0 + o, ivec3(0), hiC), 0);
+        float w = (o.x == 1 ? t.x : 1.0 - t.x) * (o.y == 1 ? t.y : 1.0 - t.y) * (o.z == 1 ? t.z : 1.0 - t.z);
+        float open = (L.r + L.g + L.b + L.a) > 0.001 ? 1.0 : 0.0;
+        sum += w * open * L; ws += w * open;
+    }
+    return ws > 1e-4 ? sum / ws : vec4(0.0);
+}
+
 // one tile, laid across a plane (pos: voxels across it)
 vec4 tile(vec2 t, vec2 pos) {
     return texture(uAtlas, (t + fract(pos / uVoxelsPerTile)) * uTileUV);
@@ -69,7 +91,7 @@ void main() {
     // the light: half a voxel out from the surface, blended from cell to cell
     vec3 p  = vLocal + n * 0.75;
     vec3 tc = p * 0.5 + 1.0;
-    vec4 L  = texture(uLight, tc / 66.0);
+    vec4 L  = lightAt(p);
     float sky = L.a * L.a;
     uvec3 cn = texelFetch(uCanopy, clamp(ivec2(floor(p.xz * 0.5)) + 1, ivec2(0), textureSize(uCanopy, 0) - 1), 0).rgb;
     vec3 skyTint = vec3(1.0);
