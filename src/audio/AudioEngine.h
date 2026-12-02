@@ -159,8 +159,10 @@ private:
     std::map<std::string, std::shared_ptr<const voicesynth::Utterance>> made;
 };
 
-inline AudioEngine gAudio;
+// (the bank first: globals go in reverse, so the engine, whose thread reads
+// the bank, stops before the bank is freed; main also stops it on quitting)
 inline SfxBank gSfx;
+inline AudioEngine gAudio;
 inline LineCache gLines;
 
 } // namespace sound

@@ -1,4 +1,5 @@
 #pragma once
+#include "../world/ValleyPlan.h"
 #include <cstdio>
 #include <cstdlib>
 #include "../chunk/ChunkManager.h"
@@ -165,7 +166,8 @@ public:
     bool needsGenerator() const { return state == State::Joined && !gen; }
     void buildGenerator() {
         gen = makeGenerator(info.getWorldType(), info.getSeed(), info.getWorldSize(), info.getWorldBiome(),
-                            info.getTerrainStyle(), folder + "/terrain.bake", info.getGenParams(), info.getFlatOptions());
+                            info.getTerrainStyle(), folder + "/terrain.bake", info.getGenParams(), info.getFlatOptions(), info.getValleyStyle());
+        planValley(gen.get(), info.getPlannedSites());   // (as the server's: the same land)
         world = std::make_unique<ChunkManager>(info.getWorldSize(), info.getWorldSize());
         physics = std::make_unique<VoxelPhysics>();
         physics->init(*world);

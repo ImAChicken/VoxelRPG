@@ -1,4 +1,5 @@
 #pragma once
+#include "../world/ValleyPlan.h"
 #include "SaveStaging.h"
 #include "../chunk/ChunkLoader.h"
 #include "../chunk/ChunkManager.h"
@@ -111,7 +112,8 @@ public:
     void buildGenerator() {
         gen = makeGenerator(info.getWorldType(), info.getSeed(), info.getWorldSize(),
                             info.getWorldBiome(), info.getTerrainStyle(), path + "/terrain.bake",
-                            info.getGenParams(), info.getFlatOptions());
+                            info.getGenParams(), info.getFlatOptions(), info.getValleyStyle());
+        planValley(gen.get(), info.getPlannedSites());   // (a planned valley: its sites and trails in its land)
     }
     // the name it was opened by ("<world>" or "<world>/instances/<id>")
     const std::string& name() const { return worldName; }
@@ -571,10 +573,18 @@ public:
             const int r = 16;
             if (!(world->isColumnLoaded(st.at.x, st.at.z) && world->isColumnLoaded(st.at.x + r, st.at.z) && world->isColumnLoaded(st.at.x - r, st.at.z) &&
                   world->isColumnLoaded(st.at.x, st.at.z + r) && world->isColumnLoaded(st.at.x, st.at.z - r))) continue;
-            const char* what = st.kind == ValleyGenerator::Site::Bonfire ? "bonfire"
-                             : st.kind == ValleyGenerator::Site::Den ? "slime_den"
-                             : st.kind == ValleyGenerator::Site::Grave ? "grave"
-                             : st.tier >= 4 ? "headwaters_camp" : st.tier == 3 ? "highland_camp" : "bandit_camp";
+            const char* what = ValleyGenerator::siteStructure(st);
+            if (vg->isPlanned() && i < vg->plannedSites().size()) {
+                // planned: its voxels came with its chunks; make its record (what lives
+                // there: its spawner) if it still stands. Broken up before you got here:
+                // left as it is, never put back (destroyed stays destroyed)
+                const ValleyGenerator::Planned& p = vg->plannedSites()[i];
+                const bool stands = p.type && structs->adopt(p.type, p.origin, 0);
+                std::cout << "River Valley: the " << what << " (" << ValleyGenerator::tierName(st.tier) << ") "
+                          << (stands ? "stands at " : "is gone from ") << p.origin.x << " " << p.origin.y << " " << p.origin.z << "\n";
+                sky.valleyPlaced |= 1u << i;
+                continue;
+            }
             if (uint16_t t = gStructures.find(what)) {
                 bool done = false;
                 for (glm::ivec2 o : { glm::ivec2(0, 0), glm::ivec2(4, 0), glm::ivec2(-4, 0), glm::ivec2(0, 4), glm::ivec2(0, -4), glm::ivec2(6, 6), glm::ivec2(-6, -6) }) {

@@ -215,6 +215,7 @@ public:
             glUniform1i(glGetUniformLocation(p, "uTiles"), 5);
             glUniform1i(glGetUniformLocation(p, "uAO"), gSettings.aoStyle);
             glUniform1i(glGetUniformLocation(p, "uLeafStyle"), gSettings.leafStyle);
+            glUniform1f(glGetUniformLocation(p, "uCardRange"), CARD_RANGE);
             glUniform1i(glGetUniformLocation(p, "uTexFilter"), atlas.arrayId ? gSettings.texFilter : 0);
             glUniform1i(glGetUniformLocation(p, "uAtlasCols"), atlas.columns());
             glUniform1i(glGetUniformLocation(p, "uLight"), 1);
@@ -222,6 +223,20 @@ public:
             glUniform1i(glGetUniformLocation(p, "uTint"), 4);
             glUniform1i(glGetUniformLocation(p, "uPanePass"), 0);
             glUniform1i(glGetUniformLocation(p, "uShadowPass"), 0);
+            // the water's look (Settings > Water look): toon layers; the scene's
+            // depth only in the world's own water pass (beginWater)
+            glUniform1i(glGetUniformLocation(p, "uWaterLook"), gSettings.waterLook);
+            glUniform1i(glGetUniformLocation(p, "uDepthOn"), 0);
+            glUniform1i(glGetUniformLocation(p, "uSceneDepth"), 10);
+            glUniform1i(glGetUniformLocation(p, "uRefl0"), 11);
+            glUniform1i(glGetUniformLocation(p, "uRefl1"), 12);
+            glUniform1i(glGetUniformLocation(p, "uRefl2"), 13);
+            glUniform1i(glGetUniformLocation(p, "uReflOn"), gSkyRefl.on ? 1 : 0);
+            glUniform3f(glGetUniformLocation(p, "uReflW"), gSkyRefl.w.x, gSkyRefl.w.y, gSkyRefl.w.z);
+            glUniform3f(glGetUniformLocation(p, "uReflTurn"), gSkyRefl.turn.x, gSkyRefl.turn.y, gSkyRefl.turn.z);
+            if (gSkyRefl.on)
+                for (int k = 0; k < 3; k++) { glActiveTexture(GL_TEXTURE11 + k); glBindTexture(GL_TEXTURE_2D, gSkyRefl.tex[k]); }
+            glActiveTexture(GL_TEXTURE0);
             terrainlight::bindFrame(p);
         }
     }
@@ -245,8 +260,9 @@ public:
         const int skipped = (int)mesh.opaqueVertices() - (int)mesh.drawOpaque(cameraPos - origin);
         facesSkipped += skipped;
 
-        // leaf cards: their own shader for a moment, two-sided
-        if (mesh.hasCards() && cardShader.id && cardTex) {
+        // leaf cards: their own shader for a moment, two-sided; only within
+        // their reach (past it the leaf blocks are the trees: shaders/chunk.frag)
+        if (mesh.hasCards() && cardShader.id && cardTex && nearestTo(origin, cameraPos) < CARD_RANGE) {
             cardShader.use();
             glUniform3f(cLocOrigin, origin.x, origin.y, origin.z);
             glDisable(GL_CULL_FACE);
@@ -328,6 +344,7 @@ public:
     }
     void beginShadowLayer(int c) {
         gShadows.beginLayer(c);
+        shadowLayer = c;
         const glm::mat4 I(1.0f);
         auto set = [&](GLuint p) {
             glUseProgram(p);
@@ -341,13 +358,21 @@ public:
         set(shader.id);
         extractFrustum(gShadows.vp[c]);
     }
+    static constexpr float CARD_RANGE = 300.0f;   // leaf cards drawn this near (voxels); past it, the leaf blocks
+    static float nearestTo(glm::vec3 origin, glm::vec3 p) {     // a section's nearest point to p
+        const glm::vec3 q = glm::clamp(p, origin, origin + glm::vec3((float)VOXEL_DIM));
+        return glm::length(q - p);
+    }
+    int shadowLayer = 0;
     void drawShadow(const ChunkMesh& mesh, glm::vec3 origin) {
         if (mesh.isEmpty()) return;
         if (!boxInFrustum(origin, origin + glm::vec3((float)VOXEL_DIM))) return;
         bindSection(origin, 0, 0, 0, 0);
         mesh.drawOpaque(shadowLightPoint - origin);
         if (mesh.hasCutout()) mesh.drawCutout();
-        if (mesh.hasCards() && cardShader.id && cardTex) {
+        // cards: in the near map only, and within their reach (the far map's
+        // trees cast with their leaf blocks)
+        if (mesh.hasCards() && cardShader.id && cardTex && shadowLayer == 0 && nearestTo(origin, cameraPos) < CARD_RANGE) {
             cardShader.use();
             glUniform3f(cLocOrigin, origin.x, origin.y, origin.z);
             mesh.drawCards();
@@ -388,9 +413,55 @@ public:
     // After everything solid, far sections first: blended over what's
     // under it (see-through shallows), not writing depth
     bool waterInline = true;              // false while the world's own water pass is to come (main)
+    // A copy of the scene's depth so far, for the water to read (how much
+    // water is in front of the ground: the shore's soft line and its foam)
+    GLuint depthCopyFbo = 0, depthCopyTex = 0;
+    int depthCopyW = 0, depthCopyH = 0;
+    bool depthCopyOk = true;              // (false if the copy can't be made here: the water's plain edge)
+    bool copySceneDepth() {
+        if (!depthCopyOk) return false;
+        GLint fb = 0, vp[4] = { 0, 0, 0, 0 };
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb);
+        glGetIntegerv(GL_VIEWPORT, vp);
+        const int w = vp[2], h = vp[3];
+        if (w <= 0 || h <= 0) return false;
+        if (!depthCopyTex || w != depthCopyW || h != depthCopyH) {
+            if (!depthCopyTex) { glGenTextures(1, &depthCopyTex); glGenFramebuffers(1, &depthCopyFbo); }
+            glBindTexture(GL_TEXTURE_2D, depthCopyTex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, w, h, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, depthCopyFbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, depthCopyTex, 0);
+            glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE);
+            glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb);
+            depthCopyW = w; depthCopyH = h;
+        }
+        while (glGetError() != GL_NO_ERROR) {}
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)fb);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, depthCopyFbo);
+        glBlitFramebuffer(vp[0], vp[1], vp[0] + w, vp[1] + h, 0, 0, w, h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb);
+        if (glGetError() != GL_NO_ERROR) {
+            depthCopyOk = false;
+            std::cerr << "Water: can't copy the scene's depth here (different formats); the shore's soft line is off\n";
+            return false;
+        }
+        return true;
+    }
     void beginWater() {
         shader.use();
         frameUniforms(shader.id);                 // (this frame's camera again: a portal's view may have changed them)
+        if (gSettings.waterLook == 1 && copySceneDepth()) {
+            glActiveTexture(GL_TEXTURE10); glBindTexture(GL_TEXTURE_2D, depthCopyTex); glActiveTexture(GL_TEXTURE0);
+            glUniform1i(glGetUniformLocation(shader.id, "uDepthOn"), 1);
+            glUniform4f(glGetUniformLocation(shader.id, "uDepthInfo"), Camera::NEAR_PLANE, Camera::FAR_PLANE,
+                        1.0f / (float)depthCopyW, 1.0f / (float)depthCopyH);
+        }
         extractFrustum(projMatrix * viewMatrix);
         atlas.bind(0);
         atlas.bindTiles(5);

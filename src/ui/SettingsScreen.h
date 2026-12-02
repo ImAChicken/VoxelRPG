@@ -59,6 +59,7 @@ public:
         addChoice("Glow", &gSettings.glowStyle, { "Off", "Bloom" });
         addChoice("Leaves", &gSettings.leafStyle, { "Plain", "Soft", "Cards" });
         addChoice("Shadows", &gSettings.shadowStyle, { "Off", "Low", "High" });
+        addChoice("Water look", &gSettings.waterLook, { "Plain", "Toon" });
         addChoice("Plants on slopes", &gSettings.plantSlope, { "Upright light", "Slope light" });
         addChoice("Sky far view", &gSettings.skyFarView, { "Off", "Tops only", "Full" });
         addChoice("Sky far shape", &gSettings.skyFarShape, { "Blocky", "Smooth" });

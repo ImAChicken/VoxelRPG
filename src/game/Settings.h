@@ -50,6 +50,7 @@ struct GameSettings {
     int texFilter     = 1;   // 0 sharp (nearest everywhere: shimmers far off), 1 smooth far (mipmaps, AtlasTexture tile array)
     int groundStyle   = 1;   // 0 blocky (cubes), 1 smooth: one skin over the ground blocks (render/SmoothMesher.h)
     int glassStyle    = 1;   // 0 plain cubes, 1 panes: one see-through sheet, tinting what's behind
+    int waterLook     = 1;   // the water's top with Waves: 0 plain, 1 toon (foam, the shore's line and swash, the painted sky in it, a crisp glint)
     int plantSlope    = 1;   // plants on the smooth ground lit by the slope under them (1) or straight up (0)
     int shadowStyle   = 2;   // shadows from the sun: 0 off (the hills' and clouds' only), 1 low (one map), 2 high (a sharp near map and a wide one: render/Shadows.h)
     int leafStyle     = 2;   // leaves: 0 plain cubes, 1 soft (bigger leaf pictures, rounded light, swaying), 2 cards (a green cloud of leaf clusters: render/LeafCards.h)
@@ -100,7 +101,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; shadowStyle = 2; plantSlope = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; shadowStyle = 2; plantSlope = 1; waterLook = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -131,6 +132,7 @@ struct GameSettings {
         leafStyle     = std::clamp(leafStyle, 0, 2);
         shadowStyle   = std::clamp(shadowStyle, 0, 2);
         plantSlope    = std::clamp(plantSlope, 0, 1);
+        waterLook     = std::clamp(waterLook, 0, 1);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
         autosave      = std::clamp(autosave, 0, 1);
         controlHints  = std::clamp(controlHints, 0, 1);
@@ -179,6 +181,7 @@ struct GameSettings {
             leafStyle     = (int)t["world"]["leaves"].value_or((int64_t)leafStyle);
             shadowStyle   = (int)t["world"]["shadows"].value_or((int64_t)shadowStyle);
             plantSlope    = (int)t["world"]["plant_slope"].value_or((int64_t)plantSlope);
+            waterLook     = (int)t["world"]["water_look"].value_or((int64_t)waterLook);
             skyFarView    = (int)t["world"]["sky_far"].value_or((int64_t)skyFarView);
             skyFarShape   = (int)t["world"]["sky_far_shape"].value_or((int64_t)skyFarShape);
             autosave      = (int)t["game"]["autosave"].value_or((int64_t)autosave);
@@ -245,6 +248,7 @@ struct GameSettings {
           << "glow   = " << glowStyle << "   # 0 off, 1 bloom on bright things and soft highlights\n"
           << "leaves = " << leafStyle << "   # 0 plain cubes, 1 soft: bigger, rounded light, swaying, 2 cards: a green cloud of leaf clusters\n"
           << "shadows = " << shadowStyle << "   # sun shadows: 0 off, 1 low, 2 high\n"
+          << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (foam, shore line, swash, sky reflection)\n"
           << "plant_slope = " << plantSlope << "   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope\n"
           << "sky_far = " << skyFarView << "   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full\n"
           << "sky_far_shape = " << skyFarShape << "   # their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)\n"

@@ -25,6 +25,7 @@ uniform vec3  uFogHorizon, uFogSunGlow, uSunDir;
 uniform float uFogDensity, uSeamStart, uSeamEnd, uSeamHaze, uNight;
 uniform int   uLightCurve;
 uniform int   uShadowPass;
+uniform float uCardRange;
 #include "fog.glsl"
 #include "terrainlight.glsl"
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
@@ -48,8 +49,21 @@ vec4 lightAt(vec3 p) {
 
 void main() {
     vec4 tex = texture(uCards, vec3(vUV, vVariant));
+    // a card seen flat on reads as a billboard, one seen edge on as a sliver:
+    // both thin away, their leaf shapes shrinking (the alpha cut raised), so the
+    // crown shows the cards at an angle (Eddie: "the ones with normals pointing
+    // to the camera should be faded out"); not in the sun's maps
+    float thr = 0.5;
+    if (uShadowPass == 0) {
+        vec3 vd = normalize(vWorld - uCamPos);
+        vec3 pn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+        float face = abs(dot(pn, vd));
+        float fade = max(smoothstep(0.78, 0.97, face) * 0.8, 1.0 - smoothstep(0.08, 0.24, face));
+        fade = max(fade, smoothstep(uCardRange * 0.8, uCardRange, vDist));   // (the cards' reach: past it the leaf blocks)
+        thr = mix(0.5, 1.02, fade);
+    }
     // crisp edges at any distance: the alpha sharpened by how fast it changes here
-    float a = (tex.a - 0.5) / max(fwidth(tex.a), 1e-3) + 0.5;
+    float a = (tex.a - thr) / max(fwidth(tex.a), 1e-3) + 0.5;
     if (a < 0.5) discard;
     if (uShadowPass == 1) { outColor = vec4(0.0); return; }   // (the sun's shadow maps: depth only)
     vec3 n = normalize(vNormal);

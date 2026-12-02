@@ -36,8 +36,19 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
-- **OPEN TASK, for a new agent: rebuild the River Valley's generation (Eddie, 2026-12-01).** Unclaimed: put your name
-  and date here when you take it. Read first: ROADMAP "Terrain (planned)" (the runevision notes: erosion filter,
+- **TAKEN by Claude (2026-12-01): rebuild the River Valley's generation (Eddie, 2026-12-01).** Order: 3 (water) first,
+  then 1 + 2 (middle layer, erosion filter), 4 (sites and trails), 5 (reach). A zip after each. **Steps 3, 2 and 4 done**
+  (CHANGELOG "one owner" and "the erosion filter, and sites and trails planned"); step 1 (a tile layer) not needed so far:
+  the filter is per column and the trails are planned once for the whole map. Then, from Eddie's looks at the maps
+  (2026-12-02): the river winds (16-direction trace, smoothed, meanders, width varying), the valley is closed and the
+  river ends in a basin lake in the south, a fourth stream and up to three ponds (CHANGELOG "reshaped"). Left: step 5
+  (reach checks), only if something needs one; a camp's loot, the lodge at the lake (ROADMAP). Styles done: Northeast or canyon country, by seed; canyon gorges, square bridges (CHANGELOG).
+  Look at a valley without the game: `VALLEY_PLAN=1 VALLEY_MAP="42 out.ppm" valley_test` (shaded relief from above).
+  **Now (2026-12-02, Claude):** the valley's places: waterfalls (plunge pools, rock lips, a ledge path), bridges where
+  trails cross the river, a lookout at the high lake where the trail ends, then a style per valley (done: `valley=` in world.vxrp; ValleyChart.h `Style`, ValleyGenerator `terraceAt`). Same files. Eddie (2026-12-01) on scope: "we are not making a game of the same scope" as runevision's
+  endless worlds, so no LayerProcGen framework: the erosion filter as a per-column function on the chart (faded by the
+  river, lake and rim; the chart owns the water, the filter only shapes the land round it), trails by A* on the chart
+  (steepness squared, 16 directions), a tile cache only if something needs a neighbourhood; step 5 only if needed. Read first: ROADMAP "Terrain (planned)" (the runevision notes: erosion filter,
   natural paths, LayerProcGen) and ROADMAP "Open issues" / the water diagnosis below. The aim, in Eddie's words: no
   "wide as an ocean, shallow as a puddle" land. What to build, as one rework:
   1. **A middle scale.** Today the valley is a 256 x 256 chart (worldgen/ValleyChart.h) over 3072 voxels (12 voxels a
@@ -80,7 +91,9 @@ notes are in docs/handoff-history.md.
   read in terrainlight.glsl `sunLight()`; texture units 6, 7 hills, 8 shadows, 9 leaf cards. Next: characters casting,
   colour grading, painted ground textures (needs art). Then plants lit by the slope (smooth::groundCode on the plant's
   first corner). Then the water's shape (Mesher.h waterLevel / waterCorner / emitShore, SmoothMesher onShore).
-  Next: the foam line (scene depth), swash and glint; round trunks; falls (ROADMAP steps 3-4). Eddie's laptop drags with
+  Then toon water (Settings > Water look) and lighter leaf cards (CARD_RANGE, flat core). Merged the valley agent's
+  canyon-gorges zip (its docs merged by hand). Next: grass (ROADMAP step 8), tree LOD past the cards, round trunks,
+  falls. Eddie's laptop drags with
   everything on: profile (F3 shows GPU time per pass, "shadows" among them) before more. Touches render/Mesher.h,
   render/SmoothMesher.h, render/ChunkMesh.h, renderer/OpenGLRenderer.h, shaders/smooth.* / fog.glsl / chunk.frag,
   world/WorldStreamer.h (mesh jobs), chunk/ChunkManager.h (markDirtyBox).

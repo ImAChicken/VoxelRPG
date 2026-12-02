@@ -670,6 +670,32 @@ public:
         return made;
     }
 
+    // Make the record for a structure whose voxels are already in the world
+    // (a planned valley site, stamped when its chunks were made: worldgen/
+    // ValleyGenerator.h), without writing anything. Only if it still stands:
+    // at least `share` of its shape's voxels are still its own blocks (one
+    // broken up or dug out is left as it is, never put back). The caller
+    // makes sure its chunks are loaded. (Claude, 2026-12-02)
+    StructureInstance* adopt(uint16_t type, glm::ivec3 origin, int rot, float share = 0.6f, EditSource src = EditSource::Script) {
+        const StructureType* t = gStructures.get(type);
+        if (!t) return nullptr;
+        StructureInstance s;
+        s.type = type; s.origin = origin; s.rot = rot & 3; s.health = t->health;
+        const VoxelVolume& v = shapeOf(s, 0);
+        const glm::ivec3 o = origin - v.anchor;
+        int all = 0, there = 0;
+        for (int y = 0; y < v.size.y; y++) for (int z = 0; z < v.size.z; z++) for (int x = 0; x < v.size.x; x++) {
+            const uint16_t b = v.at(x, y, z);
+            if (b == BLOCK_AIR) continue;
+            all++;
+            if (world.typeAtVoxel(o.x + x, o.y + y, o.z + z) == b) there++;
+        }
+        if (all == 0 || (float)there < share * (float)all) return nullptr;
+        StructureInstance* made = &add(s);
+        if (onPlaced) onPlaced(*made, src);
+        return made;
+    }
+
     // ── Lifetimes ─────────────────────────────────────────
     // Every frame (GameSession::tickWorld): types with a lifetime
     // (structures.toml lifetime = 15: a spell's ice) grow older and

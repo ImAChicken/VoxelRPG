@@ -8,14 +8,133 @@
 #include "TestWorld.h"
 #include "worldgen/WorldType.h"
 #include "world/Realm.h"
+#include "world/ValleyPlan.h"
+#include "world/StructureManager.h"
+#include "world/WorldSaveManager.h"
+#include <filesystem>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
+#include <map>
+#include <fstream>
 
 using namespace testworld;
 
+// The sites' shapes as the game hands them to ValleyGenerator::plan (GameSession)
+static ValleyGenerator::ShapeOf siteShapes() {
+    return [](const ValleyGenerator::Site& st) -> std::pair<uint16_t, const VoxelVolume*> {
+        const uint16_t t = gStructures.find(ValleyGenerator::siteStructure(st));
+        return { t, t ? &gStructures.shape(t, "", 0, 0) : nullptr };
+    };
+}
+
+// a valley whose trees a test can ask about
+struct TreeProbe : ValleyGenerator {
+    using ValleyGenerator::ValleyGenerator;
+    using ValleyGenerator::treeInCell;
+    static constexpr int PINE = TREE_PINE;
+};
+// a seed's style, as a new world gets it (VALLEY_STYLE=northeast|canyon: that one instead)
+static int styleOf(uint64_t seed) {
+    if (const char* st = std::getenv("VALLEY_STYLE")) return valley::styleFromName(st);
+    return valley::styleForSeed(seed);
+}
+
 int main() {
     if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
+    // VALLEY_MAP="seed file.ppm": the whole valley from above, every other column:
+    // shaded relief (light from the north-west), water blue, for looking at the land
+    if (const char* mp = std::getenv("VALLEY_MAP")) {
+        unsigned seed = 0; char path[512] = { 0 };
+        std::sscanf(mp, "%u %511s", &seed, path);
+        ValleyGenerator gen(seed, ValleyGenerator::SIZE_CHUNKS, styleOf(seed));
+        if (std::getenv("VALLEY_PLAN")) { gStructures.load("data/registry/structures.toml"); gen.plan(siteShapes()); }
+        const int W = ValleyGenerator::SIZE_CHUNKS * 128, S = 2, N = W / S;
+        std::vector<int> g((size_t)N * N), wt((size_t)N * N);
+        for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
+            const TerrainColumn c = gen.column(x * S, z * S);
+            g[(size_t)z * N + x] = c.ground; wt[(size_t)z * N + x] = c.waterLevel > c.ground ? c.waterLevel : 0;
+        }
+        FILE* f = std::fopen(path, "wb");
+        std::fprintf(f, "P6 %d %d 255\n", N, N);
+        std::vector<uint8_t> trail((size_t)N * N, 0);
+        if (gen.isPlanned()) for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) { float ty; trail[(size_t)z * N + x] = gen.trailAt(x * S + 0.5f, z * S + 0.5f, ty) < ValleyGenerator::TRAIL_HALF + 1.0f; }
+        for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
+            const int i = z * N + x;
+            const float dx = (float)(g[(size_t)(z * N + std::min(N - 1, x + 1))] - g[(size_t)(z * N + std::max(0, x - 1))]) / (2.0f * S);
+            const float dz = (float)(g[(size_t)(std::min(N - 1, z + 1) * N + x)] - g[(size_t)(std::max(0, z - 1) * N + x)]) / (2.0f * S);
+            const glm::vec3 nrm = glm::normalize(glm::vec3(-dx, 1.0f, -dz));
+            const float light = std::clamp(glm::dot(nrm, glm::normalize(glm::vec3(-1, 1.4f, -1))), 0.0f, 1.0f);
+            const float alt = std::clamp((g[(size_t)i] - 100) / 600.0f, 0.0f, 1.0f);
+            float r = 90 + 120 * alt, gg = 120 + 90 * alt, b = 70 + 130 * alt;
+            if (wt[(size_t)i]) { r = 40; gg = 90; b = 200; }
+            else if (trail[(size_t)i]) { r = 235; gg = 190; b = 120; }
+            const float k = wt[(size_t)i] ? 1.0f : 0.25f + 0.95f * light;
+            const unsigned char px[3] = { (unsigned char)std::min(255.0f, r * k), (unsigned char)std::min(255.0f, gg * k), (unsigned char)std::min(255.0f, b * k) };
+            std::fwrite(px, 1, 3, f);
+        }
+        std::fclose(f);
+        std::printf("wrote %s (%d x %d)\n", path, N, N);
+        return 0;
+    }
+    // VALLEY_PROBE="seed x z": the water near a column (for chasing a failure)
+    if (const char* pr = std::getenv("VALLEY_PROBE")) {
+        unsigned seed = 0; int px = 0, pz = 0;
+        std::sscanf(pr, "%u %d %d", &seed, &px, &pz);
+        ValleyGenerator gen(seed, ValleyGenerator::SIZE_CHUNKS, styleOf(seed));
+        const valley::Chart& C = gen.map();
+        const float V = gen.voxelsPerSample();
+        std::printf("lake level %.2f (top %d)\n", 100 + C.lakeLevel * 520, ValleyGenerator::waterTop(C.lakeLevel));
+        if (px == 0 && pz == 0) {   // ("seed 0 0": where the streams join, and the biggest steps)
+            for (size_t i = 0; i < C.tribs.size(); i++) { const glm::vec2 e = C.tribs[i].pts.back() * V; std::printf("stream %zu joins at %d %d (level %d)\n", i, (int)e.x, (int)e.y, ValleyGenerator::waterTop(C.tribs[i].level.back())); }
+            auto big = [&](const valley::Line& l, const char* name) {
+                for (size_t k = 0; k + 1 < l.pts.size(); k++) if (l.step[k] && (l.level[k] - l.level[k + 1]) * 520 >= 4)
+                    std::printf("%s step at %d %d: %.0f voxels\n", name, (int)(l.pts[k].x * V), (int)(l.pts[k].y * V), (l.level[k] - l.level[k + 1]) * 520);
+            };
+            for (size_t i = 0; i < gen.plungePools(); i++) { const glm::vec3 q = gen.plungePool(i); std::printf("plunge pool at %d %d (water top %d)\n", (int)q.x, (int)q.z, (int)q.y); }
+            if (std::getenv("VALLEY_PLAN")) {
+                gStructures.load("data/registry/structures.toml"); planValley(&gen, true);
+                for (const auto& br : gen.bridges()) std::printf("bridge from %d %d to %d %d, deck at %d\n", (int)br.a.x, (int)br.a.y, (int)br.b.x, (int)br.b.y, br.y - 1);
+            }
+            big(C.river, "river");
+            for (const auto& t : C.tribs) big(t, "stream");
+            return 0;
+        }
+        const glm::vec2 q(px / V, pz / V);
+        auto lines = [&](const valley::Line& l, const char* name, size_t id) {
+            for (size_t k = 0; k < l.pts.size(); k++) if (glm::length(l.pts[k] - q) < 4) {
+                int lakeNear = 0;
+                for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { const int x = (int)l.pts[k].x + dx, y = (int)l.pts[k].y + dy; if (x >= 0 && y >= 0 && x < 256 && y < 256 && C.lake[(size_t)(y * 256 + x)]) lakeNear++; }
+                std::printf("%s %zu pt %zu/%zu at %.2f %.2f level %.2f step %d lakeNear %d\n", name, id, k, l.pts.size(), l.pts[k].x, l.pts[k].y, 100 + l.level[k] * 520, k < l.step.size() ? (int)l.step[k] : -1, lakeNear);
+            }
+        };
+        lines(C.river, "river", 0);
+        for (size_t i = 0; i < C.tribs.size(); i++) lines(C.tribs[i], "stream", i);
+        for (int y = (int)q.y - 3; y <= (int)q.y + 3; y++) { std::printf("  "); for (int x = (int)q.x - 3; x <= (int)q.x + 3; x++) std::printf("%d", (int)C.lake[(size_t)(y * 256 + x)]); std::printf("\n"); }
+        for (int dz = -2; dz <= 2; dz++) { for (int dx = -2; dx <= 2; dx++) { const TerrainColumn c = gen.column(px + dx, pz + dz); std::printf(" %3d/%3d", c.ground, c.waterLevel > c.ground ? c.waterLevel : 0); } std::printf("\n"); }
+        return 0;
+    }
+
+    std::printf("the erosion filter (worldgen/ErosionFilter.h)\n");
+    {   // the port against the original's own checks: the noise's slope is its height's
+        // slope, the filter stays finite, its reach is the octaves' strengths summed
+        bool slopeOk = true, finite = true;
+        for (const glm::vec2 p : { glm::vec2(0.13f, 0.27f), glm::vec2(1.7f, -3.2f), glm::vec2(50.5f, 77.25f) }) {
+            const float h = 1e-3f;
+            const glm::vec3 n = erosion::noised(p);
+            const float dx = (erosion::noised(p + glm::vec2(h, 0)).x - n.x) / h, dy = (erosion::noised(p + glm::vec2(0, h)).x - n.x) / h;
+            slopeOk = slopeOk && std::fabs(n.y - dx) < 2e-2f && std::fabs(n.z - dy) < 2e-2f;
+            const erosion::Result r = erosion::filter(p, glm::vec3(0.5f, 0.1f, -0.2f), 0.0f);
+            finite = finite && std::isfinite(r.delta.x) && std::isfinite(r.delta.y) && std::isfinite(r.ridgeMap);
+            const erosion::Result f0 = erosion::filter(p, glm::vec3(0.0f), 0.0f);
+            finite = finite && std::isfinite(f0.delta.x);
+        }
+        erosion::Params P; float sum = 0, st = P.strength * P.scale;
+        for (int o = 0; o < P.octaves; o++) { sum += st; st *= P.gain; }
+        check(slopeOk, "the gradient noise's slope matches its height's");
+        check(finite && std::fabs(erosion::filter(glm::vec2(0.42f, 0.31f), glm::vec3(0.5f, 0.1f, -0.2f), 0.0f).magnitude - sum) < 1e-6f, "the filter is finite everywhere, its reach the octaves' strengths summed");
+    }
 
     std::printf("charts\n");
     {
@@ -45,7 +164,17 @@ int main() {
                 const int x = (int)a.x + dx, y = (int)a.y + dy;
                 if (x >= 0 && y >= 0 && x < G && y < G && C.lake[(size_t)(y * G + x)]) nearLake = true;
             }
-            if (!nearLake || b.y < G - 6 || C.river.pts.size() < 40) riverBad++;
+            // (it ends in the basin lake, south of the high lake: the valley's closed, no gap)
+            bool inBasin = false;
+            for (int dy = -3; dy <= 3; dy++) for (int dx = -3; dx <= 3; dx++) {
+                const int x = (int)b.x + dx, y = (int)b.y + dy;
+                if (x >= 0 && y >= 0 && x < G && y < G && C.pond[(size_t)(y * G + x)] == 0) inBasin = true;
+            }
+            if (!nearLake || !inBasin || C.ponds.empty() || C.ponds[0].mid.y < C.lakeMid.y + G * 0.2f || C.river.pts.size() < 40) {
+                riverBad++;
+                std::printf("    (seed %u: river from the lake %d, into the basin %d, basin at %.0f %.0f (%d samples), lake at %.0f %.0f, %zu points)\n", P.seed, (int)nearLake, (int)inBasin,
+                            C.ponds.empty() ? -1.0f : C.ponds[0].mid.x, C.ponds.empty() ? -1.0f : C.ponds[0].mid.y, C.ponds.empty() ? 0 : C.ponds[0].area, C.lakeMid.x, C.lakeMid.y, C.river.pts.size());
+            }
             for (size_t k = 1; k < C.river.level.size(); k++) if (C.river.level[k] > C.river.level[k - 1] + 1e-6f) { rises++; break; }
             if (!C.falls.empty()) withFalls++;
             std::set<int> biomes(C.cellBiome.begin(), C.cellBiome.end());
@@ -56,7 +185,7 @@ int main() {
         check(ok == seeds, "every seed makes a chart");
         check(rimLow == 0, "mountains stand round the valley (" + std::to_string(rimLow) + " seeds low)");
         check(lakeOff == 0, "the lake is about the size asked for");
-        check(riverBad == 0, "the river runs from the lake to the gate in the south");
+        check(riverBad == 0, "the river runs from the lake down into the basin lake in the south");
         check(rises == 0, "the river's level never rises going down");
         check(withFalls >= seeds / 2, "most valleys have waterfalls (" + std::to_string(withFalls) + " of " + std::to_string(seeds) + ")");
         check(fewBiomes == 0, "each valley has at least six biomes");
@@ -69,7 +198,7 @@ int main() {
         const float V = gen.voxelsPerSample();
         // the lake's middle holds water at the lake's level
         const TerrainColumn lk = gen.column((int)(C.lakeMid.x * V), (int)(C.lakeMid.y * V));
-        check(lk.waterLevel > lk.ground + 2 && lk.waterLevel == ValleyGenerator::yOf(C.lakeLevel), "the lake's middle is water at the lake's level");
+        check(lk.waterLevel > lk.ground + 2 && lk.waterLevel == ValleyGenerator::waterTop(C.lakeLevel), "the lake's middle is water at the lake's level");
         // the river holds water along its length
         int wet = 0, n = 0;
         for (size_t k = 5; k + 5 < C.river.pts.size(); k += 7) {
@@ -158,7 +287,7 @@ int main() {
         int ok = 0, dry = 0, near = 0, level = 0;
         const int seeds = 6;
         for (uint32_t seed = 1; seed <= (uint32_t)seeds; seed++) {
-            ValleyGenerator gen(seed * 7919u, ValleyGenerator::SIZE_CHUNKS);
+            ValleyGenerator gen(seed * 7919u, ValleyGenerator::SIZE_CHUNKS, styleOf(seed * 7919u));
             glm::ivec3 at; int axis = 0;
             if (!gen.gateSite(at, axis)) continue;
             ok++;
@@ -192,7 +321,7 @@ int main() {
         int tiersOk = 0, fires = 0, firesDry = 0, firesByWater = 0, camps = 0, campsByWater = 0;
         const int seeds = 4;
         for (uint32_t seed = 1; seed <= (uint32_t)seeds; seed++) {
-            ValleyGenerator gen(seed * 104729u, ValleyGenerator::SIZE_CHUNKS);
+            ValleyGenerator gen(seed * 104729u, ValleyGenerator::SIZE_CHUNKS, styleOf(seed * 104729u));
             const valley::Chart& C = gen.map();
             const float V = gen.voxelsPerSample();
             // up the river from the gate, the tiers rise 1 .. 4 and never fall back
@@ -225,7 +354,7 @@ int main() {
         check(camps >= seeds * 3 && campsByWater == camps, "the camps: on the water (" + std::to_string(campsByWater) + "/" + std::to_string(camps) + ")");
         { ValleyGenerator g42(42, ValleyGenerator::SIZE_CHUNKS);                     // (where to look, for "newvalley x 42")
           std::printf("    (seed 42's sites:");
-          for (const auto& s : g42.sites()) std::printf(" %s%d@%d,%d,%d", s.kind == ValleyGenerator::Site::Bonfire ? "fire" : s.kind == ValleyGenerator::Site::Camp ? "camp" : s.kind == ValleyGenerator::Site::Den ? "den" : "grave", s.tier, s.at.x, s.at.y, s.at.z);
+          for (const auto& s : g42.sites()) std::printf(" %s%d@%d,%d,%d", s.kind == ValleyGenerator::Site::Bonfire ? "fire" : s.kind == ValleyGenerator::Site::Camp ? "camp" : s.kind == ValleyGenerator::Site::Den ? "den" : s.kind == ValleyGenerator::Site::Lookout ? "lookout" : "grave", s.tier, s.at.x, s.at.y, s.at.z);
           std::printf(")\n"); }
         check(realm::gDungeonKinds.load() && realm::gDungeonKinds.find("river_valley")->minutes == 120.0f, "the River Valley stays open two hours");
         // erosion carves detail into the land, not away its shape: the lake and river are still there
@@ -243,6 +372,340 @@ int main() {
         check(rough1 > rough0 * 1.1 && moved < 0.03, "erosion: gullies and ridges (detail up " + std::to_string((int)(100 * (rough1 / rough0 - 1))) + "%), the valley's shape kept (moved " + std::to_string(moved) + ")");
         size_t la = 0, lb = 0; for (int i = 0; i < G * G; i++) { la += A.lake[(size_t)i]; lb += B.lake[(size_t)i]; }
         check(la == lb && B.river.pts.size() > 20, "  the lake's the same, and the river still runs to it");
+    }
+
+    // Planned sites and trails (Eddie, 2026-12-01: "a planning layer for sites ...
+    // a toggle; destroyed stays destroyed; never half a site")
+    std::printf("planned sites and trails\n");
+    {
+        gStructures.load("data/registry/structures.toml");
+        ValleyGenerator off(42, ValleyGenerator::SIZE_CHUNKS), on(42, ValleyGenerator::SIZE_CHUNKS);
+        planValley(&on, true);
+        check(!off.isPlanned() && on.isPlanned() && on.plannedSites().size() == on.sites().size(), "a planned valley plans every site; an unplanned one none");
+        // off: the land as before (away from sites and trails nothing differs either way)
+        int same = 0, far = 0;
+        for (int z = 40; z < 3072 - 40; z += 97) for (int x = 40; x < 3072 - 40; x += 89) {
+            float ty; bool nearPlan = on.trailAt(x + 0.5f, z + 0.5f, ty) < 40.0f;
+            for (const auto& p : on.plannedSites()) nearPlan = nearPlan || glm::length(glm::vec2((float)(x - p.origin.x), (float)(z - p.origin.z))) < p.r + 40.0f;
+            if (nearPlan) continue;
+            far++;
+            const TerrainColumn a = off.column(x, z), b = on.column(x, z);
+            if (a.ground == b.ground && a.waterLevel == b.waterLevel && a.top == b.top) same++;
+        }
+        check(far > 500 && same == far, "away from the sites and trails a planned valley's land is the same (" + std::to_string(same) + " of " + std::to_string(far) + ")");
+        // on: each site's voxels come with its chunk; off: none
+        int stamped = 0, offStamped = 0, sites = 0;
+        for (const auto& p : on.plannedSites()) {
+            if (!p.shape) continue;
+            sites++;
+            auto count = [&](const ValleyGenerator& g) {
+                std::map<std::pair<int, int>, ChunkPtr> made;
+                const glm::ivec3 o = p.origin - p.shape->anchor;
+                int all = 0, there = 0;
+                for (int y = 0; y < p.shape->size.y; y++) for (int z = 0; z < p.shape->size.z; z++) for (int x = 0; x < p.shape->size.x; x++) {
+                    const uint16_t bl = p.shape->at(x, y, z);
+                    if (bl == BLOCK_AIR) continue;
+                    const int wx = o.x + x, wy = o.y + y, wz = o.z + z;
+                    auto& ch = made[{ wx >> 7, wz >> 7 }];
+                    if (!ch) ch = g.generateChunk(wx >> 7, wz >> 7);
+                    all++; if (ch->typeAt(wx & 127, wy, wz & 127) == bl) there++;
+                }
+                return all > 0 && there * 10 >= all * 9;
+            };
+            stamped += count(on); offStamped += count(off);
+        }
+        check(sites >= 10 && stamped == sites, "planned: every site's voxels are in its chunks as they're made (" + std::to_string(stamped) + " of " + std::to_string(sites) + ")");
+        check(offStamped == 0, "unplanned (an old save): none are (they're placed whole at runtime, never half)");
+        // trails: from where you arrive past every bonfire to the lake, walkable, of packed dirt
+        const auto& T = on.trails();
+        bool startOk = false, endOk = false; int fires = 0, steep = 0, pts = 0, dirt = 0, dry = 0;
+        if (!T.empty()) {
+            const glm::vec3 sp = on.spawnSpot();
+            startOk = glm::length(glm::vec2(T[0].front().x - sp.x, T[0].front().z - sp.z)) < 30.0f;
+            const glm::vec2 e(T[0].back().x / on.voxelsPerSample(), T[0].back().z / on.voxelsPerSample());
+            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { const int x = (int)e.x + dx, y = (int)e.y + dy; if (x >= 0 && y >= 0 && x < 256 && y < 256 && on.map().lake[(size_t)(y * 256 + x)]) endOk = true; }
+            for (const auto& st : on.sites()) {
+                if (st.kind != ValleyGenerator::Site::Bonfire) continue;
+                float best = 1e9f; for (const glm::vec3& q : T[0]) best = std::min(best, glm::length(glm::vec2(q.x - st.at.x, q.z - st.at.z)));
+                if (best < 12.0f) fires++;
+            }
+            for (const auto& t : T) for (size_t k = 1; k < t.size(); k++) {
+                pts++;
+                const float run = glm::length(glm::vec2(t[k].x - t[k - 1].x, t[k].z - t[k - 1].z));
+                if (run > 0 && std::fabs(t[k].y - t[k - 1].y) / run > 0.75f) steep++;
+                const TerrainColumn c = on.column((int)t[k].x, (int)t[k].z);
+                if (c.waterLevel > c.ground) continue;
+                dry++; if (c.top == BLOCK_DIRT || c.top == BLOCK_GRAVEL) dirt++;
+            }
+        }
+        check(T.size() >= 2 && startOk && endOk, "a trail from where you arrive to the lake's shore, and spurs (" + std::to_string(T.size()) + " trails)");
+        check(fires == 4, "the trail passes every bonfire (" + std::to_string(fires) + " of 4)");
+        {   // the lookout: at the top, where the main trail ends, by the lake
+            const ValleyGenerator::Site* lo = nullptr;
+            for (const auto& st : on.sites()) if (st.kind == ValleyGenerator::Site::Lookout) lo = &st;
+            bool byLake = false;
+            if (lo) for (int dy = -3; dy <= 3; dy++) for (int dx = -3; dx <= 3; dx++) {
+                const int x = (int)(lo->at.x / on.voxelsPerSample()) + dx, y = (int)(lo->at.z / on.voxelsPerSample()) + dy;
+                if (x >= 0 && y >= 0 && x < 256 && y < 256 && on.map().lake[(size_t)(y * 256 + x)]) byLake = true;
+            }
+            const bool trailEnds = lo && !T.empty() && glm::length(glm::vec2(T[0].back().x - lo->at.x, T[0].back().z - lo->at.z)) < 6.0f;
+            check(lo && lo->tier == ValleyGenerator::TIERS && byLake && trailEnds && on.sites().back().kind == ValleyGenerator::Site::Lookout,
+                  "a lookout stands by the high lake where the main trail ends (the last site: older saves keep their numbers)");
+        }
+        check(pts > 300 && steep * 50 <= pts, "it's walkable: hardly anywhere steeper than 3 in 4 (" + std::to_string(steep) + " of " + std::to_string(pts) + " steps)");
+        check(dry > 300 && dirt * 10 >= dry * 9, "packed dirt and gravel underfoot (" + std::to_string(dirt) + " of " + std::to_string(dry) + ")");
+        // bridges where the trails cross the river: a plank deck over the water, in the chunk
+        {
+            int decks = 0, wades = 0;
+            for (const auto& br : on.bridges()) {
+                const glm::vec2 m = (br.a + br.b) * 0.5f;
+                auto ch = on.generateChunk((int)m.x >> 7, (int)m.y >> 7);
+                const int lx = (int)m.x & 127, lz = (int)m.y & 127;
+                bool waterBelow = false;
+                for (int y = br.y - 2; y > br.y - 30; y--) if (ch->typeAt(lx, y, lz) == BLOCK_WATER) { waterBelow = true; break; }
+                if (ch->typeAt(lx, br.y - 1, lz) == BLOCK_PLANKS && waterBelow) decks++;
+            }
+            // (no trail wades the river but where a bridge spans it, or it's too wide to span)
+            for (const auto& t : on.trails()) for (const glm::vec3& q : t) {
+                const TerrainColumn c = on.column((int)q.x, (int)q.z);
+                if (c.waterLevel <= c.ground) continue;
+                const auto wh = on.nearestWater(q.x, q.z);
+                if (wh.trib || wh.d >= wh.w) continue;
+                bool spanned = false;
+                for (const auto& br : on.bridges()) {
+                    const glm::vec2 ab = br.b - br.a; const float L2 = glm::dot(ab, ab);
+                    const float u = L2 > 0 ? std::clamp(glm::dot(glm::vec2(q.x, q.z) - br.a, ab) / L2, 0.0f, 1.0f) : 0.0f;
+                    if (glm::length(br.a + ab * u - glm::vec2(q.x, q.z)) < 4.0f) spanned = true;
+                }
+                if (!spanned) { wades++; if (std::getenv("VALLEY_DEBUG")) std::printf("    wades at %.0f %.0f\n", q.x, q.z); }
+            }
+            std::printf("    (seed 42: %zu bridges, %d trail points wading the river)\n", on.bridges().size(), wades);
+            check(decks == (int)on.bridges().size(), "each bridge's deck is in its chunk, over the water (" + std::to_string(decks) + " of " + std::to_string(on.bridges().size()) + ")");
+            check(wades <= 8, "the trails cross the river by bridges, not wading it (" + std::to_string(wades) + " points in the river)");
+        }
+        // no tree on a pad
+        int padTrees = 0;
+        for (const auto& p : on.plannedSites()) {
+            auto ch = on.generateChunk(p.origin.x >> 7, p.origin.z >> 7);
+            for (int dz = -p.r + 1; dz < p.r; dz++) for (int dx = -p.r + 1; dx < p.r; dx++) {
+                const int wx = p.origin.x + dx, wz = p.origin.z + dz;
+                if ((wx >> 7) != (p.origin.x >> 7) || (wz >> 7) != (p.origin.z >> 7)) continue;
+                for (int y = p.origin.y + (p.shape ? p.shape->size.y : 0) + 4; y < p.origin.y + 40; y++)   // (above the site's own posts)
+                    if (gRegistry.get(ch->typeAt(wx & 127, y, wz & 127)).material == "wood") { padTrees++; break; }
+            }
+        }
+        check(padTrees == 0, "no tree stands on a site's pad (" + std::to_string(padTrees) + " columns)");
+        // destroyed stays destroyed: a site that stands is adopted; one broken up isn't, and nothing is put back
+        {
+            ChunkManager cm(ValleyGenerator::SIZE_CHUNKS, ValleyGenerator::SIZE_CHUNKS);
+            WorldEditor ed(cm);
+            StructureManager sm(cm, ed, on);
+            const auto& P = on.plannedSites();
+            auto load = [&](const ValleyGenerator::Planned& p) {
+                for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                    const int cx = (p.origin.x >> 7) + dx, cz = (p.origin.z >> 7) + dz;
+                    if (cx >= 0 && cz >= 0 && cx < ValleyGenerator::SIZE_CHUNKS && cz < ValleyGenerator::SIZE_CHUNKS && !cm.isLoaded(cx, cz)) cm.setChunk(cx, cz, on.generateChunk(cx, cz));
+                }
+            };
+            load(P[0]); load(P[1]);
+            const bool first = sm.adopt(P[0].type, P[0].origin, 0) != nullptr;
+            // break the second up: take out its voxels
+            EditBatch b; b.source = EditSource::Player;
+            const glm::ivec3 o = P[1].origin - P[1].shape->anchor;
+            int before = 0;
+            for (int y = 0; y < P[1].shape->size.y; y++) for (int z = 0; z < P[1].shape->size.z; z++) for (int x = 0; x < P[1].shape->size.x; x++)
+                if (P[1].shape->at(x, y, z) != BLOCK_AIR) { b.set(o.x + x, o.y + y, o.z + z, BLOCK_AIR); before++; }
+            ed.apply(std::move(b)); ed.flush();
+            const bool second = sm.adopt(P[1].type, P[1].origin, 0) != nullptr;
+            int after = 0;
+            for (int y = 0; y < P[1].shape->size.y; y++) for (int z = 0; z < P[1].shape->size.z; z++) for (int x = 0; x < P[1].shape->size.x; x++)
+                if (P[1].shape->at(x, y, z) != BLOCK_AIR && cm.typeAtVoxel(o.x + x, o.y + y, o.z + z) != BLOCK_AIR) after++;
+            check(first, "a planned site that stands is adopted (its record: what lives there)");
+            check(!second && after == 0 && before > 0, "one broken up isn't, and nothing of it is put back");
+        }
+        // the setting: a new valley is planned; an old save (no plan= line) isn't, even read by a
+        // manager that just made a planned one
+        {
+            WorldSaveManager w;
+            const bool made = w.createWorld("_valley_plan_test", 42, GameMode::Survival, WorldType::Valley, 0, -1, TerrainStyle::NoErosion, WorldGenParams(), FlatOptions(), true);
+            const bool newOn = made && w.getPlannedSites();
+            const std::string old = "devworlds/_valley_plan_old";
+            std::filesystem::create_directories(old);
+            { std::ofstream f(old + "/world.vxrp"); f << "name=_valley_plan_old\nseed=42\nmode=survival\ntype=valley\nsize=24\nversion=2\n"; }
+            w.loadFolder(old);
+            const bool oldOff = !w.getPlannedSites();
+            std::filesystem::remove_all("devworlds/_valley_plan_test"); std::filesystem::remove_all(old);
+            check(newOn && oldOff, "a new valley is planned; an old save stays as it was (its sites placed at runtime)");
+            realm::gDungeonKinds.load();
+            check(realm::gDungeonKinds.find("river_valley") && realm::gDungeonKinds.find("river_valley")->plan, "the River Valley trip is planned (portals.toml plan)");
+        }
+        // the water still holds with the plan in the land
+        {
+            const int W = ValleyGenerator::SIZE_CHUNKS * 128;
+            int walls = 0, cols = 0;
+            for (const auto& t : on.trails()) for (size_t k = 0; k < t.size(); k += 2)
+                for (int dz = -6; dz <= 6; dz++) for (int dx = -6; dx <= 6; dx++) {
+                    const int x = (int)t[k].x + dx, z = (int)t[k].z + dz;
+                    if (x < 1 || z < 1 || x >= W - 1 || z >= W - 1) continue;
+                    const TerrainColumn c = on.column(x, z);
+                    if (c.waterLevel <= c.ground) continue;
+                    cols++;
+                    for (const auto& o : { glm::ivec2(1, 0), glm::ivec2(-1, 0), glm::ivec2(0, 1), glm::ivec2(0, -1) }) {
+                        const TerrainColumn d = on.column(x + o.x, z + o.y);
+                        if (d.waterLevel <= d.ground && d.ground < c.waterLevel) { walls++; break; }
+                    }
+                }
+            check(walls == 0, "where trails ford the water, no water stands beside lower ground (" + std::to_string(walls) + " of " + std::to_string(cols) + " water columns by trails)");
+        }
+    }
+
+    // Every water column on the map (Eddie, 2026-12-01: "one owner for
+    // water"): no water beside lower open air. A dry neighbour must stand
+    // at least as high as the water's top; a wet neighbour's water may be
+    // at most a voxel lower (a ripple), except at a waterfall the chart
+    // made on purpose. Also: the river leaves the lake at the lake's level,
+    // and each stream meets the water it runs into at that water's level.
+    std::printf("a style per valley: the Northeast, or canyon country (Eddie, 2026-12-02)\n");
+    {
+        int canyons = 0;
+        for (uint32_t k = 1; k <= 200; k++) canyons += valley::styleForSeed(k * 104729u + 11u) == valley::STYLE_CANYON;
+        check(canyons > 60 && canyons < 140, "about half the seeds are canyon country");
+        check(valley::styleFromName(valley::styleName(valley::STYLE_CANYON)) == valley::STYLE_CANYON
+              && valley::styleFromName("") == valley::STYLE_NORTHEAST, "a style keeps its name (a world from before styles: the Northeast)");
+        TreeProbe ne(7919u, ValleyGenerator::SIZE_CHUNKS, valley::STYLE_NORTHEAST), cy(7919u, ValleyGenerator::SIZE_CHUNKS, valley::STYLE_CANYON);
+        check(!ne.canyon && cy.canyon && cy.map().P.benches > ne.map().P.benches, "canyon country has more benches");
+        const int W = ValleyGenerator::SIZE_CHUNKS * 128;
+        int bedsCy = 0, bedsNe = 0, cols = 0, wallsCy = 0;
+        for (int z = 8; z < W; z += 16) for (int x = 8; x < W; x += 16) {
+            const TerrainColumn a = ne.column(x, z), b = cy.column(x, z);
+            cols++;
+            bedsNe += a.strata != 0;
+            bedsCy += b.strata != 0;
+            const uint16_t lime = gRegistry.getIDByName("limestone"), red = gRegistry.getIDByName("sandstone_red");
+            wallsCy += b.top == lime || b.top == red || b.top == gRegistry.getIDByName("limestone_dark") || b.top == gRegistry.getIDByName("sandstone_orange");
+        }
+        std::printf("  beds under %d of %d columns, bare bedrock on top of %d\n", bedsCy, cols, wallsCy);
+        check(bedsNe == 0, "the Northeast has no beds");
+        check(bedsCy > cols / 10, "canyon country is bedded rock");
+        check(wallsCy > cols / 100, "its walls show the beds");
+        // stepped: on the mountains, more of the ground on flat benches than the Northeast's
+        // (a column whose neighbours 4 voxels off are within a voxel of it)
+        int flatNe = 0, flatCy = 0, mtn = 0;
+        for (int z = 8; z < W - 8; z += 12) for (int x = 8; x < W - 8; x += 12) {
+            const float h = cy.map().at(cy.map().H, (x + 0.5f) / cy.voxelsPerSample(), (z + 0.5f) / cy.voxelsPerSample());
+            if (h < 0.45f) continue;
+            mtn++;
+            auto flat = [&](const ValleyGenerator& g) {
+                const int c = g.column(x, z).ground;
+                return std::abs(g.column(x + 4, z).ground - c) <= 1 && std::abs(g.column(x, z + 4).ground - c) <= 1;
+            };
+            flatNe += flat(ne); flatCy += flat(cy);
+        }
+        std::printf("  flat on the mountains: %d (Northeast %d) of %d\n", flatCy, flatNe, mtn);
+        check(flatCy > flatNe, "canyon country's mountains are stepped into benches");
+        {   // its gorges: some of the river's length, none by the lake or the basin
+            int in = 0;
+            for (int k = 0; k <= 100; k++) { in += cy.canyonGorge(k / 100.0f) > 0.5f; if (std::getenv("VALLEY_DEBUG")) std::printf("%.2f ", cy.canyonGorge(k / 100.0f)); }
+            std::printf("  the river in a gorge for %d%% of its length\n", in);
+            check(in > 5 && cy.canyonGorge(0.02f) == 0.0f && cy.canyonGorge(0.98f) == 0.0f && ne.canyonGorge(0.5f) == 0.0f,
+                  "canyon country's river runs in gorges here and there (not by the lake or the basin)");
+        }
+        int treesNe = 0, treesCy = 0, pines = 0;
+        for (int cz = 0; cz < W / TerrainGenerator::TREE_CELL; cz++) for (int cx = 0; cx < W / TerrainGenerator::TREE_CELL; cx++) {
+            int wx, wz, t;
+            if (ne.treeInCell(cx, cz, wx, wz, t)) treesNe++;
+            if (cy.treeInCell(cx, cz, wx, wz, t)) { treesCy++; pines += t == TreeProbe::PINE; }
+        }
+        std::printf("  trees: %d (Northeast %d), %d pines\n", treesCy, treesNe, pines);
+        check(treesCy < treesNe && treesCy > 0, "canyon country is more open");
+    }
+
+    std::printf("every water column\n");
+    // (VALLEY_SWEEP=n checks n more seeds)
+    std::vector<uint32_t> waterSeeds = { 42u, 7919u, 31337u };
+    if (const char* sw = std::getenv("VALLEY_SWEEP")) for (int k = 1; k <= std::atoi(sw); k++) waterSeeds.push_back((uint32_t)k * 104729u + 11u);
+    for (uint32_t seed : waterSeeds) {
+        ValleyGenerator gen(seed, ValleyGenerator::SIZE_CHUNKS, styleOf(seed));
+        planValley(&gen, true);   // (as a new valley is made: its sites and trails in the land)
+        const valley::Chart& C = gen.map();
+        const float V = gen.voxelsPerSample();
+        const int W = ValleyGenerator::SIZE_CHUNKS * 128;
+        const auto t0 = std::chrono::steady_clock::now();
+        // the columns, once (ground and water top per column): only where water may be (in
+        // or by the lake, within a few voxels of a river or stream) and their neighbours;
+        // the rest can't be wet (ground -1e6: never asked)
+        std::vector<int> ground((size_t)W * W, -1000000), top((size_t)W * W, -1);
+        std::vector<uint8_t> near((size_t)W * W, 0);
+        for (int z = 0; z < W; z++) for (int x = 0; x < W; x++) {
+            const int sx = std::min(255, (int)(x / V)), sz = std::min(255, (int)(z / V));
+            bool may = false;
+            for (int dy = -1; dy <= 1 && !may; dy++) for (int dx = -1; dx <= 1 && !may; dx++) {
+                const int ax = std::clamp(sx + dx, 0, 255), az = std::clamp(sz + dy, 0, 255);
+                may = C.lake[(size_t)(az * 256 + ax)] != 0 || C.pond[(size_t)(az * 256 + ax)] >= 0;
+            }
+            if (!may) { const auto wh = gen.nearestWater(x + 0.5f, z + 0.5f); may = wh.d < wh.w + 3.0f; }
+            if (!may) continue;
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                const int X = x + dx, Z = z + dz;
+                if (X >= 0 && Z >= 0 && X < W && Z < W) near[(size_t)Z * W + X] = 1;
+            }
+        }
+        for (int z = 0; z < W; z++) for (int x = 0; x < W; x++) {
+            if (!near[(size_t)z * W + x]) continue;
+            const TerrainColumn c = gen.column(x, z);
+            ground[(size_t)z * W + x] = c.ground;
+            top[(size_t)z * W + x] = c.waterLevel > c.ground ? c.waterLevel : -1;
+        }
+        int cols = 0, walls = 0, steps = 0, shown = 0;
+        for (int z = 1; z < W - 1; z++) for (int x = 1; x < W - 1; x++) {
+            const int t = top[(size_t)z * W + x];
+            if (t < 0) continue;
+            cols++;
+            const int nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+            for (auto& o : nb) {
+                const size_t j = (size_t)(z + o[1]) * W + (x + o[0]);
+                // (a step the chart made: either side near it)
+                const bool wall = top[j] < 0 ? ground[j] < t : top[j] < t - 1 && !gen.nearStep(x + 0.5f, z + 0.5f) && !gen.nearStep(x + o[0] + 0.5f, z + o[1] + 0.5f);
+                if (!wall) continue;
+                (top[j] < 0 ? walls : steps)++;
+                if (shown++ < 6) {
+                    std::printf("    seed %u: water at %d %d (top %d) beside %s %d\n", seed, x, z, t, top[j] < 0 ? "dry ground" : "water at", top[j] < 0 ? ground[j] : top[j]);
+                    if (std::getenv("VALLEY_DEBUG")) {
+                        const auto a = gen.nearestWater(x + 0.5f, z + 0.5f), b = gen.nearestWater(x + o[0] + 0.5f, z + o[1] + 0.5f);
+                        std::printf("      here: %s t %.4f level %.2f d %.1f w %.1f step %d | there: %s t %.4f level %.2f d %.1f w %.1f step %d\n",
+                                    a.trib ? "stream" : "river", a.t, 100 + a.level * 520, a.d, a.w, (int)a.atStep, b.trib ? "stream" : "river", b.t, 100 + b.level * 520, b.d, b.w, (int)b.atStep);
+                    }
+                }
+                break;
+            }
+        }
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("    (seed %u: %d water columns, %zu steps, %zu big falls, %zu streams, %zu ponds, %zu plunge pools, %.1f s)\n", seed, cols, C.steps.size(), C.falls.size(), C.tribs.size(), C.ponds.size(), gen.plungePools(), ms / 1000.0);
+        check(cols > 20000 && walls == 0, "  seed " + std::to_string(seed) + ": no water beside lower dry ground (" + std::to_string(walls) + ")");
+        check(steps == 0, "  seed " + std::to_string(seed) + ": no steps in the water but at its waterfalls (" + std::to_string(steps) + ")");
+        // where the river leaves the lake, and where each stream joins
+        int lakeTop = -1;   // (a column well inside the lake: its middle may be dry land when it's a crescent)
+        for (int i = 0; i < 256 * 256 && lakeTop < 0; i++) {
+            const int x = i % 256, y = i / 256;
+            if (x < 2 || y < 2 || x > 253 || y > 253) continue;
+            bool deep = true;
+            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) deep = deep && C.lake[(size_t)((y + dy) * 256 + x + dx)];
+            if (deep) lakeTop = top[(size_t)(int)((y + 0.5f) * V) * W + (int)((x + 0.5f) * V)];
+        }
+        const int outTop = ValleyGenerator::waterTop(C.river.level.front());
+        check(outTop == lakeTop, "  seed " + std::to_string(seed) + ": the river leaves the lake at its level (" + std::to_string(outTop) + " vs " + std::to_string(lakeTop) + ")");
+        int badJoin = 0;
+        for (const valley::Line& s : C.tribs) {
+            const glm::vec2 e = s.pts.back();
+            // the level of the water it runs into: the river's nearest point, or the lake
+            float into = C.lakeLevel, best = 1e9f;
+            for (size_t k = 0; k < C.river.pts.size(); k++) { const float d = glm::length(C.river.pts[k] - e); if (d < best) { best = d; into = C.river.level[k]; } }
+            if (C.lake[(size_t)(std::min(255, (int)e.y) * 256 + std::min(255, (int)e.x))]) into = C.lakeLevel;
+            if (!C.ponds.empty() && C.pond[(size_t)(std::min(255, (int)e.y) * 256 + std::min(255, (int)e.x))] == 0) into = C.ponds[0].level;   // (or the basin)
+            const int a = ValleyGenerator::waterTop(s.level.back()), b = ValleyGenerator::waterTop(into);
+            if (a != b) { badJoin++; std::printf("    seed %u: a stream ends at %d into water at %d\n", seed, a, b); }
+        }
+        check(badJoin == 0, "  seed " + std::to_string(seed) + ": every stream meets its water at that water's level (" + std::to_string(badJoin) + " of " + std::to_string(C.tribs.size()) + " off)");
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");

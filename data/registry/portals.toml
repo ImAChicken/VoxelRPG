@@ -29,6 +29,7 @@ id = "river_valley"
 name = "River Valley"
 type = "valley"
 minutes = 120         # Eddie, 2026-12-01: "give it 2 hours"; no boss closes it
+plan = true           # its camps, bonfires and trails planned in the land (false: placed as you come near)
 close_warn = 30
 
 [[dungeon]]

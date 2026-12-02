@@ -1746,6 +1746,22 @@ layers = [
 spawn = { npcs = { swordsman = 2, bandit = 1 }, max_alive = 5, radius = 18, activate = 120, respawn = 75, min_player_distance = 20 }
 
 [[structure]]
+name = "lake_lookout"
+display = "Lake Lookout"
+# The spot at the top of the River Valley: a timber deck by the high lake where the trail
+# ends, a bench on it facing the water, torches on its corner posts (worldgen/ValleyGenerator.h
+# Site::Lookout; 2026-12-02, Claude). The fishing lodge's place later
+kind = "build"
+menu = false
+legend = { l = "log_y", p = "planks", t = "torch" }
+layers = [
+  [ "ppppppppppp", "ppppppppppp", "ppppppppppp", "ppppppppppp", "ppppppppppp", "ppppppppppp", "ppppppppppp", "ppppppppppp", "ppppppppppp" ],
+  [ "l...l.l...l", "", "", "", "....ppp....", "", "", "", "l.........l" ],
+  [ "l.........l", "", "", "", "", "", "", "", "l.........l" ],
+  [ "t.........t", "", "", "", "", "", "", "", "t.........t" ],
+]
+
+[[structure]]
 name = "slime_den"
 display = "Slime Den"
 kind = "spawner"

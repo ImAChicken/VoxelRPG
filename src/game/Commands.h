@@ -1245,6 +1245,16 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
             c.log("rumble: only on Windows (XInput)");
 #endif
         });
+    reg.add("valleyplan", "valleyplan [on|off]",
+        "a valley's sites and trails planned in its land (worldgen/ValleyGenerator.h plan) or placed as you come near: a world setting, from the next time it's opened",
+        [](C& c, const Args& a) {
+            if (!c.info) { c.log("needs a world"); return; }
+            if (a.empty()) { c.log(std::string("valley plan: ") + (c.info->getPlannedSites() ? "on (sites and trails made with the land)" : "off (sites placed as you come near)")); return; }
+            if (a[0] != "on" && a[0] != "off") { c.log("valleyplan [on|off]"); return; }
+            const bool saved = c.info->setPlannedSites(a[0] == "on");
+            c.log(std::string("valley plan ") + a[0] + (saved ? ": saved; it takes effect when the world is opened again." : ": couldn't save the setting")
+                  + " Chunks already made keep what they have (a dev switch: a site across made and new chunks can come out half)");
+        });
     reg.add("roaming", "roaming [on|off|now|clear|reload|groups]",
         "roaming enemy spawns (data/registry/roaming.toml): a world setting; alone, what it's doing and why nothing came",
         [](C& c, const Args& a) {

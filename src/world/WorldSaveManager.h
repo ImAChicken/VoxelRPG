@@ -85,6 +85,8 @@ public:
         worldDev    = dev;
         worldRoaming = -1;                // its type's default (getRoamingSpawns)
         worldPortal = -1;
+        worldPlan   = type == WorldType::Valley ? 1 : -1;   // (a new valley is planned; old saves have no line: off)
+        worldValley = type == WorldType::Valley ? valley::styleForSeed(seed) : -1;   // (its style by its seed; old saves: the Northeast)
         worldName   = name;
         worldBiome  = biome;
         worldTerrain = terrain;
@@ -236,6 +238,16 @@ public:
         return !worldDev && worldType != WorldType::Flat && worldType != WorldType::Dungeon && worldType != WorldType::Starter;   // (the starter island: a safe hub)
     }
     bool setRoamingSpawns(bool on) { worldRoaming = on ? 1 : 0; return saveDescriptor(); }
+    // Planned sites and trails (worldgen/ValleyGenerator.h plan): "plan=on|off"
+    // in world.vxrp. On for a valley made since 2026-12-02 (portals.toml
+    // `plan` can say no); left out (older saves), off: their sites are placed
+    // at runtime as before, so none is ever half stamped. Console `valleyplan`
+    bool getPlannedSites() const { return worldPlan == 1; }
+    bool setPlannedSites(bool on) { worldPlan = on ? 1 : 0; return saveDescriptor(); }
+    // A valley's style (worldgen/ValleyChart.h Style): "valley=northeast|canyon"
+    // in world.vxrp; a new valley's by its seed (valley::styleForSeed); left
+    // out (a valley from before styles), the Northeast, as it was made
+    int  getValleyStyle() const { return worldValley < 0 ? valley::STYLE_NORTHEAST : worldValley; }
     // A portal by the spawn (game/Gate.h, world/Realm.h): "portal=on|off"
     // in world.vxrp; left out, on for any world but a dungeon (an
     // instance has its own gates) or a dev world. New World > Portal
@@ -266,6 +278,8 @@ private:
     bool           worldDev = false;   // in devworlds/
     int            worldRoaming = -1;  // roaming spawns: 1 on, 0 off, -1 the type's default
     int            worldPortal = -1;   // a portal at the spawn: 1 on, 0 off, -1 the default
+    int            worldPlan = -1;     // planned sites and trails: 1 on, 0 off, -1 not said (off)
+    int            worldValley = -1;   // a valley's style (valley::Style), -1 not said (the Northeast)
 
     bool saveDescriptor() {
         std::ofstream f(worldPath + "/world.vxrp");
@@ -283,6 +297,8 @@ private:
         }
         if (worldRoaming >= 0) f << "roaming=" << (worldRoaming ? "on" : "off") << "\n";
         if (worldPortal >= 0) f << "portal=" << (worldPortal ? "on" : "off") << "\n";
+        if (worldPlan >= 0) f << "plan=" << (worldPlan ? "on" : "off") << "\n";
+        if (worldValley >= 0) f << "valley=" << valley::styleName(worldValley) << "\n";
         f << "version=" << 2        << "\n";
         return true;
     }
@@ -290,6 +306,8 @@ private:
     bool loadDescriptor() {
         std::ifstream f(worldPath + "/world.vxrp");
         if (!f) return false;
+        worldPlan = -1;                   // (only what this world's file says: an old save stays unplanned)
+        worldValley = -1;                 // (and keeps its style: the Northeast)
         std::string line;
         while (std::getline(f, line)) {
             if (line.substr(0,5) == "seed=")
@@ -313,6 +331,10 @@ private:
                 worldRoaming = line.substr(8) == "off" ? 0 : 1;
             if (line.substr(0,7) == "portal=")
                 worldPortal = line.substr(7) == "off" ? 0 : 1;
+            if (line.substr(0,5) == "plan=")
+                worldPlan = line.substr(5) == "off" ? 0 : 1;
+            if (line.substr(0,7) == "valley=")
+                worldValley = valley::styleFromName(line.substr(7));
             if (line.substr(0,8) == "terrain=")
                 worldTerrain = terrainStyleFromKey(line.substr(8));
             if (line.substr(0,6) == "biome=") {

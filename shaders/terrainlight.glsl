@@ -45,6 +45,7 @@ uniform vec4  uShadowInfo;       // maps in use (0 off), 1 / their size, -, how 
 // 0..1: how much of the sun gets past what's between: the near map where it
 // reaches, else the far one; 3 x 3 samples (soft edges); fading out at the
 // far map's edge
+// (-1 where no map reaches)
 float shadowMapLight(vec3 p) {
     int n = int(uShadowInfo.x + 0.5);
     for (int c = 0; c < 2; c++) {
@@ -61,16 +62,20 @@ float shadowMapLight(vec3 p) {
         if (c == n - 1) lit = mix(lit, 1.0, smoothstep(0.82, 0.96, edge));
         return mix(1.0, lit, uShadowInfo.w);
     }
-    return 1.0;
+    return -1.0;
 }
 
 // 0..1: how much of the sun (or moon) gets to p: past the hills, through the clouds
 float sunLight(vec3 p) {
     float v = 1.0;
+    // the shadow maps where they reach (sharper, and they hold the hills too);
+    // the hills' coarse map past them, where its blocky cells don't show
+    float sm = shadowMapLight(p);
+    if (sm >= 0.0) return sm * cloudLight(p.xz);
     if (uTerrainShadows != 0 && uTerrainMap.w > 0.5) {
         float s = texture(uTerrainS, tlUV(p.xz)).r;
         float bias = uTerrainMap.z * 0.75;        // (the map is coarse: the ground itself stays lit)
         v = smoothstep(s - bias - 8.0, s - bias, p.y);
     }
-    return v * cloudLight(p.xz) * shadowMapLight(p);
+    return v * cloudLight(p.xz);
 }

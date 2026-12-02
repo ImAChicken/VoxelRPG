@@ -31,8 +31,25 @@ in float vWaveAmp;
 in float vCalm;
 in float vDepthW;
 in float vShore;
+uniform int   uWaterLook;         // 1: toon layers on the water (Settings > Water look)
+uniform int   uDepthOn;           // 1: the scene's depth behind the water is here (OpenGLRenderer::beginWater)
+uniform sampler2D uSceneDepth;
+uniform vec4  uDepthInfo;         // near, far, 1 / width, 1 / height
+uniform int   uReflOn;            // the painted sky, for the water to reflect (render/Sky.h gSkyRefl)
+uniform sampler2D uRefl0, uRefl1, uRefl2;
+uniform vec3  uReflW, uReflTurn;
+vec3 reflPano(sampler2D t, vec3 d, float turn) {
+    float c = cos(turn), s = sin(turn);
+    vec3 r = vec3(c * d.x + s * d.z, d.y, -s * d.x + c * d.z);
+    return textureLod(t, vec2(atan(r.z, r.x) / 6.2831853 + 0.5, acos(clamp(r.y, -1.0, 1.0)) / 3.14159265), 1.5).rgb;
+}
+float linDepth(float z) {
+    float n = uDepthInfo.x, f = uDepthInfo.y;
+    return 2.0 * n * f / (f + n - (z * 2.0 - 1.0) * (f - n));
+}
 flat in float vOnSkin;
 flat in float vLeaf;
+uniform float uCardRange;         // leaf cards are drawn this near (voxels; OpenGLRenderer CARD_RANGE)
 uniform int uLeafStyle;
 uniform int   uPlantStyle;
 // Window glass (blocks.toml render = "pane", filter): uTint is the
@@ -110,7 +127,8 @@ void main() {
     vec4 color;
     // leaves under cards (Settings > Leaves: Cards; render/LeafCards.h): a dark
     // solid core, the crown's inside (the cards over it are the leaves)
-    bool leafCore = uLeafStyle == 2 && vLeaf > 1.5;
+    // (far off, past the cards' reach, the leaf blocks themselves: the trees' far look)
+    bool leafCore = uLeafStyle == 2 && vLeaf > 1.5 && vDist < uCardRange;
     // leaves, soft: the leaf picture twice the size (clumps of leaves, not a pixel grid)
     if (uLeafStyle == 1 && vLeaf > 0.5) {
         facePos *= 0.5;
@@ -184,6 +202,10 @@ void main() {
     facing *= mix(1.0, vShade, 0.35);
     if (vSprite > 0.5 && uPlantStyle == 1) facing *= mix(0.72, 1.0, clamp(vSpriteLow * 1.4, 0.0, 1.0));   // darker in among the stems
     vec3 lit = uSkyLight * skyTint * sky * facing + block * mix(1.0, vShade, 0.5) + uAmbient;
+    // the crown's core under leaf cards: one flat colour, the same on every
+    // side (only a backdrop for the cards, Eddie: "all the voxels should just
+    // be a single color"): no face shading, no sun direction
+    if (leafCore) lit = uSkyLight * skyTint * sky * 0.72 + block + uAmbient;
     if (vGlow > 0.5) lit = vec3(1.15);           // glowing blocks show at full brightness
 
     vec3 rgb = color.rgb * lit;
@@ -215,9 +237,69 @@ void main() {
         float sunVisW = sunLight(vWorld + vec3(0.0, 0.5, 0.0));
         float spec = pow(max(dot(r, uSunDir), 0.0), 180.0) * 2.5 * sunVisW * sky * (1.0 - uNight);
         float foam = smoothstep(0.3, 1.0, vCalm) * (0.55 + 0.45 * sin(dot(vWorld.xz, vec2(0.9, 1.3)) + uTime * 1.3));
-        rgb = mix(body, skyRefl, fres) + spec * uSkyLight + foam * 0.32 * lit;
-        alpha = clamp(mix(0.62, 0.93, vDepthW) + fres * 0.5 + foam * 0.2, 0.0, 1.0);
-        alpha *= 1.0 - smoothstep(0.75, 1.0, vShore);    // (its overlap onto the shore thins away at its outer edge; the ground cuts it first)
+        if (uWaterLook == 1) {
+            // ── Toon (Settings > Water look) ──
+            // how much water is in front of the ground here (the scene's depth
+            // behind it), straight down: the shore's line where it meets anything
+            float thick = 99.0;
+            if (uDepthOn == 1) {
+                float zs = texture(uSceneDepth, gl_FragCoord.xy * uDepthInfo.zw).r;
+                thick = max(linDepth(zs) - linDepth(gl_FragCoord.z), 0.0) * max(abs(viewDir.y), 0.25);
+            }
+            float h; { vec2 gq; h = waveAt(wp, uTime, gq); }
+            float run2 = min(length(fl), 1.0);
+            // a clear, bright blue (deeper, darker), the toon palette
+            body = mix(vec3(0.10, 0.50, 0.66), vec3(0.02, 0.26, 0.47), vDepthW) * lit;
+            // the painted sky in it
+            if (uReflOn == 1) {
+                vec3 pr = uReflW.x * reflPano(uRefl0, r, uReflTurn.x) + uReflW.y * reflPano(uRefl1, r, uReflTurn.y) + uReflW.z * reflPano(uRefl2, r, uReflTurn.z);
+                skyRefl = mix(skyRefl, pr * (0.35 + 0.65 * sky) * skyTint, 0.8);
+            }
+            // the water's own pattern (after Eddie's Wind Waker reference, our
+            // own code): two layers of round blots drifting apart, wobbling
+            // sideways, shifted with the waves' height as seen at an angle; the
+            // first a second blue, the second the foam (more on a running river,
+            // by the shore, on the crests; the troughs pull it under)
+            vec2 bp = wp * 0.25;
+            bp += viewDir.xz / max(-viewDir.y, 0.2) * h * 0.02;                 // (parallax)
+            float d1 = uTime * 0.07 + (bp.x + bp.y), d2 = uTime * 0.5 + (bp.x + bp.y + 0.25) * 1.3;
+            vec2 wob = vec2(sin(d1) * 0.15 + sin(d2) * 0.05, cos(d1) * 0.15 + cos(d2) * 0.05);
+            float crest = smoothstep(-0.5, 0.6, h);
+            float amount = clamp(0.25 + 0.6 * run2 + 0.4 * vCalm, 0.0, 1.0) * crest;
+            float aa = length(fwidth(bp)) * 1.2;
+            float tone = wvBlots(bp + wob, 0.0, aa);
+            float openFoam = wvBlots(vec2(9.7, 3.1) - bp - wob.yx, -0.035 + 0.11 * amount, aa) * step(0.05, amount);
+            body = mix(body, body * vec3(0.78, 0.88, 0.98), tone);
+            // fine ripples for the light (a sum of noise octaves)
+            vec2 rs = wvRippleSlope(wp * 1.3, uTime);
+            n = normalize(n + vec3(-rs.x, 0.0, -rs.y) * 0.25);
+            r = reflect(viewDir, n); r.y = abs(r.y);
+            spec = pow(max(dot(r, uSunDir), 0.0), 180.0) * 2.5 * sunVisW * sky * (1.0 - uNight);
+            // the shore's line: a crisp white band where the water thins to the
+            // ground, broken up, breathing with the swash; and a thinner line
+            // a little further out
+            float sw = swashAt(vWorld.xz, uTime);
+            float bn = wvNoise(vWorld.xz * 1.4 + vec2(uTime * 0.3, -uTime * 0.2));
+            float band = 1.0 - smoothstep(0.10, 0.34 + 0.18 * sw, thick + (bn - 0.5) * 0.12);
+            float shoreFoam = step(0.5, band);
+            float ring = abs(thick - (0.55 + 0.35 * (1.0 - sw)));
+            shoreFoam = max(shoreFoam, step(ring, 0.035) * step(0.45, bn) * (1.0 - smoothstep(0.9, 1.4, thick)));
+            // a crisp glint: the highlight cut to a few bright flecks
+            float glint = smoothstep(0.55, 0.6, spec / 2.5) * 1.8;
+            vec3 white = vec3(0.92, 0.96, 1.0) * (lit * 0.6 + uSkyLight * 0.35 * (1.0 - uNight) + 0.05);
+            float rw = clamp(fres + dot(skyRefl, vec3(0.333)) * 0.35 * (1.0 - facingV), 0.0, 1.0);   // (bright sky in it wins)
+            rgb = mix(body, skyRefl, rw);
+            rgb += (spec * 0.35 + glint) * uSkyLight * sunVisW;
+            float f = max(openFoam, shoreFoam);
+            rgb = mix(rgb, white, f);
+            alpha = clamp(mix(0.55, 0.93, vDepthW) + fres * 0.5, 0.0, 1.0);
+            alpha = max(alpha * smoothstep(0.0, 0.22, thick), f * smoothstep(0.0, 0.05, thick));   // (soft where it meets the ground; the foam stays)
+            alpha *= 1.0 - smoothstep(0.85, 1.0, vShore);
+        } else {
+            rgb = mix(body, skyRefl, fres) + spec * uSkyLight + foam * 0.32 * lit;
+            alpha = clamp(mix(0.62, 0.93, vDepthW) + fres * 0.5 + foam * 0.2, 0.0, 1.0);
+            alpha *= 1.0 - smoothstep(0.75, 1.0, vShore);    // (its overlap onto the shore thins away at its outer edge; the ground cuts it first)
+        }
     }
     // with waves, water's sides (where water stands over lower ground: a
     // waterfall's face, a pool's edge) in the same water colour, not the old tile

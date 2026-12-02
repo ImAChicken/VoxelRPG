@@ -40,7 +40,8 @@ out      float vWaveAmp;       // how high its waves are here (voxels)
 out      float vCalm;          // 0 open water .. 1 at the shore
 out      float vDepthW;        // 0 shallow .. 1 deep
 out      float vShore;         // 1 on the water's overlap onto the land (faded out)
-const float WATER_REST = 0.12;   // the water's top rests this far under its block's top (voxels)
+const float WATER_REST = 0.12;
+uniform int uWaterLook;          // the water's toon layers (Settings > Water look)   // the water's top rests this far under its block's top (voxels)
 flat out float vOnSkin;        // 1: a plant on the smooth ground, vNormal its slope
 uniform int uPlantNormals;     // 1: plants lit by the skin's slope under them
 // smooth::groundDir (render/SmoothMesher.h): the same 32 directions
@@ -220,6 +221,9 @@ void main() {
         float level = (float((aTile.w >> 1) & 31u) - 12.0) / 12.0;
         local.y += level - WATER_REST + vWaveAmp * h;
         vShore = float(aTile.w & 1u);              // (the overlap onto the land: faded out)
+        // the swash: the overlap's outer edge rises and falls, so the water
+        // runs up the beach and slides back (Settings > Water look: Toon)
+        if (uWaterLook == 1 && vShore > 0.5) local.y += 0.16 * swashAt(wq, uTime) - 0.04;
         vLocal = local;
     }
     // leaves: swaying with the wind (Settings > Leaves: Soft). A smooth function

@@ -274,6 +274,9 @@ void AudioEngine::mix(float* out, uint32_t frames) {
         }
         if (!s.data) continue;
         const std::vector<float>& d = *s.data;
+        // (a recording empty or one sample long: nothing to play; a looping one
+        // would wrap round by size - 1 = 0 and read past it)
+        if (d.size() < 2) { s.done = true; continue; }
         const double step = (double)s.rate / deviceRate * s.desc.pitch;
         if (s.fresh) { s.curL = s.tgtL; s.curR = s.tgtR; s.curCut = s.tgtCut; s.fresh = false; }
         for (uint32_t f = 0; f < frames; f++) {

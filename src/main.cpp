@@ -5236,6 +5236,11 @@ int main() {
     if (gState != GameState::MainMenu && here->world)
         leaveWorld(!here->info.isDevWorld() && !remote);
     music::gMusic.shutdown();                       // (an audiobook's place is saved)
+    // the sound device stops here, before the program's globals go: its thread
+    // reads the sound bank's recordings (sound::gSfx), and globals are freed
+    // in reverse order, the bank before the engine (Eddie's crash 2026-12-02 on
+    // quitting: AudioEngine::mix reading address 0x4)
+    sound::gAudio.shutdown();
 
     // Everything that owns OpenGL objects goes before
     // glfwTerminate() destroys the context

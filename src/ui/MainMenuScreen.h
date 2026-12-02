@@ -726,6 +726,7 @@ private:
             valleySeed = seed;
             valley::Params P;
             P.seed = (uint32_t)(seed % 1000000007ull) + 1u;   // as ValleyGenerator does
+            valley::applyStyle(P, valley::styleForSeed(seed));   // (a new valley's style: by its seed, as createWorld picks it)
             auto t0 = std::chrono::steady_clock::now();
             valleyChart = std::make_unique<valley::Chart>(valley::build(P));
             valleyMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -737,9 +738,10 @@ private:
             valleyCols.assign((size_t)S * S, 0);
             for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) {
                 const int x2 = i * 2, y2 = j * 2, k = y2 * G + x2;
-                uint32_t c = C.lake[(size_t)k] ? COL[valley::LAKE] : COL[C.biomeAt(k)];
+                const bool still = C.lake[(size_t)k] || (!C.pond.empty() && C.pond[(size_t)k] >= 0);   // (the lakes, the basin, the ponds)
+                uint32_t c = still ? COL[valley::LAKE] : COL[C.biomeAt(k)];
                 auto el = [&](int a, int b) { a = std::clamp(a, 0, G - 1); b = std::clamp(b, 0, G - 1); return C.H[(size_t)(b * G + a)]; };
-                float shade = C.lake[(size_t)k] ? 1.0f : std::clamp(1.0f + (el(x2 - 2, y2 - 2) - el(x2 + 2, y2 + 2)) * 6.0f, 0.6f, 1.35f);
+                float shade = still ? 1.0f : std::clamp(1.0f + (el(x2 - 2, y2 - 2) - el(x2 + 2, y2 + 2)) * 6.0f, 0.6f, 1.35f);
                 const uint32_t r = (uint32_t)std::min(255.0f, ((c >> 16) & 255) * shade), g = (uint32_t)std::min(255.0f, ((c >> 8) & 255) * shade),
                                b = (uint32_t)std::min(255.0f, (c & 255) * shade);
                 valleyCols[(size_t)(j * S + i)] = (r << 16) | (g << 8) | b;
@@ -772,7 +774,7 @@ private:
             float c[4] = { 255, 255, 255, 255 };
             ui.drawRect(mx + f.at.x * k - 3, my + f.at.y * k - 3, 6, 6, c);
         }
-        {   // the gate: where you start
+        {   // where you start: by the river, where it reaches the basin lake
             float c[4] = { 240, 200, 60, 255 };
             const glm::vec2 g = C.river.pts.back();
             ui.drawRect(mx + g.x * k - 4, std::min(my + side - 8, my + g.y * k - 4), 8, 8, c);
@@ -781,9 +783,11 @@ private:
         float ty = my + side + 8;
         char buf[160];
         const int nf = (int)C.falls.size(), nt = (int)C.tribs.size();
-        std::snprintf(buf, sizeof buf, "24 x 24 chunks, 0.2 mi   %d waterfall%s, %d tributar%s", nf, nf == 1 ? "" : "s", nt, nt == 1 ? "y" : "ies");
+        const int np = std::max(0, (int)C.ponds.size() - 1);   // (the first is the basin lake)
+        std::snprintf(buf, sizeof buf, "%s   %d waterfall%s, %d stream%s, %d pond%s", valleyChart->P.style == valley::STYLE_CANYON ? "Canyon country" : "Northeast woods",
+                      nf, nf == 1 ? "" : "s", nt, nt == 1 ? "" : "s", np, np == 1 ? "" : "s");
         fitText(ui, buf, x, ty, w, theme.text);
-        fitText(ui, "yellow: the gate (you start near it)   white: waterfalls", x, ty + 22, w, theme.textDim);
+        fitText(ui, "yellow: where you start   white: waterfalls", x, ty + 22, w, theme.textDim);
     }
 
     void drawPreview(UIRenderer& ui, const UITheme& theme, float x, float y, float w, float h) {

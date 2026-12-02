@@ -40,6 +40,7 @@ struct DungeonKind {
     std::string id, name, theme = "crypt";
     WorldType   type = WorldType::Dungeon;
     float minutes = 60.0f, afterBoss = 5.0f, closeWarn = 30.0f;
+    bool plan = true;     // a trip world: its sites and trails planned in the land (ValleyGenerator::plan); false: placed at runtime
 };
 
 class DungeonKinds {
@@ -59,6 +60,7 @@ public:
                     k.minutes = (float)(*d)["minutes"].value_or(60.0);
                     k.afterBoss = (float)(*d)["after_boss"].value_or(5.0);
                     k.closeWarn = (float)(*d)["close_warn"].value_or(30.0);
+                    k.plan = (*d)["plan"].value_or(true);
                     if (!k.id.empty()) out.push_back(k);
                 }
         } catch (const toml::parse_error& e) {
@@ -170,6 +172,7 @@ public:
             if (why) *why = "couldn't make its folder";
             return nullptr;
         }
+        if (k->type == WorldType::Valley && !k->plan) w.setPlannedSites(false);
         instances.push_back(i);
         save();
         return &instances.back();

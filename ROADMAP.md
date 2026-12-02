@@ -187,8 +187,8 @@ fish value scaling with size, dynamic prices.
 (dying brings you back to the last one you rested at), camps harder the higher, erosion and gorges. Eddie
 decided: no trailhead trader; come and go freely; it expires like a dungeon (2 hours); no boss closes it; the
 legendary fish is a trophy for now. Next: try it (does it read as Northeast enough?), camps' loot chests,
-tougher monster kinds for the top (only bandits, swordsmen, slimes and the dead for now), a fishing lodge or
-lookout at the lake, a style per valley (Northeast granite and mixed woods vs Montana limestone canyons).
+tougher monster kinds for the top (only bandits, swordsmen, slimes and the dead for now), a fishing lodge at
+the lake (the lookout is there), more to canyon country if it wants it (dry side canyons, arches, caves in the walls, its own monsters).
 
 The Valley world type is built (CHANGELOG): the river valley above, as a New World type for now. The river is the path,
 the high lake the spot. To hook it into the loop: generate it fresh from the Starter Island's gate (River Valley),
@@ -196,8 +196,8 @@ the trailhead at the gate where you arrive, a portal home at the lake.
 - Danger by tier: the chart already has tiers along the river (`Chart::tierAt`, 5 of them, gate to lake); spawn harder
   enemies the further up you are.
 - Fish by tier: rarer, bigger fish up the river and in the high lake.
-- Landmarks from the lab: a ruined bridge, a watchtower on a bench, a fishing lodge at the lake (once we have them).
-- Waterfalls as places: a pool at the foot, a ledge path up the side.
+- Landmarks from the lab: a watchtower on a bench; the lookout at the lake (built 2026-12-02) could grow into the
+  fishing lodge. Bridges over the river are built (plank footbridges; a ruined one would be a variant).
 
 ## Rendering: the look (Eddie, 2026-12-01: "we're getting to a point where we should go over shaders and rendering"; step 1 started)
 The world stays voxels, stored and simulated as voxels: everything here is drawing only, and every piece has a
@@ -221,7 +221,8 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    colour by depth, see-through shallows, shore foam. Floating things can follow the same waves later. With it: the
    tabled water bugs (floating water, rivers and lakes not meeting).
    (Built 2026-12-02: the shape: resting 0.12 under, levels meeting in slopes, lower shores sloped to, the overlap,
-   no cracks. Left: the foam line from the scene's depth, swash, the glint; falls.)
+   no cracks. Then the toon layers, Settings > Water look: foam, the shore's line, swash, the sky in it, the glint.
+   Left: falls; wet sand behind the swash.)
    Next (Eddie, 2026-12-02: "water needs to slightly overlap over neighboring blocks so we can have little waves on
    shore ... white foamy edges and waves climbing the shore"): the water's top reaching a voxel or so past its edge
    onto the shore, faded where it's over ground; a toon foam line where the water meets anything (from the scene's
@@ -260,7 +261,17 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    grading; maybe stronger shadows, now soft like the hills'). (Bloom built 2026-12-02: Settings > Glow.)
 7. **Sky** (built 2026-12-02: the painted day, morning and night, Settings > Sky. Left: the space and alien boxes for
    the portal worlds and the sky islands).
-8. **Toon touches** (to try, each with a setting): colour grading (a painted palette per time of day); stronger,
+8. **Grass** (Eddie, 2026-12-02, after an anime grass tutorial: "We may want to implement something like this. With lod
+   so we don't draw everything", "the grass blades shouldn't be drawn under our placed grass"): a field of small blades
+   over grass-topped skin, made on the GPU near the camera (none kept in the meshes), thinning with distance and gone
+   past a few chunks (the ground's own colour carries it on); none where a plant block already stands (tall grass,
+   flowers) or on paths; lit as one soft mass (normals from a smooth noise field over the ground, not each blade's own),
+   two greens mixed by noise and the ground's colour at their roots; bending with our wind and darker where bent; no
+   shadows cast. Settings > Grass: Off / Short / Full.
+   Trees, cheaper (Eddie: "some culling and optimizations on trees"): leaf cards only within a few chunks (Soft leaves
+   past that, then the far view's), fewer and smaller cards further out, none in the far shadow map; the dark core's
+   faces only where a gap shows them; a card-density setting; measure overdraw on a laptop GPU first (F3).
+9. **Toon touches** (to try, each with a setting): colour grading (a painted palette per time of day); stronger,
    tinted shadows (blue-ish shade rather than grey).
 Alongside: the inline shaders (characters, sky, particles, trails) into shaders/ files (F5 reloads them); the
 characters lit the same way as the world.
@@ -885,26 +896,16 @@ Target: at least 20 players per server for now.
 - **Downloads** (Eddie): one build makes VoxelRPG (with its single-player server) and VoxelRPG-Server; a packaging step makes zips friends can download and run. Phase 5.
 
 ## Terrain (planned)
-- **Ideas from Rune Skovbo Johansen's blog** (Eddie, 2026-12-01; aim: no "wide as an ocean, shallow as a puddle" land):
-  - *Erosion filter* (blog.runevision.com, 2026/03; MPL 2.0 code and Shadertoys): erosion's look (branching
-    gullies, sharp ridges) as a filter on any height function, no water simulated; local, so per chunk at full
-    voxel detail. To try on the valley after ValleyChart's droplet pass, its fade target from what we know
-    (river and lake, the climb tiers) rather than plain altitude; the river and lake carved again after so
-    water stays in its channels. A new file keeping its MPL header if we port their code.
-  - *LayerProcGen* (runevision.com/tech/layerprocgen; C#, MPL 2.0): the patterns, not the framework. (1) A middle
-    scale: the valley is a 256 x 256 chart over 3072 voxels (12 a cell) plus per-column noise, nothing between; a
-    layer of tiles with declared padding (a few hundred voxels, worker threads) for the erosion filter, gullies,
-    trails and site layout. (2) Plan in generation, not at runtime: the valley's camps and bonfires are placed by
-    GameSession::tickValley when watched (a saved bitmask, order-sensitive); a planning layer makes them part of the
-    land. Eddie (2026-12-01): it must be a toggle (per world type, and a dev switch), and nothing may come back after
-    it's destroyed: the plan only says where; voxels are stamped once, when a chunk is first made, and saved after
-    (destroyed stays destroyed); what lives there (bandits, a lit bonfire) is runtime, and checks the place still
-    stands. A site reaching into chunks already made (an old save) is placed whole at runtime as now, never half. (3) One owner for water: a hydrology step that fixes the lake, river and tributary levels (never uphill,
-    joins level), then the land carved to it (the tabled water bugs). (4) Reach declared once per feature (trees'
-    maxTreeRadius, decor's "+ 40 for meadows", the smooth ground's 3) and checked in debug.
-  - *Natural paths* (2016/03): A* over the height with steepness squared in the cost (multiplier ~3-15: straight
-    to winding), 16 directions; trails between the valley's sites (camps, bonfires, the gate) and village roads,
-    graded into the ground with a path block.
+- **Ideas from Rune Skovbo Johansen's blog** (Eddie, 2026-12-01; aim: no "wide as an ocean, shallow as a puddle" land).
+  Built for the valley (2026-12-01/02, CHANGELOG): one owner for water, the erosion filter (worldgen/ErosionFilter.h),
+  planned sites and trails (natural paths). Eddie: "we are not making a game of the same scope" (finite worlds), so
+  no LayerProcGen framework. Still open from them:
+  - The **island** world: its water is still its own (the valley's one-owner pass is in ValleyChart.h), and the
+    erosion filter could go on it too (IslandGenerator columns; fade target from its rivers and coasts).
+  - **Village roads** by natural paths (game/RoadVillage.h lays them straight now).
+  - Reach declared once per feature (trees' maxTreeRadius, decor's "+ 40 for meadows", the smooth ground's 3, the
+    valley's TRAIL_REACH and site margins) and checked in debug: only if something reaches too far again.
+  - A middle tile layer: only if something needs a neighbourhood the per-column functions can't give.
 - Rock formations from structure files, so they can be designed in game (now generated from noise)
 - Plants that need new block art: reeds, tall grass, flowers, mushrooms, ferns
 - Waterfalls with falling-water blocks once water can flow

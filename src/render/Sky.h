@@ -28,6 +28,16 @@
 // time: 0 midnight · 0.25 sunrise · 0.5 noon · 0.75 sunset
 
 // The sky dome: one full-screen triangle drawn behind everything
+// The painted sky as the water reflects it (shaders/chunk.frag): the
+// panoramas and how much / how far turned each is this frame, set by
+// SkyRenderer::draw (off with Settings > Sky: Gradient)
+struct SkyReflection {
+    GLuint tex[3] = { 0, 0, 0 };
+    glm::vec3 w{ 0.0f }, turn{ 0.0f };
+    bool on = false;
+};
+inline SkyReflection gSkyRefl;
+
 class SkyRenderer {
 public:
     bool init() {
@@ -97,6 +107,7 @@ void main() {
         glUniform1f(glGetUniformLocation(prog, "uNight"), s.night);
         // painted skies (Settings > Sky: Painted)
         int painted = 0;
+        gSkyRefl.on = false;
         if (style == 1) {
             panos.ensure();
             if (panos.ready()) {
@@ -111,6 +122,10 @@ void main() {
                 glUniform1i(glGetUniformLocation(prog, "uPano2"), 2);
                 glUniform3f(glGetUniformLocation(prog, "uPanoW"), w.x, w.y, w.z);
                 glUniform3f(glGetUniformLocation(prog, "uPanoTurn"), moonAz - panos.night.yaw, sunAz - panos.morning.yaw, sunAz - panos.day.yaw);
+                gSkyRefl.on = true;
+                for (int k = 0; k < 3; k++) gSkyRefl.tex[k] = P[k]->tex;
+                gSkyRefl.w = w;
+                gSkyRefl.turn = glm::vec3(moonAz - panos.night.yaw, sunAz - panos.morning.yaw, sunAz - panos.day.yaw);
             }
         }
         glUniform1i(glGetUniformLocation(prog, "uPainted"), painted);
