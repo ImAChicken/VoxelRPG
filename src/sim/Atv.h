@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <unordered_map>
 
 // ══════════════════════════════════════════════════════════
 // Atv — a four-wheeler to ride (Eddie, 2026-12-01: "the same
@@ -39,7 +40,24 @@ struct AtvInput {
     float lean = 0.0f;        // the stick's forward / back: -1 back .. 1 forward
     bool  gas = false;        // A / W
     bool  hop = false;        // held: LB / Space
+    bool  trick = false;      // pressed (one-shot): L3 / Ctrl. In the air a trick; on the ground a wheelie (moving) or an emote (still)
 };
+
+// The tricks, in the order the button cycles them (Eddie: "a simple
+// trick/emote button is easier for now"). The rider's pose is a clip
+// that's close (the swim clip lies flat: a superman), lifted off the
+// seat by 'lift' at the middle of it
+struct AtvTrick { const char* name; const char* clip; float time; int points; float lift; };
+inline const AtvTrick* atvTricks(int& n) {
+    static const AtvTrick T[] = {
+        { "Superman",     "Swim_Fwd_Loop",     0.85f, 250, 4.0f },
+        { "Can-Can",      "Kick",              0.60f, 150, 1.5f },
+        { "No-Hander",    "Celebration",       0.70f, 200, 2.5f },
+        { "Heel Clicker", "LiftAir_Idle_Loop", 0.65f, 175, 3.0f },
+    };
+    n = (int)(sizeof(T) / sizeof(T[0]));
+    return T;
+}
 
 class Atv {
 public:
@@ -69,14 +87,18 @@ public:
     static constexpr float TILT_DAMP   = 2.2f;
     static constexpr float AIR_LEAN    = 4.5f;     // rad/s² from the stick, airborne
     static constexpr float AIR_TURN    = 1.6f;     // rad/s from the stick, airborne
+    static constexpr float AIR_RIGHT   = 7.0f;     // rad/s² per rad of roll, airborne: brought back level
+    static constexpr float AIR_STEADY  = 3.5f;     // 1/s: an airborne roll (and, not leaning, pitch) spin dying away
     static constexpr float HOP_MAX     = 34.0f;    // vox/s up, a full hop
     static constexpr float HOP_CHARGE  = 0.6f;     // s to load fully
-    static constexpr float SMOOTH_STEP = 2.0f;     // columns this close in height are smoothed into a ramp
-    static constexpr float CLIMB       = 3.5f;     // a step higher than this (above the wheels' bottom) is a wall
+    static constexpr float SMOOTH_STEP = 4.0f;     // columns this close in height are smoothed into a ramp
+    static constexpr float CLIMB       = 5.0f;     // ground rising more than this above the wheels' bottoms is a wall
     static constexpr float MAX_HEALTH  = 100.0f;
     static constexpr float HIT_SPEED   = 55.0f;    // into a wall faster than this hurts
     static constexpr float LAND_SPEED  = 70.0f;    // landing faster than this (down) hurts
     static constexpr int   SUBSTEPS    = 4;
+    static constexpr float WHEELIE     = 4.5f;     // rad/s the nose kicks up (the trick button, moving on the ground)
+    static constexpr float EMOTE_TIME  = 1.6f;     // s (the trick button, standing still)
 
     // ── State ─────────────────────────────────────────────
     uint32_t  id = 0;
@@ -92,6 +114,22 @@ public:
     float steerAngle = 0.0f;      // the front wheels now (for drawing)
     float wheelSpin = 0.0f;       // rad (for drawing)
     float airTime = 0.0f;         // s off the ground
+    // tricks (atvTricks): the one going on (-1 none) and how far in; what
+    // this jump has scored so far; an emote on the ground (s left)
+    int   trick = -1;
+    float trickT = 0.0f;
+    int   nextTrick = 0, jumpScore = 0, jumpTricks = 0;
+    float emoteT = 0.0f;
+    // news for the game (one-shots, read and cleared by the simulation)
+    int   landedScore = 0, landedTricks = 0;    // a jump's tricks landed
+    bool  bailed = false;                       // landed mid-trick: lost, and thrown
+    int   trickStarted = -1;                    // a trick just begun
+    float trickLift() const {
+        if (trick < 0) return 0.0f;
+        int n = 0; const AtvTrick* T = atvTricks(n);
+        const AtvTrick& t = T[trick % n];
+        return t.lift * std::sin(3.14159f * std::clamp(trickT / t.time, 0.0f, 1.0f));
+    }
     float wheelExt[4] = { TRAVEL, TRAVEL, TRAVEL, TRAVEL };   // how far each wheel hangs below its mount (drawing)
     bool  grounded = false;
     bool  inWater = false;
@@ -99,6 +137,7 @@ public:
     bool  throwRider = false;     // a crash: the rider comes off
     float hurtNow = 0.0f;         // damage taken this step
     bool  wrecked() const { return health <= 0.0f; }
+    std::unordered_map<uint64_t, float> rammed;   // who it's just hit (s before it can again)
 
     // The world: is this voxel solid / water?
     struct World {
@@ -148,6 +187,18 @@ public:
     void step(const AtvInput& in, float dt, const World& w) {
         hurtNow = 0.0f;
         prevPos = pos; prevHeading = heading; prevPitch = pitch; prevRoll = roll;
+        // the trick button: a trick in the air (one at a time), else a wheelie or an emote
+        if (in.trick) {
+            if (!grounded && trick < 0 && airTime > 0.12f) { int n = 0; atvTricks(n); trick = nextTrick++ % n; trickT = 0.0f; trickStarted = trick; }
+            else if (grounded && std::fabs(speed()) > 15.0f) pitchVel += WHEELIE;
+            else if (grounded && emoteT <= 0.0f) emoteT = EMOTE_TIME;
+        }
+        if (trick >= 0) {
+            int n = 0; const AtvTrick* T = atvTricks(n);
+            trickT += dt;
+            if (trickT >= T[trick % n].time) { jumpScore += T[trick % n].points; jumpTricks++; trick = -1; }
+        }
+        emoteT = std::max(0.0f, emoteT - dt);
         const float h = dt / SUBSTEPS;
         for (int s = 0; s < SUBSTEPS; s++) sub(in, h, w);
         wheelSpin += speed() * dt / WHEEL_R;
@@ -186,7 +237,14 @@ private:
         const float load = std::min(1.0f, hopLoad / HOP_CHARGE);
         for (int i = 0; i < 4; i++) {
             const glm::vec3 mount = at(glm::vec3(ax[i], 0.0f, az[i]));
-            const float g = groundAt(mount.x, mount.z, mount.y + WHEEL_R, w);
+            // a round wheel: an edge ahead of (or behind) its middle lifts it before it gets
+            // there, by less the further off it is, so it rolls up a step instead of hitting it
+            float g = -1e9f;
+            for (float d : { -2.4f, -1.2f, 0.0f, 1.2f, 2.4f }) {
+                const glm::vec3 q = mount + fwd * d;
+                const float gq = groundAt(q.x, q.z, mount.y + WHEEL_R, w);
+                if (gq > -1e8f) g = std::max(g, gq - (WHEEL_R - std::sqrt(WHEEL_R * WHEEL_R - d * d)));
+            }
             wheelExt[i] = TRAVEL;
             if (g < -1e8f) continue;
             const float ext = mount.y - WHEEL_R - g;         // how far the wheel could drop to the ground
@@ -215,7 +273,14 @@ private:
             const float down = -vel.y;
             if (down > LAND_SPEED) hurt((down - LAND_SPEED) * 0.8f);
             // on its side or upside down: a crash
-            if (std::fabs(roll) > 1.1f || std::fabs(pitch) > 1.25f) { hurt(18.0f); throwRider = rider != 0; }
+            if (std::fabs(roll) > 1.1f || std::fabs(pitch) > 1.25f) { hurt(18.0f); throwRider = rider != 0; jumpScore = 0; }
+            // tricks: mid-trick is a bail (lost, and thrown); else the jump's tricks score (more for more air)
+            if (trick >= 0) { bailed = true; throwRider = rider != 0; trick = -1; jumpScore = 0; jumpTricks = 0; }
+            else if (jumpScore > 0 && !throwRider) {
+                landedScore = jumpScore * jumpTricks + (int)(airTime * 40.0f);
+                landedTricks = jumpTricks;
+            }
+            jumpScore = 0; jumpTricks = 0;
             airTime = 0.0f;
         }
         if (landHit > LAND_SPEED) hurt((landHit - LAND_SPEED) * 0.4f);
@@ -249,8 +314,12 @@ private:
             yawRate = vf / (AXLE_X * 2.0f) * std::tan(steerAngle);                                     // a bicycle's turn
             rollVel -= yawRate * vf * 0.06f * h;                                                       // leaning out of the turn
         } else {
-            // airborne: lean with the stick, turn a little
+            // airborne: lean with the stick, turn a little. The rider keeps it
+            // steady (Eddie: "it seems to roll super easy in the air"): its roll
+            // is brought back level, and a pitch spin dies away unless leaning
             pitchVel += in.lean * -AIR_LEAN * h;               // stick forward: nose down
+            rollVel += (-roll * AIR_RIGHT - rollVel * AIR_STEADY) * h;
+            if (std::fabs(in.lean) < 0.3f) pitchVel -= pitchVel * AIR_STEADY * 0.5f * h;
             yawRate += (in.steer * AIR_TURN - yawRate) * std::min(1.0f, 4.0f * h);
         }
         const float vy = vel.y;
@@ -287,11 +356,26 @@ private:
         const glm::mat3 R(rotation());
         for (float u : { -LENGTH * 0.5f, -LENGTH * 0.25f, 0.0f, LENGTH * 0.25f, LENGTH * 0.5f })
             for (float v : { -WIDTH * 0.5f, 0.0f, WIDTH * 0.5f })
-                for (float y : { CLIMB - WHEEL_R, HEIGHT - WHEEL_R }) {
+                for (int high = 0; high < 2; high++) {
+                    const float y = high ? HEIGHT - WHEEL_R : lowSample();
                     const glm::vec3 q = p + R * glm::vec3(u, y, v);
-                    if (w.solid((int)std::floor(q.x), (int)std::floor(q.y), (int)std::floor(q.z))) return true;
+                    const int qx = (int)std::floor(q.x), qy = (int)std::floor(q.y), qz = (int)std::floor(q.z);
+                    if (!w.solid(qx, qy, qz)) continue;
+                    if (high) return true;                                     // the top of the body: anything's a wall
+                    // low down: ground it can climb (a step, a bank beside it) isn't a wall,
+                    // only a column rising more than CLIMB above where the wheels are
+                    const float wheels = q.y - (y + WHEEL_R + wheelExtAvg());
+                    int top = qy;
+                    while (top < qy + 12 && w.solid(qx, top + 1, qz)) top++;
+                    if ((float)(top + 1) - wheels > CLIMB) return true;
                 }
         return false;
+    }
+    float wheelExtAvg() const { return (wheelExt[0] + wheelExt[1] + wheelExt[2] + wheelExt[3]) * 0.25f; }
+    // The low edge of the wall test, in the body's frame: CLIMB above where
+    // the wheels' bottoms are (however squashed the springs), not below the axles
+    float lowSample() const {
+        return std::max(-WHEEL_R * 0.3f, 3.5f - WHEEL_R - wheelExtAvg());
     }
     void hurt(float d) { if (d <= 0.0f) return; health = std::max(0.0f, health - d); hurtNow += d; }
 };

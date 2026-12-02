@@ -1,16 +1,16 @@
-Starting VoxelRPG... (2026-12-01 13:10:16, network version 12)
+Starting VoxelRPG... (2026-12-01 17:38:33, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
-Item registry: 250 items (blocks + data/registry/items.toml)
+Item registry: 251 items (blocks + data/registry/items.toml)
 Movesets: 8 (34 attacks) from data/registry/movesets.toml
-Spells: 17 from data/registry/spells.toml
+Spells: 18 from data/registry/spells.toml
 Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 36 from data/models/held
 Factions: 7 from data/registry/factions.toml
-Sound: Speakers (Realtek(R) Audio) at 48000 Hz
+Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
 Loot tables: 12
 NPC types: 13, looks: 7
 Dungeons: 2 from data/registry/portals.toml
@@ -31,60 +31,143 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh1
+Creating world: fsh5 seed=42
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-welcome back
 Game mode: Survival
-World streaming on 7 worker thread(s)
+World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-You rest by the Bonfire. You'll come back here.
+Starter island: the home built (1 furnishings)
 You'll come back by this portal.
 The gate opens onto the River Valley. Walk through. (120:00)
 VoxelPhysics initialized
-opened fsh1/instances/river_valley-23bf44
-Saved 2 chunks
-Save committed: saves/fsh1
-Save committed: saves/fsh1/instances/river_valley-23bf44
-world saved
-Loading world: fsh1/instances/river_valley-23bf44
-Valley world, 24 x 24 chunks
+opened fsh5/instances/river_valley-5da3fe
 Shaders loaded OK
-Game mode: Survival
-World streaming on 7 worker thread(s)
-River Valley: the bonfire (the Foothills) at 1942 147 2781
-River Valley: the slime_den (the Foothills) at 1990 149 2594
-River Valley: the bonfire (the Woods) at 2149 162 2477
-River Valley: the bandit_camp (the Woods) at 2139 189 2307
-Game mode: Spectator
-Game mode: Test Play
-River Valley: the headwaters_camp (the Headwaters) at 1870 242 1371
-River Valley: the grave (the Headwaters) at 1906 255 1311
-Game mode: Survival
-Saved 6 chunks
-Save committed: saves/fsh1/instances/river_valley-23bf44
-Save committed: saves/fsh1
+through to fsh5/instances/river_valley-5da3fe
+River Valley: the bonfire (the Foothills) at 1414 161 2823
+River Valley: the slime_den (the Foothills) at 1460 161 2661
+Shaders loaded OK
+through to fsh5
+through to fsh5/instances/river_valley-5da3fe
+Thrown off!
+River Valley: the bonfire (the Woods) at 1349 166 2481
+River Valley: the bandit_camp (the Woods) at 1359 193 2256
+River Valley: the slime_den (the Woods) at 1464 181 2168
+River Valley: the bonfire (the Highlands) at 1606 193 2007
+River Valley: the highland_camp (the Highlands) at 1479 203 1905
+River Valley: the grave (the Highlands) at 1396 203 1837
+River Valley: the highland_camp (the Highlands) at 1378 201 1701
+Thrown off!
+Thrown off!
+Your ATV is wrecked. Cast Spectral ATV for a new one.
+Thrown off!
+Your ATV is wrecked. Cast Spectral ATV for a new one.
+Thrown off!
+Saved 10 chunks
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+Saved 4 chunks
+Save committed: saves/fsh5
+world saved
+River Valley: the bonfire (the Headwaters) at 1449 231 1538
+River Valley: the grave (the Headwaters) at 1542 254 1405
+Thrown off!
+River Valley: the headwaters_camp (the Headwaters) at 1506 247 1302
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+River Valley: the grave (the Headwaters) at 1611 241 1197
+You died
+Saved 4 chunks
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+Save committed: saves/fsh5
+world saved
+Thrown off!
+Thrown off!
+Thrown off!
+enemy killed
+Thrown off!
+Your ATV is wrecked. Cast Spectral ATV for a new one.
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+Save committed: saves/fsh5
 world saved
 enemy killed
-River Valley: the grave (the Headwaters) at 1721 257 1426
-River Valley: the bonfire (the Headwaters) at 1744 232 1593
-Saved 2 chunks
-Save committed: saves/fsh1/instances/river_valley-23bf44
-Save committed: saves/fsh1
+enemy killed
+enemy killed
+You died
+enemy killed
+enemy killed
+You died
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+Save committed: saves/fsh5
 world saved
-River Valley: the highland_camp (the Highlands) at 1774 211 1770
-River Valley: the grave (the Highlands) at 1820 207 1853
-River Valley: the highland_camp (the Highlands) at 1909 204 1948
-Saved 3 chunks
-Save committed: saves/fsh1/instances/river_valley-23bf44
-Save committed: saves/fsh1
-world saved
-Loading world: fsh1
-Starter Island world, 8 x 8 chunks
+music: this station sends audio/aacp: only MP3 for now
+enemy killed
+enemy killed
+enemy killed
 Shaders loaded OK
-Game mode: Survival
-World streaming on 7 worker thread(s)
-Save committed: saves/fsh1
-Save committed: saves/fsh1/instances/river_valley-23bf44
+through to fsh5
+Save committed: saves/fsh5
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+world saved
+Save committed: saves/fsh5
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+world saved
+through to fsh5/instances/river_valley-5da3fe
+Shaders loaded OK
+through to fsh5
+through to fsh5/instances/river_valley-5da3fe
+Shaders loaded OK
+through to fsh5
+through to fsh5/instances/river_valley-5da3fe
+Thrown off!
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+Saved 1 chunks
+Save committed: saves/fsh5
+world saved
+Thrown off!
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+Save committed: saves/fsh5
+world saved
+You died
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+Save committed: saves/fsh5
+world saved
+Thrown off!
+Your ATV is wrecked. Cast Spectral ATV for a new one.
+Thrown off!
+enemy killed
+loadout 2: empty
+loadout 1: Iron Sword
+Thrown off!
+Your ATV is wrecked. Cast Spectral ATV for a new one.
+Shaders loaded OK
+through to fsh5
+Save committed: saves/fsh5
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+world saved
+through to fsh5/instances/river_valley-5da3fe
+enemy killed
+enemy killed
+enemy killed
+Save committed: saves/fsh5/instances/river_valley-5da3fe
+Save committed: saves/fsh5
+world saved
+Shaders loaded OK
+through to fsh5
+You'll come back by this portal.
+The River Valley is closed. The gate goes dark.
+Save committed: saves/fsh5
 world saved

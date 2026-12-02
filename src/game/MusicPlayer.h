@@ -91,6 +91,14 @@ public:
     uint32_t radio = 0;
     glm::vec3 radioPos{ 0.0f };
     std::string radioName;
+    // A speaker on offer that isn't a radio: the ATV you're riding (its
+    // id with ATV_BIT; the game sets it each frame). The Output menu lists
+    // it; chosen, it pairs like a radio and the game keeps radioPos on it
+    static constexpr uint32_t ATV_BIT = 0x80000000u;
+    uint32_t offerId = 0;
+    glm::vec3 offerPos{ 0.0f };
+    std::string offerName;
+    bool pairedToAtv() const { return (radio & ATV_BIT) != 0; }
 
     bool loadStations(const char* path = STATIONS) {
         std::vector<Station> out;

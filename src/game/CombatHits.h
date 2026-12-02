@@ -302,6 +302,7 @@ inline void knockBody(Human& b, glm::vec3 point, glm::vec3 dir, float lift, floa
     b.hit(point, J);
 }
 
+constexpr float RIDE_BONUS = 0.75f;   // a swing at an ATV's top speed: +75%
 // Apply one landed hit (at a blade contact, if there is one)
 inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
     const AttackDef& d = a.attack.def();
@@ -310,6 +311,7 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
     // a charged heavy hits harder (game/Combat.h charge)
     const float charge = a.attack.charge();
     float dmg = a.weaponDamage * d.damage * (1.0f + (d.chargeDamage - 1.0f) * charge);
+    dmg *= 1.0f + RIDE_BONUS * std::clamp(a.rideSpeed / 140.0f, 0.0f, 1.0f);   // swung from a speeding ATV (a charging horseman)
     float poiseDmg = d.poise * a.attack.poiseScale * (1.0f + (d.chargePoise - 1.0f) * charge);
     // the hit-stop both bodies take (the attack's own, or by its kind)
     float stopFor = d.hitstop >= 0.0f ? d.hitstop

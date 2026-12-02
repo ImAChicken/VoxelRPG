@@ -133,6 +133,15 @@ public:
     }
 
 private:
+    // Where the sound can come out: your ears, the radio it's paired
+    // with, the ATV you're on (Player::offerId)
+    struct Out { uint32_t id; std::string name; };
+    static std::vector<Out> outputs(const music::Player& p) {
+        std::vector<Out> o = { { 0u, "Your ears" } };
+        if (p.offerId && p.radio != p.offerId) o.push_back({ p.offerId, p.offerName });
+        if (p.radio) o.push_back({ p.radio, p.radioName + " (paired)" });
+        return o;
+    }
     bool was[4] = { false, false, false, false };
     int held = -1;
     float heldT = 0.0f, t = 0.0f, flashT = 0.0f;
@@ -168,7 +177,7 @@ private:
         case Screen::Chapters: return p.load == music::Player::Load::Ready ? (int)p.chapters.items.size() + (hasResume(p) ? 1 : 0) : 0;
         case Screen::Stations: return (int)p.stations.size();
         case Screen::Music: return (int)p.tracks.size();
-        case Screen::Output: return p.radio ? 2 : 1;
+        case Screen::Output: return (int)outputs(p).size();
         default: return 0;
         }
     }
@@ -189,7 +198,7 @@ private:
             if (screen == Screen::Shelves) sel = std::clamp(shelf, 0, std::max(0, (int)p.shelves.size() - 1));
             if (screen == Screen::Stations && p.source == music::Player::Source::Station) sel = std::max(0, p.index);
             if (screen == Screen::Music) { p.scanMusic(); if (p.source == music::Player::Source::Track) sel = std::max(0, p.index); }
-            if (screen == Screen::Output) sel = p.radio ? 1 : 0;
+            if (screen == Screen::Output) { const auto o = outputs(p); sel = 0; for (int i = 0; i < (int)o.size(); i++) if (o[(size_t)i].id == p.radio) sel = i; }
             break;
         }
         case Screen::Stations: if (!p.stations.empty()) { p.playStation(sel); screen = Screen::NowPlaying; } break;
@@ -218,7 +227,17 @@ private:
             break;
         case Screen::Music: if (!p.tracks.empty()) { p.playTrack(sel); screen = Screen::NowPlaying; } break;
         case Screen::NowPlaying: p.toggle(); break;
-        case Screen::Output: if (sel == 0) p.unpair(); break;
+        case Screen::Output: {
+            const auto o = outputs(p);
+            if (sel >= 0 && sel < (int)o.size()) {
+                if (o[(size_t)sel].id == 0) p.unpair();
+                else if (o[(size_t)sel].id == p.offerId && p.radio != p.offerId) {
+                    p.pair(p.offerId, p.offerPos, p.offerName);
+                    if (!p.playing()) p.toggle();
+                }
+            }
+            break;
+        }
         default: break;
         }
     }
@@ -383,10 +402,12 @@ private:
             break;
         }
         case Screen::Output: {
-            std::vector<std::string> it = { "Your ears" };
-            if (p.radio) it.push_back(p.radioName + " (paired)");
-            list(it, {}, p.radio ? 1 : 0);
-            ui.drawText("E on a radio pairs it", sx + 6, sy + sh - 28, DIM, 1);
+            std::vector<std::string> it;
+            int mark = 0;
+            const auto o = outputs(p);
+            for (int i = 0; i < (int)o.size(); i++) { it.push_back(o[(size_t)i].name); if (o[(size_t)i].id == p.radio) mark = i; }
+            list(it, {}, mark);
+            ui.drawText(p.offerId ? "right: play it from there" : "E on a radio pairs it", sx + 6, sy + sh - 28, DIM, 1);
             ui.drawText("right on Your ears: unpair", sx + 6, sy + sh - 14, DIM, 1);
             break;
         }

@@ -13,6 +13,7 @@
 #include "../game/Grapple.h"
 #include "SpellSystem.h"
 #include "Atv.h"
+#include "../game/CombatMoves.h"
 #include "../world/Woodcutting.h"
 #include "../world/PortalLinks.h"
 #include "../chunk/ChunkManager.h"
@@ -67,6 +68,8 @@ struct SimEvent {
         AtvSummoned,        // a: whose, count: its id; at (where it appeared)
         AtvWrecked,         // a: whose, count: its id; at, dir (its way)
         AtvThrown,          // b: the rider thrown off; at
+        AtvTrick,           // b: the rider, count: the trick begun (atvTricks)
+        AtvLanded,          // b: the rider; amount: the jump's trick score, count: how many tricks (-1: bailed mid-trick)
     };
     uint32_t   encounter = 0;
     Kind       kind = Kind::Hit;
@@ -422,7 +425,7 @@ public:
     }
     void dismountAtv(Player& p, glm::vec3 fling = glm::vec3(0.0f)) {
         Atv* a = atvById(p.riding);
-        p.riding = 0;
+        p.riding = 0; p.rideSpeed = 0.0f; p.rideSide = 0;
         if (!a) return;
         a->rider = 0;
         glm::vec3 side = a->pos + a->right() * -(Atv::WIDTH * 0.5f + 3.0f), spot;
@@ -1734,6 +1737,7 @@ private:
         events.push_back(e);
     }
 
+public:
     // One tick of a player riding: their stick drives it, they sit on it
     void rideTick(Player& p, float dt) {
         Atv* a = atvById(p.riding);
@@ -1741,13 +1745,36 @@ private:
         HumanIntent& in = intents[p.uuid];
         queued.erase(p.uuid);
         AtvInput ai;
-        ai.steer = in.rideSteer; ai.lean = in.rideLean; ai.gas = in.rideGas; ai.hop = in.rideHop;
+        ai.steer = in.rideSteer; ai.lean = in.rideLean; ai.gas = in.rideGas; ai.hop = in.rideHop; ai.trick = in.rideTrick;
         a->step(ai, dt, atvWorld());
-        in.clearOneShots();
-        // the rider: on the seat, going its way
-        p.position = a->seat() - glm::vec3(0.0f, SEAT_SINK, 0.0f);
+        // the rider: on the seat (up off it in a trick), going its way
+        p.position = a->seat() - glm::vec3(0.0f, SEAT_SINK - a->trickLift(), 0.0f);
+        if (a->trickStarted >= 0) { SimEvent e; e.kind = SimEvent::Kind::AtvTrick; e.b = p.uuid; e.count = a->trickStarted; e.at = a->pos; events.push_back(e); a->trickStarted = -1; }
+        if (a->landedScore > 0) {
+            SimEvent e; e.kind = SimEvent::Kind::AtvLanded; e.b = p.uuid; e.amount = (float)a->landedScore; e.count = a->landedTricks; e.at = a->pos; events.push_back(e);
+            a->landedScore = 0; a->landedTricks = 0;
+        }
+        if (a->bailed) { SimEvent e; e.kind = SimEvent::Kind::AtvLanded; e.b = p.uuid; e.amount = 0.0f; e.count = -1; e.at = a->pos; events.push_back(e); a->bailed = false; }
         p.velocity = a->vel;
-        p.facing = a->forward();
+        p.rideSpeed = std::fabs(a->speed());
+        // fighting from the saddle (Eddie: "weapons usable like in elden ring on a horse"):
+        // a swing goes to the side you're steering toward (ahead when straight), and
+        // speed adds to it (CombatHits RIDE_BONUS); spells and items cast as on foot
+        if (!p.attack.active() && (in.attackLight || in.attackHeavy)) p.rideSide = in.rideSteer > 0.25f ? 1 : in.rideSteer < -0.25f ? -1 : 0;
+        p.facing = p.attack.active() || in.attackLight || in.attackHeavy || in.useItem
+                 ? (p.rideSide > 0 ? a->right() : p.rideSide < 0 ? -a->right() : a->forward()) : a->forward();
+        p.grounded = true;
+        p.sprinting = false;
+        if (p.hitStop > 0.0f) p.hitStop = std::max(0.0f, p.hitStop - dt);
+        else {
+            if (!combat::runCharge(p, in, dt)) combat::startAttack(p, in);
+            if (p.attack.active()) p.attack.held = p.attack.kind == AttackKind::Cast ? (in.castHeld || in.heavyHeld) : in.heavyHeld;
+            combat::advanceAttack(p, dt);
+        }
+        combat::regainStamina(p, dt);
+        combat::regainPoise(p, dt);
+        in.clearOneShots();
+        ram(*a, p, dt);
         if (a->throwRider || a->wrecked()) {
             a->throwRider = false;
             const glm::vec3 fling = a->vel * 0.7f + glm::vec3(0.0f, 22.0f, 0.0f);
@@ -1757,6 +1784,30 @@ private:
         }
     }
     static constexpr float SEAT_SINK = 7.0f;   // the rider's feet below the seat (sitting)
+    // Running into someone: at speed it hits them (harder the faster),
+    // knocks them flying, and shakes the ATV a little. Once a second each
+    static constexpr float RAM_SPEED = 30.0f;  // vox/s: slower is a nudge
+    void ram(Atv& a, Player& rider, float dt) {
+        for (auto it = a.rammed.begin(); it != a.rammed.end();) { it->second -= dt; if (it->second <= 0.0f) it = a.rammed.erase(it); else ++it; }
+        const float sp = glm::length(glm::vec2(a.vel.x, a.vel.z));
+        if (sp < RAM_SPEED) return;
+        const glm::vec3 f = a.forward(), r = a.right();
+        for (auto& n : npcList.all()) {
+            if (n->dead() || a.rammed.count(n->uuid)) continue;
+            const glm::vec3 d = n->position - a.pos;
+            if (d.y < -6.0f || d.y > 8.0f) continue;
+            const float u = glm::dot(d, f), v = glm::dot(d, r);
+            if (std::fabs(u) > Atv::LENGTH * 0.5f + Human::RADIUS + 1.0f || std::fabs(v) > Atv::WIDTH * 0.5f + Human::RADIUS) continue;
+            if (u < 0.0f && glm::dot(a.vel, f) > 0.0f) continue;          // (behind it as it goes forward: it was passed)
+            a.rammed[n->uuid] = 1.0f;
+            const float damage = (sp - RAM_SPEED) * 0.35f + 6.0f;
+            glm::vec3 dir = glm::normalize(glm::vec3(a.vel.x, 0.0f, a.vel.z) + r * (v >= 0.0f ? 0.4f : -0.4f) * sp);
+            toolHit(rider.uuid, n->uuid, damage, damage * 2.0f, n->bodyPoint(0.5f), dir, sp > 80.0f, AttackKind::None);
+            n->hit(n->bodyPoint(0.5f), (dir * sp * 0.5f + glm::vec3(0.0f, 12.0f, 0.0f)) * n->mass * 0.5f);
+            a.health = std::max(1.0f, a.health - 2.0f);
+            a.vel *= 0.85f;
+        }
+    }
     Atv::World atvWorld() {
         Atv::World w;
         w.solid = [this](int x, int y, int z) { return physics && physics->solidAt(x, y, z); };
@@ -1776,6 +1827,7 @@ private:
             return;
         }
     }
+private:
     std::vector<std::unique_ptr<Atv>> atvList;
     uint32_t nextAtv = 1;
 

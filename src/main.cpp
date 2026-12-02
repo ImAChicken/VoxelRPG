@@ -455,6 +455,8 @@ int main() {
     Mp3PlayerView   mp3View;            // the MP3 player in hand (game/MusicPlayer.h)
     int mp3BookChapter = -1;
     bool rideWasThird = false;          // the camera before getting on an ATV (put back after)
+    int trickTotal = 0;                 // ATV trick points this session (sim/Atv.h)
+    float rideUpHeld = 0.0f;            // s D-pad up's been held while riding (0.4: the MP3 player's menu)
     int scriptRideFrames = 0;           // (script "atv drive": the ride input held for this many frames)
     HumanIntent scriptRide;
     std::map<std::string, glm::vec3> restSpots;     // the bonfire or bed you last rested at, per world (this session)            // (script "mp3 book n c": the chapter to play once the book's feed is in)
@@ -1650,10 +1652,18 @@ int main() {
                 player.swing.cancel();
             in.swing = player.swing.t;
             in.carryAxe = player.holdingAxe() && !player.combatStance;
-            if (player.riding) {                                    // on an ATV: sitting (sim/Atv.h)
-                static const int sitClip = gAnims.find("Sitting_Idle_Loop");
+            if (player.riding) {                                    // on an ATV (sim/Atv.h): driving, a trick, an emote
+                static const int driveClip = gAnims.find("Driving_Loop"), sitClip = gAnims.find("Sitting_Idle_Loop"),
+                                 emoteClip = gAnims.find("Celebration");
                 in.velocity = glm::vec3(0.0f); in.grounded = true; in.crouching = false; in.sprinting = false;
-                if (sitClip >= 0) { in.activityClip = sitClip; in.activityTime = (float)glfwGetTime(); }
+                int clip = driveClip >= 0 ? driveClip : sitClip;
+                float at = (float)glfwGetTime();
+                if (const Atv* ra = here->sim.atvById(player.riding)) {
+                    int n = 0; const AtvTrick* T = atvTricks(n);
+                    if (ra->trick >= 0) { const int c = gAnims.find(T[ra->trick % n].clip); if (c >= 0) { clip = c; at = ra->trickT; } }
+                    else if (ra->emoteT > 0.0f && emoteClip >= 0) { clip = emoteClip; at = Atv::EMOTE_TIME - ra->emoteT; }
+                }
+                if (!player.attack.active() && clip >= 0) { in.activityClip = clip; in.activityTime = at; }
             }
             // what the right hand shows (items.toml held_model)
             {
@@ -4274,6 +4284,21 @@ int main() {
                         gParticles.burst("death_dust", e.at, glm::vec3(0, 1, 0), 1.0f, 3.0f, 1.0f);
                         if (e.a == player.uuid) say("Your ATV is wrecked. Cast Spectral ATV for a new one.");
                         break;
+                    case SimEvent::Kind::AtvTrick:
+                        if (e.b == player.uuid) { int n = 0; const AtvTrick* T = atvTricks(n); hands.notice = std::string(T[e.count % n].name) + "!"; hands.noticeAge = 0.0f; }
+                        break;
+                    case SimEvent::Kind::AtvLanded:
+                        if (e.b == player.uuid) {
+                            if (e.count < 0) say("Bailed! The tricks are lost.");
+                            else {
+                                char tb[96];
+                                std::snprintf(tb, sizeof(tb), "Landed %d trick%s:  +%d", e.count, e.count == 1 ? "" : "s", (int)e.amount);
+                                hands.notice = tb; hands.noticeAge = 0.0f;
+                                trickTotal += (int)e.amount;
+                            }
+                            gParticles.burst("land_dust", e.at, glm::vec3(0, 1, 0), 1.0f, 1.2f, 1.0f);
+                        }
+                        break;
                     case SimEvent::Kind::AtvThrown:
                         if (e.b == player.uuid) { controller.thirdPersonWanted = rideWasThird; controller.snap(player); say("Thrown off!"); }
                         gParticles.burst("land_dust", e.at, glm::vec3(0, 1, 0), 1.0f, 1.5f, 1.0f);
@@ -4606,7 +4631,16 @@ int main() {
                             (gInput.isPressed(InputAction::UseRight) || gInput.isPressed(InputAction::UseLeft))) {
                             if (mp3View.open) mp3View.hide(); else mp3View.show(music::gMusic);
                         }
-                        if (!mp3Held) mp3View.hide();
+                        // riding an ATV: hold D-pad up (or the up arrow) for its menu, no need to hold it
+                        // (Eddie: "holding up on d pad to bring up the mp3 player menu, then ... the full d pad")
+                        static const uint16_t mp3Item = gItems.find("mp3_player");
+                        const bool mp3Carried = mp3Item && (player.inventory.count(mp3Item) > 0 || player.devInventory.count(mp3Item) > 0);
+                        if (player.riding && mp3Carried && !mp3View.open) {
+                            const bool up = gInput.padNow().down[pad::Up] || glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS;
+                            rideUpHeld = up ? rideUpHeld + dt : 0.0f;
+                            if (rideUpHeld > 0.4f) { mp3View.show(music::gMusic); rideUpHeld = -10.0f; }
+                        } else if (!mp3View.open) rideUpHeld = 0.0f;
+                        if (!mp3Held && !(player.riding && mp3Carried)) mp3View.hide();
                     }
                     // the portal gun (game/PortalGun.h): ends on walls or standing on the ground
                     if (!remote && player.mode != GameMode::Survival && player.activeInventory().heldDef().devTool == DevToolKind::Portal) {
@@ -4976,8 +5010,21 @@ int main() {
             static const uint16_t mp3Id = gItems.find("mp3_player");
             const bool inWorld = gState != GameState::MainMenu && here && here->world;
             const bool carried = inWorld && mp3Id && (player.inventory.count(mp3Id) > 0 || player.devInventory.count(mp3Id) > 0);
+            // the ATV you're on is a speaker you can choose (the Output menu); paired, the sound comes from it
+            music::gMusic.offerId = 0;
+            if (inWorld && player.riding)
+                if (const Atv* ra = here->sim.atvById(player.riding)) {
+                    music::gMusic.offerId = music::Player::ATV_BIT | ra->id;
+                    music::gMusic.offerPos = ra->pos;
+                    music::gMusic.offerName = "ATV speakers";
+                }
+            if (music::gMusic.pairedToAtv()) {
+                const Atv* pa = inWorld ? here->sim.atvById(music::gMusic.radio & ~music::Player::ATV_BIT) : nullptr;
+                if (pa) music::gMusic.radioPos = pa->pos + glm::vec3(0.0f, 4.0f, 0.0f);
+                else music::gMusic.unpair();                                   // (wrecked, called again, another world)
+            }
             radioCheckT -= frameTime;
-            if (music::gMusic.radio && inWorld && radioCheckT <= 0.0f) {
+            if (music::gMusic.radio && !music::gMusic.pairedToAtv() && inWorld && radioCheckT <= 0.0f) {
                 radioCheckT = 0.5f;
                 bool there = false;
                 here->structs->forEachInstance([&](const StructureInstance& si) {
@@ -4991,7 +5038,7 @@ int main() {
                 if (music::gMusic.load == music::Player::Load::Ready) music::gMusic.playChapter(mp3BookChapter);
                 mp3BookChapter = -1;
             }
-            gInput.setDpadTaken(gState == GameState::Playing && mp3View.open);
+            gInput.setDpadTaken(gState == GameState::Playing && (mp3View.open || player.riding));   // (riding: the D-pad's the music's)
         }
         sound::gAudio.setBus(sound::Bus::Ambience, gState == GameState::MainMenu ? 0.0f : gSettings.ambienceVolume);
         sound::gAudio.setMuffling(gSettings.soundWalls != 0);

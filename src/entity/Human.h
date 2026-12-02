@@ -73,8 +73,9 @@ struct HumanIntent {
     // LB / Space). Only read while riding
     float rideSteer = 0.0f, rideLean = 0.0f;
     bool  rideGas = false, rideHop = false;
+    bool  rideTrick = false;   // one-shot: the trick / emote button (L3 / Ctrl)
 
-    void clearOneShots() { jump = false; dodge = false; attackLight = false; attackHeavy = false; useItem = 0; special = nullptr; grapple = false; }
+    void clearOneShots() { rideTrick = false; jump = false; dodge = false; attackLight = false; attackHeavy = false; useItem = 0; special = nullptr; grapple = false; }
 };
 
 class Human : public Entity {
@@ -464,6 +465,7 @@ public:
     // A shove of 'speed' voxels/s on an average (70 kg) body;
     // heavier bodies are moved less, lighter ones more
     static constexpr float REFERENCE_MASS = 70.0f;
+    float rideSpeed = 0.0f;   // vox/s it's riding at (an ATV: its swings hit harder; game/CombatHits.h)
 
     void hit(glm::vec3 point, glm::vec3 impulse, bool visual = false) { hits.push_back({ point, impulse, visual }); }
 

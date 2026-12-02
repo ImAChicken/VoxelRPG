@@ -138,6 +138,7 @@ public:
         // reverse; back alone: brake), LB hops (held: load it). Keys: W
         // gas, S back (brake; with W: reverse), A / D steer, Space hops
         intent.rideSteer = 0.0f; intent.rideLean = 0.0f; intent.rideGas = false; intent.rideHop = false;
+        if (player.riding && gInput.isPressed(InputAction::Crouch)) intent.rideTrick = true;   // (kept until a tick uses it)
         if (player.riding) {
             const bool onPad = gInput.padConnected();
             const auto& pn = gInput.padNow();

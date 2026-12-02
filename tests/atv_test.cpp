@@ -1,17 +1,17 @@
 // Headless checks for the ATV (sim/Atv.h): it rests on its springs,
 // drives, steers, brakes, reverses, climbs a voxel hillside smoothly,
 // stops at a wall (hurt if fast), jumps a ramp and lands, hops, and a
-// landing on its back throws the rider. Run from anywhere.
+// landing on its back throws the rider. Then in the simulation: the
+// Spectral ATV spell calls one, riding it, fighting from the saddle,
+// running into someone, a wreck. Run from the repo root.
+#include "TestWorld.h"
 #include "sim/Atv.h"
 #include <cstdio>
 #include <string>
 #include <unordered_set>
 
-static int failures = 0;
-static void check(bool ok, const std::string& what) {
-    std::printf("  %s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
-    if (!ok) failures++;
-}
+using testworld::check;
+using testworld::failures;
 static std::string f1(float v) { char b[32]; std::snprintf(b, sizeof(b), "%.1f", v); return b; }
 
 // A little world: ground height by column, plus solid boxes
@@ -115,6 +115,38 @@ int main() {
         AtvInput slow; slow.gas = true;
         run(k, slow, 3.0f, s);
         check(k.pos.x > 60.0f, "  but a 2-voxel kerb it rides over (" + f1(k.pos.x) + ")");
+        // Eddie: "it does seem to get stuck on small bumps": 3 and 4 voxel steps,
+        // slow and fast, and a step met with the springs squashed (just landed)
+        for (int st : { 3, 4 }) for (float cap : { 25.0f, 90.0f }) {
+            Bench s; s.height = [st](int x, int) { return x >= 60 ? 40 + st : 40; };
+            Atv q; q.place({ 0, 44, 0 }, 0.0f);
+            run(q, {}, 0.5f, s);
+            float minSp = 1e9f; bool past = false;
+            Atv::World sw = s.world();
+            for (int i = 0; i < 420; i++) {
+                AtvInput g; g.gas = q.speed() < cap; q.step(g, 1.0f / 60.0f, sw);
+                if (q.pos.x > 30.0f && q.pos.x < 80.0f) minSp = std::min(minSp, q.speed());
+                past = past || q.pos.x > 90.0f;
+            }
+            check(past && minSp > cap * 0.4f && q.health > Atv::MAX_HEALTH - 10.0f,
+                  "  a " + std::to_string(st) + "-voxel step at " + f1(cap) + ": rolls up it (slowest " + f1(minSp) + ", health " + f1(q.health) + ")");
+        }
+        {
+            Bench s; s.height = [](int x, int) { return x >= 100 ? 44 : 40; };
+            Atv q; q.place({ 0, 60, 0 }, 0.0f); q.vel.x = 80.0f;   // dropping in at speed: lands squashed just before it
+            AtvInput g; g.gas = true; bool past = false; float minSp = 1e9f;
+            run(q, g, 3.0f, s, [&](Atv& x) { past = past || x.pos.x > 130.0f; if (x.pos.x > 70.0f && x.pos.x < 110.0f) minSp = std::min(minSp, x.speed()); });
+            check(past && minSp > 40.0f, "  landing just before a 4-voxel step: still over it (slowest " + f1(minSp) + ")");
+        }
+        {
+            // a stepped bank rising beside it (from the game: seed 42, it stopped dead here)
+            Bench s; s.height = [](int, int z) { const int H[] = { 40, 43, 45, 46, 47, 48, 51, 55 }; return z < 5 ? 40 : H[std::min(7, z - 5)]; };
+            Atv q; q.place({ 0, 44, 0 }, 0.0f);
+            AtvInput g; g.gas = true;
+            run(q, g, 3.0f, s);
+            Bench fl; Atv r; r.place({ 0, 44, 0 }, 0.0f); run(r, g, 3.0f, fl);
+            check(q.pos.x > r.pos.x * 0.9f && q.health > Atv::MAX_HEALTH - 1.0f, "  a bank rising just beside it: it drives on along it (" + f1(q.pos.x) + " vox; " + f1(r.pos.x) + " on the flat)");
+        }
     }
 
     std::printf("a ramp jump\n");
@@ -130,6 +162,68 @@ int main() {
             thrown = thrown || x.throwRider; });
         check(airT > 0.6f && landX > 110.0f, "off the end: airborne (" + f1(airT) + " s), lands well past it (x " + f1(landX) + ")");
         check(!thrown && a.grounded, "  lands on its wheels, rider on (health " + f1(a.health) + ")");
+    }
+
+    std::printf("tricks (the trick button)\n");
+    {
+        // the ramp jump again, the button pressed once in the air (early, then late)
+        auto jump = [](float pressAfter, int presses, int& score, int& tricks, bool& bailed, std::string& first) {
+            Bench b; b.height = [](int x, int) { return x >= 60 && x < 90 ? 40 + (x - 60) * 2 / 3 : 40; };
+            Atv a; a.place({ 0, 40, 0 }, 0.0f); a.rider = 7;
+            Atv::World w = b.world();
+            float air = 0.0f; int pressed = 0; score = 0; tricks = 0; bailed = false; first.clear();
+            for (int i = 0; i < 300; i++) {
+                AtvInput in; in.gas = true;
+                if (!a.grounded) air += 1.0f / 60.0f; else air = 0.0f;
+                if (!a.grounded && air >= pressAfter && pressed < presses && a.trick < 0) { in.trick = true; pressed++; }
+                a.step(in, 1.0f / 60.0f, w);
+                if (a.trickStarted >= 0 && first.empty()) { int n = 0; first = atvTricks(n)[a.trickStarted].name; }
+                a.trickStarted = -1;
+                if (a.landedScore > 0) { score = a.landedScore; tricks = a.landedTricks; a.landedScore = 0; }
+                if (a.bailed) { bailed = true; a.bailed = false; }
+            }
+        };
+        int sc = 0, tr = 0; bool bail = false; std::string name;
+        jump(0.15f, 1, sc, tr, bail, name);
+        check(sc > 0 && tr == 1 && !bail, "one early in the air: \"" + name + "\", landed, scored (+" + std::to_string(sc) + ")");
+        int sc2 = 0, tr2 = 0; bool bail2 = false; std::string n2;
+        jump(0.15f, 9, sc2, tr2, bail2, n2);
+        check((tr2 >= 2 && sc2 > sc) || bail2, "  again and again: more tricks, more points, or a bail (" + std::to_string(tr2) + ", +" + std::to_string(sc2) + ")");
+        int sc3 = 0, tr3 = 0; bool bail3 = false; std::string n3;
+        jump(0.0f, 99, sc3, tr3, bail3, n3);   // (pressing all the way down: the last one can't finish)
+        check(bail3 && sc3 == 0, "  still in a trick when it lands: a bail, nothing scored, the rider thrown");
+        Bench f; Atv g; g.place({ 0, 40, 0 }, 0.0f);
+        AtvInput gas; gas.gas = true;
+        run(g, gas, 1.5f, f);
+        AtvInput t = gas; t.trick = true;
+        run(g, t, 1.0f / 60.0f, f);
+        float up = 0;
+        run(g, gas, 0.5f, f, [&](Atv& x) { up = std::max(up, x.pitch); });
+        check(up > 0.12f && g.grounded && g.trick < 0, "on the ground, moving: a wheelie (nose up " + f1(up) + ")");
+        Atv e; e.place({ 0, 40, 0 }, 0.0f); run(e, {}, 1.0f, f);
+        AtvInput tt; tt.trick = true; run(e, tt, 1.0f / 60.0f, f);
+        check(e.emoteT > 0.0f && e.trick < 0, "standing still: an emote");
+    }
+
+    std::printf("steady in the air\n");
+    {
+        // off a ramp with one side higher (a twist at take-off): it comes down level
+        Bench b; b.height = [](int x, int z) { return x >= 60 && x < 90 ? 40 + (x - 60) * 2 / 3 + (z > 0 && x > 80 ? 2 : 0) : 40; };
+        Atv a; a.place({ 0, 40, 0 }, 0.0f); a.rider = 7;
+        AtvInput gas; gas.gas = true;
+        float worst = 0.0f, atLand = 0.0f; bool wasAir = false, thrown = false;
+        run(a, gas, 5.0f, b, [&](Atv& x) {
+            if (!x.grounded) { wasAir = true; worst = std::max(worst, std::fabs(x.roll)); }
+            else if (wasAir && atLand == 0.0f) atLand = std::fabs(x.roll) + 1e-4f;
+            thrown = thrown || x.throwRider; });
+        check(wasAir && worst < 0.5f && atLand < 0.25f && !thrown, "a twisted take-off: it hardly rolls (most " + f1(worst) + " rad), lands level (" + f1(atLand) + ")");
+        Atv s; s.place({ 0, 120, 0 }, 0.0f); s.rollVel = 4.0f;          // knocked spinning, high up
+        run(s, {}, 1.5f, b);
+        check(std::fabs(s.roll) < 0.2f, "  set spinning in the air, it steadies (roll " + f1(s.roll) + " after 1.5 s)");
+        Atv p; p.place({ 0, 120, 0 }, 0.0f);
+        AtvInput lean; lean.lean = 1.0f;
+        run(p, lean, 0.6f, b);
+        check(p.pitch < -0.6f, "  but leaning still tips it (pitch " + f1(p.pitch) + ")");
     }
 
     std::printf("the hop\n");
@@ -153,8 +247,8 @@ int main() {
 
     std::printf("a crash\n");
     {
-        Bench b; Atv a; a.place({ 0, 70, 0 }, 0.0f);
-        a.rider = 7; a.roll = 2.8f;                          // upside down, 30 up
+        Bench b; Atv a; a.place({ 0, 48, 0 }, 0.0f);
+        a.rider = 7; a.roll = 3.0f;                          // upside down, just up (no time to right itself)
         bool thrown = false;
         run(a, {}, 3.0f, b, [&](Atv& x) { thrown = thrown || x.throwRider; });
         check(thrown && a.health < Atv::MAX_HEALTH, "landing on its back: the rider's thrown, it's hurt (" + f1(a.health) + ")");
@@ -164,6 +258,81 @@ int main() {
         AtvInput gas; gas.gas = true;
         run(w, gas, 3.0f, c);
         check(w.wrecked() && w.throwRider, "out of health: wrecked, the rider off");
+    }
+
+    std::printf("in the simulation (sim/Simulation.h)\n");
+    if (!testworld::loadData()) { std::printf("  (run from the repo root for these)\n"); failures++; }
+    else {
+        testworld::World w;
+        Player& p = w.player({ 100.0f, (float)testworld::GROUND, 256.0f });
+        p.facing = glm::vec3(1, 0, 0);
+        const uint16_t BOOK = gItems.find("book_spectral_atv"), SWORD = gItems.find("iron_sword");
+        check(BOOK && gItems.get(BOOK).spell == "spectral_atv" && gSpells.find("spectral_atv"), "the Spectral ATV spellbook casts spectral_atv");
+        p.inventory.add(BOOK, 1);
+        w.run(0.5f);
+        auto cast = [&]() { HumanIntent in; in.useItem = BOOK; w.sim.setIntent(p.uuid, in); w.sim.step(testworld::DT); w.sim.setIntent(p.uuid, HumanIntent()); w.run(1.5f); };
+        cast();
+        Atv* a = w.sim.atvOf(p.uuid);
+        check(a && a->health == Atv::MAX_HEALTH && a->pos.x > p.position.x + 6.0f, "cast: your ATV appears ahead of you, at full health");
+        bool summoned = false;
+        for (const SimEvent& e : w.sim.takeEvents()) summoned = summoned || e.kind == SimEvent::Kind::AtvSummoned;
+        check(summoned, "  (an event for the ghost light)");
+        if (a) {
+            const uint32_t first = a->id;
+            check(!w.sim.mountAtv(p, a->id + 99) && w.sim.mountAtv(p, a->id) && p.riding == a->id && a->rider == p.uuid, "on it (Interact by the seat)");
+            HumanIntent go; go.rideGas = true;
+            const float x0 = a->pos.x;
+            for (int i = 0; i < 120; i++) { w.sim.setIntent(p.uuid, go); w.sim.step(testworld::DT); }
+            check(a->pos.x > x0 + 60.0f && glm::length(p.position - (a->seat() - glm::vec3(0, Simulation::SEAT_SINK, 0))) < 0.01f,
+                  "gas: it goes (" + f1(a->pos.x - x0) + " vox in 2 s), the rider on the seat");
+            // fighting from the saddle: a bandit to the right
+            p.inventory.add(SWORD, 1);
+            p.inventory.equipFrom(p.inventory.find(SWORD), EquipSlot::Weapon1);
+            p.combatStance = true;
+            for (int i = 0; i < 60; i++) { HumanIntent stop; stop.rideLean = -1.0f; w.sim.setIntent(p.uuid, stop); w.sim.step(testworld::DT); }
+            Npc* b = w.sim.npcs().spawn("bandit", a->pos + a->right() * 9.0f - glm::vec3(0, Atv::WHEEL_R + 1.5f, 0), -a->right());
+            w.sim.takeEvents();
+            bool swung = false, hitB = false;
+            for (int i = 0; i < 60; i++) {
+                HumanIntent sw; sw.rideSteer = 1.0f; sw.attackLight = i == 0;
+                w.sim.setIntent(p.uuid, sw); w.sim.step(testworld::DT);
+                swung = swung || p.attack.active();
+                for (const SimEvent& e : w.sim.takeEvents()) if (e.kind == SimEvent::Kind::Hit && e.a == p.uuid && b && e.b == b->uuid) hitB = true;
+            }
+            check(swung && p.rideSide == 1, "RB in the saddle, steering right: a swing to the right");
+            check(hitB, "  it hits the bandit beside you");
+            // running into someone
+            Npc* c = w.sim.npcs().spawn("bandit", a->pos + a->forward() * 60.0f - glm::vec3(0, Atv::WHEEL_R + 1.5f, 0), -a->forward());
+            const float hp0 = c ? c->health : 0.0f;
+            bool rammed = false;
+            for (int i = 0; i < 150 && !rammed; i++) {
+                HumanIntent g; g.rideGas = true; w.sim.setIntent(p.uuid, g); w.sim.step(testworld::DT);
+                for (const SimEvent& e : w.sim.takeEvents()) if (e.kind == SimEvent::Kind::Hit && c && e.b == c->uuid) rammed = true;
+            }
+            check(rammed && c && c->health < hp0, "riding into a bandit at speed hurts it (" + f1(hp0 - (c ? c->health : 0.0f)) + ")");
+            // called again: the old one goes, a new one comes, at full health
+            a->health = 40.0f;
+            w.sim.dismountAtv(p);
+            p.position = { 100.0f, (float)testworld::GROUND, 256.0f }; p.facing = glm::vec3(1, 0, 0);   // (back where there's room)
+            w.run(0.5f);
+            cast();
+            Atv* n = w.sim.atvOf(p.uuid);
+            int count = 0; for (const auto& v : w.sim.atvs()) count += v->owner == p.uuid;
+            check(n && n->id != first && n->health == Atv::MAX_HEALTH && count == 1, "cast again: a new one at full health, the old one gone");
+            // a wreck: the rider comes off
+            if (n) p.position = n->seat() - glm::vec3(0, Simulation::SEAT_SINK, 0);
+            if (n && w.sim.mountAtv(p, n->id)) {
+                n->health = 1.0f;
+                n->heading = n->prevHeading = 0.0f;                  // (facing +x, at the wall)
+                w.wall((int)n->pos.x + 90, (int)n->pos.x + 92, (int)n->pos.z - 20, (int)n->pos.z + 20, 20);
+                bool wrecked = false;
+                for (int i = 0; i < 240 && !wrecked; i++) {
+                    HumanIntent g; g.rideGas = true; w.sim.setIntent(p.uuid, g); w.sim.step(testworld::DT);
+                    for (const SimEvent& e : w.sim.takeEvents()) wrecked = wrecked || e.kind == SimEvent::Kind::AtvWrecked;
+                }
+                check(wrecked && !w.sim.atvOf(p.uuid) && p.riding == 0, "out of health: wrecked, gone, you're off it");
+            }
+        }
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");
