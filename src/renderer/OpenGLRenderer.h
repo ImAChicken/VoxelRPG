@@ -2,6 +2,7 @@
 #include "IRenderer.h"
 #include <glad/glad.h>
 #include "render/UniformCache.h"
+#include "render/GrassField.h"
 #include <unordered_map>
 #include <glm/gtc/matrix_transform.hpp>
 #include <GLFW/glfw3.h>
@@ -63,6 +64,10 @@ public:
         if (!depthShader.load("shaders/chunk.vert", "shaders/shadow.frag"))
             std::cerr << "OpenGLRenderer: shadow depth shader failed (the solid cubes cast with the world's own)\n";
         else dLocOrigin = uniformLoc(depthShader.id, "uChunkOrigin");
+        // grass blades round the camera (render/GrassField.h)
+        if (!grassShader.load("shaders/grass.vert", "shaders/grass.frag"))
+            std::cerr << "OpenGLRenderer: grass shader failed (no grass blades)\n";
+        glGenVertexArrays(1, &grassVao);
         if (!crownShader.load("shaders/crown.vert", "shaders/crown.frag"))
             std::cerr << "OpenGLRenderer: crown shader failed (no blobs under the leaf cards)\n";
         else {
@@ -663,6 +668,48 @@ public:
         }
         return true;
     }
+    // ── Grass blades round the camera (render/GrassField.h; Settings > Grass) ──
+    // One draw: an instance a blade, made on the card from the field's map.
+    // 'tint': the grass block's colour (its top tile's average)
+    glm::vec3 viewPosition() const { return cameraPos; }      // (where this frame is drawn from)
+    void drawGrass(GrassField& field, int style, glm::vec3 tint) {
+        if (style <= 0 || !grassShader.id) return;
+        if (!grassTex) {
+            glGenTextures(1, &grassTex);
+            glBindTexture(GL_TEXTURE_2D, grassTex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, GrassField::N, GrassField::N, 0, GL_RGBA, GL_FLOAT, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            field.dirty = true;
+        }
+        if (field.dirty) {
+            glBindTexture(GL_TEXTURE_2D, grassTex);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GrassField::N, GrassField::N, GL_RGBA, GL_FLOAT, field.cols.data());
+            glBindTexture(GL_TEXTURE_2D, 0);
+            field.dirty = false;
+        }
+        const int reach = style == 2 ? 46 : 32, per = style == 2 ? 8 : 4;
+        const GLuint p = grassShader.id;
+        grassShader.use();
+        frameUniforms(p);
+        glActiveTexture(GL_TEXTURE14); glBindTexture(GL_TEXTURE_2D, grassTex); glActiveTexture(GL_TEXTURE0);
+        glUniform1i(uniformLoc(p, "uGrassMap"), 14);
+        glUniform1i(uniformLoc(p, "uGrassN"), GrassField::N);
+        glUniform2i(uniformLoc(p, "uGrassCentre"), field.centre.x, field.centre.y);
+        glUniform1i(uniformLoc(p, "uGrassReach"), reach);
+        glUniform1i(uniformLoc(p, "uGrassPer"), per);
+        glUniform1f(uniformLoc(p, "uGrassHeight"), style == 2 ? 1.0f : 0.8f);
+        glUniform3f(uniformLoc(p, "uGrassTint"), tint.x, tint.y, tint.z);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_CULL_FACE);
+        glBindVertexArray(grassVao);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 5, (reach * 2) * (reach * 2) * per);
+        glBindVertexArray(0);
+        glEnable(GL_CULL_FACE);
+        shader.use();
+    }
+
     void beginWater() {
         shader.use();
         frameUniforms(shader.id);                 // (this frame's camera again: a portal's view may have changed them)
@@ -1004,6 +1051,9 @@ private:
     Shader      cardShader;                   // leaf cards (render/LeafCards.h)
     GLint       cLocOrigin = -1, cLocProjection = -1;
     Shader      crownShader;                  // the crowns' soft middles (render/CrownMesher.h)
+    Shader      grassShader;                  // grass blades round the camera (render/GrassField.h)
+    GLuint      grassVao = 0;                 // (empty: the blades come from their numbers)
+    GLuint      grassTex = 0;                 // the field's map (RGBA32F: top, flags, its world x, z)
     Shader      depthShader;                  // the sun's maps, solid cubes: chunk.vert + shaders/shadow.frag (depth only)
     GLint       dLocOrigin = -1;
     GLint       kLocOrigin = -1, kLocProjection = -1;

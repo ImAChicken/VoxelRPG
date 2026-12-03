@@ -69,6 +69,7 @@ struct GameSettings {
     int drawOrder     = 1;   // the world pass: 0 section by section (each switching programs four or five times), 1 by kind (each program once)
     int crownDetail   = 1;   // the crowns' blobs: 0 fine (on every voxel), 1 coarse (every other voxel: a quarter of the triangles)
     int farTrees      = 0;   // trees past the cards' reach: 0 their leaf blocks, 1 the crowns' blobs (solid, cheaper; a thin crown has none)
+    int grassStyle    = 1;   // grass blades over grass blocks near the camera: 0 off, 1 short (32 voxels round), 2 full (48 round, denser): render/GrassField.h
     int leafStyle     = 2;   // leaves: 0 plain cubes, 1 soft (bigger leaf pictures, rounded light, swaying), 2 cards (a green cloud of leaf clusters: render/LeafCards.h)
     int glowStyle     = 1;   // after the scene: 0 off, 1 bloom on bright things and soft highlights (render/PostFx.h)
     int skyStyle      = 1;   // the sky: 0 a gradient, 1 painted (Kenney's skyboxes, art/skyboxes; render/SkyBox.h)
@@ -117,7 +118,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 0; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 0; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -146,6 +147,7 @@ struct GameSettings {
         skyStyle      = std::clamp(skyStyle, 0, 1);
         glowStyle     = std::clamp(glowStyle, 0, 1);
         leafStyle     = std::clamp(leafStyle, 0, 2);
+        grassStyle    = std::clamp(grassStyle, 0, 2);
         shadowStyle   = std::clamp(shadowStyle, 0, 2);
         graphics      = std::clamp(graphics, 0, 3);
         shadowFar     = std::clamp(shadowFar, 0, 1);
@@ -190,7 +192,7 @@ struct GameSettings {
         f(crownDetail,   1, 1, 0);  f(farTrees,      1, 0, 0);
         f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);
         f(glowStyle,     0, 1, 1);  f(aoStyle,       0, 1, 1);  f(cloudShadows, 0, 0, 1);
-        f(skyFarView,    1, 2, 2);  f(particles,     1, 2, 2);
+        f(skyFarView,    1, 2, 2);  f(particles,     1, 2, 2);  f(grassStyle,  0, 1, 2);
     }
     void applyGraphics(int p) {
         if (p < 0 || p > 2) return;
@@ -227,6 +229,7 @@ struct GameSettings {
             skyStyle      = (int)t["world"]["sky"].value_or((int64_t)skyStyle);
             glowStyle     = (int)t["world"]["glow"].value_or((int64_t)glowStyle);
             leafStyle     = (int)t["world"]["leaves"].value_or((int64_t)leafStyle);
+            grassStyle    = (int)t["world"]["grass"].value_or((int64_t)grassStyle);
             shadowStyle   = (int)t["world"]["shadows"].value_or((int64_t)shadowStyle);
             graphics      = (int)t["world"]["graphics"].value_or((int64_t)3);   // (a file from before presets: its rows as they are)
             shadowFar     = (int)t["world"]["shadow_far"].value_or((int64_t)shadowFar);
@@ -305,6 +308,7 @@ struct GameSettings {
           << "occlusion = " << aoStyle << "   # ambient occlusion on the smooth ground: 0 off, 1 on\n"
           << "sky    = " << skyStyle << "   # 0 a gradient, 1 painted (Kenney's skyboxes)\n"
           << "glow   = " << glowStyle << "   # 0 off, 1 bloom on bright things and soft highlights\n"
+          << "grass = " << grassStyle << "   # grass blades near the camera: 0 off, 1 short, 2 full\n"
           << "leaves = " << leafStyle << "   # 0 plain cubes, 1 soft: bigger, rounded light, swaying, 2 cards: a green cloud of leaf clusters\n"
           << "shadows = " << shadowStyle << "   # sun shadows: 0 off, 1 low, 2 high\n"
           << "graphics = " << graphics << "   # 0 CPU (low), 1 recommended (baked light, every other effect), 2 real-time light (the sun's shadows drawn every frame), 3 custom: the rows here\n"

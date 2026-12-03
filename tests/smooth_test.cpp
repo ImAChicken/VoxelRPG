@@ -10,6 +10,7 @@
 #include "world/GroundCache.h"
 #include "world/LightBake.h"
 #include "render/SkyState.h"
+#include "render/GrassField.h"
 #include <chrono>
 #include <cstdio>
 #include <functional>
@@ -788,6 +789,40 @@ int main() {
         check(!g.matchesGraphics(1), "a row changed by hand no longer matches the preset (the screen calls it Custom)");
         GameSettings r; r.applyGraphics(2); r.resetToDefaults();
         check(r.graphics == 1 && r.matchesGraphics(1), "reset to defaults: Recommended again");
+    }
+
+    std::printf("grass blades (Settings > Grass; render/GrassField.h)\n");
+    {
+        GameSettings g;
+        g.applyGraphics(0); const int cpu = g.grassStyle;
+        g.applyGraphics(1); const int rec = g.grassStyle;
+        g.applyGraphics(2); const int rt = g.grassStyle;
+        check(cpu == 0 && rec == 1 && rt == 2, "presets: CPU (low) none, Recommended short, Real-time light full");
+        // a field over grass at y 40 (top 41), with a flower at x 3, leaves over x 5, water at x 7, a path at x 9
+        auto kind = [](int x, int y, int z) -> int {
+            (void)z;
+            if (x == 5 && y >= 50 && y < 54) return 5;
+            if (x == 7 && y <= 40) return y == 40 ? 3 : 2;
+            if (y < 40) return 2;
+            if (y == 40) return x == 9 ? 2 : 1;
+            if (x == 3 && y == 41) return 4;
+            return 0;
+        };
+        auto field = std::make_unique<GrassField>();
+        field->update(glm::vec3(0.5f, 44.0f, 0.5f), kind);
+        auto col = [&](int x) { return field->at(x, 0); };
+        check(col(0).top == 41.0f && col(0).flags == 1.0f, "grass with air over it: blades, rooted on the block's top");
+        check(col(3).flags == 0.0f, "  none under a placed plant (a flower, tall grass)");
+        check(col(5).flags == 3.0f && col(5).top == 41.0f, "  shaded under leaves");
+        check(col(7).flags == 0.0f, "  none under water");
+        check(col(9).flags == 0.0f && col(9).top == 41.0f, "  none on a path (its height kept, for the blades beside it)");
+        // moving a voxel east reads only the new column's row of the square (plus the rows refreshed each frame)
+        int reads = 0;
+        auto counting = [&](int x, int y, int z) { reads++; return kind(x, y, z); };
+        field->update(glm::vec3(1.5f, 44.0f, 0.5f), counting);
+        const int perColumn = GrassField::SCAN_UP + 1;          // (scanned down from SCAN_UP above to the grass)
+        check(reads <= (GrassField::N + GrassField::REFRESH_ROWS * GrassField::N) * (perColumn + 4) && reads > 0,
+              "  stepping a voxel reads only the columns coming in, and a few rows (" + std::to_string(reads) + " voxels)");
     }
 
     std::printf("edits remesh what they can reach\n");

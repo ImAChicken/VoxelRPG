@@ -257,7 +257,7 @@ void main() {
             // longer it's carried, into streaks along the step; so two copies, each carried
             // for FP seconds and then started again, half a period apart, crossfaded (the one
             // starting again unseen). Still water: one copy
-            const float FP = 5.0;
+            const float FP = 8.0;
             float fp0 = fract(uTime / FP), fp1 = fract(uTime / FP + 0.5);
             float fw = run2 > 0.001 ? abs(2.0 * fp0 - 1.0) : 0.0;          // (the second copy's share)
             vec2 wpA = vWorld.xz - fl * fp0 * FP * 9.0, wpB = vWorld.xz - fl * fp1 * FP * 9.0 + vec2(13.7, 7.1);
@@ -305,22 +305,41 @@ void main() {
                 // Faded to the colour it averages to where it's too fine to draw
                 vec2 cpOff = viewDir.xz / max(-viewDir.y, 0.2) * h * 0.02 + wob * 0.6;
                 vec2 cp = wpA / 7.0 + cpOff, cpB = wpB / 7.0 + cpOff;
-                float ca = length(fwidth(cp));
-                float fine = 1.0 - smoothstep(0.06, 0.2, ca);                // (1 near .. 0 where a blob is a few pixels)
+                float ca = length(fwidth(cp));                              // (cells a pixel)
+                // kept out to where a cell is a few pixels across (Eddie, 2026-12-03: "the
+                // voronoi fades at a very close distance"); its lines at least most of a
+                // pixel wide on the way, so they thin out evenly instead of breaking up
+                float fine = 1.0 - smoothstep(0.2, 0.55, ca);
                 float gap = 0.015 + 0.02 * clamp(0.6 * run2 + 0.5 * near * near, 0.0, 1.0);
-                // (the two copies' distances mixed, then cut: one crisp web changing shape)
-                float web = wvBlobs(cp, uTime, gap);
-                if (fw > 0.0) web = mix(web, wvBlobs(cpB, uTime, gap), fw);
-                openFoam = (1.0 - smoothstep(-ca, ca, web)) * fine;
-                float web2 = wvBlobs(cp * 1.35 + vec2(31.3, 17.1) - wob.yx, uTime * 1.3, 0.03);
-                if (fw > 0.0) web2 = mix(web2, wvBlobs(cpB * 1.35 + vec2(31.3, 17.1) - wob.yx, uTime * 1.3, 0.03), fw);
-                tone = (1.0 - smoothstep(-ca, ca, web2)) * fine;
-                openFoam = mix(openFoam, 0.12, 1.0 - fine) * step(0.02, crest + 0.3);   // (far: a pale wash; the troughs pull it under)
+                float gapE = gap + ca * 0.3;
+                // (each copy cut crisp, then the two crossfaded: mixing their distances
+                // instead kept only where both copies' lines crossed, the web in pieces)
+                float web = wvBlobs(cp, uTime, gapE);
+                float wa = max(fwidth(web) * 0.7, 1e-4);                     // (a true distance: its edge a pixel wide)
+                openFoam = 1.0 - smoothstep(-wa, wa, web);
+                vec2 cq = cp * 1.35 + vec2(31.3, 17.1) - wob.yx;
+                float web2 = wvBlobs(cq, uTime * 1.3, 0.03 + ca * 0.4);
+                float wa2 = max(fwidth(web2) * 0.7, 1e-4);
+                tone = 1.0 - smoothstep(-wa2, wa2, web2);
+                if (fw > 0.0) {
+                    float webB = wvBlobs(cpB, uTime, gapE);
+                    openFoam = mix(openFoam, 1.0 - smoothstep(-wa, wa, webB), fw);
+                    float web2B = wvBlobs(cpB * 1.35 + vec2(31.3, 17.1) - wob.yx, uTime * 1.3, 0.03 + ca * 0.4);
+                    tone = mix(tone, 1.0 - smoothstep(-wa2, wa2, web2B), fw);
+                }
+                openFoam *= fine; tone *= fine;
+                // far: what the web averages to (its lines' share of the surface), a pale wash
+                float wash = clamp(4.0 * gapE, 0.0, 0.3);
+                openFoam = mix(openFoam, wash, 1.0 - fine) * step(0.02, crest + 0.3);
             }
             body = mix(body, body * vec3(0.78, 0.88, 0.98), tone);
             // fine ripples for the light (a sum of noise octaves)
-            vec2 rs = wvRippleSlope((uWaterLook == 2 ? wp : mix(wpA, wpB, step(0.5, fw))) * 1.3, uTime);
-            n = normalize(n + vec3(-rs.x, 0.0, -rs.y) * 0.25);
+            vec2 rp = (uWaterLook == 2 ? wp : mix(wpA, wpB, step(0.5, fw))) * 1.3;
+            vec2 rs = wvRippleSlope(rp, uTime);
+            // the ripples (and the glints off them) only where they're bigger than a pixel or
+            // two: far off they only sparkle (Eddie: "specular effects are very visible from far away")
+            float rf = 1.0 - smoothstep(0.25, 0.8, length(fwidth(rp)));
+            n = normalize(n + vec3(-rs.x, 0.0, -rs.y) * 0.25 * rf);
             r = reflect(viewDir, n); r.y = abs(r.y);
             spec = pow(max(dot(r, uSunDir), 0.0), 180.0) * 2.5 * sunVisW * sky * (1.0 - uNight);
             // the shore's line: a crisp white band where the water thins to the
@@ -350,7 +369,7 @@ void main() {
                 shoreFoam = max(max(band, ring), touch);
             }
             // a crisp glint: the highlight cut to a few bright flecks
-            float glint = smoothstep(0.55, 0.6, spec / 2.5) * 1.8;
+            float glint = smoothstep(0.55, 0.6, spec / 2.5) * 1.8 * rf;
             vec3 white = vec3(0.92, 0.96, 1.0) * (lit * 0.6 + uSkyLight * 0.35 * (1.0 - uNight) + 0.05);
             float rw = clamp(fres + dot(skyRefl, vec3(0.333)) * 0.35 * (1.0 - facingV), 0.0, 1.0);   // (bright sky in it wins)
             if (uWaterLook == 1) rw *= 0.45;                                // (the web's look: flat colour first, a little sky)

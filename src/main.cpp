@@ -2730,6 +2730,37 @@ int main() {
         // where it would go — green if it can be placed, red
         // if not — plus its anchor voxel
         gpuTimers.mark("effects");
+        // Grass blades round the camera, over grass blocks (render/GrassField.h;
+        // Settings > Grass): the field's map follows the camera a column at a time
+        if (gSettings.grassStyle > 0 && blockTable && here->world) {
+            static const ChunkManager* grassWorld = nullptr;
+            if (grassWorld != here->world.get()) { gGrass.reset(); grassWorld = here->world.get(); }
+            static const uint16_t grassId = gRegistry.getIDByName("grass");
+            // plant blocks that are grass themselves (tall grass, tufts): no blades
+            // under them; flowers and the rest: blades round them as anywhere
+            static const std::vector<bool> grassPlant = [] {
+                std::vector<bool> v(gRegistry.size(), false);
+                for (size_t i = 0; i < v.size(); i++) v[i] = gRegistry.get((uint16_t)i).name.find("grass") != std::string::npos;
+                return v;
+            }();
+            const BlockRenderTable& T = *blockTable;
+            const ChunkManager* gw = here->world.get();
+            auto kindAt = [&](int x, int y, int z) -> int {
+                const uint16_t id = gw->typeAtVoxel(x, y, z);
+                if (id == BLOCK_AIR) return 0;
+                if (id == BLOCK_WATER) return 3;
+                const BlockRenderInfo& b = T.get(id);
+                if (b.card >= 0) return 5;                 // leaves (with cards): shade under them
+                if (b.sprite) return id < grassPlant.size() && grassPlant[id] ? 4 : 0;   // placed grass: no blades under it
+                if (!b.opaque) return 0;
+                return id == grassId ? 1 : 2;
+            };
+            gGrass.update(glr->viewPosition(), kindAt);         // (the eye the frame is drawn from)
+            const BlockRenderInfo& gi = T.get(grassId);
+            const glm::u8vec3 gc = glr->tileAverage(gi.tileX[FACE_TOP], gi.tileY[FACE_TOP]);
+            glr->drawGrass(gGrass, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
+        }
+        gpuTimers.mark("grass");
         // The water's top with waves, after everything solid, far sections first
         // (Settings > Water: Waves; Mesher.h emitWaterTop, OpenGLRenderer::beginWater)
         {
@@ -3180,6 +3211,10 @@ int main() {
             int g = 0; ls >> g; gSettings.farTrees = std::clamp(g, 0, 1);
         } else if (w == "cardreach") {             // cardreach 0|1|2: Settings > Card reach
             int g = 2; ls >> g; gSettings.cardReach = std::clamp(g, 0, 2);
+        } else if (w == "grass") {                 // grass 0|1|2: Settings > Grass (off, short, full), for comparing shots
+            int g = 1; ls >> g; gSettings.grassStyle = std::clamp(g, 0, 2);
+        } else if (w == "graphics") {              // graphics 0|1|2: the preset (CPU (low), Recommended, Real-time light)
+            int g = 1; ls >> g; gSettings.applyGraphics(std::clamp(g, 0, 2));
         } else if (w == "water") {                 // water 0|1|2: Settings > Water (plain, moving, waves), for comparing shots
             int g = 2; ls >> g; gSettings.waterStyle = std::clamp(g, 0, 2);
         } else if (w == "plantslope") {            // plantslope 0|1: Settings > Plants on slopes, for comparing shots

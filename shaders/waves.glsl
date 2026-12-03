@@ -67,34 +67,46 @@ float wvBlots(vec2 p, float grow, float aa) {
 }
 // The water's web (Eddie's Wind Waker reference, 2026-12-02: its foam is the thin
 // gaps between packed blobs; our own way of making them, no code or layout of
-// its): a jittered grid of points drifting in small circles; each point's blob
-// three overlapping circles round it, cut back near the line half way to the
-// next point (rounded where the circles meet the cut) and the whole warped a
-// little so the cuts bend. Returns how far inside a blob (in cells, > 0), < 0 in
-// the gaps between them: the web. 'gap' widens the gaps
+// its): a jittered grid of points drifting in small circles, the plane split
+// into each point's cell (the points nearest it), and the distance to the
+// cell's border taken as a smooth minimum over the borders with all its
+// neighbours, so the cells' corners come out rounded and the lines meet in
+// small pools; the whole warped a little so the borders bend. Returns how far
+// inside a cell (in cells, > 0), < 0 in the gaps between them: the web. 'gap'
+// widens the gaps. (Claude, 2026-12-03: the true border distance, so every line
+// runs on unbroken, the same width all along; before, each cell's own blob of
+// circles cut against an approximate half-way line left lines that thinned,
+// blurred and broke off)
 vec2 wvHash2(vec2 p) { return vec2(wvHash(p), wvHash(p + vec2(41.3, 17.9))); }
+vec2 wvPoint(vec2 g, float t) {
+    float a = 6.2832 * wvHash(g);
+    return g + 0.5 + 0.32 * vec2(sin(t * 0.5 + a), cos(t * 0.4 + a * 1.7));
+}
 float wvBlobs(vec2 p, float t, float gap) {
     p += (vec2(wvNoise(p * 1.7), wvNoise(p * 1.7 + vec2(5.0, 0.0))) - 0.5) * 0.44;
     vec2 c = floor(p);
-    float f1 = 9.0, f2 = 9.0, own = -9.0;
+    // the nearest point
+    vec2 mr = vec2(0.0), mg = c;
+    float md = 99.0;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
         vec2 g = c + vec2(i, j);
-        float a = 6.2832 * wvHash(g);
-        vec2 o = g + 0.5 + 0.32 * vec2(sin(t * 0.5 + a), cos(t * 0.4 + a * 1.7));
-        float d = length(p - o);
-        float cov = -9.0;
-        for (int k = 0; k < 3; k++) {
-            float kk = float(k);
-            vec2 h = wvHash2(g + kk * 7.31 + 3.7);
-            vec2 q = o + 0.28 * h.x * vec2(cos(6.2832 * h.y), sin(6.2832 * h.y));
-            float r = 0.42 + 0.22 * wvHash(g * 1.31 + kk * 2.9 + 11.0);
-            cov = max(cov, r - length(p - q));
-        }
-        if (d < f1) { f2 = f1; f1 = d; own = cov; } else f2 = min(f2, d);
+        vec2 r = wvPoint(g, t) - p;
+        float d = dot(r, r);
+        if (d < md) { md = d; mr = r; mg = g; }
     }
-    float cut = (f2 - f1) * 0.5 - gap, k = 0.08;
-    float hh = clamp(0.5 + 0.5 * (cut - own) / k, 0.0, 1.0);
-    return mix(cut, own, hh) - k * hh * (1.0 - hh);            // (a smooth min of the two)
+    // the distance to its borders with every neighbour, smoothly the least
+    const float K = 0.06;
+    float s = 0.0;
+    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+        if (i == 0 && j == 0) continue;
+        vec2 r = wvPoint(mg + vec2(i, j), t) - p;
+        vec2 dr = r - mr;
+        float l = length(dr);
+        if (l < 1e-4) continue;
+        float b = dot(0.5 * (mr + r), dr / l);
+        s += exp(-b / K);
+    }
+    return -K * log(max(s, 1e-30)) - gap;
 }
 // Fine ripples: a sum of value-noise octaves, sharpened (the peaks narrow,
 // the troughs wide), for the light's glints; its slope by differences

@@ -256,6 +256,8 @@ public:
             f1("uFogDensity", fl.fogDensity); f1("uSeamStart", fl.seamStart); f1("uSeamEnd", fl.seamEnd);
             f1("uSeamHaze", fl.seamHaze); f1("uNight", fl.sky.night);
             v3("uLightDir", fl.sky.lightDir());
+            // far water as the near water's toon look averages to (Settings > Water: Waves, Water look: Toon)
+            glUniform1i(glGetUniformLocation(p, "uWaterToon"), gSettings.waterStyle == 2 && gSettings.waterLook >= 1 ? 1 : 0);
             terrainlight::bindFrame(p);
         }
         glActiveTexture(GL_TEXTURE1);
@@ -467,6 +469,7 @@ private:
         std::vector<float>       h((size_t)G * G);
         std::vector<glm::u8vec3> col((size_t)G * G);
         std::vector<uint8_t>     glow((size_t)G * G, 0);
+        std::vector<uint8_t>     wet((size_t)G * G, 0);        // water's top (not lava): drawn as the near water's toon look averages to (shaders/far.frag)
         std::vector<uint8_t>     forest((size_t)G * G, 0);     // how much forest (0..120): the canopy sways in the wind (shaders/far.vert)
         std::shared_ptr<const Summaries> sums;
         {
@@ -505,6 +508,7 @@ private:
                 y = (float)c.waterLevel;
                 glm::u8vec3 w = c.fluid == BLOCK_LAVA ? lava : water;
                 rgb = glm::vec3(w);
+                if (c.fluid != BLOCK_LAVA) wet[(size_t)j * G + i] = 1;
             } else {
                 y = (float)c.ground;
                 rgb = glm::vec3(colorOf(c.top));
@@ -557,8 +561,9 @@ private:
             out.verts.push_back({ (float)(x0 + i * step), y, (float)(z0 + j * step),
                                   (uint8_t)std::min(255.0f, c.r), (uint8_t)std::min(255.0f, c.g),
                                   (uint8_t)std::min(255.0f, c.b),
-                                  // alpha: 0 glowing (lava), else 255 less the forest's cover (0..120)
-                                  (uint8_t)(glow[(size_t)(j + 1) * G + (i + 1)] ? 0 : 255 - forest[(size_t)(j + 1) * G + (i + 1)]) });
+                                  // alpha: 0 glowing (lava), 64 water, else 255 less the forest's cover (0..120)
+                                  (uint8_t)(glow[(size_t)(j + 1) * G + (i + 1)] ? 0 : wet[(size_t)(j + 1) * G + (i + 1)] ? 64
+                                            : 255 - forest[(size_t)(j + 1) * G + (i + 1)]) });
             out.minY = std::min(out.minY, y);
             out.maxY = std::max(out.maxY, y);
         }

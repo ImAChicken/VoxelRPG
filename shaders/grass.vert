@@ -1,0 +1,106 @@
+#version 330 core
+// Grass blades round the camera (render/GrassField.h; Settings > Grass).
+// No vertices kept anywhere: each instance is a blade, made here from its
+// number. The instance picks a voxel column in the square round the camera
+// and a blade in it; the map says where the grass block's top is and
+// whether blades grow there. A blade is 5 points (a strip: two at the root,
+// two halfway, the tip), tapering, leaning its own way and with the wind.
+// Near, every blade a voxel has; further, fewer; past the reach, none.
+
+uniform mat4  uView, uProjection;
+uniform vec3  uCamPos;
+uniform float uTime;
+uniform vec3  uWind;              // way x, z, strength (render/Wind.h)
+uniform sampler2D uGrassMap;      // per column: top, flags (1 blades, 2 under leaves), its world x, z
+uniform int   uGrassN;
+uniform ivec2 uGrassCentre;
+uniform int   uGrassReach;        // voxels round the camera
+uniform int   uGrassPer;          // blades a voxel, near
+uniform float uGrassHeight;       // their height, at most (voxels)
+
+out vec3  vWorld;
+out vec3  vNormal;
+out float vT;                     // 0 the root .. 1 the tip
+out float vShade;                 // 1 open, lower under leaves
+out float vDist;
+out float vTone;                  // which green (noise)
+out float vPush;                  // how far the wind has it over
+
+float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
+}
+vec4 colAt(ivec2 w) {
+    vec4 c = texelFetch(uGrassMap, ivec2(((w.x % uGrassN) + uGrassN) % uGrassN, ((w.y % uGrassN) + uGrassN) % uGrassN), 0);
+    return (c.z == float(w.x) && c.w == float(w.y)) ? c : vec4(0.0);
+}
+
+void nothing() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vWorld = vec3(0.0); vNormal = vec3(0, 1, 0); vT = 0.0; vShade = 0.0; vDist = 0.0; vTone = 0.0; vPush = 0.0; }
+
+void main() {
+    int side = uGrassReach * 2;
+    int cell = gl_InstanceID / uGrassPer, k = gl_InstanceID % uGrassPer;
+    ivec2 rel = ivec2(cell % side, cell / side) - uGrassReach;
+    ivec2 w = uGrassCentre + rel;
+    // fewer with distance: all of them in the near third, none at the reach
+    float d = length(vec2(w) + 0.5 - uCamPos.xz);
+    float keep = float(uGrassPer) * (1.0 - smoothstep(float(uGrassReach) * 0.35, float(uGrassReach) * 0.97, d));
+    if (float(k) >= keep) { nothing(); return; }
+    vec4 c = colAt(w);
+    if (mod(c.y, 2.0) < 0.5) { nothing(); return; }
+    // where in the voxel, and the ground there: the column tops round it,
+    // blended (the drawn ground's skin runs smooth between them), a
+    // neighbour that's a step away (a ledge) not counted
+    vec2 wk = vec2(w) + vec2(float(k) * 1.618, float(k) * 2.414);
+    vec2 p = vec2(w) + 0.06 + 0.88 * vec2(hash12(wk), hash12(wk + 7.31));
+    vec2 q = p - 0.5;
+    ivec2 b = ivec2(floor(q));
+    vec2 f = q - vec2(b);
+    float hs[4]; float own = c.x;
+    for (int i = 0; i < 4; i++) {
+        vec4 n = colAt(b + ivec2(i & 1, i >> 1));
+        hs[i] = (n.z == 0.0 && n.w == 0.0) || abs(n.x - own) > 0.9 ? own : n.x;
+    }
+    float ground = mix(mix(hs[0], hs[1], f.x), mix(hs[2], hs[3], f.x), f.y);
+    // the blade: its height, its way across, its own lean
+    float r1 = hash12(wk + 3.7), r2 = hash12(wk + 11.9), r3 = hash12(wk + 5.3);
+    float H = uGrassHeight * mix(0.45, 1.0, r1) * mix(1.0, 0.6, smoothstep(float(uGrassReach) * 0.6, float(uGrassReach), d));
+    float yaw = r2 * 6.2832;
+    vec2 across = vec2(cos(yaw), sin(yaw));
+    vec2 lean = vec2(cos(yaw + 1.5708), sin(yaw + 1.5708)) * (r3 - 0.5) * 0.5;
+    // the wind: gusts rolling across the land downwind, each blade its own flutter
+    vec2 wd = uWind.xy;
+    float along = dot(p, wd);
+    float gust = 0.5 + 0.5 * sin(along * 0.045 - uTime * 1.6) * (0.6 + 0.4 * sin(along * 0.013 + p.x * 0.007 - uTime * 0.4));
+    float flutter = 0.7 + 0.3 * sin(uTime * (2.4 + uWind.z * 2.0) + r1 * 6.2832);
+    float push = clamp(uWind.z * (0.3 + 0.7 * gust) * flutter * 0.35 * (c.y > 2.5 ? 0.4 : 1.0), 0.0, 0.9);
+    // the point: two at the root, two halfway, the tip
+    int v = gl_VertexID;
+    float t = v < 2 ? 0.0 : v < 4 ? 0.55 : 1.0;
+    float s = v == 4 ? 0.0 : ((v & 1) == 0 ? -1.0 : 1.0);
+    float width = 0.095 * (1.0 - t * 0.85);
+    // bent as an arc, its length kept: the lean and the wind tip it over by
+    // an angle (at most about 60 degrees), more toward the tip
+    vec2 tilt = lean + (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push;
+    float ang = min(length(tilt), 1.05) * t;
+    vec2 way = length(tilt) > 1e-4 ? normalize(tilt) : vec2(1.0, 0.0);
+    vec2 bend = way * sin(ang) * t * H;
+    float up = cos(ang) * t * H;
+    vec3 pos = vec3(p.x + across.x * s * width + bend.x, ground - 0.04 + up, p.y + across.y * s * width + bend.y);
+    vWorld = pos;
+    // the light: one soft mass (the field's own slow noise, not each blade's face)
+    float nx = vnoise(p * 0.15) - 0.5, nz = vnoise(p * 0.15 + 17.0) - 0.5;
+    vNormal = normalize(vec3(nx * 0.8 + bend.x * 0.6, 1.0, nz * 0.8 + bend.y * 0.6));
+    vT = t;
+    vShade = c.y > 2.5 ? 0.5 : 1.0;
+    vDist = length(pos - uCamPos);
+    vTone = vnoise(p * 0.09 + 31.0) * 0.7 + vnoise(p * 0.6) * 0.3;
+    vPush = push;
+    gl_Position = uProjection * uView * vec4(pos, 1.0);
+}

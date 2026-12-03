@@ -36,6 +36,9 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-03): grass blades** done (CHANGELOG "Grass blades"; render/GrassField.h, shaders/grass.*,
+  OpenGLRenderer `drawGrass`, drawn in main.cpp just before the water pass). The field centres on the eye
+  (`glr->viewPosition()`, not `camera.position`). Texture unit 14 is the grass map.
 - **Claude (2026-12-03): the water look** done as a first pass (CHANGELOG "The water's web and shore"); speed
   and presets done (CHANGELOG); the ground cache, flush banks and waterfalls done (CHANGELOG "Kept ground, flush
   banks and waterfalls"). Open: the ATV's own ground (sim/Atv.h `groundAt`, on voxels) could move onto a

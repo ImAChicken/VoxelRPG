@@ -68,6 +68,7 @@ public:
         addChoice("Sky", &gSettings.skyStyle, { "Gradient", "Painted" });
         addChoice("Glow", &gSettings.glowStyle, { "Off", "Bloom" });
         addChoice("Leaves", &gSettings.leafStyle, { "Plain", "Soft", "Cards" });
+        addChoice("Grass", &gSettings.grassStyle, { "Off", "Short", "Full" });
         addChoice("Real-time shadows", &gSettings.shadowStyle, { "Off", "Low", "High" });
         addChoice("Water look", &gSettings.waterLook, { "Plain", "Toon", "Toon (blots)" });
         addChoice("Waterfalls", &gSettings.waterFalls, { "Plain", "Falling" });

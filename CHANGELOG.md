@@ -5,6 +5,26 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The water's web unbroken, kept further out, and the far water's colour (2026-12-03, Claude; Eddie: "far drawn chunk
+  water color does not match. Also specular effects are very visible from far away, but the vernoli fades at a very
+  close distance. There are also a lot of breaks in the vernoli effect").
+  - **Unbroken lines** (shaders/waves.glsl `wvBlobs`): the web is now the true distance to each cell's border (the
+    points nearest it), a smooth minimum over its borders with all its neighbours, so every line runs on at one width
+    and the cells' corners come out rounded with small pools where lines meet. Before, each cell's own blob of circles
+    was cut against an approximate half-way line: lines thinned, blurred and broke off, and big patches of foam
+    showed where the circles fell short. Its edge is antialiased by its own slope (a pixel wide, crisp near).
+  - **Kept further out** (chunk.frag): drawn until a cell is a few pixels across (it faded where it was some 15), its
+    lines widened to most of a pixel on the way so they thin out evenly, then the pale wash they average to.
+  - **No sparkle far off**: the fine ripples and the glints off them fade out where they get smaller than a pixel
+    or two (they only sparkled there); the sun's broad highlight stays.
+  - **The far water** (render/FarTerrain.h, shaders/far.*): water's top in the distant terrain is marked (alpha 64)
+    and, with Water: Waves and Water look: Toon, drawn as the near toon water comes to at a distance (its deep blue,
+    a little sky by Fresnel, the web's wash) instead of the water texture's average (a light blue). Plain keeps the
+    old colour.
+  - **On a running river** the two copies of the web carried by the flow (the step fix) are each cut crisp and then
+    crossfaded, now over 8 seconds; mixing their distances before the cut left only the bits where both copies'
+    lines met (the web in pieces).
+  - Merged with the other agent's grass blades (VoxelRPG_grass.zip, against 57102e7).
 - Kept ground, flush banks and waterfalls (2026-12-03, Claude; Eddie: "We may need a much cheaper way to calculate
   ground height going forward. Maybe the ATVs and other objects would also want that code?", "Go ahead and do 1 and 2",
   and "Multiple NPCs still drag on this current build. That ground cache is essential").
@@ -33,11 +53,25 @@ the roadmap.
   - **No streaks where a river steps down** (chunk.frag, Water look: Toon): the web was carried by the river's flow
     from the start of the game, so where the flow changed (a step down a level, a bend) it was pulled out further and
     further into thin stripes along the step. Now two copies of it are carried, each for 5 seconds and then started
-    again, half a period apart and crossfaded (their distances mixed before the cut, so it stays one crisp web). Still
-    water draws one copy, as before. Toon (blots) and Plain are as they were.
+    again, half a period apart and crossfaded. Still water draws one copy, as before. Toon (blots) and Plain are as they were.
   - Tests: smooth_test (the cache's answers the same as groundHeight's, kept when asked again, thrown out when dug
     under; a fall's feet found, none on a one-level step); valley_test (new banks meet the water, old ones stand a voxel
     over; `VALLEY_WATER_SEEDS="..."` runs just those seeds).
+- Grass blades (2026-12-03, Claude; Eddie: "Can you implement the grass shaders as discussed?", after the anime grass
+  tutorial: "With lod so we don't draw everything", "the grass blades shouldn't be drawn under our placed grass").
+  **Settings > Graphics > Grass: Off / Short / Full** (`[world] grass`; the presets: CPU (low) Off, Recommended Short,
+  Real-time light Full). Thin blades over grass blocks round the camera, made on the graphics card each frame from a
+  small map of the ground (render/GrassField.h: per voxel column round the eye, the grass block's top and whether
+  blades grow there; it follows the eye a column at a time and re-reads 3 rows a frame, so edits show within a second;
+  nothing kept in the chunk meshes). One draw (OpenGLRenderer `drawGrass`, an instance a blade, shaders/grass.*):
+  Short 32 voxels round at 4 a voxel, Full 46 round at 8, all of them in the near third, thinning to none at the reach
+  (the ground's colour carries on); none under placed grass (blocks named *grass*: tall grass, tufts) nor on paths or
+  under water, but round flowers as anywhere; darker and stiller under leaves. Each blade tapers, leans its own way and
+  bends with the wind as an arc (its length kept; gusts rolling downwind, its own flutter); lit as one soft mass
+  (normals from a slow noise over the field, wrap-around light, the sun's and hills' shadows), two greens mixed by
+  noise, the root dark and the tip lighter toward yellow, darker where bent over; no shadows cast. Script commands
+  `grass 0|1|2` and `graphics 0|1|2`. Test: smooth_test "grass blades" (the presets; grass, a placed plant, leaves,
+  water, a path; stepping a voxel reads only the columns coming in).
 - The water's web and shore (2026-12-03, Claude; Eddie: "the shoreline still looks off ... I wanted the surface to have
   some voronoi ripples like windwaker", then his reference, the Wind Waker ocean shader, and "do the water").
   **Settings > Graphics > Water look: Plain / Toon / Toon (blots)** (with Water: Waves); Toon is the new look, Toon
