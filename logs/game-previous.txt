@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-03 12:33:26, network version 12)
+Starting VoxelRPG... (2026-12-03 14:08:02, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -10,7 +10,7 @@ Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 36 from data/models/held
 Factions: 7 from data/registry/factions.toml
-Sound: Speakers (Realtek(R) Audio) at 48000 Hz
+Sound: Headphones (Realtek(R) Audio) at 48000 Hz
 Loot tables: 12
 NPC types: 13, looks: 7
 Dungeons: 2 from data/registry/portals.toml
@@ -22,6 +22,7 @@ Blueprints: 9 from data/blueprints
 Palettes: 8
 Default pack loaded
 Active pack: jrpg
+Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
@@ -44,39 +45,56 @@ Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
 back through the gate
-Game mode: Survival
+Game mode: Test Play
 World streaming on 7 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 You'll come back by this portal.
 The gate opens onto the River Valley. Walk through. (120:00)
 VoxelPhysics initialized
-opened fsh2/instances/river_valley-d68ee1
+opened fsh2/instances/river_valley-b58cee
 Shaders loaded OK
-through to fsh2/instances/river_valley-d68ee1
-River Valley: the bonfire (the Foothills) stands at 1187 176 2108
-River Valley: the bonfire (the Woods) stands at 1179 185 1997
-River Valley: the slime_den (the Foothills) stands at 1178 185 2003
-River Valley: the bandit_camp (the Woods) stands at 1156 188 1931
-River Valley: the slime_den (the Woods) stands at 1185 198 1850
-River Valley: the bonfire (the Highlands) stands at 1084 197 1857
-River Valley: the highland_camp (the Highlands) stands at 1057 201 1801
-River Valley: the grave (the Highlands) stands at 1037 201 1787
-River Valley: the highland_camp (the Highlands) stands at 1012 199 1736
-River Valley: the bonfire (the Headwaters) stands at 1053 219 1662
-River Valley: the grave (the Headwaters) stands at 999 228 1601
-River Valley: the headwaters_camp (the Headwaters) stands at 1053 237 1566
-River Valley: the grave (the Headwaters) stands at 1065 241 1523
-River Valley: the lake_lookout (the Headwaters) stands at 978 257 1506
-shot: screenshots/VoxelRPG-20261203-123542.png
-shot: screenshots/VoxelRPG-20261203-123636.png
-Saved 1 chunks
-Save committed: saves/fsh2/instances/river_valley-d68ee1
+through to fsh2/instances/river_valley-b58cee
+River Valley: the bonfire (the Foothills) stands at 1634 189 1966
+River Valley: the slime_den (the Foothills) stands at 1571 201 1894
+shot: screenshots/VoxelRPG-20261203-140900.png
+River Valley: the bonfire (the Woods) stands at 1545 213 1728
+River Valley: the bandit_camp (the Woods) stands at 1364 219 1704
+River Valley: the slime_den (the Woods) stands at 1295 218 1630
+River Valley: the bonfire (the Highlands) stands at 1274 242 1460
+River Valley: the highland_camp (the Highlands) stands at 1340 247 1358
+River Valley: the grave (the Highlands) stands at 1271 247 1301
+River Valley: the highland_camp (the Highlands) stands at 1215 253 1234
+River Valley: the bonfire (the Headwaters) stands at 1157 250 1175
+Game mode: Survival
+River Valley: the grave (the Headwaters) stands at 1102 250 1059
+River Valley: the headwaters_camp (the Headwaters) stands at 1043 248 961
+River Valley: the lake_lookout (the Headwaters) stands at 1158 245 906
+Game mode: Spectator
+Saved 2 chunks
+Save committed: saves/fsh2/instances/river_valley-b58cee
 Saved 2 chunks
 Save committed: saves/fsh2
 world saved
-Game mode: Spectator
-shot: screenshots/VoxelRPG-20261203-123800.png
-shot: screenshots/VoxelRPG-20261203-123815.png
-Save committed: saves/fsh2/instances/river_valley-d68ee1
+Game mode: Test Play
+Game mode: Survival
+shot: screenshots/VoxelRPG-20261203-141329.png
+Save committed: saves/fsh2/instances/river_valley-b58cee
 Save committed: saves/fsh2
+world saved
+Shaders loaded OK
+through to fsh2
+through to fsh2/instances/river_valley-b58cee
+Shaders loaded OK
+through to fsh2
+through to fsh2/instances/river_valley-b58cee
+Shaders loaded OK
+through to fsh2
+through to fsh2/instances/river_valley-b58cee
+Shaders loaded OK
+through to fsh2
+through to fsh2/instances/river_valley-b58cee
+Shaders loaded OK
+through to fsh2
+Save committed: saves/fsh2
+Save committed: saves/fsh2/instances/river_valley-b58cee
 world saved

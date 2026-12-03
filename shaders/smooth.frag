@@ -35,6 +35,9 @@ uniform int   uLightCurve;
 
 #include "fog.glsl"
 #include "terrainlight.glsl"
+#include "paint.glsl"
+uniform int uGroundPaint;            // Settings > Ground look: 1 painted (shaders/paint.glsl), 0 the tiles
+uniform int uPaintClass[256];        // each atlas tile's painted material (OpenGLRenderer::setGroundPaint)
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
 
 // The baked light at a point (section voxels), blended from the 8 cells
@@ -67,6 +70,19 @@ vec4 tile(vec2 t, vec2 pos) {
 
 // a material from three sides: the top tile from above, the under tile
 // from below and the sides (grass on the flat, dirt as it steepens)
+int paintOf(ivec2 t) { int i = t.y * uAtlasCols + t.x; return i >= 0 && i < 256 ? uPaintClass[i] : 0; }
+vec3 tileAverage(ivec2 t) { return textureLod(uTiles, vec3(0.5, 0.5, float(t.y * uAtlasCols + t.x)), 12.0).rgb; }
+// painted: the top's material on the flat, the under's as it steepens (a
+// grass slope shows its earth), rock on the steepest
+vec3 paintedMaterial(int s, vec3 wp, vec3 n) {
+    ivec4 t = uSlots[s];
+    float flatness = smoothstep(0.45, 0.8, n.y);
+    vec3 top = paintColor(paintOf(t.xy), wp, tileAverage(t.xy));
+    vec3 under = paintColor(paintOf(t.zw), wp, tileAverage(t.zw));
+    vec3 c = mix(under, top, flatness);
+    if (n.y < 0.35) c = mix(c, paintColor(4, wp, c), smoothstep(0.35, 0.1, n.y) * 0.6);
+    return c;
+}
 vec3 material(int s, vec3 p, vec3 bw, float up) {
     ivec4 t = uSlots[s];
     vec3 c = vec3(0.0);
@@ -91,7 +107,7 @@ void main() {
     vec3 rgb = vec3(0.0); float sum = 0.0;
     for (int s = 0; s < 8; s++) {
         if (w[s] < 0.02) continue;
-        rgb += w[s] * material(s, vLocal, bw, n.y);
+        rgb += w[s] * (uGroundPaint == 1 ? paintedMaterial(s, vWorld, n) : material(s, vLocal, bw, n.y));
         sum += w[s];
     }
     rgb /= max(sum, 0.001);
@@ -121,6 +137,7 @@ void main() {
     vec3 lit = uSkyLight * skyTint * sky * facing * mix(1.0, ao, 0.8) + block * mix(1.0, shade, 0.5) * mix(1.0, ao, 0.5) + uAmbient * ao;
 
     rgb *= lit;
+    if (uGroundPaint == 1) rgb = paintShade(rgb, sunVis * max(dot(n, uLightDir), 0.0) * sky);
     vec3 viewDir = normalize(vWorld - uCamPos);
     outColor = vec4(mix(rgb, fogColor(viewDir), fogAmount(vDist)), 1.0);
 }

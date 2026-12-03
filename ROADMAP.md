@@ -268,7 +268,9 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    flowers) or on paths; lit as one soft mass (normals from a smooth noise field over the ground, not each blade's own),
    two greens mixed by noise and the ground's colour at their roots; bending with our wind and darker where bent; no
    shadows cast. Settings > Grass: Off / Short / Full. (Built 2026-12-03: render/GrassField.h, shaders/grass.*.
-   Left: blades bent away from the player and NPCs as they walk through; the blades' colour from the ground's own
+   (Built 2026-12-03: the painted ground, Settings > Ground look; blades in two tones, blue-green areas.) Next: placed
+   grass and flowers redrawn by the grass shader near the camera (Settings > Plants up close), then the Kenney clump
+   cards for the middle distance. Left: blades bent away from the player and NPCs as they walk through; the blades' colour from the ground's own
    tint where biomes differ; a third distance ring of cards for Full.)
    (Built 2026-12-02: the crowns' soft middles, render/CrownMesher.h, and the cards grouped by facing.)
    Trees, cheaper (Eddie: "some culling and optimizations on trees"): leaf cards only within a few chunks (Soft leaves

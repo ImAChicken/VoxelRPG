@@ -234,6 +234,9 @@ public:
                 glUniform4f(uniformLoc(p, "uWaterTiles"), (float)wf.topX, (float)wf.topY, (float)wf.sideX, (float)wf.sideY);
             }
             glUniform1i(uniformLoc(p, "uTiles"), 5);
+            // the painted ground (shaders/paint.glsl; Settings > Ground look)
+            glUniform1i(uniformLoc(p, "uGroundPaint"), gSettings.groundPaint);
+            glUniform1iv(uniformLoc(p, "uPaintClass"), 256, paintClass);
             glUniform1i(uniformLoc(p, "uAO"), gSettings.aoStyle);
             glUniform1i(uniformLoc(p, "uLeafStyle"), gSettings.leafStyle);
             glUniform1f(uniformLoc(p, "uCardRange"), cardRange());
@@ -672,6 +675,12 @@ public:
     // One draw: an instance a blade, made on the card from the field's map.
     // 'tint': the grass block's colour (its top tile's average)
     glm::vec3 viewPosition() const { return cameraPos; }      // (where this frame is drawn from)
+    // Each atlas tile's painted material (shaders/paint.glsl classes: 0 not
+    // painted, 1 grass, 2 dirt, 3 sand, 4 rock, 5 snow), from main
+    void setGroundPaint(const std::vector<int>& cls) {
+        for (int i = 0; i < 256; i++) paintClass[i] = i < (int)cls.size() ? cls[i] : 0;
+    }
+    int atlasColumns() const { return atlas.columns(); }
     void drawGrass(GrassField& field, int style, glm::vec3 tint) {
         if (style <= 0 || !grassShader.id) return;
         if (!grassTex) {
@@ -1053,7 +1062,8 @@ private:
     Shader      crownShader;                  // the crowns' soft middles (render/CrownMesher.h)
     Shader      grassShader;                  // grass blades round the camera (render/GrassField.h)
     GLuint      grassVao = 0;                 // (empty: the blades come from their numbers)
-    GLuint      grassTex = 0;                 // the field's map (RGBA32F: top, flags, its world x, z)
+    GLuint      grassTex = 0;
+    GLint       paintClass[256] = {};         // each atlas tile's painted material (setGroundPaint)                 // the field's map (RGBA32F: top, flags, its world x, z)
     Shader      depthShader;                  // the sun's maps, solid cubes: chunk.vert + shaders/shadow.frag (depth only)
     GLint       dLocOrigin = -1;
     GLint       kLocOrigin = -1, kLocProjection = -1;

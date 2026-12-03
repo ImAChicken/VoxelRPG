@@ -2730,6 +2730,44 @@ int main() {
         // where it would go — green if it can be placed, red
         // if not — plus its anchor voxel
         gpuTimers.mark("effects");
+        // The painted ground's materials (shaders/paint.glsl): each atlas tile a
+        // class, from the smooth ground blocks' names (a grass block's top is
+        // grass, its under tile earth); when the blocks or the pack change
+        if (blockTable) {
+            static const BlockRenderTable* paintedFor = nullptr;
+            if (paintedFor != blockTable.get()) {
+                paintedFor = blockTable.get();
+                auto classOf = [](const std::string& n) -> int {
+                    auto has = [&](const char* s) { return n.find(s) != std::string::npos; };
+                    if (has("snow") || has("ice")) return 5;
+                    if (has("sandstone")) return 4;
+                    if (has("sand")) return 3;
+                    if (has("grass") || has("moss") || has("meadow") || has("lawn")) return 1;
+                    if (has("dirt") || has("path") || has("mud") || has("soil") || has("farm") || has("clay") || has("podzol")) return 2;
+                    if (has("stone") || has("rock") || has("granite") || has("basalt") || has("slate") || has("cobble") ||
+                        has("gravel") || has("andesite") || has("diorite") || has("cliff")) return 4;
+                    return 0;
+                };
+                const int cols = std::max(1, glr->atlasColumns());
+                std::vector<int> cls(256, -1);
+                const BlockRenderTable& T = *blockTable;
+                auto mark = [&](int tx, int ty, int c) { const int i = ty * cols + tx; if (i >= 0 && i < 256 && cls[(size_t)i] < 0) cls[(size_t)i] = c; };
+                for (size_t id = 1; id < gRegistry.size() && id < T.blocks.size(); id++) {     // tops first
+                    const BlockRenderInfo& b = T.get((uint16_t)id);
+                    if (!b.smooth) continue;
+                    mark(b.tileX[FACE_TOP], b.tileY[FACE_TOP], classOf(gRegistry.get((uint16_t)id).name));
+                }
+                for (size_t id = 1; id < gRegistry.size() && id < T.blocks.size(); id++) {     // then the under tiles
+                    const BlockRenderInfo& b = T.get((uint16_t)id);
+                    if (!b.smooth) continue;
+                    int c = classOf(gRegistry.get((uint16_t)id).name);
+                    if (c == 1) c = 2;                         // (under the grass: its earth)
+                    mark(b.tileX[FACE_BOTTOM], b.tileY[FACE_BOTTOM], c);
+                }
+                for (int& c : cls) if (c < 0) c = 0;
+                glr->setGroundPaint(cls);
+            }
+        }
         // Grass blades round the camera, over grass blocks (render/GrassField.h;
         // Settings > Grass): the field's map follows the camera a column at a time
         if (gSettings.grassStyle > 0 && blockTable && here->world) {
@@ -3211,6 +3249,8 @@ int main() {
             int g = 0; ls >> g; gSettings.farTrees = std::clamp(g, 0, 1);
         } else if (w == "cardreach") {             // cardreach 0|1|2: Settings > Card reach
             int g = 2; ls >> g; gSettings.cardReach = std::clamp(g, 0, 2);
+        } else if (w == "groundlook") {            // groundlook 0|1: Settings > Ground look (textured, painted), for comparing shots
+            int g = 1; ls >> g; gSettings.groundPaint = std::clamp(g, 0, 1);
         } else if (w == "grass") {                 // grass 0|1|2: Settings > Grass (off, short, full), for comparing shots
             int g = 1; ls >> g; gSettings.grassStyle = std::clamp(g, 0, 2);
         } else if (w == "graphics") {              // graphics 0|1|2: the preset (CPU (low), Recommended, Real-time light)

@@ -25,6 +25,11 @@ out float vShade;                 // 1 open, lower under leaves
 out float vDist;
 out float vTone;                  // which green (noise)
 out float vPush;                  // how far the wind has it over
+flat out vec3 vRoot;              // the blade's colour at its root (the painted ground's own there) and tip
+flat out vec3 vTip;
+uniform int  uGroundPaint;        // Settings > Ground look: 1 the painted palette (shaders/paint.glsl)
+uniform vec3 uGrassTint;          // (textured: the grass block's colour)
+#include "paint.glsl"
 
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -41,7 +46,7 @@ vec4 colAt(ivec2 w) {
     return (c.z == float(w.x) && c.w == float(w.y)) ? c : vec4(0.0);
 }
 
-void nothing() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vWorld = vec3(0.0); vNormal = vec3(0, 1, 0); vT = 0.0; vShade = 0.0; vDist = 0.0; vTone = 0.0; vPush = 0.0; }
+void nothing() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vWorld = vec3(0.0); vNormal = vec3(0, 1, 0); vT = 0.0; vShade = 0.0; vDist = 0.0; vTone = 0.0; vPush = 0.0; vRoot = vec3(0.0); vTip = vec3(0.0); }
 
 void main() {
     int side = uGrassReach * 2;
@@ -51,6 +56,9 @@ void main() {
     // fewer with distance: all of them in the near third, none at the reach
     float d = length(vec2(w) + 0.5 - uCamPos.xz);
     float keep = float(uGrassPer) * (1.0 - smoothstep(float(uGrassReach) * 0.35, float(uGrassReach) * 0.97, d));
+    // clumps: thicker on the sunny swells of the ground's masses, thinner in the troughs
+    float massHere = uGroundPaint == 1 ? paintMass(vec2(w) + 0.5) : 0.6;
+    keep *= mix(0.55, 1.0, massHere);
     if (float(k) >= keep) { nothing(); return; }
     vec4 c = colAt(w);
     if (mod(c.y, 2.0) < 0.5) { nothing(); return; }
@@ -70,7 +78,8 @@ void main() {
     float ground = mix(mix(hs[0], hs[1], f.x), mix(hs[2], hs[3], f.x), f.y);
     // the blade: its height, its way across, its own lean
     float r1 = hash12(wk + 3.7), r2 = hash12(wk + 11.9), r3 = hash12(wk + 5.3);
-    float H = uGrassHeight * mix(0.45, 1.0, r1) * mix(1.0, 0.6, smoothstep(float(uGrassReach) * 0.6, float(uGrassReach), d));
+    float H = uGrassHeight * mix(0.45, 1.0, r1) * mix(1.0, 0.6, smoothstep(float(uGrassReach) * 0.6, float(uGrassReach), d))
+            * mix(0.8, 1.15, massHere);
     float yaw = r2 * 6.2832;
     vec2 across = vec2(cos(yaw), sin(yaw));
     vec2 lean = vec2(cos(yaw + 1.5708), sin(yaw + 1.5708)) * (r3 - 0.5) * 0.5;
@@ -101,6 +110,17 @@ void main() {
     vShade = c.y > 2.5 ? 0.5 : 1.0;
     vDist = length(pos - uCamPos);
     vTone = vnoise(p * 0.09 + 31.0) * 0.7 + vnoise(p * 0.6) * 0.3;
+    // its colours: the ground's at the root; at the tip one of two tones, the
+    // cool one more likely in the cool drifts (paint.glsl), pale teal in the blue areas
+    vec3 wroot = vec3(p.x, ground, p.y);
+    if (uGroundPaint == 1) {
+        float tone = step(hash12(wk + 23.1), paintCool(p) * 0.7 + 0.15);
+        vRoot = paintGrass(wroot) * mix(0.62, 0.72, tone);
+        vTip = paintTip(wroot, tone);
+    } else {
+        vRoot = uGrassTint * 0.55;
+        vTip = uGrassTint * vec3(1.25, 1.2, 0.85);
+    }
     vPush = push;
     gl_Position = uProjection * uView * vec4(pos, 1.0);
 }

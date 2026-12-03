@@ -36,6 +36,10 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-03): painted ground** done (CHANGELOG "Painted ground and two-tone grass"; shaders/paint.glsl,
+  smooth.frag, grass.*). Next in the agreed order: placed grass and flowers drawn by the grass shader near the camera
+  (Settings > Plants up close: Sprites / Painted; the sprites hidden in that range, faded across a band), then Kenney
+  grass clump cards (art/foliage) for the middle distance, then the far terrain's colours from the palette.
 - **Claude (2026-12-03): grass blades** done (CHANGELOG "Grass blades"; render/GrassField.h, shaders/grass.*,
   OpenGLRenderer `drawGrass`, drawn in main.cpp just before the water pass). The field centres on the eye
   (`glr->viewPosition()`, not `camera.position`). Texture unit 14 is the grass map.

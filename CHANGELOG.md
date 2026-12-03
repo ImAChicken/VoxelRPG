@@ -10,6 +10,26 @@ the roadmap.
   angle"). chunk.frag: the web's fade (where a cell gets to a few pixels) comes 2.5 times nearer when the look across
   the water is under about 6 degrees, easing back to as far as before from 30 degrees up (looking along the water the
   cells crowd into thin stripes toward the far shore); past it, the same pale wash.
+- Painted ground and two-tone grass (2026-12-03, Claude; Eddie: "Procedural painted is probably the right move", the
+  palette picked against the toon water, "2 tones of grass blades for variation", "blue toned sections of grass in some
+  area" (shader only to start), and his reference: grass as big masses of light and shade). **Settings > Graphics >
+  Ground look: Textured / Painted** (`[world] ground_look`, default Painted; not in the presets: it costs no more).
+  - The smooth ground painted by material instead of its block textures (shaders/paint.glsl, shared with the blades):
+    grass, dirt and paths, sand, rock, snow, each blending slowly between its light and mid colour (large soft masses,
+    a breath of fine variation, no texture); a slope shows the block's under material (a grass bank its earth), rock on
+    the steepest; the shade leans toward the water's blue, the light stays warm (`paintShade`). A block's material from
+    its name (main.cpp, each atlas tile a class: OpenGLRenderer `setGroundPaint`, uniform `uPaintClass`); anything else
+    keeps its texture's average colour.
+  - The palette (hex in paint.glsl): grass #8DB842 / #5E9A34, a cool tone #4E8C4A, blue-green #4F8F86; tips #C8D86A,
+    #9CC27A, #A6CFC0; dirt #A87A4E / #8A5F3C; sand #E8D29A / #D4B879; rock #A49B8A / #7E776C; snow #F4F6F7 / #D6E2EA.
+  - Blue-green areas: broad patches with soft edges from slow noise (not by height: worlds sit at different heights),
+    the ground and the blades both.
+  - Grass blades: the root is the painted ground's own colour there, the tip one of two tones (warm or cool, the cool
+    more likely in the cool drifts), pale teal in the blue areas; thicker and a little taller on the sunny swells of
+    the ground's masses, thinner in the troughs (the reference's light tops and dark bases). Ground look: Textured
+    keeps the blades' old colours. Script command `groundlook 0|1`.
+  - Not yet: placed grass and flowers redrawn by the shader near the camera (next), the far terrain's colours from the
+    palette, clump cards for the middle distance (the Kenney grass shapes).
 - The water's web unbroken, kept further out, and the far water's colour (2026-12-03, Claude; Eddie: "far drawn chunk
   water color does not match. Also specular effects are very visible from far away, but the vernoli fades at a very
   close distance. There are also a lot of breaks in the vernoli effect").
