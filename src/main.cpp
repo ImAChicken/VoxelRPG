@@ -3134,6 +3134,8 @@ int main() {
             int g = 1; ls >> g; g = std::clamp(g, 0, 1);
             gSettings.shadowFar = g; gSettings.shadowTrees = g; gSettings.nearLeafCubes = g; gSettings.cardDensity = g;
             gSettings.cardReach = 2; gSettings.farTrees = 0; gSettings.crownDetail = g; gSettings.drawOrder = g;
+        } else if (w == "waterlook") {             // waterlook 0|1|2: Settings > Water look (plain, toon, toon with the older blots)
+            int g = 1; ls >> g; gSettings.waterLook = std::clamp(g, 0, 2);
         } else if (w == "draworder") {             // draworder 0|1: Settings > Speed > Draw order (section by section, or by kind)
             int g = 1; ls >> g; gSettings.drawOrder = std::clamp(g, 0, 1);
         } else if (w == "fartrees") {              // fartrees 0|1: Settings > Far trees

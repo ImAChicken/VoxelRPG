@@ -50,7 +50,7 @@ struct GameSettings {
     int texFilter     = 1;   // 0 sharp (nearest everywhere: shimmers far off), 1 smooth far (mipmaps, AtlasTexture tile array)
     int groundStyle   = 1;   // 0 blocky (cubes), 1 smooth: one skin over the ground blocks (render/SmoothMesher.h)
     int glassStyle    = 1;   // 0 plain cubes, 1 panes: one see-through sheet, tinting what's behind
-    int waterLook     = 1;   // the water's top with Waves: 0 plain, 1 toon (foam, the shore's line and swash, the painted sky in it, a crisp glint)
+    int waterLook     = 1;   // the water's top with Waves: 0 plain, 1 toon (the web of foam, the shore by its distance, swash, the painted sky in it, a crisp glint), 2 toon with the older blots
     int plantSlope    = 1;   // plants on the smooth ground lit by the slope under them (1) or straight up (0)
     int shadowStyle   = 0;   // shadows from the sun: 0 off (the hills' and clouds' only), 1 low (one map), 2 high (a sharp near map and a wide one: render/Shadows.h)
     // The graphics as a whole (Eddie, 2026-12-02: "baked lighting first ... the ray traced real time shadows isn't
@@ -156,7 +156,7 @@ struct GameSettings {
         crownDetail   = std::clamp(crownDetail, 0, 1);
         drawOrder     = std::clamp(drawOrder, 0, 1);
         plantSlope    = std::clamp(plantSlope, 0, 1);
-        waterLook     = std::clamp(waterLook, 0, 1);
+        waterLook     = std::clamp(waterLook, 0, 2);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
         autosave      = std::clamp(autosave, 0, 1);
         controlHints  = std::clamp(controlHints, 0, 1);
@@ -313,7 +313,7 @@ struct GameSettings {
           << "far_trees = " << farTrees << "   # trees past the cards: 0 leaf blocks, 1 the crowns' blobs (faster)\n"
           << "draw_order = " << drawOrder << "   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)\n"
           << "crown_detail = " << crownDetail << "   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)\n"
-          << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (foam, shore line, swash, sky reflection)\n"
+          << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)\n"
           << "plant_slope = " << plantSlope << "   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope\n"
           << "sky_far = " << skyFarView << "   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full\n"
           << "sky_far_shape = " << skyFarShape << "   # their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)\n"

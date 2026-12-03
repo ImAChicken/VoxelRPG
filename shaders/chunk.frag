@@ -31,6 +31,7 @@ in float vWaveAmp;
 in float vCalm;
 in float vDepthW;
 in float vShore;
+in float vShoreD;        // voxels from the land (0 .. 3.5: Mesher.h shoreDistances)
 uniform int   uWaterLook;         // 1: toon layers on the water (Settings > Water look)
 uniform int   uDepthOn;           // 1: the scene's depth behind the water is here (OpenGLRenderer::beginWater)
 uniform sampler2D uSceneDepth;
@@ -240,7 +241,7 @@ void main() {
         float sunVisW = sunLight(vWorld + vec3(0.0, 0.5, 0.0));
         float spec = pow(max(dot(r, uSunDir), 0.0), 180.0) * 2.5 * sunVisW * sky * (1.0 - uNight);
         float foam = smoothstep(0.3, 1.0, vCalm) * (0.55 + 0.45 * sin(dot(vWorld.xz, vec2(0.9, 1.3)) + uTime * 1.3));
-        if (uWaterLook == 1) {
+        if (uWaterLook >= 1) {
             // ── Toon (Settings > Water look) ──
             // how much water is in front of the ground here (the scene's depth
             // behind it), straight down: the shore's line where it meets anything
@@ -270,8 +271,26 @@ void main() {
             float crest = smoothstep(-0.5, 0.6, h);
             float amount = clamp(0.25 + 0.6 * run2 + 0.4 * vCalm, 0.0, 1.0) * crest;
             float aa = length(fwidth(bp)) * 1.2;
-            float tone = wvBlots(bp + wob, 0.0, aa);
-            float openFoam = wvBlots(vec2(9.7, 3.1) - bp - wob.yx, -0.035 + 0.11 * amount, aa) * step(0.05, amount);
+            float tone, openFoam;
+            float near = 1.0 - smoothstep(0.0, 3.5, vShoreD);                // (1 at the land, 0 from 3.5 voxels out)
+            if (uWaterLook == 2) {                                          // (Toon (blots): the look before the web)
+                tone = wvBlots(bp + wob, 0.0, aa);
+                openFoam = wvBlots(vec2(9.7, 3.1) - bp - wob.yx, -0.035 + 0.11 * amount, aa) * step(0.05, amount);
+            } else {
+                // the web: the thin gaps between packed blobs (waves.glsl wvBlobs),
+                // a blob about 7 voxels across; wider on a running river and near
+                // the land; a second, finer layer of blobs a second blue under it.
+                // Faded to the colour it averages to where it's too fine to draw
+                vec2 cp = wp / 7.0 + viewDir.xz / max(-viewDir.y, 0.2) * h * 0.02 + wob * 0.6;
+                float ca = length(fwidth(cp));
+                float fine = 1.0 - smoothstep(0.06, 0.2, ca);                // (1 near .. 0 where a blob is a few pixels)
+                float gap = 0.015 + 0.02 * clamp(0.6 * run2 + 0.5 * near * near, 0.0, 1.0);
+                float web = wvBlobs(cp, uTime, gap);
+                openFoam = (1.0 - smoothstep(-ca, ca, web)) * fine;
+                float web2 = wvBlobs(cp * 1.35 + vec2(31.3, 17.1) - wob.yx, uTime * 1.3, 0.03);
+                tone = (1.0 - smoothstep(-ca, ca, web2)) * fine;
+                openFoam = mix(openFoam, 0.12, 1.0 - fine) * step(0.02, crest + 0.3);   // (far: a pale wash; the troughs pull it under)
+            }
             body = mix(body, body * vec3(0.78, 0.88, 0.98), tone);
             // fine ripples for the light (a sum of noise octaves)
             vec2 rs = wvRippleSlope(wp * 1.3, uTime);
@@ -283,14 +302,32 @@ void main() {
             // a little further out
             float sw = swashAt(vWorld.xz, uTime);
             float bn = wvNoise(vWorld.xz * 1.4 + vec2(uTime * 0.3, -uTime * 0.2));
-            float band = 1.0 - smoothstep(0.10, 0.34 + 0.18 * sw, thick + (bn - 0.5) * 0.12);
-            float shoreFoam = step(0.5, band);
-            float ring = abs(thick - (0.55 + 0.35 * (1.0 - sw)));
-            shoreFoam = max(shoreFoam, step(ring, 0.035) * step(0.45, bn) * (1.0 - smoothstep(0.9, 1.4, thick)));
+            float shoreFoam;
+            if (uWaterLook == 2) {
+                float band = 1.0 - smoothstep(0.10, 0.34 + 0.18 * sw, thick + (bn - 0.5) * 0.12);
+                shoreFoam = step(0.5, band);
+                float ring = abs(thick - (0.55 + 0.35 * (1.0 - sw)));
+                shoreFoam = max(shoreFoam, step(ring, 0.035) * step(0.45, bn) * (1.0 - smoothstep(0.9, 1.4, thick)));
+            } else {
+                // the shore by its distance from the land, the same from any
+                // camera (Mesher.h shoreDistances): a solid white edge breathing
+                // with the swash, and rings rolling in to it, broken up
+                float sd = vShoreD + (bn - 0.5) * 0.45;
+                float sa = max(fwidth(vShoreD), 0.02);
+                float band = 1.0 - smoothstep(0.42 + 0.3 * sw - sa, 0.42 + 0.3 * sw + sa, sd);
+                float ph = fract(sd * 0.42 + uTime * 0.16);
+                float ring = (1.0 - smoothstep(0.08, 0.08 + sa * 0.42 + 0.02, ph)) * step(0.4, wvNoise(vWorld.xz * 0.6 + 3.0))
+                           * (1.0 - smoothstep(2.0, 3.2, sd)) * step(0.7, sd);
+                // and a hair-thin line where it meets anything standing in it (a post, a
+                // lily pad, a leg: the depth behind it)
+                float touch = 1.0 - smoothstep(0.04, 0.09, thick);
+                shoreFoam = max(max(band, ring), touch);
+            }
             // a crisp glint: the highlight cut to a few bright flecks
             float glint = smoothstep(0.55, 0.6, spec / 2.5) * 1.8;
             vec3 white = vec3(0.92, 0.96, 1.0) * (lit * 0.6 + uSkyLight * 0.35 * (1.0 - uNight) + 0.05);
             float rw = clamp(fres + dot(skyRefl, vec3(0.333)) * 0.35 * (1.0 - facingV), 0.0, 1.0);   // (bright sky in it wins)
+            if (uWaterLook == 1) rw *= 0.45;                                // (the web's look: flat colour first, a little sky)
             rgb = mix(body, skyRefl, rw);
             rgb += (spec * 0.35 + glint) * uSkyLight * sunVisW;
             float f = max(openFoam, shoreFoam);

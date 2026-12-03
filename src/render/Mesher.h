@@ -1,4 +1,5 @@
 #pragma once
+#include <unordered_map>
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <cstring>
@@ -309,6 +310,7 @@ public:
         out.vertices.insert(out.vertices.end(), s.cardLeaves.begin(), s.cardLeaves.end());
         out.paneCount = (uint32_t)s.panes.size();
         out.vertices.insert(out.vertices.end(), s.panes.begin(), s.panes.end());
+        if (!s.water.empty()) shoreDistances(in, s);
         out.waterCount = (uint32_t)s.water.size();
         out.vertices.insert(out.vertices.end(), s.water.begin(), s.water.end());
     }
@@ -739,6 +741,63 @@ private:
             x0 = x1;
         }
     }
+    // ── How far each corner of the water's top is from land ──
+    // (Settings > Water look: Toon: the shore's foam and rings are drawn by
+    // this distance, the same from any camera; Eddie, 2026-12-02: "the
+    // shoreline still looks off"). The distance from the corner to the nearest
+    // land column (its square), in half voxels, 0 .. 7 (3.5 voxels or more):
+    //   pad0 bit 6 (bit 0 of it), pad1 bits 6-7 (bits 1-2)
+    // Land at the water's level: neither water, nor open air over water (a
+    // river's step down). Read up to 8 voxels into the sections round (the
+    // same answer from both sides of a seam). (pad0 bit 7 stays clear: a face
+    // with it is a leaf)
+    static constexpr int SHORE_REACH = 8;
+    static void shoreDistances(const MeshInput& in, Scratch& s) {
+        auto blockAt = [&](int x, int y, int z) -> uint16_t {
+            if (x >= -1 && y >= -1 && z >= -1 && x <= DIM && y <= DIM && z <= DIM) return s.vol[(size_t)pidx(x, y, z)];
+            if (!in.around) return BLOCK_AIR;
+            const int sx = x < 0 ? 0 : x >= DIM ? 2 : 1, sy = y < 0 ? 0 : y >= DIM ? 2 : 1, sz = z < 0 ? 0 : z >= DIM ? 2 : 1;
+            const RleData* r = (*in.around)[(size_t)(sy * 9 + sx * 3 + sz)].get();
+            if (!r) return BLOCK_AIR;
+            return r->at((uint32_t)Chunk::index(x - (sx - 1) * DIM, y - (sy - 1) * DIM, z - (sz - 1) * DIM));
+        };
+        const int R = SHORE_REACH, N = DIM + 2 * R;
+        int gridY = -9999;
+        std::vector<uint8_t> land((size_t)N * N);
+        auto buildGrid = [&](int y) {
+            gridY = y;
+            for (int x = -R; x < DIM + R; x++) for (int z = -R; z < DIM + R; z++) {
+                const uint16_t a = blockAt(x, y, z);
+                const bool wet = a == BLOCK_WATER || (a == BLOCK_AIR && blockAt(x, y - 1, z) == BLOCK_WATER);
+                land[(size_t)(x + R) * N + (size_t)(z + R)] = wet ? 0 : 1;
+            }
+        };
+        std::unordered_map<uint32_t, uint8_t> done;    // (corner -> distance code)
+        for (ChunkVertex& v : s.water) {
+            if ((v.pad0 & 2) == 0) continue;           // (a wave corner only)
+            const int y = (int)v.y - 1, x = v.x, z = v.z;
+            const uint32_t key = ((uint32_t)y << 16) | ((uint32_t)x << 8) | (uint32_t)z;
+            uint8_t code;
+            auto it = done.find(key);
+            if (it != done.end()) code = it->second;
+            else {
+                if (y != gridY) buildGrid(y);
+                float best = 1e9f;
+                if ((v.pad1 & 1) != 0) best = 0.0f;    // (the overlap onto the land)
+                for (int cx = x - R; cx < x + R && best > 0.0f; cx++)
+                    for (int cz = z - R; cz < z + R; cz++) {
+                        if (!land[(size_t)(cx + R) * N + (size_t)(cz + R)]) continue;
+                        const float dx = (float)std::max({ cx - x, 0, x - (cx + 1) }), dz = (float)std::max({ cz - z, 0, z - (cz + 1) });
+                        best = std::min(best, dx * dx + dz * dz);
+                    }
+                code = (uint8_t)std::min(7, (int)std::lround(std::sqrt(best) * 2.0f));
+                done.emplace(key, code);
+            }
+            v.pad0 = (uint8_t)((v.pad0 & ~64) | ((code & 1) << 6));
+            v.pad1 = (uint8_t)((v.pad1 & 0x3F) | ((code >> 1) << 6));
+        }
+    }
+
     // The shore's overlap: the water's top carried one voxel onto the land
     // round it (columns whose block at the water's height is solid, with
     // open air over it), so it laps up the beach: where the smooth ground

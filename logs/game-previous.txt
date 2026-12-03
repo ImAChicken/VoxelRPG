@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-02 16:26:24, network version 12)
+Starting VoxelRPG... (2026-12-03 10:48:04, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -10,7 +10,7 @@ Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 36 from data/models/held
 Factions: 7 from data/registry/factions.toml
-Sound: Headphones (Realtek(R) Audio) at 48000 Hz
+Sound: Speakers (Realtek(R) Audio) at 48000 Hz
 Loot tables: 12
 NPC types: 13, looks: 7
 Dungeons: 2 from data/registry/portals.toml
@@ -30,6 +30,7 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
+Shaders loaded OK
 UIRenderer initialized
 Font loaded: "data/resourcepacks\\jrpg\\ui\\font.png"
 OpenGLRenderer initialized 1280x720
@@ -38,43 +39,3 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh2
-Starter Island world, 8 x 8 chunks
-VoxelPhysics initialized
-Shaders loaded OK
-welcome back
-Game mode: Survival
-World streaming on 7 worker thread(s)
-Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-VoxelPhysics initialized
-1 NPCs loaded
-opened fsh2/instances/crypt-bf6493
-You'll come back by this portal.
-The Undead Crypt is closed. The gate goes dark.
-The gate opens onto the River Valley. Walk through. (120:00)
-VoxelPhysics initialized
-opened fsh2/instances/river_valley-881807
-Shaders loaded OK
-through to fsh2/instances/river_valley-881807
-River Valley: the bonfire (the Foothills) stands at 2172 186 2022
-River Valley: the bonfire (the Woods) stands at 2155 193 1893
-River Valley: the slime_den (the Foothills) stands at 2184 193 1947
-River Valley: the bandit_camp (the Woods) stands at 2031 193 1841
-River Valley: the slime_den (the Woods) stands at 2018 201 1753
-River Valley: the bonfire (the Highlands) stands at 2018 210 1620
-River Valley: the highland_camp (the Highlands) stands at 2031 226 1506
-River Valley: the grave (the Highlands) stands at 2041 229 1486
-River Valley: the highland_camp (the Highlands) stands at 2040 237 1409
-River Valley: the bonfire (the Headwaters) stands at 2055 251 1311
-debug overlay on (console: debug)
-You died
-shot: screenshots/VoxelRPG-20261202-162828.png
-shot: screenshots/VoxelRPG-20261202-162851.png
-debug overlay off
-debug overlay on (console: debug)
-shot: screenshots/VoxelRPG-20261202-162925.png
-Saved 1 chunks
-Save committed: saves/fsh2/instances/river_valley-881807
-Saved 2 chunks
-Save committed: saves/fsh2
-world saved

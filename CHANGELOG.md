@@ -5,6 +5,25 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The water's web and shore (2026-12-03, Claude; Eddie: "the shoreline still looks off ... I wanted the surface to have
+  some voronoi ripples like windwaker", then his reference, the Wind Waker ocean shader, and "do the water").
+  **Settings > Graphics > Water look: Plain / Toon / Toon (blots)** (with Water: Waves); Toon is the new look, Toon
+  (blots) the one before it.
+  - **The web** (shaders/waves.glsl `wvBlobs`): the reference's foam is the thin gaps between packed circles; ours is
+    made our own way (no code or circle layout of the reference): a jittered grid of points drifting in small circles,
+    each point's blob three overlapping circles round it, cut back half way to the next point and rounded where the
+    circles meet the cut, the whole warped a little so the cuts bend. A blob is about 7 voxels across; the gaps a
+    little wider on a running river and right by the land; a second, finer layer of blobs a second blue under it; past
+    where a blob is a few pixels it fades to the colour it averages to (no shimmer). Less sky in it than before: flat
+    colour first.
+  - **The shore by its distance from the land**, the same from any camera: the mesher works out each wave corner's
+    distance to the nearest land column (half voxels, 0 to 3.5: Mesher `shoreDistances`, pad0 bit 6 and pad1 bits 6-7;
+    read up to 8 voxels into the sections round, so both sides of a seam agree), and the shader draws a solid white
+    edge that breathes with the swash and broken rings rolling in to it. The depth behind the water now only draws a
+    hair-thin line where it meets something standing in it (a post, a lily pad, a leg). Before, the whole shoreline
+    came from that depth, so its width changed with the camera's angle and it followed the voxel steps of the bed.
+  - Left for the terrain: the brown strip of bank where a valley's bank stands above the water.
+  - Tests: smooth_test (each corner's distance to the land; the same on both sides of a seam). Script `waterlook 0|1|2`.
 - Crowds, loading and the Settings page (2026-12-03, Claude; Eddie on his low-end PC with no graphics card, on
   Recommended: "running much better now", but "multiple npcs running around really drags frames regardless of
   machine", "chunks load in very slowly", and "a lot of settings were hidden" by the presets).

@@ -40,6 +40,7 @@ out      float vWaveAmp;       // how high its waves are here (voxels)
 out      float vCalm;          // 0 open water .. 1 at the shore
 out      float vDepthW;        // 0 shallow .. 1 deep
 out      float vShore;         // 1 on the water's overlap onto the land (faded out)
+out      float vShoreD;        // voxels from the land, 0 .. 3.5 (Mesher.h shoreDistances)
 const float WATER_REST = 0.12;
 uniform int uWaterLook;          // the water's toon layers (Settings > Water look)   // the water's top rests this far under its block's top (voxels)
 flat out float vOnSkin;        // 1: a plant on the smooth ground, vNormal its slope
@@ -75,7 +76,7 @@ const float FACE_SHADE[6] = float[6](
 void main() {
     vec3 local = vec3(aPosFace.xyz);
     uint face  = aPosFace.w & 15u;
-    vWave = 0.0; vWaveAmp = 0.0; vCalm = 0.0; vDepthW = 0.0; vOnSkin = 0.0; vShore = 0.0;
+    vWave = 0.0; vWaveAmp = 0.0; vCalm = 0.0; vDepthW = 0.0; vOnSkin = 0.0; vShore = 0.0; vShoreD = 3.5;
     vLeaf = (face < 6u && (aTile.z & 128u) != 0u) ? ((aTile.z & 64u) != 0u ? 2.0 : 1.0) : 0.0;   // 2: under leaf cards
     // a plant on the smooth ground: lifted onto the skin (Mesher.h sprites(), face bits 4-7)
     uint liftCode = aPosFace.w >> 4u;
@@ -202,6 +203,7 @@ void main() {
         vWave = 1.0;
         vCalm = float((aTile.z >> 4) & 3u) / 3.0;
         vDepthW = float((aTile.z >> 2) & 3u) / 3.0;
+        vShoreD = float(((aTile.z >> 6) & 1u) | (((aTile.w >> 6) & 3u) << 1)) * 0.5;
         vec2 fl = texture(uFlow, (local.xz * 0.5 + 1.0) / 66.0).rg;
         float run = min(length(fl), 1.0);
         vWaveAmp = 0.28 * (1.0 - vCalm) * mix(1.0, 0.45, run) * mix(0.55, 1.0, vDepthW);
@@ -223,7 +225,7 @@ void main() {
         vShore = float(aTile.w & 1u);              // (the overlap onto the land: faded out)
         // the swash: the overlap's outer edge rises and falls, so the water
         // runs up the beach and slides back (Settings > Water look: Toon)
-        if (uWaterLook == 1 && vShore > 0.5) local.y += 0.16 * swashAt(wq, uTime) - 0.04;
+        if (uWaterLook >= 1 && vShore > 0.5) local.y += 0.16 * swashAt(wq, uTime) - 0.04;
         vLocal = local;
     }
     // leaves: swaying with the wind (Settings > Leaves: Soft). A smooth function

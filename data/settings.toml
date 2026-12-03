@@ -10,7 +10,7 @@ pad_glyphs = 0   # button pictures: 0 auto (by the controller), 1 Xbox, 2 PlaySt
 
 [view]
 chunk_distance  = 6   # chunks drawn as voxels, 2 - 16
-render_distance = 91   # distant terrain, chunks, 16 - 160 (160 = whole world)
+render_distance = 99   # distant terrain, chunks, 16 - 160 (160 = whole world)
 eye_height      = 16   # first-person eye height, voxels (4 in each), 13 - 17.5
 occlusion       = 1   # 0 off, 1 on: sections hidden behind others aren't drawn
 render_scale    = 0   # 0 full, 1 auto, 2 85%, 3 70%, 4 50%: the 3D view drawn smaller and stretched
@@ -40,7 +40,7 @@ card_reach = 2   # leaf cards drawn within: 0 150 voxels, 1 220, 2 300
 far_trees = 0   # trees past the cards: 0 leaf blocks, 1 the crowns' blobs (faster)
 draw_order = 1   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)
 crown_detail = 1   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)
-water_look = 1   # the water's top with waves: 0 plain, 1 toon (foam, shore line, swash, sky reflection)
+water_look = 1   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)
 plant_slope = 1   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope
 sky_far = 2   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full
 sky_far_shape = 1   # their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)

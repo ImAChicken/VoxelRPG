@@ -429,6 +429,21 @@ int main() {
         for (auto& [k, p0] : ca) { auto it = cb.find(k); if (it == cb.end()) continue; both++; if (it->second == p0) same++; }
         check(both > 20 && same == both, "  the corners on the seam with the next section agree (" + std::to_string(same) + " of " + std::to_string(both) + ")");
         check(off.waterCount == 0, "  Water: Moving or Plain: no grid, the water's top as before");
+        {   // how far each corner is from the land (Settings > Water look: Toon: the shore by its distance; Mesher shoreDistances)
+            auto distAt = [](const ChunkMeshData& m, int x, int z) -> int {
+                const uint32_t w0 = (uint32_t)m.vertices.size() - m.waterCount;
+                for (uint32_t i = w0; i < m.vertices.size(); i++) {
+                    const ChunkVertex& v = m.vertices[i];
+                    if (v.x == x && v.z == z && (v.pad0 & 2)) return ((v.pad0 >> 6) & 1) | (((v.pad1 >> 6) & 3) << 1);
+                }
+                return -1;
+            };
+            const int atEdge = distAt(a, 100, 60), two = distAt(a, 102, 60), far = distAt(a, 120, 60);
+            const int seamA = distAt(a, 128, 31) , seamB = distAt(b, 0, 31);
+            std::printf("    half voxels from the land: at the edge %d, 2 in %d, 20 in %d; on the seam %d / %d\n", atEdge, two, far, seamA, seamB);
+            check(atEdge == 0 && two == 4 && far == 7, "  each corner knows how far the land is (0 at the edge, 2 voxels in: 4 half voxels, far: 7)");
+            check(seamA >= 0 && seamA == seamB && seamA == 2, "  the same on both sides of a seam (read into the next section)");
+        }
         // the shore's overlap: a ring of cells on the grass round the pond, their outer corners marked over land
         int overLand = 0, ring = 0, wrong = 0;
         const uint32_t w0 = (uint32_t)a.vertices.size() - a.waterCount;
