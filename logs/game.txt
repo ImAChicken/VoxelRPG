@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-02 16:26:24, network version 12)
+Starting VoxelRPG... (2026-12-03 08:09:44, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -30,6 +30,7 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
+Shaders loaded OK
 UIRenderer initialized
 Font loaded: "data/resourcepacks\\jrpg\\ui\\font.png"
 OpenGLRenderer initialized 1280x720
@@ -42,39 +43,41 @@ Loading world: fsh2
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-welcome back
+back through the gate
 Game mode: Survival
 World streaming on 7 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-VoxelPhysics initialized
-1 NPCs loaded
-opened fsh2/instances/crypt-bf6493
 You'll come back by this portal.
-The Undead Crypt is closed. The gate goes dark.
 The gate opens onto the River Valley. Walk through. (120:00)
 VoxelPhysics initialized
-opened fsh2/instances/river_valley-881807
+opened fsh2/instances/river_valley-f5ccea
 Shaders loaded OK
-through to fsh2/instances/river_valley-881807
-River Valley: the bonfire (the Foothills) stands at 2172 186 2022
-River Valley: the bonfire (the Woods) stands at 2155 193 1893
-River Valley: the slime_den (the Foothills) stands at 2184 193 1947
-River Valley: the bandit_camp (the Woods) stands at 2031 193 1841
-River Valley: the slime_den (the Woods) stands at 2018 201 1753
-River Valley: the bonfire (the Highlands) stands at 2018 210 1620
-River Valley: the highland_camp (the Highlands) stands at 2031 226 1506
-River Valley: the grave (the Highlands) stands at 2041 229 1486
-River Valley: the highland_camp (the Highlands) stands at 2040 237 1409
-River Valley: the bonfire (the Headwaters) stands at 2055 251 1311
+through to fsh2/instances/river_valley-f5ccea
+River Valley: the bonfire (the Foothills) stands at 1715 190 2051
+River Valley: the slime_den (the Foothills) stands at 1772 221 1956
 debug overlay on (console: debug)
-You died
-shot: screenshots/VoxelRPG-20261202-162828.png
-shot: screenshots/VoxelRPG-20261202-162851.png
-debug overlay off
-debug overlay on (console: debug)
-shot: screenshots/VoxelRPG-20261202-162925.png
-Saved 1 chunks
-Save committed: saves/fsh2/instances/river_valley-881807
+shot: screenshots/VoxelRPG-20261203-081101.png
+shot: screenshots/VoxelRPG-20261203-081105.png
+River Valley: the bonfire (the Woods) stands at 1802 209 1784
+River Valley: the bandit_camp (the Woods) stands at 1775 231 1693
+River Valley: the slime_den (the Woods) stands at 1714 228 1666
+River Valley: the bonfire (the Highlands) stands at 1539 227 1570
+River Valley: the highland_camp (the Highlands) stands at 1500 249 1454
+River Valley: the grave (the Highlands) stands at 1495 246 1362
+River Valley: the highland_camp (the Highlands) stands at 1451 243 1318
+shot: screenshots/VoxelRPG-20261203-081130.png
+River Valley: the bonfire (the Headwaters) stands at 1373 237 1201
+River Valley: the grave (the Headwaters) stands at 1480 237 1095
+River Valley: the headwaters_camp (the Headwaters) stands at 1379 230 1033
+River Valley: the grave (the Headwaters) stands at 1410 238 962
+River Valley: the lake_lookout (the Headwaters) stands at 1470 249 918
 Saved 2 chunks
+Save committed: saves/fsh2/instances/river_valley-f5ccea
+Saved 2 chunks
+Save committed: saves/fsh2
+world saved
+debug overlay off
+shot: screenshots/VoxelRPG-20261203-081409.png
+Save committed: saves/fsh2/instances/river_valley-f5ccea
 Save committed: saves/fsh2
 world saved

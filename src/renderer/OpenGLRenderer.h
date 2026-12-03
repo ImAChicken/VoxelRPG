@@ -1,6 +1,7 @@
 #pragma once
 #include "IRenderer.h"
 #include <glad/glad.h>
+#include "render/UniformCache.h"
 #include <unordered_map>
 #include <glm/gtc/matrix_transform.hpp>
 #include <GLFW/glfw3.h>
@@ -53,39 +54,42 @@ public:
         if (!cardShader.load("shaders/leaves.vert", "shaders/leaves.frag"))
             std::cerr << "OpenGLRenderer: leaf card shader failed (leaves stay cubes)\n";
         else {
-            cLocOrigin = glGetUniformLocation(cardShader.id, "uChunkOrigin");
-            cLocProjection = glGetUniformLocation(cardShader.id, "uProjection");
+            cLocOrigin = uniformLoc(cardShader.id, "uChunkOrigin");
+            cLocProjection = uniformLoc(cardShader.id, "uProjection");
             loadCardTexture("data/textures/leaf_cards.png");
         }
 
         // the crowns' soft middles under the cards (render/CrownMesher.h)
+        if (!depthShader.load("shaders/chunk.vert", "shaders/shadow.frag"))
+            std::cerr << "OpenGLRenderer: shadow depth shader failed (the solid cubes cast with the world's own)\n";
+        else dLocOrigin = uniformLoc(depthShader.id, "uChunkOrigin");
         if (!crownShader.load("shaders/crown.vert", "shaders/crown.frag"))
             std::cerr << "OpenGLRenderer: crown shader failed (no blobs under the leaf cards)\n";
         else {
-            kLocOrigin = glGetUniformLocation(crownShader.id, "uChunkOrigin");
-            kLocProjection = glGetUniformLocation(crownShader.id, "uProjection");
+            kLocOrigin = uniformLoc(crownShader.id, "uChunkOrigin");
+            kLocProjection = uniformLoc(crownShader.id, "uProjection");
         }
 
         // the smooth ground (render/SmoothMesher.h): its own shader
         if (!smoothShader.load("shaders/smooth.vert", "shaders/smooth.frag"))
             std::cerr << "OpenGLRenderer: smooth ground shader failed (the ground stays cubes)\n";
         else {
-            sLocOrigin = glGetUniformLocation(smoothShader.id, "uChunkOrigin");
-            sLocSlots  = glGetUniformLocation(smoothShader.id, "uSlots");
-            sLocProjection = glGetUniformLocation(smoothShader.id, "uProjection");
+            sLocOrigin = uniformLoc(smoothShader.id, "uChunkOrigin");
+            sLocSlots  = uniformLoc(smoothShader.id, "uSlots");
+            sLocProjection = uniformLoc(smoothShader.id, "uProjection");
         }
 
         // Look the uniforms up once instead of every draw call
-        locView        = glGetUniformLocation(shader.id, "uView");
-        locProjection  = glGetUniformLocation(shader.id, "uProjection");
-        locChunkOrigin = glGetUniformLocation(shader.id, "uChunkOrigin");
-        locAtlas       = glGetUniformLocation(shader.id, "uAtlas");
-        locTileUV      = glGetUniformLocation(shader.id, "uTileUV");
+        locView        = uniformLoc(shader.id, "uView");
+        locProjection  = uniformLoc(shader.id, "uProjection");
+        locChunkOrigin = uniformLoc(shader.id, "uChunkOrigin");
+        locAtlas       = uniformLoc(shader.id, "uAtlas");
+        locTileUV      = uniformLoc(shader.id, "uTileUV");
         locVoxelsPerTile =
-            glGetUniformLocation(shader.id, "uVoxelsPerTile");
-        locCamPos      = glGetUniformLocation(shader.id, "uCamPos");
-        locFogColor    = glGetUniformLocation(shader.id, "uFogColor");
-        locFogDensity  = glGetUniformLocation(shader.id, "uFogDensity");
+            uniformLoc(shader.id, "uVoxelsPerTile");
+        locCamPos      = uniformLoc(shader.id, "uCamPos");
+        locFogColor    = uniformLoc(shader.id, "uFogColor");
+        locFogDensity  = uniformLoc(shader.id, "uFogDensity");
 
         if (!uiRenderer.init(screenW, screenH)) {
             std::cerr << "OpenGLRenderer: UI init failed\n";
@@ -122,6 +126,9 @@ public:
     }
 
     void beginFrame() override {
+        lastStats = stats;
+        if (stats.shadow[1] > 0) farShadowLast = stats.shadow[1];
+        stats = DrawStats();
         drawCallCount  = 0;
         vertexCount    = 0;
         facesSkipped   = 0;
@@ -173,7 +180,7 @@ public:
         glFrontFace(GL_CCW);
 
         if (smoothShader.id) { smoothShader.use(); frameUniforms(smoothShader.id); }
-        if (cardShader.id) { cardShader.use(); frameUniforms(cardShader.id); glUniform1i(glGetUniformLocation(cardShader.id, "uCards"), 9); }
+        if (cardShader.id) { cardShader.use(); frameUniforms(cardShader.id); glUniform1i(uniformLoc(cardShader.id, "uCards"), 9); }
         if (crownShader.id) { crownShader.use(); frameUniforms(crownShader.id); }
         shader.use();
         frameUniforms(shader.id);
@@ -187,21 +194,21 @@ public:
     // What's the same for every section this frame, for one of the world's
     // shaders (the cubes', the smooth ground's)
     void frameUniforms(GLuint p) {
-        glUniformMatrix4fv(glGetUniformLocation(p, "uView"), 1, GL_FALSE,
+        glUniformMatrix4fv(uniformLoc(p, "uView"), 1, GL_FALSE,
                            glm::value_ptr(viewMatrix));
-        glUniformMatrix4fv(glGetUniformLocation(p, "uProjection"), 1, GL_FALSE,
+        glUniformMatrix4fv(uniformLoc(p, "uProjection"), 1, GL_FALSE,
                            glm::value_ptr(projMatrix));
 
         // Texture tiling: how big one atlas tile is in UVs,
         // and how many voxels it stretches over
-        glUniform1i(glGetUniformLocation(p, "uAtlas"), 0);
-        glUniform2f(glGetUniformLocation(p, "uTileUV"), atlas.tileU(), atlas.tileV());
-        glUniform1f(glGetUniformLocation(p, "uVoxelsPerTile"), atlas.voxelsPerTile());
-        glUniform3f(glGetUniformLocation(p, "uCamPos"), cameraPos.x, cameraPos.y, cameraPos.z);
+        glUniform1i(uniformLoc(p, "uAtlas"), 0);
+        glUniform2f(uniformLoc(p, "uTileUV"), atlas.tileU(), atlas.tileV());
+        glUniform1f(uniformLoc(p, "uVoxelsPerTile"), atlas.voxelsPerTile());
+        glUniform3f(uniformLoc(p, "uCamPos"), cameraPos.x, cameraPos.y, cameraPos.z);
         {   // light and haze for this frame (render/Sky.h)
             const FrameLight& fl = gFrameLight;
-            auto v3 = [&](const char* n, glm::vec3 v) { glUniform3f(glGetUniformLocation(p, n), v.x, v.y, v.z); };
-            auto f1 = [&](const char* n, float v) { glUniform1f(glGetUniformLocation(p, n), v); };
+            auto v3 = [&](const char* n, glm::vec3 v) { glUniform3f(uniformLoc(p, n), v.x, v.y, v.z); };
+            auto f1 = [&](const char* n, float v) { glUniform1f(uniformLoc(p, n), v); };
             v3("uSkyLight", fl.sky.skyLight); v3("uLightDir", fl.sky.lightDir()); v3("uAmbient", fl.sky.ambient);
             v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
             f1("uFogDensity", fl.fogDensity); f1("uSeamStart", fl.seamStart); f1("uSeamEnd", fl.seamEnd);
@@ -210,39 +217,39 @@ public:
             double now = glfwGetTime();
             wind::Now w = wind::at(now);
             f1("uTime", (float)std::fmod(now, 3600.0));
-            glUniform3f(glGetUniformLocation(p, "uWind"), w.dir.x, w.dir.y, w.strength);
-            glUniform1i(glGetUniformLocation(p, "uPlantStyle"), gSettings.plantStyle);
-            glUniform1i(glGetUniformLocation(p, "uPlantNormals"), gSettings.plantSlope);
-            glUniform1i(glGetUniformLocation(p, "uLightCurve"), gSettings.lightCurve);
+            glUniform3f(uniformLoc(p, "uWind"), w.dir.x, w.dir.y, w.strength);
+            glUniform1i(uniformLoc(p, "uPlantStyle"), gSettings.plantStyle);
+            glUniform1i(uniformLoc(p, "uPlantNormals"), gSettings.plantSlope);
+            glUniform1i(uniformLoc(p, "uLightCurve"), gSettings.lightCurve);
             // water: moving along its flow (world/LightBake.h flow), or plain
-            glUniform1i(glGetUniformLocation(p, "uFlow"), 3);
-            glUniform1i(glGetUniformLocation(p, "uWaterStyle"), gSettings.waterStyle);
+            glUniform1i(uniformLoc(p, "uFlow"), 3);
+            glUniform1i(uniformLoc(p, "uWaterStyle"), gSettings.waterStyle);
             {
                 FaceUV wf = gResourcePacks.getFaceUV("water");
-                glUniform4f(glGetUniformLocation(p, "uWaterTiles"), (float)wf.topX, (float)wf.topY, (float)wf.sideX, (float)wf.sideY);
+                glUniform4f(uniformLoc(p, "uWaterTiles"), (float)wf.topX, (float)wf.topY, (float)wf.sideX, (float)wf.sideY);
             }
-            glUniform1i(glGetUniformLocation(p, "uTiles"), 5);
-            glUniform1i(glGetUniformLocation(p, "uAO"), gSettings.aoStyle);
-            glUniform1i(glGetUniformLocation(p, "uLeafStyle"), gSettings.leafStyle);
-            glUniform1f(glGetUniformLocation(p, "uCardRange"), CARD_RANGE);
-            glUniform1i(glGetUniformLocation(p, "uTexFilter"), atlas.arrayId ? gSettings.texFilter : 0);
-            glUniform1i(glGetUniformLocation(p, "uAtlasCols"), atlas.columns());
-            glUniform1i(glGetUniformLocation(p, "uLight"), 1);
-            glUniform1i(glGetUniformLocation(p, "uCanopy"), 2);
-            glUniform1i(glGetUniformLocation(p, "uTint"), 4);
-            glUniform1i(glGetUniformLocation(p, "uPanePass"), 0);
-            glUniform1i(glGetUniformLocation(p, "uShadowPass"), 0);
+            glUniform1i(uniformLoc(p, "uTiles"), 5);
+            glUniform1i(uniformLoc(p, "uAO"), gSettings.aoStyle);
+            glUniform1i(uniformLoc(p, "uLeafStyle"), gSettings.leafStyle);
+            glUniform1f(uniformLoc(p, "uCardRange"), cardRange());
+            glUniform1i(uniformLoc(p, "uTexFilter"), atlas.arrayId ? gSettings.texFilter : 0);
+            glUniform1i(uniformLoc(p, "uAtlasCols"), atlas.columns());
+            glUniform1i(uniformLoc(p, "uLight"), 1);
+            glUniform1i(uniformLoc(p, "uCanopy"), 2);
+            glUniform1i(uniformLoc(p, "uTint"), 4);
+            glUniform1i(uniformLoc(p, "uPanePass"), 0);
+            glUniform1i(uniformLoc(p, "uShadowPass"), 0);
             // the water's look (Settings > Water look): toon layers; the scene's
             // depth only in the world's own water pass (beginWater)
-            glUniform1i(glGetUniformLocation(p, "uWaterLook"), gSettings.waterLook);
-            glUniform1i(glGetUniformLocation(p, "uDepthOn"), 0);
-            glUniform1i(glGetUniformLocation(p, "uSceneDepth"), 10);
-            glUniform1i(glGetUniformLocation(p, "uRefl0"), 11);
-            glUniform1i(glGetUniformLocation(p, "uRefl1"), 12);
-            glUniform1i(glGetUniformLocation(p, "uRefl2"), 13);
-            glUniform1i(glGetUniformLocation(p, "uReflOn"), gSkyRefl.on ? 1 : 0);
-            glUniform3f(glGetUniformLocation(p, "uReflW"), gSkyRefl.w.x, gSkyRefl.w.y, gSkyRefl.w.z);
-            glUniform3f(glGetUniformLocation(p, "uReflTurn"), gSkyRefl.turn.x, gSkyRefl.turn.y, gSkyRefl.turn.z);
+            glUniform1i(uniformLoc(p, "uWaterLook"), gSettings.waterLook);
+            glUniform1i(uniformLoc(p, "uDepthOn"), 0);
+            glUniform1i(uniformLoc(p, "uSceneDepth"), 10);
+            glUniform1i(uniformLoc(p, "uRefl0"), 11);
+            glUniform1i(uniformLoc(p, "uRefl1"), 12);
+            glUniform1i(uniformLoc(p, "uRefl2"), 13);
+            glUniform1i(uniformLoc(p, "uReflOn"), gSkyRefl.on ? 1 : 0);
+            glUniform3f(uniformLoc(p, "uReflW"), gSkyRefl.w.x, gSkyRefl.w.y, gSkyRefl.w.z);
+            glUniform3f(uniformLoc(p, "uReflTurn"), gSkyRefl.turn.x, gSkyRefl.turn.y, gSkyRefl.turn.z);
             if (gSkyRefl.on)
                 for (int k = 0; k < 3; k++) { glActiveTexture(GL_TEXTURE11 + k); glBindTexture(GL_TEXTURE_2D, gSkyRefl.tex[k]); }
             glActiveTexture(GL_TEXTURE0);
@@ -266,25 +273,32 @@ public:
         if (!boxInFrustum(origin, origin + size)) return;
         bindSection(origin, lightTex, canopyTex, flowTex, tintTex);
 
-        const int skipped = (int)mesh.opaqueVertices() - (int)mesh.drawOpaque(cameraPos - origin);
+        const int cubesDrawn = (int)mesh.drawOpaque(cameraPos - origin);
+        const int skipped = (int)mesh.opaqueVertices() - cubesDrawn;
         facesSkipped += skipped;
+        stats.cubes += cubesDrawn; stats.calls++;
 
         // leaf cards: their own shader for a moment, two-sided; only within
         // their reach (past it the leaf blocks are the trees: shaders/chunk.frag)
-        const bool cardsHere = mesh.hasCards() && cardShader.id && cardTex && nearestTo(origin, cameraPos) < CARD_RANGE;
+        const float near = nearestTo(origin, cameraPos);
+        const bool cardsHere = mesh.hasCards() && cardShader.id && cardTex && near < cardRange();
         // first the crowns' soft middles (they hide what's behind them: the
         // cards on the crowns' far sides, the trunks, the ground)
-        if (cardsHere && mesh.hasCrown() && crownShader.id) {
+        // (past the cards' reach, Settings > Far trees: Blobs puts the blob there
+        // in place of the leaf cubes: solid, cheaper than the cut-out leaves)
+        const bool farBlob = !cardsHere && gSettings.farTrees == 1 && gSettings.leafStyle == 2 && mesh.hasCrown() && crownShader.id;
+        if ((cardsHere || farBlob) && mesh.hasCrown() && crownShader.id) {
             crownShader.use();
             glUniform3f(kLocOrigin, origin.x, origin.y, origin.z);
             mesh.drawCrown();
             shader.use();
+            stats.crowns += (int)mesh.crownIndices(); stats.calls++;
         }
         if (cardsHere) {
             cardShader.use();
             glUniform3f(cLocOrigin, origin.x, origin.y, origin.z);
             glDisable(GL_CULL_FACE);
-            mesh.drawCards(cameraPos - origin);
+            stats.cards += (int)mesh.drawCards(cameraPos - origin, cardShare(near)); stats.calls++;
             glEnable(GL_CULL_FACE);
             shader.use();
         }
@@ -298,6 +312,7 @@ public:
             glUniform4iv(sLocSlots, 8, sl);
             mesh.drawSmooth();
             shader.use();
+            stats.smooth += (int)mesh.smoothIndices(); stats.calls++;
         }
 
         // the water's top with waves: here only where there's no later water
@@ -309,14 +324,113 @@ public:
 
         // Leaves: two-sided, so the far side of a canopy
         // shows through the gaps in the near side
+        // (the leaf cubes under cards: near, the crowns and cards stand in for
+        // them (chunk.frag throws their pixels away anyway), so they're left out:
+        // Settings > Leaf cubes near: Skipped; past the reach with Far trees:
+        // Blobs, the blob instead)
         if (mesh.hasCutout()) {
+            const bool skipCarded = (cardsHere && gSettings.nearLeafCubes == 1) || farBlob;
             glDisable(GL_CULL_FACE);
-            mesh.drawCutout();
+            const int n = (int)mesh.drawCutout(!skipCarded);
             glEnable(GL_CULL_FACE);
+            const int carded = skipCarded ? 0 : (int)mesh.cardLeafVertices();
+            stats.cutout += n - carded; stats.cardLeaves += carded; stats.calls++;
         }
 
         drawCallCount++;
         vertexCount += (int)mesh.vertexCount() - skipped;
+    }
+
+    // ── The world pass by kind (Settings > Speed > Draw order: By kind) ──
+    // The same as drawMesh for each section, but each kind of mesh drawn for
+    // every section before the next kind (the cubes, the smooth ground, the
+    // crowns, the cards, then the cut-outs), so each program is set once a
+    // kind instead of switched four or five times a section. The sections in
+    // the order given (near to far: what's near fills the depth first); the
+    // cubes of all of them first, so everything after is tested against them
+    struct WorldSec {
+        const ChunkMesh* mesh; glm::vec3 origin;
+        GLuint light, canopy, flow, tint;
+    };
+    void drawWorldByKind(const std::vector<WorldSec>& secs) {
+        if (!atlasLoaded) return;
+        static std::vector<const WorldSec*> in;
+        in.clear();
+        for (const WorldSec& q : secs)
+            if (!q.mesh->isEmpty() && boxInFrustum(q.origin, q.origin + glm::vec3((float)VOXEL_DIM))) in.push_back(&q);
+        // the cubes
+        shader.use();
+        for (const WorldSec* q : in) {
+            const ChunkMesh& mesh = *q->mesh;
+            bindSection(q->origin, q->light, q->canopy, q->flow, q->tint);
+            const int drawn = (int)mesh.drawOpaque(cameraPos - q->origin);
+            const int skipped = (int)mesh.opaqueVertices() - drawn;
+            facesSkipped += skipped;
+            stats.cubes += drawn; stats.calls++;
+            drawCallCount++;
+            vertexCount += (int)mesh.vertexCount() - skipped;
+        }
+        // the smooth ground
+        if (smoothShader.id) {
+            smoothShader.use();
+            for (const WorldSec* q : in) {
+                const ChunkMesh& mesh = *q->mesh;
+                if (!mesh.hasSmooth()) continue;
+                bindSectionTextures(q->light, q->canopy, q->flow, q->tint);
+                glUniform3f(sLocOrigin, q->origin.x, q->origin.y, q->origin.z);
+                GLint sl[32];
+                const auto& S = mesh.smoothSlots();
+                for (int k = 0; k < 32; k++) sl[k] = S[k / 4][k % 4];
+                glUniform4iv(sLocSlots, 8, sl);
+                mesh.drawSmooth();
+                stats.smooth += (int)mesh.smoothIndices(); stats.calls++;
+            }
+        }
+        auto cardsHereOf = [&](const ChunkMesh& mesh, glm::vec3 origin) {
+            return mesh.hasCards() && cardShader.id && cardTex && nearestTo(origin, cameraPos) < cardRange();
+        };
+        auto farBlobOf = [&](const ChunkMesh& mesh, bool cardsHere) {
+            return !cardsHere && gSettings.farTrees == 1 && gSettings.leafStyle == 2 && mesh.hasCrown() && crownShader.id;
+        };
+        // the crowns' blobs (near: under the cards; far, with Far trees: Blobs, for the leaf cubes)
+        if (crownShader.id) {
+            crownShader.use();
+            for (const WorldSec* q : in) {
+                const ChunkMesh& mesh = *q->mesh;
+                if (!mesh.hasCrown()) continue;
+                const bool cardsHere = cardsHereOf(mesh, q->origin);
+                if (!cardsHere && !farBlobOf(mesh, cardsHere)) continue;
+                bindSectionTextures(q->light, q->canopy, q->flow, q->tint);
+                glUniform3f(kLocOrigin, q->origin.x, q->origin.y, q->origin.z);
+                mesh.drawCrown();
+                stats.crowns += (int)mesh.crownIndices(); stats.calls++;
+            }
+        }
+        glDisable(GL_CULL_FACE);
+        // the cards
+        if (cardShader.id && cardTex) {
+            cardShader.use();
+            for (const WorldSec* q : in) {
+                const ChunkMesh& mesh = *q->mesh;
+                if (!cardsHereOf(mesh, q->origin)) continue;
+                bindSectionTextures(q->light, q->canopy, q->flow, q->tint);
+                glUniform3f(cLocOrigin, q->origin.x, q->origin.y, q->origin.z);
+                stats.cards += (int)mesh.drawCards(cameraPos - q->origin, cardShare(nearestTo(q->origin, cameraPos))); stats.calls++;
+            }
+        }
+        // the cut-outs (leaves, plants; the leaf cubes under cards as drawMesh decides)
+        shader.use();
+        for (const WorldSec* q : in) {
+            const ChunkMesh& mesh = *q->mesh;
+            if (!mesh.hasCutout()) continue;
+            const bool cardsHere = cardsHereOf(mesh, q->origin);
+            const bool skipCarded = (cardsHere && gSettings.nearLeafCubes == 1) || farBlobOf(mesh, cardsHere);
+            bindSection(q->origin, q->light, q->canopy, q->flow, q->tint);
+            const int n = (int)mesh.drawCutout(!skipCarded);
+            const int carded = skipCarded ? 0 : (int)mesh.cardLeafVertices();
+            stats.cutout += n - carded; stats.cardLeaves += carded; stats.calls++;
+        }
+        glEnable(GL_CULL_FACE);
     }
 
     // ── Shadows from the sun (render/Shadows.h; Settings > Shadows) ──
@@ -330,7 +444,7 @@ public:
         const SkyState& sky = gFrameLight.sky;
         glm::vec3 ld = glm::normalize(sky.lightDir());
         float strength = SkyState::smooth(0.06f, 0.22f, ld.y) * (sky.night > 0.5f ? 0.55f : 1.0f);
-        if (gSettings.shadowStyle == 0 || strength <= 0.01f || !atlasLoaded) { gShadows.cascades = 0; return false; }
+        if (gSettings.shadowStyle == 0 || strength <= 0.01f || !atlasLoaded) { gShadows.cascades = 0; gShadows.farValid = false; return false; }
         const bool high = gSettings.shadowStyle == 2;
         gShadows.ensure(high ? 2048 : 1024, 2);
         gShadows.cascades = high ? 2 : 1;
@@ -341,8 +455,21 @@ public:
         if (glm::length(fwd) > 0.01f) fwd = glm::normalize(fwd);
         if (high) {
             gShadows.vp[0] = gShadows.cascade(cameraPos + fwd * 20.0f, ld, 48.0f);
-            gShadows.vp[1] = gShadows.cascade(cameraPos + fwd * 90.0f, ld, 200.0f);
+            // the far map: redrawn every few frames, or when the camera or the sun
+            // has moved enough (Settings > Far shadows); kept, with the matrix it
+            // was drawn with, in between
+            const glm::vec3 farCenter = cameraPos + fwd * 90.0f;
+            farAge++;
+            const bool stale = gSettings.shadowFar == 0 || !gShadows.farValid || farAge >= FAR_EVERY
+                            || glm::length(farCenter - farDrawnAt) > 12.0f || glm::dot(ld, farDrawnDir) < 0.99996f;
+            farRedraw = stale;
+            if (stale) {
+                gShadows.vp[1] = gShadows.cascade(farCenter, ld, 200.0f);
+                farDrawnAt = farCenter; farDrawnDir = ld; farAge = 0;
+                gShadows.farValid = true;
+            }
         } else {
+            gShadows.farValid = false;
             gShadows.vp[0] = gShadows.cascade(cameraPos + fwd * 40.0f, ld, 96.0f);
         }
         shadowLightPoint = cameraPos + ld * 100000.0f;
@@ -360,6 +487,12 @@ public:
         glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex); glActiveTexture(GL_TEXTURE0);
         return true;
     }
+    // Whether map c needs drawing this frame (the far one is kept some frames)
+    bool shadowLayerNeeded(int c) const { return c == 0 || farRedraw; }
+    static constexpr int FAR_EVERY = 4;   // the far shadow map: redrawn at least every this many frames
+    bool farRedraw = true;
+    int farAge = 0;
+    glm::vec3 farDrawnAt{ 0.0f }, farDrawnDir{ 0.0f, 1.0f, 0.0f };
     void beginShadowLayer(int c) {
         gShadows.beginLayer(c);
         shadowLayer = c;
@@ -367,52 +500,102 @@ public:
         auto set = [&](GLuint p) {
             glUseProgram(p);
             frameUniforms(p);
-            glUniformMatrix4fv(glGetUniformLocation(p, "uView"), 1, GL_FALSE, glm::value_ptr(I));
-            glUniformMatrix4fv(glGetUniformLocation(p, "uProjection"), 1, GL_FALSE, glm::value_ptr(gShadows.vp[c]));
-            glUniform1i(glGetUniformLocation(p, "uShadowPass"), 1);
+            glUniformMatrix4fv(uniformLoc(p, "uView"), 1, GL_FALSE, glm::value_ptr(I));
+            glUniformMatrix4fv(uniformLoc(p, "uProjection"), 1, GL_FALSE, glm::value_ptr(gShadows.vp[c]));
+            glUniform1i(uniformLoc(p, "uShadowPass"), 1);
         };
         if (smoothShader.id) set(smoothShader.id);
-        if (cardShader.id) { set(cardShader.id); glUniform1i(glGetUniformLocation(cardShader.id, "uCards"), 9); }
+        if (cardShader.id) { set(cardShader.id); glUniform1i(uniformLoc(cardShader.id, "uCards"), 9); }
         if (crownShader.id) set(crownShader.id);
+        if (depthShader.id) set(depthShader.id);
         set(shader.id);
         extractFrustum(gShadows.vp[c]);
     }
-    static constexpr float CARD_RANGE = 300.0f;   // leaf cards drawn this near (voxels); past it, the leaf blocks
+    static constexpr float CARD_RANGE = 300.0f;   // the farthest leaf cards reach (voxels; Settings > Card reach); past it, the leaf blocks
+    // Settings > Card reach: how near the leaf cards (and the crowns' blobs) are drawn
+    static float cardRange() { return gSettings.cardReach == 0 ? 150.0f : gSettings.cardReach == 1 ? 220.0f : CARD_RANGE; }
+    // Settings > Card density: the share of a section's cards drawn at this
+    // distance (all near, thinning to a third at the reach; the cards are in a
+    // shuffled order in each group, so any share of them is spread evenly)
+    static float cardShare(float dist) {
+        if (gSettings.cardDensity == 0) return 1.0f;
+        const float t = std::clamp((dist - 48.0f) / std::max(cardRange() - 48.0f, 1.0f), 0.0f, 1.0f);
+        return 1.0f - 0.67f * t;
+    }
     static float nearestTo(glm::vec3 origin, glm::vec3 p) {     // a section's nearest point to p
         const glm::vec3 q = glm::clamp(p, origin, origin + glm::vec3((float)VOXEL_DIM));
         return glm::length(q - p);
     }
     int shadowLayer = 0;
+    // A map is drawn in parts, each part over every section, so each program
+    // is set once a part (not switched for every section): the solid cubes
+    // (a depth-only program: shaders/shadow.frag), the smooth ground, the
+    // crowns' blobs, then what needs its pixels tested (cut-out leaves, cards)
+    enum ShadowPart { SH_SOLID, SH_SMOOTH, SH_CROWN, SH_LEAVES, SH_CARDS, SH_PARTS };
+    bool shadowSectionVisible(glm::vec3 origin) const { return boxInFrustum(origin, origin + glm::vec3((float)VOXEL_DIM)); }
+    void beginShadowPart(int part) {
+        shadowPart = part;
+        if (part == SH_SOLID) { if (depthShader.id && gSettings.shadowTrees == 1) depthShader.use(); else shader.use(); }
+        else if (part == SH_SMOOTH) { if (smoothShader.id) smoothShader.use(); }
+        else if (part == SH_CROWN) { if (crownShader.id) crownShader.use(); }
+        else if (part == SH_CARDS) { if (cardShader.id) cardShader.use(); }
+        else shader.use();
+    }
+    int shadowPart = SH_SOLID;
+    // One part of one section (visible: shadowSectionVisible). Settings > Shadow
+    // trees: Blobs: within the cards' reach the crowns' blobs cast for the leaf
+    // cubes under cards (solid: no cut-out test), plants are left out (they
+    // cast none: chunk.frag throws them away), and the far map has no cards;
+    // Leaf blocks: as before (every leaf cube and plant, the blobs and, in the
+    // near map, the cards)
     void drawShadow(const ChunkMesh& mesh, glm::vec3 origin) {
-        if (mesh.isEmpty()) return;
-        if (!boxInFrustum(origin, origin + glm::vec3((float)VOXEL_DIM))) return;
-        bindSection(origin, 0, 0, 0, 0);
-        mesh.drawOpaque(shadowLightPoint - origin);
-        if (mesh.hasCutout()) mesh.drawCutout();
-        // cards: in the near map only, and within their reach (the far map's
-        // trees cast with their leaf blocks)
-        if (mesh.hasCrown() && crownShader.id && nearestTo(origin, cameraPos) < CARD_RANGE) {
-            crownShader.use();
-            glUniform3f(kLocOrigin, origin.x, origin.y, origin.z);
-            mesh.drawCrown();
-            shader.use();
-        }
-        if (mesh.hasCards() && cardShader.id && cardTex && shadowLayer == 0 && nearestTo(origin, cameraPos) < CARD_RANGE) {
-            cardShader.use();
-            glUniform3f(cLocOrigin, origin.x, origin.y, origin.z);
-            mesh.drawCards(shadowLightPoint - origin);
-            shader.use();
-        }
-        if (mesh.hasSmooth() && smoothShader.id) {
-            smoothShader.use();
+        const float near = nearestTo(origin, cameraPos);
+        const bool cardsHere = mesh.hasCards() && near < cardRange();
+        const bool blobs = gSettings.shadowTrees == 1;
+        const bool farMap = shadowLayer == 1;
+        int v = 0;
+        switch (shadowPart) {
+        case SH_SOLID:
+            if (mesh.opaqueVertices() == 0) return;
+            if (depthShader.id && blobs) glUniform3f(dLocOrigin, origin.x, origin.y, origin.z);
+            else bindSection(origin, 0, 0, 0, 0);
+            v = (int)mesh.drawOpaque(shadowLightPoint - origin);
+            stats.shadowSecs[shadowLayer]++;
+            break;
+        case SH_SMOOTH: {
+            if (!mesh.hasSmooth() || !smoothShader.id) return;
             glUniform3f(sLocOrigin, origin.x, origin.y, origin.z);
             GLint sl[32];
             const auto& S = mesh.smoothSlots();
             for (int k = 0; k < 32; k++) sl[k] = S[k / 4][k % 4];
             glUniform4iv(sLocSlots, 8, sl);
             mesh.drawSmooth();
-            shader.use();
+            v = (int)mesh.smoothIndices();
+            break;
         }
+        case SH_CROWN:
+            if (!mesh.hasCrown() || !crownShader.id || !cardsHere) return;
+            glUniform3f(kLocOrigin, origin.x, origin.y, origin.z);
+            mesh.drawCrown();
+            v = (int)mesh.crownIndices();
+            break;
+        case SH_LEAVES: {
+            if (!mesh.hasCutout()) return;
+            const bool blobHere = cardsHere && mesh.hasCrown();
+            bindSection(origin, 0, 0, 0, 0);
+            if (!blobs) v = (int)mesh.drawCutout();
+            else v = (int)mesh.drawCutoutLeaves(!blobHere);    // (no plants; the blob for the leaf cubes under cards)
+            if (v == 0) return;
+            break;
+        }
+        case SH_CARDS:
+            if (!mesh.hasCards() || !cardShader.id || !cardTex || farMap || !cardsHere) return;
+            glUniform3f(cLocOrigin, origin.x, origin.y, origin.z);
+            v = (int)mesh.drawCards(shadowLightPoint - origin, cardShare(near));
+            break;
+        }
+        stats.calls++;
+        stats.shadow[shadowLayer] += v;
     }
     void endShadows() {
         glDisable(GL_POLYGON_OFFSET_FILL);
@@ -484,8 +667,8 @@ public:
         frameUniforms(shader.id);                 // (this frame's camera again: a portal's view may have changed them)
         if (gSettings.waterLook == 1 && copySceneDepth()) {
             glActiveTexture(GL_TEXTURE10); glBindTexture(GL_TEXTURE_2D, depthCopyTex); glActiveTexture(GL_TEXTURE0);
-            glUniform1i(glGetUniformLocation(shader.id, "uDepthOn"), 1);
-            glUniform4f(glGetUniformLocation(shader.id, "uDepthInfo"), Camera::NEAR_PLANE, Camera::FAR_PLANE,
+            glUniform1i(uniformLoc(shader.id, "uDepthOn"), 1);
+            glUniform4f(uniformLoc(shader.id, "uDepthInfo"), Camera::NEAR_PLANE, Camera::FAR_PLANE,
                         1.0f / (float)depthCopyW, 1.0f / (float)depthCopyH);
         }
         extractFrustum(projMatrix * viewMatrix);
@@ -503,6 +686,7 @@ public:
         if (!boxInFrustum(origin, origin + glm::vec3((float)VOXEL_DIM))) return;
         bindSection(origin, lightTex, canopyTex, flowTex, tintTex);
         mesh.drawWater();
+        stats.water += (int)mesh.waterVertices(); stats.calls++;
     }
     void endWater() {
         glDepthMask(GL_TRUE);
@@ -515,7 +699,7 @@ public:
         extractFrustum(projMatrix * viewMatrix);
         atlas.bind(0);
         glEnable(GL_DEPTH_TEST);
-        glUniform1i(glGetUniformLocation(shader.id, "uPanePass"), 1);
+        glUniform1i(uniformLoc(shader.id, "uPanePass"), 1);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_SRC1_COLOR);
         glDepthMask(GL_FALSE);
@@ -529,12 +713,24 @@ public:
         mesh.drawPanes();
     }
     void endPanes() {
-        glUniform1i(glGetUniformLocation(shader.id, "uPanePass"), 0);
+        glUniform1i(uniformLoc(shader.id, "uPanePass"), 0);
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
         glEnable(GL_CULL_FACE);
     }
 
+    // The section's own textures only (units 1-4), for any of the world's programs
+    void bindSectionTextures(GLuint lightTex, GLuint canopyTex, GLuint flowTex, GLuint tintTex) {
+        glActiveTexture(GL_TEXTURE4);
+        glBindTexture(GL_TEXTURE_3D, tintTex ? tintTex : clearTintTexture());
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_3D, lightTex ? lightTex : fullSkyTexture());
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, canopyTex ? canopyTex : noCanopyTexture());
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, flowTex ? flowTex : noFlowTexture());
+        glActiveTexture(GL_TEXTURE0);
+    }
     void bindSection(glm::vec3 origin, GLuint lightTex, GLuint canopyTex, GLuint flowTex, GLuint tintTex) {
         glActiveTexture(GL_TEXTURE4);
         glBindTexture(GL_TEXTURE_3D, tintTex ? tintTex : clearTintTexture());
@@ -663,7 +859,7 @@ public:
         glDepthMask(GL_FALSE);
         glEnable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);
-        GLint lm = glGetUniformLocation(occProg, "uMVP");
+        GLint lm = uniformLoc(occProg, "uMVP");
         for (auto& [key, origin] : occTests) {
             OccQuery& o = occ[key];
             o.used = occFrame;
@@ -807,6 +1003,8 @@ private:
     Shader      cardShader;                   // leaf cards (render/LeafCards.h)
     GLint       cLocOrigin = -1, cLocProjection = -1;
     Shader      crownShader;                  // the crowns' soft middles (render/CrownMesher.h)
+    Shader      depthShader;                  // the sun's maps, solid cubes: chunk.vert + shaders/shadow.frag (depth only)
+    GLint       dLocOrigin = -1;
     GLint       kLocOrigin = -1, kLocProjection = -1;
     GLuint      cardTex = 0;                  // the leaf clusters, a layer a variant (data/textures/leaf_cards.png)
     void loadCardTexture(const char* path) {
@@ -932,6 +1130,20 @@ private:
         return true;
     }
 
+public:
+    // What was drawn last frame, by kind (F3): vertices (indices for the
+    // indexed meshes: the smooth ground and the crowns) and GL draw calls,
+    // for the world pass and each shadow map
+    struct DrawStats {
+        int cubes = 0, cutout = 0, cardLeaves = 0, cards = 0, crowns = 0, smooth = 0, water = 0;
+        int shadow[2] = { 0, 0 };          // vertices into each shadow map
+        int shadowSecs[2] = { 0, 0 };      // sections drawn into it
+        bool shadowKept[2] = { false, false };   // the map kept from an earlier frame (not redrawn)
+        int calls = 0;                     // GL draw calls (world and shadows)
+    };
+    DrawStats stats, lastStats;
+    int farShadowLast = 0;                 // vertices into the far shadow map the last time it was drawn
+private:
     int  width         = 1280;
     int  height        = 720;
     int  drawCallCount = 0;

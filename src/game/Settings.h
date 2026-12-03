@@ -52,7 +52,22 @@ struct GameSettings {
     int glassStyle    = 1;   // 0 plain cubes, 1 panes: one see-through sheet, tinting what's behind
     int waterLook     = 1;   // the water's top with Waves: 0 plain, 1 toon (foam, the shore's line and swash, the painted sky in it, a crisp glint)
     int plantSlope    = 1;   // plants on the smooth ground lit by the slope under them (1) or straight up (0)
-    int shadowStyle   = 2;   // shadows from the sun: 0 off (the hills' and clouds' only), 1 low (one map), 2 high (a sharp near map and a wide one: render/Shadows.h)
+    int shadowStyle   = 0;   // shadows from the sun: 0 off (the hills' and clouds' only), 1 low (one map), 2 high (a sharp near map and a wide one: render/Shadows.h)
+    // The graphics as a whole (Eddie, 2026-12-02: "baked lighting first ... the ray traced real time shadows isn't
+    // exactly high settings, it's another experience"): 0 CPU (low: for weak graphics), 1 Recommended (the baked
+    // light with every other effect: the default), 2 Real-time light (the sun's real-time shadows and the rest at full),
+    // 3 Custom (any row changed by hand). A preset sets the rows below (applyGraphics); the distances and the
+    // render scale stay the player's
+    int graphics      = 1;
+    // speed (2026-12-02, Eddie's laptop: 5 fps in a dense forest); each has the old way as 0
+    int shadowFar     = 1;   // the far shadow map: 0 redrawn every frame, 1 every few frames (or when the camera or sun has moved)
+    int shadowTrees   = 1;   // trees in the shadow maps: 0 every leaf block, 1 the crowns' blobs for the leaf cubes under cards (no plants or cards in the far map)
+    int nearLeafCubes = 1;   // leaf cubes under cards, within the cards' reach: 0 drawn (the shader throws them away), 1 skipped
+    int cardDensity   = 1;   // leaf cards: 0 all of them, 1 thinning to a third toward the cards' reach
+    int cardReach     = 2;   // how near the leaf cards are drawn: 0 150 voxels, 1 220, 2 300
+    int drawOrder     = 1;   // the world pass: 0 section by section (each switching programs four or five times), 1 by kind (each program once)
+    int crownDetail   = 1;   // the crowns' blobs: 0 fine (on every voxel), 1 coarse (every other voxel: a quarter of the triangles)
+    int farTrees      = 0;   // trees past the cards' reach: 0 their leaf blocks, 1 the crowns' blobs (solid, cheaper; a thin crown has none)
     int leafStyle     = 2;   // leaves: 0 plain cubes, 1 soft (bigger leaf pictures, rounded light, swaying), 2 cards (a green cloud of leaf clusters: render/LeafCards.h)
     int glowStyle     = 1;   // after the scene: 0 off, 1 bloom on bright things and soft highlights (render/PostFx.h)
     int skyStyle      = 1;   // the sky: 0 a gradient, 1 painted (Kenney's skyboxes, art/skyboxes; render/SkyBox.h)
@@ -101,7 +116,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; shadowStyle = 2; plantSlope = 1; waterLook = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 0; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -131,6 +146,15 @@ struct GameSettings {
         glowStyle     = std::clamp(glowStyle, 0, 1);
         leafStyle     = std::clamp(leafStyle, 0, 2);
         shadowStyle   = std::clamp(shadowStyle, 0, 2);
+        graphics      = std::clamp(graphics, 0, 3);
+        shadowFar     = std::clamp(shadowFar, 0, 1);
+        shadowTrees   = std::clamp(shadowTrees, 0, 1);
+        nearLeafCubes = std::clamp(nearLeafCubes, 0, 1);
+        cardDensity   = std::clamp(cardDensity, 0, 1);
+        cardReach     = std::clamp(cardReach, 0, 2);
+        farTrees      = std::clamp(farTrees, 0, 1);
+        crownDetail   = std::clamp(crownDetail, 0, 1);
+        drawOrder     = std::clamp(drawOrder, 0, 1);
         plantSlope    = std::clamp(plantSlope, 0, 1);
         waterLook     = std::clamp(waterLook, 0, 1);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
@@ -154,6 +178,28 @@ struct GameSettings {
         cloudShadows  = std::clamp(cloudShadows, 0, 1);
         for (float* v : { &masterVolume, &effectsVolume, &voiceVolume, &ambienceVolume, &musicVolume, &playerVolume }) *v = std::clamp(*v, 0.0f, 1.0f);
         soundWalls    = std::clamp(soundWalls, 0, 1);
+    }
+
+    // ── Graphics presets (Settings > Graphics: Graphics) ──
+    // Each row a preset sets, with its value in CPU / Recommended / Real-time light
+    template <class F> void forGraphics(F&& f) {
+        f(shadowStyle,   0, 0, 2);  f(shadowFar,     1, 1, 0);  f(shadowTrees, 1, 1, 0);
+        f(nearLeafCubes, 1, 1, 1);  f(cardDensity,   1, 1, 0);  f(cardReach,   0, 2, 2);
+        f(crownDetail,   1, 1, 0);  f(farTrees,      1, 0, 0);
+        f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(waterLook,   0, 1, 1);
+        f(glowStyle,     0, 1, 1);  f(aoStyle,       0, 1, 1);  f(cloudShadows, 0, 0, 1);
+        f(skyFarView,    1, 2, 2);  f(particles,     1, 2, 2);
+    }
+    void applyGraphics(int p) {
+        if (p < 0 || p > 2) return;
+        graphics = p;
+        forGraphics([&](int& v, int a, int b, int c) { v = p == 0 ? a : p == 1 ? b : c; });
+    }
+    bool matchesGraphics(int p) {
+        if (p < 0 || p > 2) return false;
+        bool same = true;
+        forGraphics([&](int& v, int a, int b, int c) { if (v != (p == 0 ? a : p == 1 ? b : c)) same = false; });
+        return same;
     }
 
     bool load() {
@@ -180,6 +226,15 @@ struct GameSettings {
             glowStyle     = (int)t["world"]["glow"].value_or((int64_t)glowStyle);
             leafStyle     = (int)t["world"]["leaves"].value_or((int64_t)leafStyle);
             shadowStyle   = (int)t["world"]["shadows"].value_or((int64_t)shadowStyle);
+            graphics      = (int)t["world"]["graphics"].value_or((int64_t)3);   // (a file from before presets: its rows as they are)
+            shadowFar     = (int)t["world"]["shadow_far"].value_or((int64_t)shadowFar);
+            shadowTrees   = (int)t["world"]["shadow_trees"].value_or((int64_t)shadowTrees);
+            nearLeafCubes = (int)t["world"]["near_leaf_cubes"].value_or((int64_t)nearLeafCubes);
+            cardDensity   = (int)t["world"]["card_density"].value_or((int64_t)cardDensity);
+            cardReach     = (int)t["world"]["card_reach"].value_or((int64_t)cardReach);
+            farTrees      = (int)t["world"]["far_trees"].value_or((int64_t)farTrees);
+            crownDetail   = (int)t["world"]["crown_detail"].value_or((int64_t)crownDetail);
+            drawOrder     = (int)t["world"]["draw_order"].value_or((int64_t)drawOrder);
             plantSlope    = (int)t["world"]["plant_slope"].value_or((int64_t)plantSlope);
             waterLook     = (int)t["world"]["water_look"].value_or((int64_t)waterLook);
             skyFarView    = (int)t["world"]["sky_far"].value_or((int64_t)skyFarView);
@@ -210,6 +265,7 @@ struct GameSettings {
             playerVolume   = (float)t["sound"]["mp3_player"].value_or((double)playerVolume);
             soundWalls     = (int)t["sound"]["walls"].value_or((int64_t)soundWalls);
             clamp();
+            if (graphics < 3 && !matchesGraphics(graphics)) graphics = 3;   // (rows changed in the file by hand: Custom)
             return true;
         } catch (const std::exception& e) {
             std::cerr << "settings.toml error: " << e.what() << "\n";
@@ -248,6 +304,15 @@ struct GameSettings {
           << "glow   = " << glowStyle << "   # 0 off, 1 bloom on bright things and soft highlights\n"
           << "leaves = " << leafStyle << "   # 0 plain cubes, 1 soft: bigger, rounded light, swaying, 2 cards: a green cloud of leaf clusters\n"
           << "shadows = " << shadowStyle << "   # sun shadows: 0 off, 1 low, 2 high\n"
+          << "graphics = " << graphics << "   # 0 CPU (low), 1 recommended (baked light, every other effect), 2 real-time light (the sun's shadows drawn every frame), 3 custom: the rows here\n"
+          << "shadow_far = " << shadowFar << "   # the far shadow map: 0 every frame, 1 every few frames (faster)\n"
+          << "shadow_trees = " << shadowTrees << "   # trees in the shadows: 0 every leaf block, 1 the crowns' blobs (faster)\n"
+          << "near_leaf_cubes = " << nearLeafCubes << "   # leaf cubes under the cards near you: 0 drawn, 1 skipped (faster, same look)\n"
+          << "card_density = " << cardDensity << "   # leaf cards: 0 all, 1 fewer far off (faster)\n"
+          << "card_reach = " << cardReach << "   # leaf cards drawn within: 0 150 voxels, 1 220, 2 300\n"
+          << "far_trees = " << farTrees << "   # trees past the cards: 0 leaf blocks, 1 the crowns' blobs (faster)\n"
+          << "draw_order = " << drawOrder << "   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)\n"
+          << "crown_detail = " << crownDetail << "   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)\n"
           << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (foam, shore line, swash, sky reflection)\n"
           << "plant_slope = " << plantSlope << "   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope\n"
           << "sky_far = " << skyFarView << "   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full\n"

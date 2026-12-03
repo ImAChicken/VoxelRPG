@@ -79,6 +79,22 @@ int main() {
         return 0;
     }
     // VALLEY_PROBE="seed x z": the water near a column (for chasing a failure)
+    if (const char* ft = std::getenv("VALLEY_FOREST")) {   // VALLEY_FOREST=seed: the densest chunks for trees (for speed checks in game)
+        const uint64_t seed = std::strtoull(ft, nullptr, 10);
+        TreeProbe g(seed, ValleyGenerator::SIZE_CHUNKS, styleOf(seed));
+        const int W = ValleyGenerator::SIZE_CHUNKS * 128, C = W / TerrainGenerator::TREE_CELL, per = 128 / TerrainGenerator::TREE_CELL;
+        std::vector<std::pair<int, int>> best;
+        for (int cz = 0; cz < W / 128; cz++) for (int cx = 0; cx < W / 128; cx++) {
+            int n = 0;
+            for (int z = 0; z < per; z++) for (int x = 0; x < per; x++) { int wx, wz, t; if (g.treeInCell(cx * per + x, cz * per + z, wx, wz, t)) n++; }
+            best.push_back({ n, cz * 100 + cx });
+        }
+        (void)C;
+        std::sort(best.rbegin(), best.rend());
+        for (int i = 0; i < 5; i++) { const int cx = best[i].second % 100, cz = best[i].second / 100;
+            std::printf("chunk %d %d: %d trees, middle %d %d ground %d\n", cx, cz, best[i].first, cx * 128 + 64, cz * 128 + 64, g.column(cx * 128 + 64, cz * 128 + 64).ground); }
+        return 0;
+    }
     if (const char* pr = std::getenv("VALLEY_PROBE")) {
         unsigned seed = 0; int px = 0, pz = 0;
         std::sscanf(pr, "%u %d %d", &seed, &px, &pz);
@@ -92,6 +108,7 @@ int main() {
                 for (size_t k = 0; k + 1 < l.pts.size(); k++) if (l.step[k] && (l.level[k] - l.level[k + 1]) * 520 >= 4)
                     std::printf("%s step at %d %d: %.0f voxels\n", name, (int)(l.pts[k].x * V), (int)(l.pts[k].y * V), (l.level[k] - l.level[k + 1]) * 520);
             };
+            for (size_t i = 0; i < C.ponds.size(); i++) std::printf("pond %zu at %d %d (water top %d)%s\n", i, (int)(C.ponds[i].mid.x * V), (int)(C.ponds[i].mid.y * V), ValleyGenerator::waterTop(C.ponds[i].level), i == 0 ? " (the basin)" : "");
             for (size_t i = 0; i < gen.plungePools(); i++) { const glm::vec3 q = gen.plungePool(i); std::printf("plunge pool at %d %d (water top %d)\n", (int)q.x, (int)q.z, (int)q.y); }
             if (std::getenv("VALLEY_PLAN")) {
                 gStructures.load("data/registry/structures.toml"); planValley(&gen, true);

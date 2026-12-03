@@ -5,6 +5,60 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Graphics presets: baked light first (2026-12-02, Claude; Eddie: "I want this to be baked lighting first so the ray
+  traced real time shadows isn't exactly high settings, it's another experience from the default", and the third
+  one's name: "Real-time light"). **Settings > Graphics > Graphics: CPU (low) / Recommended / Real-time light / Custom**
+  (`[world] graphics`; game/Settings.h `applyGraphics`, `matchesGraphics`, the rows each sets in `forGraphics`).
+  - **Recommended** (the default): the baked light (block and sky light, the canopy's shade, the hills' shadows) with
+    every other effect on (leaf cards, waves and the toon water, glow, occlusion, the speed rows); **no real-time
+    shadows**. **Real-time light**: the sun's shadow maps (High), every frame, every leaf block casting, all the cards
+    full, fine crown blobs, cloud shadows. **CPU (low)**: for weak graphics: no shadow maps, Leaves: Soft (no cards),
+    Water: Moving, plain water look, no glow or occlusion, the far trees' blobs, card reach 150, fewer particles, the
+    sky world's far islands as tops only. The distances and the render scale stay the player's.
+  - Changing any row a preset sets makes it **Custom**; choosing a preset again puts its rows back. A settings file
+    from before presets loads as Custom (its rows as they were); Reset to defaults is Recommended. The repo's
+    data/settings.toml is on Recommended (Shadows Off).
+  - The Settings screen: the graphics rows on three tabs (Graphics: the preset, distances, render scale, particles,
+    culling; Effects: the looks; Speed: the speed rows), the tabs in their own row under the title (five didn't fit
+    beside it), the panel 700 wide, and a page taller than the window scrolls (the wheel, or the pad off a list's
+    end). Script `settings <page> [scroll]` opens it on a tab.
+  - Test: smooth_test "graphics presets".
+- Speed, first pass (2026-12-02, Claude; Eddie's laptop at 5 fps in a dense valley forest with everything on: shadows
+  100-119 ms, world 50 ms, 21-24 million vertices; the tree agent's prompt for what to try, in its order). Every change
+  has a row in **Settings > Graphics** back to the old way (script `speed 0|1` flips them all for comparing).
+  - **Measuring (F3):** two new lines: what was drawn last frame by kind (cubes, other leaves, leaf cubes under cards,
+    cards, crowns, smooth ground, water: thousands of vertices, indices for the indexed ones), and each shadow map's
+    (vertices, sections, "kept" when not redrawn) with the frame's GL draw calls; the GPU timers now split "shadow
+    near" and "shadow far". The script's `dbg` prints the same (OpenGLRenderer `DrawStats`).
+  - **Far shadows: Every few** (`shadow_far`): the far map is redrawn every 4th frame, or sooner when the camera has
+    moved 12 voxels or the sun a little; in between it's read with the matrix it was drawn with (Shadows.h `farValid`).
+  - **Shadow trees: Blobs** (`shadow_trees`): within the cards' reach the crowns' blobs cast for the leaf cubes under
+    cards (solid: no cut-out test), plants are left out of both maps (they cast none: the shader threw them away), the
+    far map has no cards; the solid cubes cast through a depth-only program (shaders/shadow.frag: no discard in it, so
+    the GPU can reject hidden pixels before running it); a map is drawn in parts (solid, smooth ground, crowns, leaves,
+    cards), each part over every section, so each program is set once a part instead of switched per section. The
+    sections are gathered once for both maps and culled against each map's box.
+  - **Leaf cubes near: Skipped** (`near_leaf_cubes`): the leaf cubes under cards are their own range at the end of the
+    cut-outs (Mesher `cardLeafCount`; the plants a range before them, `plantCount`), so within the cards' reach they
+    aren't drawn at all (chunk.frag threw their pixels away anyway: the same look).
+  - **Card density: Fewer far** (`card_density`): each group's cards are in a shuffled order (LeafCards.h), so drawing
+    the first part of each group is an even thinning: all of them within 48 voxels, down to a third at the reach.
+  - **Card reach** (`card_reach`): 150, 220 or 300 voxels (300 as before).
+  - **Crown blobs: Coarse** (`crown_detail`): the blob's skin on every other voxel (CrownMesher `build(..., step)`): a
+    quarter of the triangles, the same rounded shape; it reads a voxel further into the sections round (HALO 4, and
+    ChunkManager's REACH for edits 4).
+  - **Far trees: Blobs** (`far_trees`, off by default: it changes the far look): past the cards' reach a section's leaf
+    cubes under cards are left out and the blob drawn instead (solid and cheaper; a crown thinner than 3 voxels has
+    none, so thin trees thin out far off).
+  - **Draw order: By kind** (`draw_order`): the world pass draws each kind of mesh for every section before the next
+    (the cubes, the smooth ground, the crowns, the cards, then the cut-outs: OpenGLRenderer `drawWorldByKind`), so each
+    program is set once a kind instead of switched four or five times a section; near to far within each, the cubes of
+    every section first (everything after is depth-tested against them). The same picture (compared in shots).
+  - The crowns' blobs take 16-bit indices when they can (half the index memory and reading).
+  - **CPU:** the world's programs look their uniforms up once (render/UniformCache.h `uniformLoc`, used by
+    OpenGLRenderer, TerrainLight and Shadows: some 60 lookups a program a frame, and again for each shadow map).
+  - Tests: smooth_test (the cut-out ranges: the leaf cubes under cards last and all of them; half the cards still round
+    the whole crown; the coarse blob: under half the triangles, closed, closed across a section's edge). 47 tests pass.
 - The crowns' soft middles (2026-12-02, Claude; Eddie: "I'm still a bit upset by the inner leaf voxels showing too
   prominently up close ... Just put a green gradient behind our billboards instead?", "we should cull based on our
   soft blob"). With Leaves: Cards, the leaf cubes under the cards are no longer drawn near (still past the cards'

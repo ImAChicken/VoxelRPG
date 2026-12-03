@@ -84,6 +84,7 @@ void build(int D, int wx0, int wy0, int wz0, const LeafFn& leafAt, const TileFn&
            std::vector<Vertex>& out, uint32_t* starts = nullptr) {
     out.clear();
     std::vector<Vertex> grp[GROUPS];
+    std::vector<float> key[GROUPS];           // (each card's place in a shuffled order: below)
     for (int y = 0; y < D; y++)
     for (int x = 0; x < D; x++)
     for (int z = 0; z < D; z++) {
@@ -131,10 +132,17 @@ void build(int D, int wx0, int wy0, int wz0, const LeafFn& leafAt, const TileFn&
         };
         const Vertex a = vert(0, 0), bq = vert(1, 0), cq = vert(1, 1), d = vert(0, 1);
         grp[groupOf(n)].insert(grp[groupOf(n)].end(), { a, bq, cq, a, cq, d });
+        key[groupOf(n)].push_back(rnd(wx, wy, wz, 11));
     }
+    // each group's cards in a shuffled order, so the first part of it is an
+    // even thinning of the whole (Settings > Card density: fewer drawn far off,
+    // ChunkMesh::drawCards)
     for (int g = 0; g < GROUPS; g++) {
         if (starts) starts[g] = (uint32_t)out.size();
-        out.insert(out.end(), grp[g].begin(), grp[g].end());
+        std::vector<uint32_t> order(key[g].size());
+        for (uint32_t i = 0; i < order.size(); i++) order[i] = i;
+        std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return key[g][a] < key[g][b]; });
+        for (uint32_t i : order) out.insert(out.end(), grp[g].begin() + i * 6, grp[g].begin() + i * 6 + 6);
     }
     if (starts) starts[GROUPS] = (uint32_t)out.size();
 }

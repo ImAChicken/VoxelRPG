@@ -40,6 +40,10 @@ public:
         addChoice("Hit physics", &gSettings.hitPhysics, { "Off", "Light", "Full" });
         // ── Graphics ──────────────────────────────────────
         page("Graphics");
+        // the whole set at once (game/Settings.h applyGraphics); any row below
+        // changed by hand makes it Custom
+        addChoice("Graphics", &gSettings.graphics, { "CPU (low)", "Recommended", "Real-time light", "Custom" });
+        choices.back().first = true;                     // (above the page's sliders)
         addSlider("Chunk distance", &gSettings.chunkDistance, 2.0f, 16.0f,
                   [](float v) { return chunks(v, false); });
         addSlider("Render distance", &gSettings.renderDistance,
@@ -48,6 +52,10 @@ public:
         addChoice("Character edges", &gSettings.charEdges, { "Off", "Lines", "Lines + echo" });
         addChoice("Edge line colour", &gSettings.charLineColor, { "Black", "Tinted" });
         addChoice("Hair mesh", &gSettings.charHairMesh, { "Voxels", "Shards", "Soft shards" });
+        addChoice("Render scale", &gSettings.renderScale, { "Full", "Auto", "85%", "70%", "50%" });
+        addChoice("Particles", &gSettings.particles, { "Off", "Fewer", "All" });
+        addChoice("Hidden chunk culling", &gSettings.occlusion, { "Off", "On" });
+        page("Effects");
         addChoice("Plants", &gSettings.plantStyle, { "Plain", "Windy" });
         addChoice("Water", &gSettings.waterStyle, { "Plain", "Moving", "Waves" });
         addChoice("Roofs", &gSettings.roofStyle, { "Plain", "Smooth" });
@@ -58,18 +66,24 @@ public:
         addChoice("Sky", &gSettings.skyStyle, { "Gradient", "Painted" });
         addChoice("Glow", &gSettings.glowStyle, { "Off", "Bloom" });
         addChoice("Leaves", &gSettings.leafStyle, { "Plain", "Soft", "Cards" });
-        addChoice("Shadows", &gSettings.shadowStyle, { "Off", "Low", "High" });
+        addChoice("Real-time shadows", &gSettings.shadowStyle, { "Off", "Low", "High" });
         addChoice("Water look", &gSettings.waterLook, { "Plain", "Toon" });
         addChoice("Plants on slopes", &gSettings.plantSlope, { "Upright light", "Slope light" });
         addChoice("Sky far view", &gSettings.skyFarView, { "Off", "Tops only", "Full" });
         addChoice("Sky far shape", &gSettings.skyFarShape, { "Blocky", "Smooth" });
-        addChoice("Particles", &gSettings.particles, { "Off", "Fewer", "All" });
         addChoice("Light fade", &gSettings.lightCurve, { "Classic", "Gentle" });
         addChoice("Sun shading", &gSettings.sunShading, { "Plain", "Terrain" });
         addChoice("Terrain shadows", &gSettings.terrainShadows, { "Off", "On" });
         addChoice("Cloud shadows", &gSettings.cloudShadows, { "Off", "On" });
-        addChoice("Hidden chunk culling", &gSettings.occlusion, { "Off", "On" });
-        addChoice("Render scale", &gSettings.renderScale, { "Full", "Auto", "85%", "70%", "50%" });
+        page("Speed");
+        addChoice("Far shadows", &gSettings.shadowFar, { "Every frame", "Every few" });
+        addChoice("Shadow trees", &gSettings.shadowTrees, { "Leaf blocks", "Blobs" });
+        addChoice("Leaf cubes near", &gSettings.nearLeafCubes, { "Drawn", "Skipped" });
+        addChoice("Card density", &gSettings.cardDensity, { "All", "Fewer far" });
+        addChoice("Card reach", &gSettings.cardReach, { "150", "220", "300" });
+        addChoice("Far trees", &gSettings.farTrees, { "Leaf blocks", "Blobs" });
+        addChoice("Crown blobs", &gSettings.crownDetail, { "Fine", "Coarse" });
+        addChoice("Draw order", &gSettings.drawOrder, { "By section", "By kind" });
         // ── Sound ─────────────────────────────────────────
         page("Sound");
         addSlider("Volume",   &gSettings.masterVolume,   0.0f, 1.0f, [](float v) { return outOf100(v); });
@@ -106,28 +120,68 @@ public:
             for (const Choice& c : choices) if (c.page == pg) h += 40.0f;
             tallest = std::max(tallest, h);
         }
-        float pw = 620.0f, ph = 120.0f + tallest;
+        // (a page taller than the window scrolls: the wheel, or the pad off its ends)
+        float pw = 700.0f, ph = std::min(156.0f + tallest, sh - 20.0f);
         float px = (sw - pw) * 0.5f, py = std::max(10.0f, (sh - ph) * 0.5f - 80.0f);
+        if (py + ph > sh - 10.0f) py = std::max(10.0f, sh - 10.0f - ph);
         drawPanel(ui, px, py, pw, ph);
         ui.drawText("Settings", px + 16, py + 14, theme.title, 2);
         // the tabs
         {
-            float tx = px + 200;
+            // (their own row under the title: five of them don't fit beside it)
+            float tx = px + 16, ty = py + 44;
             for (int pg = 0; pg < (int)pages.size(); pg++) {
-                float tw = (float)ui.textWidth(pages[pg], 2) + 28.0f;
-                bool on = pg == shown, hov = hovered(tx, py + 8, tw, 30);
-                ui.drawRect(tx, py + 8, tw, 30, on ? theme.buttonBgHover : (hov ? theme.bgHover : theme.inputBg));
-                ui.drawBorder(tx, py + 8, tw, 30, on ? theme.accent : theme.border, on ? 2.0f : 1.0f);
-                ui.drawTextCentered(pages[pg], tx, py + 8, tw, 30, on ? theme.textHover : theme.text, 2);
-                if (hov && clicked()) { shown = pg; dragging = -1; }
+                float tw = (float)ui.textWidth(pages[pg], 2) + 20.0f;
+                bool on = pg == shown, hov = hovered(tx, ty, tw, 30);
+                ui.drawRect(tx, ty, tw, 30, on ? theme.buttonBgHover : (hov ? theme.bgHover : theme.inputBg));
+                ui.drawBorder(tx, ty, tw, 30, on ? theme.accent : theme.border, on ? 2.0f : 1.0f);
+                ui.drawTextCentered(pages[pg], tx, ty, tw, 30, on ? theme.textHover : theme.text, 2);
+                if (hov && clicked()) { shown = pg; dragging = -1; scroll = 0.0f; }
                 tx += tw + 8;
             }
         }
 
-        float y = py + 56;
+        const float listTop = py + 92, listH = ph - 92 - (float)theme.buttonH - 28.0f;
+        {
+            float total = 0.0f;
+            for (const Slider& sl : sliders) if (sl.page == shown) total += 58.0f;
+            for (const Choice& c : choices) if (c.page == shown) total += 40.0f;
+            scroll -= (scrollInput + gNav.scroll()) * 40.0f;
+            scrollInput = 0.0f;
+            scroll = std::clamp(scroll, 0.0f, std::max(0.0f, total - listH));
+            gNav.scrollArea(px, listTop, pw, listH);
+        }
+        auto inList = [&](float yy, float h) { return yy >= listTop - 1.0f && yy + h <= listTop + listH + 1.0f; };
+        const int graphicsWas = gSettings.graphics;
+        float y = listTop - scroll;
+        // Choice rows: click the value (or the arrows) to cycle
+        auto choiceRows = [&](bool firstOnes) {
+        for (Choice& c : choices) {
+            if (c.page != shown || c.first != firstOnes) continue;
+            if (!inList(y, 40.0f)) { y += 40; continue; }
+            ui.drawText(c.label, px + 20, y + 8, theme.text, 2);
+            const std::string& val = c.names[*c.value];
+            float vw = 290.0f, vx = px + pw - 20 - vw, vh = 32.0f;
+            gNav.setKind(vx, y, vw, vh, PadNav::Kind::Choice);                 // pad: left / right step it
+            bool hov = hovered(vx, y, vw, vh);
+            ui.drawRect(vx, y, vw, vh, hov ? theme.buttonBgHover : theme.inputBg);
+            ui.drawBorder(vx, y, vw, vh, hov ? theme.accent : theme.border, 1.0f);
+            ui.drawText("<", vx + 8, y + 8, theme.textDim, 2);
+            ui.drawText(">", vx + vw - 8 - ui.textWidth(">", 2), y + 8, theme.textDim, 2);
+            ui.drawTextCentered(val, vx, y, vw, vh, hov ? theme.textHover : theme.accent, 2);
+            if (hov && clicked()) {
+                int n = (int)c.names.size();
+                *c.value = (mx < vx + vw * 0.3f) ? (*c.value + n - 1) % n : (*c.value + 1) % n;
+                gSettings.save();
+            }
+            y += 40;
+        }
+        };
+        choiceRows(true);
         for (size_t i = 0; i < sliders.size(); i++) {
             Slider& s = sliders[i];
             if (s.page != shown) continue;
+            if (!inList(y, 58.0f)) { y += 58; continue; }
             ui.drawText(s.label, px + 20, y, theme.text, 2);
             std::string val = s.format(*s.value);
             ui.drawText(val, px + pw - 20 - ui.textWidth(val, 2), y, theme.accent, 2);
@@ -151,25 +205,16 @@ public:
             }
             y += 58;
         }
-        // Choice rows: click the value (or the arrows) to cycle
-        for (Choice& c : choices) {
-            if (c.page != shown) continue;
-            ui.drawText(c.label, px + 20, y + 8, theme.text, 2);
-            const std::string& val = c.names[*c.value];
-            float vw = 230.0f, vx = px + pw - 20 - vw, vh = 32.0f;
-            gNav.setKind(vx, y, vw, vh, PadNav::Kind::Choice);                 // pad: left / right step it
-            bool hov = hovered(vx, y, vw, vh);
-            ui.drawRect(vx, y, vw, vh, hov ? theme.buttonBgHover : theme.inputBg);
-            ui.drawBorder(vx, y, vw, vh, hov ? theme.accent : theme.border, 1.0f);
-            ui.drawText("<", vx + 8, y + 8, theme.textDim, 2);
-            ui.drawText(">", vx + vw - 8 - ui.textWidth(">", 2), y + 8, theme.textDim, 2);
-            ui.drawTextCentered(val, vx, y, vw, vh, hov ? theme.textHover : theme.accent, 2);
-            if (hov && clicked()) {
-                int n = (int)c.names.size();
-                *c.value = (mx < vx + vw * 0.3f) ? (*c.value + n - 1) % n : (*c.value + 1) % n;
-                gSettings.save();
-            }
-            y += 40;
+        choiceRows(false);
+
+        // the graphics preset: chosen, it sets its rows; a row changed by hand
+        // (or a preset's row stepped away from it) makes it Custom
+        if (gSettings.graphics != graphicsWas) {
+            if (gSettings.graphics < 3) gSettings.applyGraphics(gSettings.graphics);
+            gSettings.save();
+        } else if (gSettings.graphics < 3 && !gSettings.matchesGraphics(gSettings.graphics)) {
+            gSettings.graphics = 3;
+            gSettings.save();
         }
 
         if (!mouseDown && dragging >= 0) {     // let go → save
@@ -212,6 +257,11 @@ private:
     };
     // Tabs: rows added after page("Name") go on it
     std::vector<const char*> pages = { "General" };
+    float scroll = 0.0f, scrollInput = 0.0f;
+public:
+    void onScroll(float dy) { scrollInput += dy; }   // (from the GLFW scroll callback: main.cpp)
+    void showPage(int pg, float sc = 0.0f) { shown = std::clamp(pg, 0, (int)pages.size() - 1); scroll = sc; }
+private:
     int shown = 0;
     void page(const char* name) { pages.push_back(name); }
     std::vector<Slider> sliders;
@@ -220,6 +270,7 @@ private:
         int* value;
         std::vector<std::string> names;
         int page = 0;
+        bool first = false;                  // drawn before the page's sliders (the rows are sliders, then choices)
     };
     std::vector<Choice> choices;
     void addChoice(const std::string& label, int* v, std::vector<std::string> names) {

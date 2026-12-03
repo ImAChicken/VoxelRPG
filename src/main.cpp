@@ -165,6 +165,7 @@ std::unique_ptr<IRenderer> gRenderer;
 MainMenuScreen* gMainMenu = nullptr;
 Console*        gConsole  = nullptr;
 ControlsScreen* gControls = nullptr;
+SettingsScreen* gSettingsScreen = nullptr;
 CharacterScreen* gCharScreen = nullptr;
 
 // Lines typed into the console, waiting to be run by the
@@ -178,6 +179,8 @@ void scrollCallback(GLFWwindow* window,
     gInput.onScroll((float)yoffset);
     if (gState == GameState::Controls && gControls)
         gControls->onScroll((float)yoffset);
+    if (gState == GameState::Settings && gSettingsScreen)
+        gSettingsScreen->onScroll((float)yoffset);
 }
 
 void charCallback(GLFWwindow* window,
@@ -363,7 +366,7 @@ int main() {
     // What the mesher needs to know about each block:
     // which atlas tiles it uses and whether it is see-through
     std::shared_ptr<const BlockRenderTable> blockTable =
-        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2);
+        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1);
 
     // ── Characters ────────────────────────────────────────
     // The player's body (drawn in third person) and the one
@@ -468,6 +471,7 @@ int main() {
     gMainMenu = &mainMenu;
     gConsole  = &console;
     gControls = &controlsScreen;
+    gSettingsScreen = &settingsScreen;
     gCharScreen = &characterScreen;
     // the Voice tab's test line: spoken from the preview (its mouth moves)
     characterScreen.speakTest = [](const Voice& v, const std::string& line) { sound::gSounds.sayPreview(v, line); };
@@ -1555,18 +1559,32 @@ int main() {
         // The sun's shadow maps (render/Shadows.h; Settings > Shadows): the
         // sections round the camera as the sun sees them, depth only
         if (glr->beginShadows()) {
-            for (int c = 0; c < gShadows.cascades; c++) {
-                glr->beginShadowLayer(c);
-                const int reach = MESH_DISTANCE;          // (the sun's view culls: drawShadow)
-                for (int cx = pc.x - reach; cx <= pc.x + reach; cx++)
-                for (int cz = pc.y - reach; cz <= pc.y + reach; cz++) {
-                    if (!streamer->hasMesh(cx, cz)) continue;
-                    for (int sy = 0; sy < SECTIONS; sy++) {
-                        const ChunkMesh* mesh = streamer->getMesh(cx, sy, cz);
-                        if (!mesh || mesh->isEmpty()) continue;
-                        glr->drawShadow(*mesh, here->world->chunkOrigin(cx, cz) + glm::vec3(0.0f, (float)(sy * VOXEL_DIM), 0.0f));
-                    }
+            // the sections with anything to cast, gathered once for both maps
+            // (drawShadow then culls each against the map's own box of light)
+            struct ShadowSec { const ChunkMesh* mesh; glm::vec3 origin; };
+            static std::vector<ShadowSec> shadowSecs;
+            shadowSecs.clear();
+            const int reach = MESH_DISTANCE;
+            for (int cx = pc.x - reach; cx <= pc.x + reach; cx++)
+            for (int cz = pc.y - reach; cz <= pc.y + reach; cz++) {
+                if (!streamer->hasMesh(cx, cz)) continue;
+                for (int sy = 0; sy < SECTIONS; sy++) {
+                    const ChunkMesh* mesh = streamer->getMesh(cx, sy, cz);
+                    if (!mesh || mesh->isEmpty()) continue;
+                    shadowSecs.push_back({ mesh, here->world->chunkOrigin(cx, cz) + glm::vec3(0.0f, (float)(sy * VOXEL_DIM), 0.0f) });
                 }
+            }
+            for (int c = 0; c < gShadows.cascades; c++) {
+                if (!glr->shadowLayerNeeded(c)) { glr->stats.shadowKept[c] = true; continue; }   // (the far map kept from a frame or two ago)
+                glr->beginShadowLayer(c);
+                static std::vector<const ShadowSec*> seen;
+                seen.clear();
+                for (const ShadowSec& q : shadowSecs) if (glr->shadowSectionVisible(q.origin)) seen.push_back(&q);
+                for (int part = 0; part < OpenGLRenderer::SH_PARTS; part++) {
+                    glr->beginShadowPart(part);
+                    for (const ShadowSec* q : seen) glr->drawShadow(*q->mesh, q->origin);
+                }
+                gpuTimers.mark(c == 0 ? "shadow near" : "shadow far");
             }
             glr->endShadows();
         }
@@ -1635,6 +1653,9 @@ int main() {
             std::sort(secs.begin(), secs.end(), [](const Sec& a, const Sec& b) { return a.d < b.d; });
             const bool occl = gSettings.occlusion != 0;
             if (occl) glr->occlusionFrom(camera.position);
+            const bool byKind = gSettings.drawOrder == 1;     // (Settings > Speed > Draw order)
+            static std::vector<OpenGLRenderer::WorldSec> worldSecs;
+            worldSecs.clear();
             for (const Sec& q : secs) {
                 const glm::vec3 origin = here->world->chunkOrigin(q.cx, q.cz) + glm::vec3(0.0f, (float)(q.sy * VOXEL_DIM), 0.0f);
                 if (occl && glr->sectionInView(origin)) {
@@ -1642,10 +1663,17 @@ int main() {
                     glr->queueOcclusion(key, origin);
                     if (glr->occludedSection(key, origin)) continue;     // (hidden behind others last time it was asked)
                 }
+                if (byKind) {
+                    worldSecs.push_back({ streamer->getMesh(q.cx, q.sy, q.cz), origin,
+                                          streamer->getLightTexture(q.cx, q.sy, q.cz), streamer->getCanopyTexture(q.cx, q.cz),
+                                          streamer->getFlowTexture(q.cx, q.cz), streamer->getTintTexture(q.cx, q.sy, q.cz) });
+                    continue;
+                }
                 glr->drawMesh(*streamer->getMesh(q.cx, q.sy, q.cz), origin,
                               streamer->getLightTexture(q.cx, q.sy, q.cz), streamer->getCanopyTexture(q.cx, q.cz),
                               streamer->getFlowTexture(q.cx, q.cz), streamer->getTintTexture(q.cx, q.sy, q.cz));
             }
+            if (byKind) glr->drawWorldByKind(worldSecs);
             if (occl) {
                 glm::mat4 proj = glm::perspective(glm::radians(Camera::FOV_DEG), aspect, Camera::NEAR_PLANE, Camera::FAR_PLANE);
                 glr->runOcclusion(proj * glr->getViewMatrix());
@@ -3099,6 +3127,16 @@ int main() {
             int g = 1; ls >> g; gSettings.groundStyle = std::clamp(g, 0, 1);
         } else if (w == "shadows") {               // shadows 0|1|2: Settings > Shadows, for comparing shots
             int g = 2; ls >> g; gSettings.shadowStyle = std::clamp(g, 0, 2);
+        } else if (w == "speed") {                 // speed 0|1: the speed settings all old (0) or all new (1: the defaults), for comparing (F3 / dbg)
+            int g = 1; ls >> g; g = std::clamp(g, 0, 1);
+            gSettings.shadowFar = g; gSettings.shadowTrees = g; gSettings.nearLeafCubes = g; gSettings.cardDensity = g;
+            gSettings.cardReach = 2; gSettings.farTrees = 0; gSettings.crownDetail = g; gSettings.drawOrder = g;
+        } else if (w == "draworder") {             // draworder 0|1: Settings > Speed > Draw order (section by section, or by kind)
+            int g = 1; ls >> g; gSettings.drawOrder = std::clamp(g, 0, 1);
+        } else if (w == "fartrees") {              // fartrees 0|1: Settings > Far trees
+            int g = 0; ls >> g; gSettings.farTrees = std::clamp(g, 0, 1);
+        } else if (w == "cardreach") {             // cardreach 0|1|2: Settings > Card reach
+            int g = 2; ls >> g; gSettings.cardReach = std::clamp(g, 0, 2);
         } else if (w == "water") {                 // water 0|1|2: Settings > Water (plain, moving, waves), for comparing shots
             int g = 2; ls >> g; gSettings.waterStyle = std::clamp(g, 0, 2);
         } else if (w == "plantslope") {            // plantslope 0|1: Settings > Plants on slopes, for comparing shots
@@ -3168,6 +3206,12 @@ int main() {
         } else if (w == "journallog") {            // journallog <item> <inches> <water>: log a catch as if landed (testing)
             std::string item, water = "lake"; float in = 0.0f; ls >> item >> in >> water;
             for (const fishing::Catch& c : fishing::gFish.all) if (c.item == item) { player.journal.log(c, in, water); break; }
+        } else if (w == "settings") {             // settings <page> [scroll]: the Settings screen open on a tab (looking at it)
+            int pg = 0; float sc = 0.0f; ls >> pg >> sc;
+            settingsScreen.onEnter();
+            settingsScreen.showPage(pg, sc);
+            gState = GameState::Settings;
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         } else if (w == "charscreen") {           // charscreen <tab> [eyeStyle] [eye r g b] [makeup r g b | off]: the creator (testing)
             int tab = 0, st = -1; ls >> tab >> st;
             characterScreen.begin(player.appearance);
@@ -3313,6 +3357,13 @@ int main() {
                         (int)player.grapple.phase, player.grapple.anchor.x, player.grapple.anchor.y, player.grapple.anchor.z, (int)grappleAim.ok, grappleAim.at.x, grappleAim.at.y, grappleAim.at.z, player.grappleReach);
             std::printf("dbg: draws %d (portal views %d)  vertices %d, skipped facing away %d, hidden sections %d\n", lastFrameDraws, portalSectionDrawsShown,
                         lastFrameVerts, lastFrameSkipped, lastFrameHidden);
+            {
+                const OpenGLRenderer::DrawStats& ds = glr->lastStats;
+                std::printf("dbg: drawn cubes %d  leaves %d  leaf cubes under cards %d  cards %d  crowns %d  ground %d  water %d\n",
+                            ds.cubes, ds.cutout, ds.cardLeaves, ds.cards, ds.crowns, ds.smooth, ds.water);
+                std::printf("dbg: shadow near %d (%d sections)  far %d (%d sections)%s, last drawn %d  gl draws %d\n", ds.shadow[0], ds.shadowSecs[0],
+                            ds.shadow[1], ds.shadowSecs[1], ds.shadowKept[1] ? " kept" : "", glr->farShadowLast, ds.calls);
+            }
             if (streamer && here->world) {
                 glm::ivec2 pc = here->world->worldToChunk(player.position);
                 std::string miss;
@@ -3360,10 +3411,11 @@ int main() {
         Ragdoll::hitPhysics = (Ragdoll::HitPhysics)gSettings.hitPhysics;   // Settings > Hit physics
         // Settings → Glass changed: glass is meshed differently (panes or cubes)
         {
-            static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle, wavesWas = gSettings.waterStyle == 2, cardsWas = gSettings.leafStyle == 2;
-            if (gSettings.glassStyle != glassWas || gSettings.groundStyle != groundWas || (gSettings.waterStyle == 2) != wavesWas || (gSettings.leafStyle == 2) != cardsWas) {    // (and Ground, Water: Waves, Leaves: Cards)
-                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2;
-                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2);
+            static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle, wavesWas = gSettings.waterStyle == 2, cardsWas = gSettings.leafStyle == 2, crownWas = gSettings.crownDetail;
+            if (gSettings.glassStyle != glassWas || gSettings.groundStyle != groundWas || (gSettings.waterStyle == 2) != wavesWas || (gSettings.leafStyle == 2) != cardsWas
+                || gSettings.crownDetail != crownWas) {    // (and Ground, Water: Waves, Leaves: Cards, Crown blobs)
+                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2; crownWas = gSettings.crownDetail;
+                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1);
                 if (streamer) streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
                 dropWoodMeshes();
@@ -3622,7 +3674,7 @@ int main() {
                 gStructures.load("data/registry/structures.toml"); gStructures.addDecorTrees(*decor::current()); gBlueprints.load(); gBuildPalettes.load();
                 buildItemIcons();   // tools, weapons and gear drawn from their models (ui/ItemIcon.h)
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
@@ -3641,7 +3693,7 @@ int main() {
                 // Blocks may use different tiles now —
                 // rebuild every mesh in the background
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
@@ -4465,6 +4517,13 @@ int main() {
                     for (const std::string& gl : gpuTimers.lines()) hud.debugText.push_back(gl);
                     line("sections %d (+%d hidden, skipped)  vertices %dk  (%dk facing away, skipped)  portal views %d", lastFrameDraws, lastFrameHidden,
                          lastFrameVerts / 1000, lastFrameSkipped / 1000, portalSectionDrawsShown);
+                    {   // what was drawn, by kind (k vertices; the smooth ground and the crowns: k indices)
+                        const OpenGLRenderer::DrawStats& ds = glr->lastStats;
+                        line("drawn k: cubes %d  leaves %d  leaf cubes under cards %d  cards %d  crowns %d  ground %d  water %d",
+                             ds.cubes / 1000, ds.cutout / 1000, ds.cardLeaves / 1000, ds.cards / 1000, ds.crowns / 1000, ds.smooth / 1000, ds.water / 1000);
+                        line("shadow maps k: near %d (%d sections)  far %d (%d sections)%s   gl draws %d", ds.shadow[0] / 1000, ds.shadowSecs[0],
+                             ds.shadow[1] / 1000, ds.shadowSecs[1], ds.shadowKept[1] ? " kept" : "", ds.calls);
+                    }
                     line("pos %.1f %.1f %.1f   chunk %d %d", player.position.x, player.position.y, player.position.z,
                          (int)std::floor(player.position.x / VOXEL_DIM), (int)std::floor(player.position.z / VOXEL_DIM));
                     line("vel %.1f %.1f %.1f  %s  facing %.0f deg", player.velocity.x, player.velocity.y, player.velocity.z,

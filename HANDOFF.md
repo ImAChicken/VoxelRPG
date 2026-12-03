@@ -36,6 +36,18 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **TAKEN by Claude (2026-12-02 evening): speed (Eddie's laptop: 5 fps in a dense valley forest, everything on).** The
+  prompt's order: measure (F3's new lines: what's drawn by kind, each shadow map), shadows, vertices, CPU. Step 1
+  done (CHANGELOG "Speed, first pass"): each change has a setting back to the old way (Settings > Graphics: Far
+  shadows, Shadow trees, Leaf cubes near, Card density, Card reach, Far trees; script `speed 0|1`). Next: Eddie's F3
+  reading in the same forest, then whatever it points at (crowns on a 2-voxel grid if their counts are big; the world
+  pass's draw calls). Touches render/Mesher.h (the cut-out ranges), ChunkMesh.h, LeafCards.h (shuffled groups),
+  Shadows.h, UniformCache.h, renderer/OpenGLRenderer.h, shaders/shadow.frag, main.cpp (the shadow loop, F3).
+  Then (Eddie, 18:45): graphics presets, baked light first (Settings > Graphics: CPU (low) / Recommended /
+  Real-time light / Custom; Recommended has no shadow maps). Next from that talk: make the baked look hold up without
+  shadow maps (the canopy's shade darker and softer at the crown's edge; occlusion on the cubes, both baked).
+  After it: the water look (Eddie, 2026-12-02: the Wind Waker ocean's packed circles; the shoreline from a
+  distance to land baked in the mesher).
 - **TAKEN by Claude (2026-12-01): rebuild the River Valley's generation (Eddie, 2026-12-01).** Order: 3 (water) first,
   then 1 + 2 (middle layer, erosion filter), 4 (sites and trails), 5 (reach). A zip after each. **Steps 3, 2 and 4 done**
   (CHANGELOG "one owner" and "the erosion filter, and sites and trails planned"); step 1 (a tile layer) not needed so far:

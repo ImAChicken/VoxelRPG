@@ -1,6 +1,7 @@
 #pragma once
 #include <glad/glad.h>
 #include <cstddef>
+#include <cmath>
 #include <algorithm>
 #include <glm/glm.hpp>
 #include "render/Mesher.h"
@@ -51,6 +52,8 @@ public:
         if (faceStart[6] != opaqueCount) { for (int f = 0; f < 6; f++) faceStart[f] = 0; faceStart[6] = opaqueCount; }   // (no ranges: all one)
         paneCount = (GLsizei)data.paneCount;
         waterCount = (GLsizei)data.waterCount;
+        cardLeafCount = (GLsizei)data.cardLeafCount;
+        plantCount = (GLsizei)data.plantCount;
         cutoutCount = (GLsizei)(data.vertices.size()
                                 - data.opaqueCount - data.paneCount - data.waterCount);
 
@@ -110,12 +113,34 @@ public:
         return drawn;
     }
 
-    // Leaves and other cut-out blocks — draw two-sided
-    void drawCutout() const {
-        if (vao == 0 || cutoutCount == 0) return;
+    // Leaves and other cut-out blocks — draw two-sided. carded: the leaf
+    // cubes under cards too (the last of them; near, the crowns' blobs and
+    // the cards stand in for them, so they're left out). Returns the vertices
+    GLsizei drawCutout(bool carded = true) const {
+        const GLsizei n = carded ? cutoutCount : cutoutCount - cardLeafCount;
+        if (vao == 0 || n <= 0) return 0;
         glBindVertexArray(vao);
-        glDrawArrays(GL_TRIANGLES, opaqueCount, cutoutCount);
+        glDrawArrays(GL_TRIANGLES, opaqueCount, n);
+        return n;
     }
+    // For the sun's maps: the cut-out leaves without the plants (they cast
+    // none), and the leaf cubes under cards only if 'carded'
+    GLsizei drawCutoutLeaves(bool carded) const {
+        if (vao == 0 || cutoutCount == 0) return 0;
+        const GLsizei leaves = cutoutCount - plantCount - cardLeafCount;
+        GLint first[2]; GLsizei count[2]; int n = 0;
+        if (leaves > 0) { first[n] = opaqueCount; count[n] = leaves; n++; }
+        if (carded && cardLeafCount > 0) { first[n] = opaqueCount + leaves + plantCount; count[n] = cardLeafCount; n++; }
+        if (n == 0) return 0;
+        glBindVertexArray(vao);
+        glMultiDrawArrays(GL_TRIANGLES, first, count, n);
+        return (n > 0 ? count[0] : 0) + (n > 1 ? count[1] : 0);
+    }
+    GLsizei cutoutVertices() const { return cutoutCount; }
+    GLsizei cardLeafVertices() const { return cardLeafCount; }
+    GLsizei waterVertices() const { return waterCount; }
+    GLsizei cardVertices() const { return cardCount; }
+    GLsizei crownIndices() const { return crownCount; }
 
     // Window glass: see-through sheets, drawn after all solid chunks
     void drawPanes() const {
@@ -136,6 +161,8 @@ public:
         releaseBuffers();
         opaqueCount = 0;
         cutoutCount = 0;
+        cardLeafCount = 0;
+        plantCount = 0;
         paneCount = 0;
         waterCount = 0;
         smoothCount = 0;
@@ -149,27 +176,33 @@ public:
     bool hasCards() const { return cardCount > 0; }
     // 'cam': the camera from the section's corner; the groups of cards facing
     // out the far side of their crowns from it are skipped (behind the blobs)
-    void drawCards(glm::vec3 cam = glm::vec3(64.0f)) const {
-        if (cvao == 0 || cardCount == 0) return;
+    // share: the part of each group drawn (its cards are in a shuffled order:
+    // a share is an even thinning). Returns the vertices drawn
+    GLsizei drawCards(glm::vec3 cam = glm::vec3(64.0f), float share = 1.0f) const {
+        if (cvao == 0 || cardCount == 0) return 0;
         const float S = 128.0f;
         const bool see[leafcards::GROUPS] = { cam.y > 0.0f, cam.y < S, cam.z > 0.0f, cam.z < S, cam.x < S, cam.x > 0.0f, true };
         GLint first[leafcards::GROUPS]; GLsizei count[leafcards::GROUPS]; int n = 0;
+        GLsizei drawn = 0;
         for (int g = 0; g < leafcards::GROUPS; g++) {
-            const GLsizei c = cardStart[g + 1] - cardStart[g];
+            GLsizei c = cardStart[g + 1] - cardStart[g];
+            if (share < 1.0f) c = (GLsizei)(std::ceil(c / 6 * share)) * 6;
             if (!see[g] || c <= 0) continue;
             if (n > 0 && first[n - 1] + count[n - 1] == cardStart[g]) count[n - 1] += c;
             else { first[n] = cardStart[g]; count[n] = c; n++; }
+            drawn += c;
         }
-        if (n == 0) return;
+        if (n == 0) return 0;
         glBindVertexArray(cvao);
         glMultiDrawArrays(GL_TRIANGLES, first, count, n);
+        return drawn;
     }
     // the crowns' soft middles (render/CrownMesher.h)
     bool hasCrown() const { return crownCount > 0; }
     void drawCrown() const {
         if (kvao == 0 || crownCount == 0) return;
         glBindVertexArray(kvao);
-        glDrawElements(GL_TRIANGLES, crownCount, GL_UNSIGNED_INT, nullptr);
+        glDrawElements(GL_TRIANGLES, crownCount, crownType, nullptr);
     }
     GLsizei smoothIndices() const { return smoothCount; }
     const uint8_t (&smoothSlots() const)[8][4] { return slots; }
@@ -191,6 +224,8 @@ private:
     GLsizei cutoutCount = 0;
     GLsizei paneCount = 0;
     GLsizei waterCount = 0;
+    GLsizei cardLeafCount = 0;          // the cut-outs' last: leaf cubes under cards
+    GLsizei plantCount = 0;             // the cut-outs' middle: plants
     GLint   faceStart[7] = { 0, 0, 0, 0, 0, 0, 0 };
 
     // the smooth ground's
@@ -204,6 +239,7 @@ private:
     GLint   cardStart[leafcards::GROUPS + 1] = {};
     GLuint  kvao = 0, kvbo = 0, kebo = 0;
     GLsizei crownCount = 0;
+    GLenum  crownType = GL_UNSIGNED_INT;
     void uploadCrown(const crown::Mesh& m) {
         crownCount = (GLsizei)m.idx.size();
         if (m.idx.empty()) { releaseCrown(); return; }
@@ -212,7 +248,14 @@ private:
         glBindBuffer(GL_ARRAY_BUFFER, kvbo);
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(m.verts.size() * sizeof(crown::Vertex)), m.verts.data(), GL_STATIC_DRAW);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, kebo);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(m.idx.size() * sizeof(uint32_t)), m.idx.data(), GL_STATIC_DRAW);
+        if (m.verts.size() < 65536) {                               // (16-bit indices: half the memory and reading)
+            std::vector<uint16_t> i16(m.idx.begin(), m.idx.end());
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(i16.size() * 2), i16.data(), GL_STATIC_DRAW);
+            crownType = GL_UNSIGNED_SHORT;
+        } else {
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(m.idx.size() * sizeof(uint32_t)), m.idx.data(), GL_STATIC_DRAW);
+            crownType = GL_UNSIGNED_INT;
+        }
         const GLsizei st = sizeof(crown::Vertex);
         glVertexAttribIPointer(0, 3, GL_UNSIGNED_SHORT, st, (void*)offsetof(crown::Vertex, x));
         glEnableVertexAttribArray(0);
@@ -255,12 +298,14 @@ private:
         cvao = o.cvao; cvbo = o.cvbo; cardCount = o.cardCount;
         std::copy(o.cardStart, o.cardStart + leafcards::GROUPS + 1, cardStart);
         o.cvao = 0; o.cvbo = 0; o.cardCount = 0;
-        kvao = o.kvao; kvbo = o.kvbo; kebo = o.kebo; crownCount = o.crownCount;
+        kvao = o.kvao; kvbo = o.kvbo; kebo = o.kebo; crownCount = o.crownCount; crownType = o.crownType;
         o.kvao = 0; o.kvbo = 0; o.kebo = 0; o.crownCount = 0;
     }
 
     void takeSmooth(ChunkMesh& o) {
         svao = o.svao; svbo = o.svbo; sebo = o.sebo; smoothCount = o.smoothCount; smoothType = o.smoothType;
+        cardLeafCount = o.cardLeafCount; o.cardLeafCount = 0;
+        plantCount = o.plantCount; o.plantCount = 0;
         std::copy(&o.slots[0][0], &o.slots[0][0] + 32, &slots[0][0]);
         o.svao = 0; o.svbo = 0; o.sebo = 0; o.smoothCount = 0;
         takeCards(o);

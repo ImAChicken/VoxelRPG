@@ -1,6 +1,7 @@
 #pragma once
 #include "Shadows.h"
 #include <glad/glad.h>
+#include "render/UniformCache.h"
 #include <glm/glm.hpp>
 #include <algorithm>
 #include <atomic>
@@ -226,15 +227,15 @@ inline void bindUniforms(GLuint prog, const Map* map, int sunShading, int terrai
         glActiveTexture(GL_TEXTURE7); glBindTexture(GL_TEXTURE_2D, map->shadowTexture());
         glActiveTexture(GL_TEXTURE0);
     }
-    glUniform1i(glGetUniformLocation(prog, "uTerrainH"), 6);
-    glUniform1i(glGetUniformLocation(prog, "uTerrainS"), 7);
+    glUniform1i(uniformLoc(prog, "uTerrainH"), 6);
+    glUniform1i(uniformLoc(prog, "uTerrainS"), 7);
     glm::vec2 size = on ? map->worldSize() : glm::vec2(1.0f);
-    glUniform4f(glGetUniformLocation(prog, "uTerrainMap"), 1.0f / size.x, 1.0f / size.y,
+    glUniform4f(uniformLoc(prog, "uTerrainMap"), 1.0f / size.x, 1.0f / size.y,
                 on ? (float)map->cellSize() : 8.0f, on ? 1.0f : 0.0f);
-    glUniform1i(glGetUniformLocation(prog, "uSunShading"), on ? sunShading : 0);
-    glUniform1i(glGetUniformLocation(prog, "uTerrainShadows"), on ? terrainShadows : 0);
-    glUniform1i(glGetUniformLocation(prog, "uCloudShadows"), cloudShadows);
-    glUniform3f(glGetUniformLocation(prog, "uClouds"), wind.x, wind.y, time);
+    glUniform1i(uniformLoc(prog, "uSunShading"), on ? sunShading : 0);
+    glUniform1i(uniformLoc(prog, "uTerrainShadows"), on ? terrainShadows : 0);
+    glUniform1i(uniformLoc(prog, "uCloudShadows"), cloudShadows);
+    glUniform3f(uniformLoc(prog, "uClouds"), wind.x, wind.y, time);
 }
 
 // The same for the frame (gFrameLight.terrain, the settings)

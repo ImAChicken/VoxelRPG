@@ -94,8 +94,9 @@ public:
     // saved, and remeshed where it can show: its own sections, and the
     // sections and columns round it (diagonals too) only when it's within
     // REACH voxels of their side (the smooth ground reads 3 voxels into its
-    // neighbours, render/SmoothMesher.h; the cubes 1)
-    static constexpr int REACH = 3;
+    // neighbours, render/SmoothMesher.h; the crowns' blobs 4, render/CrownMesher.h
+    // on the coarse grid; the cubes 1)
+    static constexpr int REACH = 4;
     void markDirtyBox(int cx, int cz, glm::ivec3 lo, glm::ivec3 hi) {
         if (!inWorld(cx, cz)) return;
         dirty[index(cx, cz)] = 1;

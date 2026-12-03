@@ -5,6 +5,7 @@
 // Run from the repo root.
 #include "TestWorld.h"
 #include "render/Mesher.h"
+#include "game/Settings.h"
 #include "chunk/ChunkManager.h"
 #include "world/LightBake.h"
 #include "render/SkyState.h"
@@ -574,6 +575,20 @@ int main() {
         int core = 0;
         for (uint32_t i = m.opaqueCount; i < (uint32_t)m.vertices.size() - m.paneCount - m.waterCount; i++) if (m.vertices[i].pad0 & 64) core++;
         check(core > 0, "  the leaf cubes under them are marked as the crown's core");
+        {   // the cut-out range in three: other leaves, plants, then the leaf cubes under cards (skipped near; ChunkMesh::drawCutout)
+            const uint32_t cutEnd = (uint32_t)m.vertices.size() - m.paneCount - m.waterCount, carded0 = cutEnd - m.cardLeafCount;
+            bool ok = m.cardLeafCount > 0;
+            for (uint32_t i = m.opaqueCount; i < cutEnd; i++) if (((m.vertices[i].pad0 & 64) != 0) != (i >= carded0)) ok = false;
+            check(ok && (int)m.cardLeafCount == core, "  the leaf cubes under cards are the cut-outs' last range, all of them (" + std::to_string(m.cardLeafCount / 6) + " quads)");
+        }
+        {   // the cards in a shuffled order in each group: half of a group is spread over the whole crown (Settings > Card density)
+            glm::vec3 lo(1e9f), hi(-1e9f);
+            for (int g = 0; g < 6; g++) {
+                const uint32_t n = (m.cardStart[g + 1] - m.cardStart[g]) / 6;
+                for (uint32_t i = 0; i < n / 2; i++) { const glm::vec3 p = leafcards::position(m.cards[m.cardStart[g] + i * 6]); lo = glm::min(lo, p); hi = glm::max(hi, p); }
+            }
+            check(hi.y - lo.y > 9.0f && hi.x - lo.x > 9.0f, "  half the cards still reach round the whole crown (a thinning, not a cut)");
+        }
         check(off.cards.empty(), "  Leaves: Plain or Soft: no cards");
 
         // the crown's soft middle (render/CrownMesher.h)
@@ -594,6 +609,24 @@ int main() {
         std::printf("    the crown's blob: %d vertices, %d triangles, out to %.2f of the leaves' 7\n", (int)k.verts.size(), tris, far);
         check(tris > 100 && inside == (int)k.verts.size(), "  a blob inside it, pulled in from the leaves' edge (all within 6.6 of the middle)");
         check(outN >= (int)k.verts.size() * 98 / 100 && outW >= tris * 98 / 100, "  facing out: its normals and its triangles' winding (" + std::to_string(outW) + " of " + std::to_string(tris) + ")");
+        {   // Settings > Crown blobs: Coarse: the skin on every other voxel: a quarter or so of the triangles, the same ball
+            auto coarseT = std::make_shared<BlockRenderTable>(*BlockRenderTable::build(gRegistry, packs, true, true, false, true, 2));
+            ChunkMeshData c = meshAt(0, 0, 0, f, coarseT);
+            float cf = 0.0f, cn = 1e9f;
+            for (const crown::Vertex& v : c.crown.verts) { const float r = glm::length(crown::position(v) - glm::vec3(60.0f)); cf = std::max(cf, r); cn = std::min(cn, r); }
+            std::printf("    coarse: %d triangles (fine %d), from %.2f to %.2f out\n", (int)c.crown.idx.size() / 3, (int)k.idx.size() / 3, cn, cf);
+            check(!c.crown.idx.empty() && c.crown.idx.size() * 5 < k.idx.size() * 2 && cf < 7.0f && cn > 3.0f,
+                  "  a coarse blob: under half the triangles, still a ball inside the leaves");
+            std::map<std::array<int, 6>, int> ce;
+            for (size_t i = 0; i + 2 < c.crown.idx.size(); i += 3) for (int e = 0; e < 3; e++) {
+                glm::ivec3 p = glm::ivec3(glm::round(crown::position(c.crown.verts[c.crown.idx[i + e]]) * 128.0f));
+                glm::ivec3 q = glm::ivec3(glm::round(crown::position(c.crown.verts[c.crown.idx[i + (e + 1) % 3]]) * 128.0f));
+                if (q.x < p.x || (q.x == p.x && (q.y < p.y || (q.y == p.y && q.z < p.z)))) std::swap(p, q);
+                ce[{ p.x, p.y, p.z, q.x, q.y, q.z }]++;
+            }
+            int open = 0; for (const auto& kv : ce) if (kv.second != 2) open++;
+            check(open == 0, "  closed (every edge in two triangles)");
+        }
         // a crown two voxels thin: cards only, no blob
         auto thin = [&](int x, int y, int z) -> uint16_t {
             if (y >= 60 && y < 62 && x >= 40 && x < 80 && z >= 40 && z < 80) return LEAF;
@@ -631,6 +664,30 @@ int main() {
         int open = 0;
         for (auto& [e, c] : edges) if (c != 2) open++;
         check(!sa.crown.idx.empty() && !sb.crown.idx.empty() && open == 0, "  a crown across a section's edge: one closed blob from the two (" + std::to_string(open) + " open edges)");
+        {   // and coarse
+            auto coarseT = std::make_shared<BlockRenderTable>(*BlockRenderTable::build(gRegistry, packs, true, true, false, true, 2));
+            ChunkMeshData ca = meshAt(0, 0, 0, seam, coarseT), cb = meshAt(1, 0, 0, seam, coarseT);
+            edges.clear();
+            addEdges(ca.crown, 0.0f); addEdges(cb.crown, 128.0f);
+            int co = 0;
+            for (auto& [e, c] : edges) if (c != 2) co++;
+            check(!ca.crown.idx.empty() && !cb.crown.idx.empty() && co == 0, "  coarse, across a section's edge: closed too (" + std::to_string(co) + " open edges)");
+        }
+    }
+
+    std::printf("graphics presets (Settings > Graphics)\n");
+    {
+        GameSettings g;
+        check(g.graphics == 1 && g.matchesGraphics(1) && g.shadowStyle == 0, "the default is Recommended: the baked light, no real-time shadows");
+        g.applyGraphics(2);
+        check(g.graphics == 2 && g.matchesGraphics(2) && g.shadowStyle == 2 && !g.matchesGraphics(1), "Real-time light: the sun's shadow maps on");
+        g.applyGraphics(0);
+        check(g.shadowStyle == 0 && g.leafStyle != 2 && g.glowStyle == 0 && g.farTrees == 1, "CPU (low): no shadows, no leaf cards, no glow, the far trees' blobs");
+        g.applyGraphics(1);
+        g.cardReach = 1;
+        check(!g.matchesGraphics(1), "a row changed by hand no longer matches the preset (the screen calls it Custom)");
+        GameSettings r; r.applyGraphics(2); r.resetToDefaults();
+        check(r.graphics == 1 && r.matchesGraphics(1), "reset to defaults: Recommended again");
     }
 
     std::printf("edits remesh what they can reach\n");

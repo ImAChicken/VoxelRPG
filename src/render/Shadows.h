@@ -1,5 +1,6 @@
 #pragma once
 #include <glad/glad.h>
+#include "render/UniformCache.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -30,10 +31,12 @@ struct ShadowMaps {
     int cascades = 0;                   // in use this frame (0: none)
     glm::mat4 vp[2] = { glm::mat4(1.0f), glm::mat4(1.0f) };
     float strength = 1.0f;              // how dark (the moon's are fainter)
+    bool farValid = false;              // the far map (layer 1) holds a drawing still good to read (Settings > Far shadows)
 
     void ensure(int s, int n) {
         if (tex && s == size && n <= layers) return;
         cleanup();
+        farValid = false;
         size = s; layers = 2;
         glGenTextures(1, &tex);
         glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
@@ -79,9 +82,9 @@ struct ShadowMaps {
         glActiveTexture(GL_TEXTURE8);
         glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
         glActiveTexture(GL_TEXTURE0);
-        glUniform1i(glGetUniformLocation(p, "uShadowMap"), 8);
-        glUniformMatrix4fv(glGetUniformLocation(p, "uShadowMat"), 2, GL_FALSE, glm::value_ptr(vp[0]));
-        glUniform4f(glGetUniformLocation(p, "uShadowInfo"), (float)(tex ? cascades : 0), size ? 1.0f / size : 0.0f, 0.0f, strength);
+        glUniform1i(uniformLoc(p, "uShadowMap"), 8);
+        glUniformMatrix4fv(uniformLoc(p, "uShadowMat"), 2, GL_FALSE, glm::value_ptr(vp[0]));
+        glUniform4f(uniformLoc(p, "uShadowInfo"), (float)(tex ? cascades : 0), size ? 1.0f / size : 0.0f, 0.0f, strength);
     }
 
     void cleanup() {

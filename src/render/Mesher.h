@@ -62,6 +62,9 @@ struct ChunkMeshData {
     uint32_t opaqueCount = 0;
     uint32_t paneCount = 0;              // after the cut-outs: see-through sheets (window glass)
     uint32_t waterCount = 0;             // the last ones: the water's top with waves (drawn after the solid world)
+    uint32_t plantCount = 0;             // the cut-outs' middle ones: plants (crossed pictures; they cast no shadow)
+    uint32_t cardLeafCount = 0;          // the cut-outs' last ones: leaf cubes under cards (skipped near: the crowns and
+                                         // cards stand in for them; ChunkMesh::drawCutout)
     // the solid range by face direction (Face order): faceStart[f] to
     // faceStart[f + 1]; a camera wholly on the back side of a section's
     // faces of one direction skips them (ChunkMesh::drawOpaque)
@@ -99,6 +102,7 @@ struct BlockRenderTable {
     bool waterWaves = false;
     // Settings > Leaves: Cards: leaf blocks with a card get cards (render/LeafCards.h)
     bool leafCards = false;
+    int crownStep = 1;          // the crowns' blobs on a grid of this many voxels (Settings > Crown blobs: 1 fine, 2 coarse)
     std::vector<uint8_t> solidById, smoothById;
     std::vector<std::array<uint8_t, 4>> groundTiles;
     smooth::Tables smoothTables() const { smooth::Tables t; t.solid = &solidById; t.smooth = &smoothById; t.tiles = &groundTiles; return t; }
@@ -115,8 +119,10 @@ struct BlockRenderTable {
             bool                       panes = true,
             bool                       smoothGround = false,
             bool                       waterWaves = false,
-            bool                       leafCards = false) {
+            bool                       leafCards = false,
+            int                        crownStep = 1) {
         auto table = std::make_shared<BlockRenderTable>();
+        table->crownStep = crownStep == 2 ? 2 : 1;
         table->blocks.resize(std::max<size_t>(registry.size(), 1));
         table->waterWaves = waterWaves;
 
@@ -226,6 +232,8 @@ public:
 
         const BlockRenderTable& table = *in.table;
         s.cutout.clear();
+        s.cardLeaves.clear();
+        s.plants.clear();
         s.water.clear();
 
         // any water here or just over the edge (the shore's overlap: emitShore)
@@ -270,7 +278,7 @@ public:
                     [&](int x, int y, int z, uint8_t& tx, uint8_t& ty) { const BlockRenderInfo& b = table.get(s.vol[(size_t)pidx(x, y, z)]); tx = b.tileX[FACE_TOP]; ty = b.tileY[FACE_TOP]; },
                     [&](int x, int y, int z) { return s.vol[(size_t)pidx(x, y, z)] == BLOCK_AIR; },
                     out.cards, out.cardStart);
-            // the crowns' soft middles (reading 3 voxels into the sections round)
+            // the crowns' soft middles (reading up to 4 voxels into the sections round: crown::HALO)
             if (any) {
                 auto blockAt = [&](int x, int y, int z) -> uint16_t {
                     if (x >= -1 && y >= -1 && z >= -1 && x <= DIM && y <= DIM && z <= DIM) return s.vol[(size_t)pidx(x, y, z)];
@@ -283,7 +291,7 @@ public:
                 crown::build(DIM,
                     [&](int x, int y, int z) { return table.get(blockAt(x, y, z)).card >= 0; },
                     [&](int x, int y, int z, uint8_t& tx, uint8_t& ty) { const BlockRenderInfo& b = table.get(blockAt(x, y, z)); tx = b.tileX[FACE_TOP]; ty = b.tileY[FACE_TOP]; },
-                    out.crown);
+                    out.crown, table.crownStep);
             }
         }
 
@@ -295,6 +303,10 @@ public:
         out.opaqueCount = (uint32_t)out.vertices.size();
         out.vertices.insert(out.vertices.end(),
                             s.cutout.begin(), s.cutout.end());
+        out.plantCount = (uint32_t)s.plants.size();
+        out.vertices.insert(out.vertices.end(), s.plants.begin(), s.plants.end());
+        out.cardLeafCount = (uint32_t)s.cardLeaves.size();
+        out.vertices.insert(out.vertices.end(), s.cardLeaves.begin(), s.cardLeaves.end());
         out.paneCount = (uint32_t)s.panes.size();
         out.vertices.insert(out.vertices.end(), s.panes.begin(), s.panes.end());
         out.waterCount = (uint32_t)s.water.size();
@@ -321,6 +333,8 @@ private:
         std::vector<uint16_t>    vol;      // padded volume
         std::vector<uint16_t>    mask;     // one slice of faces
         std::vector<ChunkVertex> cutout;   // two-sided quads
+        std::vector<ChunkVertex> cardLeaves;   // leaf cubes under cards (after the other cut-outs: a range of their own)
+        std::vector<ChunkVertex> plants;       // the plants' pictures (between the two: the sun's maps skip them)
         std::vector<ChunkVertex> panes;    // see-through sheets
         std::vector<ChunkVertex> water;    // the water's top with waves
         bool anyWater = false;             // any water in the padded volume (the shore's overlap: emitShore)
@@ -484,7 +498,7 @@ private:
                     i += w;
                     continue;
                 }
-                emitQuad(info.cutout ? s.cutout : opaqueOut,
+                emitQuad(info.cutout ? (info.card >= 0 ? s.cardLeaves : s.cutout) : opaqueOut,
                          n, u, v, sign, face,
                          slice, i, j, w, h,
                          info.tileX[face], info.tileY[face],
@@ -629,7 +643,7 @@ private:
                             a.pad0 = (uint8_t)((a.pad0 & 0x0F) | ((ground & 15) << 4));
                             a.pad1 = (uint8_t)(a.pad1 | ((ground >> 4) << 7));
                         }
-                        s.cutout.insert(s.cutout.end(), { b, c, a, c, d, a });   // (each ends on a: flat values from it)
+                        s.plants.insert(s.plants.end(), { b, c, a, c, d, a });   // (each ends on a: flat values from it)
                     };
                     quad(6, x0, z0, x1, z1);
                     quad(7, x0, z1, x1, z0);
