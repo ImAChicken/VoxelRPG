@@ -2774,15 +2774,18 @@ int main() {
                     if (c == 1) c = 2;                         // (under the grass: its earth)
                     mark(b.tileX[FACE_BOTTOM], b.tileY[FACE_BOTTOM], c);
                 }
-                // the placed plants the grass shader draws near (shaders/chunk.frag hides their sprites there)
+                // the placed plants the grass shader draws near (shaders/chunk.frag hides their sprites there,
+                // and past it draws them in the same look): 6 grass, 8 + c a flower of colour c (paint.glsl
+                // PAINT_FLOWER; the same names as the grass field's plantCode below)
                 for (size_t id = 1; id < gRegistry.size() && id < T.blocks.size(); id++) {
                     const BlockRenderInfo& b = T.get((uint16_t)id);
                     if (!b.sprite) continue;
                     const std::string& n = gRegistry.get((uint16_t)id).name;
-                    const bool grassy = n.find("grass") != std::string::npos, flower = n.find("flower") != std::string::npos ||
-                        n.find("poppy") != std::string::npos || n.find("daisy") != std::string::npos;
-                    if (!grassy && !flower) continue;
-                    for (int f = 0; f < 6; f++) mark(b.tileX[f], b.tileY[f], grassy ? 6 : 7);
+                    static const char* FLOWERS[8] = { "poppy", "buttercup", "daisy", "cornflower", "bellflower", "campion", "marigold", "flower" };
+                    int pc = n.find("grass") != std::string::npos ? 6 : 0;
+                    for (int c = 0; c < 8 && pc == 0; c++) if (n.find(FLOWERS[c]) != std::string::npos) pc = 8 + c;
+                    if (pc == 0) continue;
+                    for (int f = 0; f < 6; f++) mark(b.tileX[f], b.tileY[f], pc);
                 }
                 for (int& c : cls) if (c < 0) c = 0;
                 glr->setGroundPaint(cls);

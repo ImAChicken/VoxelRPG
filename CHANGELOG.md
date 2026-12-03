@@ -34,6 +34,20 @@ the roadmap.
   - Tests: farm_test (the recipes, the cheapest fish first, broth from seaweed, the stews, the can back from hearty
     stew; the drinks' numbers, the six-packs in X; drinking in a fight, hit out of the gulp, the can thrown, landing
     and picked back up); sky_test (the starter kit).
+- Plants painted further, grass back to 2.5 times (2026-12-03, Claude; Eddie, on a screenshot: "the billboards on the
+  near plants are drawing way too close", "maybe 2.5x was better than 3.5x", "We also need new plant billboards that
+  more closely match the shader plants").
+  - Plants up close reach 66 voxels at Full, 48 at Short (were 42 / 30): the near grass map is 160 wide now (was 96),
+    its blades in three rings (every blade out to 24 voxels, then as the density falls: OpenGLRenderer::drawGrass).
+  - Blades to 115 voxels at Full, 80 at Short (were 160 / 112); the cards twice that, 230 / 160. The mid and far maps
+    128 wide (were 176).
+  - Past the plants' reach, the placed grass and flower sprites in the grass shader's look (chunk.frag `paintedPlant`,
+    with Plants up close: Painted): the picture one of Kenney's clumps (the grass cards' pictures, texture unit 15)
+    coloured root to tip like the blades, the painted ground's own colour at the root; a flower three round
+    five-lobed heads with a warm middle in its colour over it. The flower colours now one table (paint.glsl
+    `PAINT_FLOWER`) for the grass shader and the sprites; each flower sprite's tile carries its colour (paint class
+    8 + colour, from the same names as the grass field's `plantCode`: buttercups, cornflowers and the rest now hide
+    near too, not only poppies and daisies). Plants up close: Sprites: the old pictures everywhere.
 - Grass much further (2026-12-03, Claude; Eddie: "the close grass blades probably need to be drawn 3x or 4x further.
   And the lower res panels probably need to go twice as far as that"). Blades now reach 160 voxels at Full (were 46),
   112 at Short (were 32); the grass cards 320 / 224 (were 140 / 96).

@@ -242,7 +242,12 @@ public:
             glUniform1i(uniformLoc(p, "uGroundPaint"), gSettings.groundPaint);
             glUniform1iv(uniformLoc(p, "uPaintClass"), 256, paintClass);
             // placed grass and flowers drawn by the grass shader this near (0: their sprites)
-            glUniform1f(uniformLoc(p, "uPlantReach"), gSettings.plantPaint == 1 && gSettings.grassStyle > 0 ? (gSettings.grassStyle == 2 ? 42.0f : 30.0f) : 0.0f);   // (inside the near blades' square: drawBlades)
+            glUniform1f(uniformLoc(p, "uPlantReach"), gSettings.plantPaint == 1 && gSettings.grassStyle > 0 ? plantReach(gSettings.grassStyle) : 0.0f);
+            // past it, the sprites in the grass shader's look (chunk.frag paintedPlant): the clumps on unit 15
+            glUniform1i(uniformLoc(p, "uPlantLook"), gSettings.plantPaint == 1 && grassCardTex ? 1 : 0);
+            glUniform1i(uniformLoc(p, "uGrassCards"), 15);
+            glUniform1i(uniformLoc(p, "uGrassCardLayers"), grassCardLayers);
+            if (grassCardTex) { glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_2D_ARRAY, grassCardTex); glActiveTexture(GL_TEXTURE0); }
             glUniform1i(uniformLoc(p, "uAO"), gSettings.aoStyle);
             glUniform1i(uniformLoc(p, "uLeafStyle"), gSettings.leafStyle);
             glUniform1f(uniformLoc(p, "uCardRange"), cardRange());
@@ -717,7 +722,11 @@ public:
     // How far the blades and cards reach (voxels; Settings > Grass: Short, Full). Eddie,
     // 2026-12-03: "the close grass blades probably need to be drawn 3x or 4x further. And
     // the lower res panels probably need to go twice as far as that"
-    static float grassReach(int style) { return style == 2 ? 160.0f : 112.0f; }
+    // (Eddie, after seeing it: "maybe 2.5x was better than 3.5x")
+    static float grassReach(int style) { return style == 2 ? 115.0f : 80.0f; }
+    // placed grass and flowers drawn by the grass shader out to here (inside the near map's rings)
+    static float plantReach(int style) { return style == 2 ? 66.0f : 48.0f; }
+    static int nearBladeHalf(int style) { return style == 2 ? 72 : 52; }
     static float grassCardReach(int style) { return 2.0f * grassReach(style); }
 
     // The blades in three rings: the near map (a cell a voxel, every blade) out to
@@ -730,7 +739,7 @@ public:
         const bool full = style == 2;
         const float dens = full ? 12.0f : 7.0f, d0 = full ? 24.0f : 16.0f, densMin = full ? 0.6f : 0.45f;
         const float reach = grassReach(style);
-        const int nearHalf = full ? 44 : 32;                  // voxels (the near map's cells)
+        const int nearHalf = std::min(nearBladeHalf(style), nearF.size / 2 - 2);   // voxels (the near map's cells)
         const GLuint p = grassShader.id;
         grassShader.use();
         frameUniforms(p);
@@ -745,11 +754,12 @@ public:
         glDepthMask(GL_TRUE);
         glDisable(GL_CULL_FACE);
         glBindVertexArray(grassVao);
-        // the most blades a cell of a ring can have: at its nearest point
+        // the most blades a cell of a ring can have: at its nearest point (placed grass: all of them)
         auto perCell = [&](float dNear, int st) {
             const float dn = std::max(dNear, 1.0f);
             const float de = std::max(dens * std::min(1.0f, d0 * d0 / (dn * dn)), densMin);
-            return std::clamp((int)std::ceil(de * (float)(st * st)) + 1, 1, 24);
+            int per = std::clamp((int)std::ceil(de * (float)(st * st)) + 1, 1, 24);
+            return per;
         };
         auto ring = [&](GrassField& f, GLuint tex, int in, int out) {   // (in, out: cells)
             if (out <= in) return;
@@ -767,7 +777,10 @@ public:
         const int midOut = std::min((int)std::ceil(reach / (float)midF.step) + 1, midF.size / 2 - 1);
         const int midIn = nearHalf / midF.step;
         const int midSplit = std::min(midIn * 2, midOut);
-        ring(nearF, grassTex, 0, nearHalf);
+        const int n1 = (int)d0, n2 = std::max(n1 + 1, nearHalf * 2 / 3);
+        ring(nearF, grassTex, 0, n1);
+        ring(nearF, grassTex, n1, n2);
+        ring(nearF, grassTex, n2, nearHalf);
         ring(midF, grassMidTex, midIn, midSplit);
         ring(midF, grassMidTex, midSplit, midOut);
         glBindVertexArray(0);

@@ -31,10 +31,10 @@
 // Three maps (Eddie, 2026-12-03: "the close grass blades probably need to be
 // drawn 3x or 4x further. And the lower res panels probably need to go twice
 // as far as that"):
-//   gGrass      a cell a voxel, 96 wide: the near blades (and the plants up close)
-//   gGrassMid   a cell every 2 voxels, 176 wide: the blades further out, fewer
+//   gGrass      a cell a voxel, 160 wide: the near blades (and the plants up close)
+//   gGrassMid   a cell every 2 voxels, 128 wide: the blades further out, fewer
 //               and wider (OpenGLRenderer::drawGrass, its rings)
-//   gGrassFar   a cell every 4 voxels, 176 wide: the grass cards past the blades
+//   gGrassFar   a cell every 4 voxels, 128 wide: the grass cards past the blades
 // Each cell reads the voxel column in its middle. The big ones fill in a
 // budget of cells a frame, the rows nearest the camera first (no hitch when a
 // world loads: a cell not read yet has no grass), and say which rows changed
@@ -59,6 +59,7 @@ struct GrassField {
     explicit GrassField(int cellStep = 1, int width = N) : size(width), step(cellStep),
         cols((size_t)width * width), rowDirty((size_t)width, 1) {
         if (step > 1) { scanUp = 16 + 8 * step; scanDown = 40 + 12 * step; refreshRows = 1; budget = 6000; }
+        else if (width > N) { refreshRows = 2; budget = 12000; }
     }
 
     // Read the columns that changed: those now in the square round 'cam'
@@ -129,6 +130,6 @@ struct GrassField {
 
 };
 
-inline GrassField gGrass;
-inline GrassField gGrassMid(2, 176);         // the further blades' map: a cell every 2 voxels, 176 round
-inline GrassField gGrassFar(4, 176);         // the grass cards' map: a cell every 4 voxels, 352 round
+inline GrassField gGrass(1, 160);
+inline GrassField gGrassMid(2, 128);         // the further blades' map: a cell every 2 voxels, 128 round
+inline GrassField gGrassFar(4, 128);         // the grass cards' map: a cell every 4 voxels, 256 round

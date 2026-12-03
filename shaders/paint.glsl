@@ -73,6 +73,11 @@ vec3 paintColor(int cls, vec3 w, vec3 fallback) {
     return c * (1.0 + fine);
 }
 
+// the flowers' colours (main.cpp plantCode order): poppy, buttercup, daisy, cornflower, bellflower, campion,
+// marigold, other; the grass shader's petal blobs (grass.vert) and the flower sprites past them (chunk.frag)
+const vec3 PAINT_FLOWER[8] = vec3[8](vec3(0.86, 0.20, 0.18), vec3(0.98, 0.84, 0.24), vec3(0.97, 0.96, 0.90), vec3(0.36, 0.52, 0.93),
+                                     vec3(0.62, 0.46, 0.90), vec3(0.95, 0.56, 0.70), vec3(0.98, 0.60, 0.16), vec3(0.95, 0.70, 0.80));
+
 // the shade's colour: where the light is low, leaning toward the water's blue
 // (lit warm, shade cool: what makes it read as painted)
 vec3 paintShade(vec3 rgb, float lightAmount) {

@@ -31,6 +31,7 @@ flat out vec3  vNormal;
 flat out float vGlow;          // 1 for blocks that give off light: drawn at full brightness
 out      vec2  vSpriteUV;      // sprites: position in the picture, in tiles (0 = top left)
 flat out float vSprite;        // 1 for sprite quads (flowers, reeds)
+flat out vec3  vSpriteInfo;    // sprites: the picture's size in tiles (x, y), and a number of its own 0..1 (the painted clump's pick)
 out      vec3  vSpriteNormal;  // sprites: the rounded clump's normal here
 out      float vSpriteLow;     // sprites: 0 at the ground .. 1 at the top (the base is shaded)
 flat out float vPane;          // 1 for window glass sheets (Mesher.h panes)
@@ -90,6 +91,7 @@ void main() {
         else            { local.x += 0.5; vFacePos = vec2(local.z, -local.y); n = vec3(1, 0, 0); }
         vPane = 1.0;
         vSprite = 0.0;
+        vSpriteInfo = vec3(1.0, 1.0, 0.0);
         vSpriteUV = vec2(0.0);
         vSpriteNormal = n;
         vSpriteLow = 1.0;
@@ -161,6 +163,7 @@ void main() {
         if ((aTile.z & 2u) != 0u) cu = 1.0 - cu;
         vSpriteUV = vec2(mix(0.01, tw - 0.01, cu), mix(0.01, th - 0.01, 1.0 - cv));   // never touch the next tile
         vSprite   = 1.0;
+        vSpriteInfo = vec3(tw, th, fract(sin(dot(floor(local.xz + uChunkOrigin.xz), vec2(12.9898, 78.233))) * 43758.5453));
         vFacePos  = vec2(0.0);
         vTile     = vec2(aTile.xy);
         vShade    = 0.9;
@@ -176,6 +179,7 @@ void main() {
         return;
     }
     vSprite = 0.0;
+    vSpriteInfo = vec3(1.0, 1.0, 0.0);
     vSpriteUV = vec2(0.0);
     vSpriteNormal = vec3(0, 1, 0);
     vSpriteLow = 1.0;

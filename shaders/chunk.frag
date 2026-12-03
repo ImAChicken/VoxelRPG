@@ -23,6 +23,11 @@ flat in vec3  vNormal;
 flat in float vGlow;
 in      vec2  vSpriteUV;
 flat in float vSprite;
+flat in vec3  vSpriteInfo;          // sprites: picture size in tiles, its own number (chunk.vert)
+uniform sampler2DArray uGrassCards; // Kenney's grass clumps (data/textures/grass_cards.png; unit 15)
+uniform int   uGrassCardLayers;
+uniform int   uGroundPaint;         // Settings > Ground look (paint.glsl)
+uniform int   uPlantLook;           // 1: placed grass and flower sprites drawn as the grass shader's plants (Settings > Plants up close: Painted)
 in      vec3  vSpriteNormal;
 in      float vSpriteLow;
 flat in float vPane;
@@ -77,7 +82,7 @@ uniform sampler2DArray uTiles;        // the tiles one a layer, mipmapped (Setti
 uniform int   uTexFilter;
 uniform int   uShadowPass;
 uniform int   uAtlasCols;
-uniform int   uPaintClass[256];   // each atlas tile's painted class (OpenGLRenderer::setGroundPaint: 6 grass plant, 7 flower)
+uniform int   uPaintClass[256];   // each atlas tile's painted class (OpenGLRenderer::setGroundPaint: 6 grass plant, 8 + c a flower of colour c)
 uniform float uPlantReach;        // placed grass and flowers drawn by the grass shader this near (0: off)
 uniform vec2  uTileUV;          // size of one tile in atlas UVs
 uniform vec3  uCamPos;
@@ -101,6 +106,38 @@ uniform vec3 uWind;
 // before the light's reach), 1 gentle (carries out to its full reach)
 uniform int uLightCurve;
 #include "terrainlight.glsl"
+#include "paint.glsl"
+
+// A placed grass or flower sprite as the grass shader draws its plants
+// (Settings > Plants up close: Painted), for past the reach the grass shader
+// draws them in: the picture a Kenney clump coloured root to tip like the
+// blades (the painted ground's own colour at the root), a flower three round
+// five-lobed heads in its colour (paint.glsl PAINT_FLOWER) over it. Eddie,
+// 2026-12-03: "We also need new plant billboards that more closely match the
+// shader plants"
+vec4 paintedPlant(int pc, vec2 spriteUV, vec3 info, vec3 w) {
+    vec2 uvn = clamp(spriteUV / info.xy, 0.0, 1.0);                // 0 top-left .. 1 bottom-right of the whole picture
+    float layer = floor(info.z * float(max(uGrassCardLayers, 1)));
+    vec4 tex = texture(uGrassCards, vec3(uvn.x, uvn.y * 0.95 + 0.05, layer));   // (a little of the card's top left off: the clump fills the sprite)
+    float t = 1.0 - uvn.y;                                          // 0 the root .. 1 the top
+    vec3 ground = uGroundPaint == 1 ? paintGrass(w) : vec3(0.36, 0.55, 0.2);
+    float tone = step(0.5, fract(info.z * 7.13));
+    vec3 root = ground * mix(0.62, 0.72, tone), tip = uGroundPaint == 1 ? paintTip(w, tone) : ground * vec3(1.25, 1.2, 0.85);
+    vec3 col = mix(root, tip, smoothstep(0.05, 1.0, t)) * mix(0.78, 1.03, tex.r);
+    float a = tex.a;
+    if (pc >= 8) {
+        // three heads up top, on the clump's tallest
+        vec3 fc = PAINT_FLOWER[min(pc - 8, 7)];
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            vec2 c = vec2(0.25 + 0.25 * fi + (fract(info.z * (3.1 + fi)) - 0.5) * 0.12, 0.16 + fract(info.z * (5.7 + fi)) * 0.14);
+            vec2 q = (uvn - c) / vec2(0.11, 0.11 * info.x / info.y);
+            float r = length(q), ang = atan(q.y, q.x);
+            if (r < 0.78 + 0.18 * cos(ang * 5.0)) { col = r < 0.28 ? mix(fc, vec3(0.95, 0.78, 0.25), 0.7) : fc * mix(1.08, 0.9, r); a = 1.0; }
+        }
+    }
+    return vec4(col, a);
+}
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
 
 void main() {
@@ -151,10 +188,15 @@ void main() {
     // placed grass and flowers near the camera: the grass shader draws them
     // (Settings > Plants up close); across the last fifth of its reach the
     // sprite's shape grows back in as the painted one thins out
+    if (vSprite > 0.5 && uPlantLook == 1) {
+        int ti = int(vTile.y) * uAtlasCols + int(vTile.x);
+        int pc = ti >= 0 && ti < 256 ? uPaintClass[ti] : 0;
+        if (pc == 6 || pc >= 8) color = paintedPlant(pc, vSpriteUV, vSpriteInfo, vWorld);
+    }
     if (vSprite > 0.5 && uPlantReach > 0.0 && uShadowPass == 0) {
         int ti = int(vTile.y) * uAtlasCols + int(vTile.x);
         int pc = ti >= 0 && ti < 256 ? uPaintClass[ti] : 0;
-        if (pc == 6 || pc == 7) {
+        if (pc == 6 || pc >= 7) {
             float back = smoothstep(uPlantReach * 0.8, uPlantReach, vDist);
             if (color.a < mix(1.01, 0.1, back)) discard;
         }

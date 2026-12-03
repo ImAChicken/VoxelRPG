@@ -1,23 +1,23 @@
-Starting VoxelRPG... (2026-12-03 16:37:54, network version 12)
+Starting VoxelRPG... (2026-12-03 18:19:11, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
-Item registry: 251 items (blocks + data/registry/items.toml)
-Movesets: 8 (34 attacks) from data/registry/movesets.toml
+Item registry: 259 items (blocks + data/registry/items.toml)
+Movesets: 8 (36 attacks) from data/registry/movesets.toml
 Spells: 18 from data/registry/spells.toml
 Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
-Held models: 36 from data/models/held
+Held models: 40 from data/models/held
 Factions: 7 from data/registry/factions.toml
-Sound: Headphones (Realtek(R) Audio) at 48000 Hz
-Loot tables: 12
+Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
+Loot tables: 13
 NPC types: 13, looks: 7
 Dungeons: 2 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
 Monster models: 4 from data/models/monsters
 Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
-Structure registry: 213 types from data/registry/structures.toml
+Structure registry: 214 types from data/registry/structures.toml
 Blueprints: 9 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -41,40 +41,34 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh2
+Loading world: fsh 6
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-back through the gate
-Game mode: Test Play
-World streaming on 7 worker thread(s)
+welcome back
+Game mode: Survival
+World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-You'll come back by this portal.
 The gate opens onto the River Valley. Walk through. (120:00)
 VoxelPhysics initialized
-opened fsh2/instances/river_valley-979a53
+opened fsh 6/instances/river_valley-69cf68
 Shaders loaded OK
-through to fsh2/instances/river_valley-979a53
-River Valley: the bonfire (the Foothills) stands at 994 203 1815
-River Valley: the slime_den (the Foothills) stands at 854 199 1756
-debug overlay on (console: debug)
-River Valley: the bonfire (the Woods) stands at 721 236 1645
-debug overlay off
-River Valley: the bandit_camp (the Woods) stands at 704 243 1420
-River Valley: the slime_den (the Woods) stands at 671 236 1354
-River Valley: the bonfire (the Highlands) stands at 697 243 1166
-River Valley: the grave (the Headwaters) stands at 1033 253 988
-River Valley: the headwaters_camp (the Headwaters) stands at 1124 238 914
-River Valley: the grave (the Headwaters) stands at 1208 244 913
-River Valley: the lake_lookout (the Headwaters) stands at 1278 238 954
-debug overlay on (console: debug)
-debug overlay off
+through to fsh 6/instances/river_valley-69cf68
+River Valley: the bonfire (the Foothills) stands at 1837 208 1879
+River Valley: the slime_den (the Foothills) stands at 1905 216 1811
+River Valley: the bonfire (the Woods) stands at 2017 219 1683
+River Valley: the bandit_camp (the Woods) stands at 1952 247 1532
+River Valley: the slime_den (the Woods) stands at 1859 247 1453
+River Valley: the bonfire (the Highlands) stands at 1950 244 1294
+enemy killed
+enemy killed
+enemy killed
+Saved 1 chunks
+Save committed: saves/fsh 6/instances/river_valley-69cf68
 Saved 2 chunks
-Save committed: saves/fsh2/instances/river_valley-979a53
-Saved 2 chunks
-Save committed: saves/fsh2
+Save committed: saves/fsh 6
 world saved
-shot: screenshots/VoxelRPG-20261203-164204.png
-Save committed: saves/fsh2/instances/river_valley-979a53
-Save committed: saves/fsh2
+shot: screenshots/VoxelRPG-20261203-182232.png
+Save committed: saves/fsh 6/instances/river_valley-69cf68
+Save committed: saves/fsh 6
 world saved

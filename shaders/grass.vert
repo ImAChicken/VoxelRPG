@@ -33,9 +33,6 @@ out float vPush;                  // how far the wind has it over
 flat out float vDot;              // 1: a flower's petal blob (a camera-facing quad), not a blade
 out vec2  vUV;                    // across the blob (-1 .. 1)
 uniform float uPlantReach;        // placed grass and flowers drawn here this near (0: their sprites; Settings > Plants up close)
-// the flowers' colours (main.cpp plantCode order): poppy, buttercup, daisy, cornflower, bellflower, campion, marigold, other
-const vec3 FLOWER[8] = vec3[8](vec3(0.86, 0.20, 0.18), vec3(0.98, 0.84, 0.24), vec3(0.97, 0.96, 0.90), vec3(0.36, 0.52, 0.93),
-                               vec3(0.62, 0.46, 0.90), vec3(0.95, 0.56, 0.70), vec3(0.98, 0.60, 0.16), vec3(0.95, 0.70, 0.80));
 flat out vec3 vRoot;              // the blade's colour at its root (the painted ground's own there) and tip
 flat out vec3 vTip;
 uniform int  uGroundPaint;        // Settings > Ground look: 1 the painted palette (shaders/paint.glsl)
@@ -133,7 +130,7 @@ void main() {
         float size = 0.42 * pf * mix(0.85, 1.15, r3);
         vec3 pos = head + (right * cq.x + up * cq.y) * size;
         vDot = 1.0; vUV = cq;
-        vec3 fc = FLOWER[min(plant - 3, 7)];
+        vec3 fc = PAINT_FLOWER[min(plant - 3, 7)];
         vRoot = fc; vTip = fc;
         vWorld = pos; vNormal = normalize(vec3(0.0, 1.0, 0.0) + toCam * 0.4); vT = 1.0;
         vShade = c.y > 2.5 && mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.5 : 1.0;
