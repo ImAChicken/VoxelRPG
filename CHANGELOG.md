@@ -5,6 +5,34 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Grass cards past the blades (2026-12-03, Claude; the agreed plan after Eddie's "Any kenny assets for grass come in
+  handy here or not really?"). **Settings > Graphics > Grass far: Off / Cards** (`[world] grass_far`, default Cards;
+  in the presets: off for CPU (low); script command `grasscards 0|1`; only with Grass on).
+  - A ring of grass clump cards from where the blades thin out (they thin in across 0.55-0.9 of the blades' reach) out
+    to 140 voxels at Full, 96 at Short (thinning out over the last 30%); past it the painted ground carries on. Each
+    card stands on the ground, turned to the camera about the up axis (a little each way), its top swaying with the
+    same gusts as the blades; coloured root to tip from the same palette (the clump's own shading kept), lit the same
+    way, so the two meet without a seam. None where placed grass stands; flowers' sprites show through.
+  - The cards' map: a second, coarser GrassField (`gGrassFar`, a cell every 3 voxels, its middle column read, reading
+    further up and down, one row re-read a frame); OpenGLRenderer `drawGrassCards` (one instanced draw, 2 cards a
+    cell; the map on texture unit 13, the pictures on 15), shaders/grasscard.*.
+  - The pictures: data/textures/grass_cards.png, 8 clumps made by tools/gen_grass_cards.py from Kenney's Foliage
+    Sprites (CC0, art/foliage), several tufts side by side, the back ones darker and shorter.
+  - Test: smooth_test "grass blades" (the coarse map's cells and their middle columns).
+- Plants up close (2026-12-03, Claude; Eddie: "Does it make sense to have an option to redraw close grass and flowers
+  with our shader? There's already flower voxels and we can do the dots with the shader?", and "Grass looks a bit too
+  small and sparse"). **Settings > Graphics > Plants up close: Sprites / Painted** (`[world] plants_close`, default
+  Painted; script command `plants 0|1`; only with Grass on).
+  - Near the camera (46 voxels at Full, 32 at Short) the placed grass and flower sprites are hidden (chunk.frag, by the
+    tile's paint class 6 grassy / 7 flower, faded out by alpha across the last fifth so they dissolve rather than pop)
+    and the grass shader draws them instead: placed grass as every blade the column has, 1.6 times taller (2.4 for tall
+    grass); a flower as three round, five-lobed petal blobs in its colour over the blades, facing the camera, swaying
+    with them, a warm middle (shaders/grass.vert `FLOWER`, the order of main.cpp `plantCode`).
+  - The field's map carries each column's plant (render/GrassField.h flags: 1 blades, 2 shade, 4 x kind; 1 short
+    grass, 2 tall, 3 + colour a flower); blades now grow under placed plants (the plant kind decides how).
+  - Bigger, fuller blades: 2.2 voxels tall at Full, 1.8 at Short (were 1.3 / 1.1), half again as wide, 12 / 7 a
+    column, all kept out to half the reach (was a third).
+  - Test: smooth_test "grass blades" (short grass, tall grass and a flower each give blades and their kind).
 - The web nearer at a low look (2026-12-03, Claude; Eddie: "at this angle we don't need it drawn that far. Though
   from above, it should definitely be drawn that far. We should reduce the draw distance probably based on view
   angle"). chunk.frag: the web's fade (where a cell gets to a few pixels) comes 2.5 times nearer when the look across

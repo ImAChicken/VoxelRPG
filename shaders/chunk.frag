@@ -77,6 +77,8 @@ uniform sampler2DArray uTiles;        // the tiles one a layer, mipmapped (Setti
 uniform int   uTexFilter;
 uniform int   uShadowPass;
 uniform int   uAtlasCols;
+uniform int   uPaintClass[256];   // each atlas tile's painted class (OpenGLRenderer::setGroundPaint: 6 grass plant, 7 flower)
+uniform float uPlantReach;        // placed grass and flowers drawn by the grass shader this near (0: off)
 uniform vec2  uTileUV;          // size of one tile in atlas UVs
 uniform vec3  uCamPos;
 uniform float uVoxelsPerTile;   // voxels one tile stretches over
@@ -146,6 +148,17 @@ void main() {
         color = texture(uAtlas, uv);
     if (leafCore) color = vec4(textureLod(uTiles, vec3(0.5, 0.5, vTile.y * float(uAtlasCols) + vTile.x), 12.0).rgb * 0.42, 1.0);
 
+    // placed grass and flowers near the camera: the grass shader draws them
+    // (Settings > Plants up close); across the last fifth of its reach the
+    // sprite's shape grows back in as the painted one thins out
+    if (vSprite > 0.5 && uPlantReach > 0.0 && uShadowPass == 0) {
+        int ti = int(vTile.y) * uAtlasCols + int(vTile.x);
+        int pc = ti >= 0 && ti < 256 ? uPaintClass[ti] : 0;
+        if (pc == 6 || pc == 7) {
+            float back = smoothstep(uPlantReach * 0.8, uPlantReach, vDist);
+            if (color.a < mix(1.01, 0.1, back)) discard;
+        }
+    }
     // Cut-out pixels (gaps between leaves)
     if (color.a < 0.1) discard;
     if (uShadowPass == 1) {                     // (the sun's shadow maps: depth only; render/Shadows.h)

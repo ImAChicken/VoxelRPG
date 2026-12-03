@@ -57,7 +57,7 @@ public:
         else {
             cLocOrigin = uniformLoc(cardShader.id, "uChunkOrigin");
             cLocProjection = uniformLoc(cardShader.id, "uProjection");
-            loadCardTexture("data/textures/leaf_cards.png");
+            loadCardTexture("data/textures/leaf_cards.png", cardTex);
         }
 
         // the crowns' soft middles under the cards (render/CrownMesher.h)
@@ -68,6 +68,10 @@ public:
         if (!grassShader.load("shaders/grass.vert", "shaders/grass.frag"))
             std::cerr << "OpenGLRenderer: grass shader failed (no grass blades)\n";
         glGenVertexArrays(1, &grassVao);
+        // grass cards past the blades (shaders/grasscard.*; Settings > Grass far)
+        if (!grassCardShader.load("shaders/grasscard.vert", "shaders/grasscard.frag"))
+            std::cerr << "OpenGLRenderer: grass card shader failed (no grass cards)\n";
+        else grassCardLayers = loadCardTexture("data/textures/grass_cards.png", grassCardTex);
         if (!crownShader.load("shaders/crown.vert", "shaders/crown.frag"))
             std::cerr << "OpenGLRenderer: crown shader failed (no blobs under the leaf cards)\n";
         else {
@@ -237,6 +241,8 @@ public:
             // the painted ground (shaders/paint.glsl; Settings > Ground look)
             glUniform1i(uniformLoc(p, "uGroundPaint"), gSettings.groundPaint);
             glUniform1iv(uniformLoc(p, "uPaintClass"), 256, paintClass);
+            // placed grass and flowers drawn by the grass shader this near (0: their sprites)
+            glUniform1f(uniformLoc(p, "uPlantReach"), gSettings.plantPaint == 1 && gSettings.grassStyle > 0 ? (gSettings.grassStyle == 2 ? 46.0f : 32.0f) : 0.0f);
             glUniform1i(uniformLoc(p, "uAO"), gSettings.aoStyle);
             glUniform1i(uniformLoc(p, "uLeafStyle"), gSettings.leafStyle);
             glUniform1f(uniformLoc(p, "uCardRange"), cardRange());
@@ -697,7 +703,7 @@ public:
             glBindTexture(GL_TEXTURE_2D, 0);
             field.dirty = false;
         }
-        const int reach = style == 2 ? 46 : 32, per = style == 2 ? 8 : 4;
+        const int reach = style == 2 ? 46 : 32, per = style == 2 ? 12 : 7;     // (Eddie: "a bit too small and sparse")
         const GLuint p = grassShader.id;
         grassShader.use();
         frameUniforms(p);
@@ -707,13 +713,63 @@ public:
         glUniform2i(uniformLoc(p, "uGrassCentre"), field.centre.x, field.centre.y);
         glUniform1i(uniformLoc(p, "uGrassReach"), reach);
         glUniform1i(uniformLoc(p, "uGrassPer"), per);
-        glUniform1f(uniformLoc(p, "uGrassHeight"), style == 2 ? 1.0f : 0.8f);
+        glUniform1f(uniformLoc(p, "uGrassHeight"), style == 2 ? 2.2f : 1.8f);
         glUniform3f(uniformLoc(p, "uGrassTint"), tint.x, tint.y, tint.z);
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_TRUE);
         glDisable(GL_CULL_FACE);
         glBindVertexArray(grassVao);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 5, (reach * 2) * (reach * 2) * per);
+        glBindVertexArray(0);
+        glEnable(GL_CULL_FACE);
+        shader.use();
+    }
+
+    // Grass cards: a ring of Kenney grass clumps past the blades, from the coarse
+    // map (gGrassFar). Coming in where the blades thin out; Full out to 140
+    // voxels, Short to 96 (Settings > Grass far: Cards)
+    void drawGrassCards(GrassField& far, int style, glm::vec3 tint) {
+        if (style <= 0 || !grassCardShader.id || !grassCardTex || grassCardLayers <= 0) return;
+        if (!grassFarTex) {
+            glGenTextures(1, &grassFarTex);
+            glBindTexture(GL_TEXTURE_2D, grassFarTex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, GrassField::N, GrassField::N, 0, GL_RGBA, GL_FLOAT, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            far.dirty = true;
+        }
+        if (far.dirty) {
+            glBindTexture(GL_TEXTURE_2D, grassFarTex);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GrassField::N, GrassField::N, GL_RGBA, GL_FLOAT, far.cols.data());
+            glBindTexture(GL_TEXTURE_2D, 0);
+            far.dirty = false;
+        }
+        const float bladeReach = style == 2 ? 46.0f : 32.0f;
+        const float outer = style == 2 ? 140.0f : 96.0f;
+        const int cells = std::min((int)std::ceil(outer / (float)far.step) + 1, GrassField::N / 2 - 1);
+        const int per = 2;
+        const GLuint p = grassCardShader.id;
+        grassCardShader.use();
+        frameUniforms(p);
+        glActiveTexture(GL_TEXTURE13); glBindTexture(GL_TEXTURE_2D, grassFarTex);
+        glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_2D_ARRAY, grassCardTex); glActiveTexture(GL_TEXTURE0);
+        glUniform1i(uniformLoc(p, "uCardMap"), 13);
+        glUniform1i(uniformLoc(p, "uCardTex"), 15);
+        glUniform1i(uniformLoc(p, "uCardN"), GrassField::N);
+        glUniform2i(uniformLoc(p, "uCardCentre"), far.centre.x, far.centre.y);
+        glUniform1i(uniformLoc(p, "uCardStep"), far.step);
+        glUniform1i(uniformLoc(p, "uCardCells"), cells);
+        glUniform1i(uniformLoc(p, "uCardsPer"), per);
+        glUniform2f(uniformLoc(p, "uCardInner"), bladeReach * 0.55f, bladeReach * 0.9f);
+        glUniform2f(uniformLoc(p, "uCardOuter"), outer * 0.7f, outer);
+        glUniform1f(uniformLoc(p, "uGrassHeight"), style == 2 ? 2.2f : 1.8f);
+        glUniform1i(uniformLoc(p, "uCardLayers"), grassCardLayers);
+        glUniform3f(uniformLoc(p, "uGrassTint"), tint.x, tint.y, tint.z);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_CULL_FACE);
+        glBindVertexArray(grassVao);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (cells * 2) * (cells * 2) * per);
         glBindVertexArray(0);
         glEnable(GL_CULL_FACE);
         shader.use();
@@ -1062,24 +1118,29 @@ private:
     Shader      crownShader;                  // the crowns' soft middles (render/CrownMesher.h)
     Shader      grassShader;                  // grass blades round the camera (render/GrassField.h)
     GLuint      grassVao = 0;                 // (empty: the blades come from their numbers)
+    Shader      grassCardShader;              // grass cards past the blades (shaders/grasscard.*)
+    GLuint      grassCardTex = 0;             // the clumps, a layer each (data/textures/grass_cards.png)
+    int         grassCardLayers = 0;
+    GLuint      grassFarTex = 0;              // the cards' coarse map (gGrassFar), texture unit 13
     GLuint      grassTex = 0;
     GLint       paintClass[256] = {};         // each atlas tile's painted material (setGroundPaint)                 // the field's map (RGBA32F: top, flags, its world x, z)
     Shader      depthShader;                  // the sun's maps, solid cubes: chunk.vert + shaders/shadow.frag (depth only)
     GLint       dLocOrigin = -1;
     GLint       kLocOrigin = -1, kLocProjection = -1;
     GLuint      cardTex = 0;                  // the leaf clusters, a layer a variant (data/textures/leaf_cards.png)
-    void loadCardTexture(const char* path) {
+    // a strip of square pictures as a texture array, a layer each (the leaf clusters, the grass clumps); its layer count
+    int loadCardTexture(const char* path, GLuint& tex) {
         int w = 0, h = 0, n = 0;
         unsigned char* px = stbi_load(path, &w, &h, &n, 4);
-        if (!px || h <= 0 || w % h != 0) { std::cerr << "OpenGLRenderer: no leaf cards (" << path << ")\n"; if (px) stbi_image_free(px); return; }
+        if (!px || h <= 0 || w % h != 0) { std::cerr << "OpenGLRenderer: no cards (" << path << ")\n"; if (px) stbi_image_free(px); return 0; }
         const int layers = w / h;
         std::vector<unsigned char> arr((size_t)h * h * 4 * layers);
         for (int L = 0; L < layers; L++)
             for (int y = 0; y < h; y++)
                 std::memcpy(&arr[(((size_t)L * h + y) * h) * 4], px + ((size_t)y * w + (size_t)L * h) * 4, (size_t)h * 4);
         stbi_image_free(px);
-        glGenTextures(1, &cardTex);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex);
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
         glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, h, h, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, arr.data());
         glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -1087,6 +1148,7 @@ private:
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+        return layers;
     }
     GLint       sLocOrigin = -1, sLocSlots = -1, sLocProjection = -1;
     AtlasTexture atlas;

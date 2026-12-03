@@ -2764,6 +2764,16 @@ int main() {
                     if (c == 1) c = 2;                         // (under the grass: its earth)
                     mark(b.tileX[FACE_BOTTOM], b.tileY[FACE_BOTTOM], c);
                 }
+                // the placed plants the grass shader draws near (shaders/chunk.frag hides their sprites there)
+                for (size_t id = 1; id < gRegistry.size() && id < T.blocks.size(); id++) {
+                    const BlockRenderInfo& b = T.get((uint16_t)id);
+                    if (!b.sprite) continue;
+                    const std::string& n = gRegistry.get((uint16_t)id).name;
+                    const bool grassy = n.find("grass") != std::string::npos, flower = n.find("flower") != std::string::npos ||
+                        n.find("poppy") != std::string::npos || n.find("daisy") != std::string::npos;
+                    if (!grassy && !flower) continue;
+                    for (int f = 0; f < 6; f++) mark(b.tileX[f], b.tileY[f], grassy ? 6 : 7);
+                }
                 for (int& c : cls) if (c < 0) c = 0;
                 glr->setGroundPaint(cls);
             }
@@ -2772,13 +2782,20 @@ int main() {
         // Settings > Grass): the field's map follows the camera a column at a time
         if (gSettings.grassStyle > 0 && blockTable && here->world) {
             static const ChunkManager* grassWorld = nullptr;
-            if (grassWorld != here->world.get()) { gGrass.reset(); grassWorld = here->world.get(); }
+            if (grassWorld != here->world.get()) { gGrass.reset(); gGrassFar.reset(); grassWorld = here->world.get(); }
             static const uint16_t grassId = gRegistry.getIDByName("grass");
             // plant blocks that are grass themselves (tall grass, tufts): no blades
             // under them; flowers and the rest: blades round them as anywhere
-            static const std::vector<bool> grassPlant = [] {
-                std::vector<bool> v(gRegistry.size(), false);
-                for (size_t i = 0; i < v.size(); i++) v[i] = gRegistry.get((uint16_t)i).name.find("grass") != std::string::npos;
+            // what each plant block is to the grass field (render/GrassField.h kindAt):
+            // grass (4 short, 6 tall), a flower (8 + its colour: shaders/grass.vert FLOWER), else 0
+            static const std::vector<int> plantCode = [] {
+                std::vector<int> v(gRegistry.size(), 0);
+                static const char* FLOWERS[8] = { "poppy", "buttercup", "daisy", "cornflower", "bellflower", "campion", "marigold", "flower" };
+                for (size_t i = 0; i < v.size(); i++) {
+                    const std::string& n = gRegistry.get((uint16_t)i).name;
+                    if (n.find("grass") != std::string::npos) { v[i] = n.find("tall") != std::string::npos ? 6 : 4; continue; }
+                    for (int c = 0; c < 8; c++) if (n.find(FLOWERS[c]) != std::string::npos) { v[i] = 8 + c; break; }
+                }
                 return v;
             }();
             const BlockRenderTable& T = *blockTable;
@@ -2789,7 +2806,10 @@ int main() {
                 if (id == BLOCK_WATER) return 3;
                 const BlockRenderInfo& b = T.get(id);
                 if (b.card >= 0) return 5;                 // leaves (with cards): shade under them
-                if (b.sprite) return id < grassPlant.size() && grassPlant[id] ? 4 : 0;   // placed grass: no blades under it
+                if (b.sprite) {                            // placed plants (Settings > Plants up close: the grass shader draws them)
+                    if (id < plantCode.size()) return plantCode[id];
+                    return 0;
+                }
                 if (!b.opaque) return 0;
                 return id == grassId ? 1 : 2;
             };
@@ -2797,6 +2817,11 @@ int main() {
             const BlockRenderInfo& gi = T.get(grassId);
             const glm::u8vec3 gc = glr->tileAverage(gi.tileX[FACE_TOP], gi.tileY[FACE_TOP]);
             glr->drawGrass(gGrass, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
+            // the ring of grass cards past the blades (Settings > Grass far), from a coarser map
+            if (gSettings.grassCards == 1) {
+                gGrassFar.update(glr->viewPosition(), kindAt);
+                glr->drawGrassCards(gGrassFar, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
+            }
         }
         gpuTimers.mark("grass");
         // The water's top with waves, after everything solid, far sections first
@@ -3249,6 +3274,10 @@ int main() {
             int g = 0; ls >> g; gSettings.farTrees = std::clamp(g, 0, 1);
         } else if (w == "cardreach") {             // cardreach 0|1|2: Settings > Card reach
             int g = 2; ls >> g; gSettings.cardReach = std::clamp(g, 0, 2);
+        } else if (w == "grasscards") {           // grasscards 0|1: Settings > Grass far (off, cards), for comparing shots
+            int g = 1; ls >> g; gSettings.grassCards = std::clamp(g, 0, 1);
+        } else if (w == "plants") {                // plants 0|1: Settings > Plants up close (sprites, painted), for comparing shots
+            int g = 1; ls >> g; gSettings.plantPaint = std::clamp(g, 0, 1);
         } else if (w == "groundlook") {            // groundlook 0|1: Settings > Ground look (textured, painted), for comparing shots
             int g = 1; ls >> g; gSettings.groundPaint = std::clamp(g, 0, 1);
         } else if (w == "grass") {                 // grass 0|1|2: Settings > Grass (off, short, full), for comparing shots

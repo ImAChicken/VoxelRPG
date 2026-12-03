@@ -36,6 +36,12 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-03): grass cards** done (CHANGELOG "Grass cards past the blades"; gGrassFar, shaders/grasscard.*,
+  tools/gen_grass_cards.py, Settings > Grass far). Texture units 13 (the cards' map) and 15 (their pictures) now taken.
+  Next: the far terrain's colours from the palette; maybe the clumps as the placed grass's own sprite art.
+- **Claude (2026-12-03): plants up close** done (CHANGELOG "Plants up close"; grass.vert flower blobs, chunk.frag hides
+  paint class 6/7 sprites inside `uPlantReach`, GrassField flags carry the plant kind). Next: Kenney grass clump cards
+  (art/foliage) for the middle distance, then the far terrain's colours from the palette.
 - **Claude (2026-12-03): painted ground** done (CHANGELOG "Painted ground and two-tone grass"; shaders/paint.glsl,
   smooth.frag, grass.*). Next in the agreed order: placed grass and flowers drawn by the grass shader near the camera
   (Settings > Plants up close: Sprites / Painted; the sprites hidden in that range, faded across a band), then Kenney

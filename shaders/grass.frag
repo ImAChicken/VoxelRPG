@@ -11,6 +11,8 @@ in float vShade;
 in float vDist;
 in float vTone;
 in float vPush;
+flat in float vDot;
+in vec2  vUV;
 flat in vec3 vRoot;
 flat in vec3 vTip;
 uniform int uGroundPaint;
@@ -30,9 +32,15 @@ uniform vec3  uGrassTint;          // the grass block's colour (its top tile's a
 
 void main() {
     vec3 n = normalize(vNormal);
+    // a flower's petal blob: round, five soft lobes, a warm middle
+    if (vDot > 0.5) {
+        float r = length(vUV), a = atan(vUV.y, vUV.x);
+        if (r > 0.78 + 0.18 * cos(a * 5.0)) discard;
+    }
     vec3 viewDir = normalize(vWorld - uCamPos);
     // root to tip: the ground's own colour at the root (in the grass's shade), the tone's tip colour up top
     vec3 col = mix(vRoot, vTip, smoothstep(0.05, 1.0, vT));
+    if (vDot > 0.5) col = length(vUV) < 0.28 ? mix(vRoot, vec3(0.95, 0.78, 0.25), 0.7) : vRoot * mix(1.08, 0.9, length(vUV));
     col *= mix(0.94, 1.06, vTone);
     col *= 1.0 - clamp(vPush, 0.0, 1.0) * 0.18;         // bent over: a little darker
     float sunVis = sunLight(vWorld + vec3(0.0, 0.3, 0.0));

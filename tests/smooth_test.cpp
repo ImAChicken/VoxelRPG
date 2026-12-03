@@ -798,24 +798,37 @@ int main() {
         g.applyGraphics(1); const int rec = g.grassStyle;
         g.applyGraphics(2); const int rt = g.grassStyle;
         check(cpu == 0 && rec == 1 && rt == 2, "presets: CPU (low) none, Recommended short, Real-time light full");
-        // a field over grass at y 40 (top 41), with a flower at x 3, leaves over x 5, water at x 7, a path at x 9
+        // a field over grass at y 40 (top 41), with short grass at x 2, a flower (colour 1) at x 3, tall grass at x 4,
+        // leaves over x 5, water at x 7, a path at x 9
         auto kind = [](int x, int y, int z) -> int {
             (void)z;
             if (x == 5 && y >= 50 && y < 54) return 5;
             if (x == 7 && y <= 40) return y == 40 ? 3 : 2;
             if (y < 40) return 2;
             if (y == 40) return x == 9 ? 2 : 1;
-            if (x == 3 && y == 41) return 4;
+            if (x == 2 && y == 41) return 4;
+            if (x == 3 && y == 41) return 8 + 1;
+            if (x == 4 && y == 41) return 6;
             return 0;
         };
         auto field = std::make_unique<GrassField>();
         field->update(glm::vec3(0.5f, 44.0f, 0.5f), kind);
         auto col = [&](int x) { return field->at(x, 0); };
         check(col(0).top == 41.0f && col(0).flags == 1.0f, "grass with air over it: blades, rooted on the block's top");
-        check(col(3).flags == 0.0f, "  none under a placed plant (a flower, tall grass)");
+        check(col(2).flags == 1.0f + 4.0f * 1.0f, "  under short grass: blades, and the plant kind (drawn by the blades near)");
+        check(col(4).flags == 1.0f + 4.0f * 2.0f, "  under tall grass: its own kind");
+        check(col(3).flags == 1.0f + 4.0f * (3.0f + 1.0f) && col(3).top == 41.0f, "  under a flower: its colour in the kind");
         check(col(5).flags == 3.0f && col(5).top == 41.0f, "  shaded under leaves");
         check(col(7).flags == 0.0f, "  none under water");
         check(col(9).flags == 0.0f && col(9).top == 41.0f, "  none on a path (its height kept, for the blades beside it)");
+        // the cards' coarser map: a cell every 3 voxels, the column in its middle read
+        {
+            GrassField far(3);
+            far.update(glm::vec3(0.5f, 44.0f, 0.5f), kind);
+            check(far.centre == glm::ivec2(0, 0) && far.at(1, 0).top == 41.0f && far.at(1, 0).flags == 1.0f + 4.0f * 2.0f
+                  && far.at(1, 0).wx == 1.0f && far.at(0, 0).flags == 1.0f,
+                  "  the cards' map: a cell every 3 voxels, its middle column read (cell 1: x 4, the tall grass)");
+        }
         // moving a voxel east reads only the new column's row of the square (plus the rows refreshed each frame)
         int reads = 0;
         auto counting = [&](int x, int y, int z) { reads++; return kind(x, y, z); };

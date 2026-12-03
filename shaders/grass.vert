@@ -25,6 +25,12 @@ out float vShade;                 // 1 open, lower under leaves
 out float vDist;
 out float vTone;                  // which green (noise)
 out float vPush;                  // how far the wind has it over
+flat out float vDot;              // 1: a flower's petal blob (a camera-facing quad), not a blade
+out vec2  vUV;                    // across the blob (-1 .. 1)
+uniform float uPlantReach;        // placed grass and flowers drawn here this near (0: their sprites; Settings > Plants up close)
+// the flowers' colours (main.cpp plantCode order): poppy, buttercup, daisy, cornflower, bellflower, campion, marigold, other
+const vec3 FLOWER[8] = vec3[8](vec3(0.86, 0.20, 0.18), vec3(0.98, 0.84, 0.24), vec3(0.97, 0.96, 0.90), vec3(0.36, 0.52, 0.93),
+                               vec3(0.62, 0.46, 0.90), vec3(0.95, 0.56, 0.70), vec3(0.98, 0.60, 0.16), vec3(0.95, 0.70, 0.80));
 flat out vec3 vRoot;              // the blade's colour at its root (the painted ground's own there) and tip
 flat out vec3 vTip;
 uniform int  uGroundPaint;        // Settings > Ground look: 1 the painted palette (shaders/paint.glsl)
@@ -46,22 +52,31 @@ vec4 colAt(ivec2 w) {
     return (c.z == float(w.x) && c.w == float(w.y)) ? c : vec4(0.0);
 }
 
-void nothing() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vWorld = vec3(0.0); vNormal = vec3(0, 1, 0); vT = 0.0; vShade = 0.0; vDist = 0.0; vTone = 0.0; vPush = 0.0; vRoot = vec3(0.0); vTip = vec3(0.0); }
+void nothing() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vWorld = vec3(0.0); vNormal = vec3(0, 1, 0); vT = 0.0; vShade = 0.0; vDist = 0.0; vTone = 0.0; vPush = 0.0; vRoot = vec3(0.0); vTip = vec3(0.0); vDot = 0.0; vUV = vec2(0.0); }
 
 void main() {
     int side = uGrassReach * 2;
     int cell = gl_InstanceID / uGrassPer, k = gl_InstanceID % uGrassPer;
     ivec2 rel = ivec2(cell % side, cell / side) - uGrassReach;
     ivec2 w = uGrassCentre + rel;
-    // fewer with distance: all of them in the near third, none at the reach
+    // fewer with distance: all of them in the near half, none at the reach
     float d = length(vec2(w) + 0.5 - uCamPos.xz);
-    float keep = float(uGrassPer) * (1.0 - smoothstep(float(uGrassReach) * 0.35, float(uGrassReach) * 0.97, d));
+    float keep = float(uGrassPer) * (1.0 - smoothstep(float(uGrassReach) * 0.5, float(uGrassReach) * 0.97, d));
     // clumps: thicker on the sunny swells of the ground's masses, thinner in the troughs
     float massHere = uGroundPaint == 1 ? paintMass(vec2(w) + 0.5) : 0.6;
-    keep *= mix(0.55, 1.0, massHere);
-    if (float(k) >= keep) { nothing(); return; }
+    keep *= mix(0.7, 1.0, massHere);
     vec4 c = colAt(w);
     if (mod(c.y, 2.0) < 0.5) { nothing(); return; }
+    // a placed plant in the column (render/GrassField.h): grass drawn as more,
+    // taller blades; a flower as three petal blobs over the blades; thinning out
+    // across the last fifth of the reach as its sprite comes back
+    int plant = int(floor(c.y / 4.0 + 0.01));
+    float pf = uPlantReach > 0.0 ? 1.0 - smoothstep(uPlantReach * 0.8, uPlantReach, d) : 0.0;
+    if ((plant == 1 || plant == 2) && pf <= 0.0) { nothing(); return; }   // (its sprite draws it: no blades under placed grass)
+    bool flower = plant >= 3 && pf > 0.0 && k < 3;
+    if (plant == 1 || plant == 2) keep = float(uGrassPer);                 // (every blade a placed tuft has)
+    if (flower) keep = float(uGrassPer);
+    if (float(k) >= keep) { nothing(); return; }
     // where in the voxel, and the ground there: the column tops round it,
     // blended (the drawn ground's skin runs smooth between them), a
     // neighbour that's a step away (a ledge) not counted
@@ -80,6 +95,8 @@ void main() {
     float r1 = hash12(wk + 3.7), r2 = hash12(wk + 11.9), r3 = hash12(wk + 5.3);
     float H = uGrassHeight * mix(0.45, 1.0, r1) * mix(1.0, 0.6, smoothstep(float(uGrassReach) * 0.6, float(uGrassReach), d))
             * mix(0.8, 1.15, massHere);
+    if (plant == 1) H *= mix(1.0, 1.6, pf);
+    if (plant == 2) H *= mix(1.0, 2.4, pf);
     float yaw = r2 * 6.2832;
     vec2 across = vec2(cos(yaw), sin(yaw));
     vec2 lean = vec2(cos(yaw + 1.5708), sin(yaw + 1.5708)) * (r3 - 0.5) * 0.5;
@@ -88,12 +105,34 @@ void main() {
     float along = dot(p, wd);
     float gust = 0.5 + 0.5 * sin(along * 0.045 - uTime * 1.6) * (0.6 + 0.4 * sin(along * 0.013 + p.x * 0.007 - uTime * 0.4));
     float flutter = 0.7 + 0.3 * sin(uTime * (2.4 + uWind.z * 2.0) + r1 * 6.2832);
-    float push = clamp(uWind.z * (0.3 + 0.7 * gust) * flutter * 0.35 * (c.y > 2.5 ? 0.4 : 1.0), 0.0, 0.9);
+    float push = clamp(uWind.z * (0.3 + 0.7 * gust) * flutter * 0.35 * (mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.4 : 1.0), 0.0, 0.9);
+    vDot = 0.0; vUV = vec2(0.0);
+    if (flower) {
+        // a petal blob on its stem's height, facing the camera, swaying with the blades
+        int v = gl_VertexID;
+        vec2 cq = v == 0 ? vec2(-1, -1) : v == 1 ? vec2(1, -1) : v == 2 ? vec2(-1, 1) : vec2(1, 1);
+        float hgt = uGrassHeight * mix(1.0, 1.35, r1) * (k == 0 ? 1.0 : 0.85);
+        vec3 head = vec3(p.x, ground - 0.04 + hgt, p.y);
+        head.xz += (lean + (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push) * hgt * 0.35;
+        vec3 toCam = normalize(uCamPos - head);
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
+        vec3 up = normalize(cross(toCam, right));
+        float size = 0.42 * pf * mix(0.85, 1.15, r3);
+        vec3 pos = head + (right * cq.x + up * cq.y) * size;
+        vDot = 1.0; vUV = cq;
+        vec3 fc = FLOWER[min(plant - 3, 7)];
+        vRoot = fc; vTip = fc;
+        vWorld = pos; vNormal = normalize(vec3(0.0, 1.0, 0.0) + toCam * 0.4); vT = 1.0;
+        vShade = c.y > 2.5 && mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.5 : 1.0;
+        vDist = length(pos - uCamPos); vTone = 0.5; vPush = 0.0;
+        gl_Position = uProjection * uView * vec4(pos, 1.0);
+        return;
+    }
     // the point: two at the root, two halfway, the tip
     int v = gl_VertexID;
     float t = v < 2 ? 0.0 : v < 4 ? 0.55 : 1.0;
     float s = v == 4 ? 0.0 : ((v & 1) == 0 ? -1.0 : 1.0);
-    float width = 0.095 * (1.0 - t * 0.85);
+    float width = 0.17 * (1.0 - t * 0.85);
     // bent as an arc, its length kept: the lean and the wind tip it over by
     // an angle (at most about 60 degrees), more toward the tip
     vec2 tilt = lean + (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push;
@@ -107,7 +146,7 @@ void main() {
     float nx = vnoise(p * 0.15) - 0.5, nz = vnoise(p * 0.15 + 17.0) - 0.5;
     vNormal = normalize(vec3(nx * 0.8 + bend.x * 0.6, 1.0, nz * 0.8 + bend.y * 0.6));
     vT = t;
-    vShade = c.y > 2.5 ? 0.5 : 1.0;
+    vShade = mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.5 : 1.0;
     vDist = length(pos - uCamPos);
     vTone = vnoise(p * 0.09 + 31.0) * 0.7 + vnoise(p * 0.6) * 0.3;
     // its colours: the ground's at the root; at the tip one of two tones, the
