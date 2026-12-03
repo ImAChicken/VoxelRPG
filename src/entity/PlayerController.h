@@ -390,6 +390,13 @@ private:
             if (gInput.isPressed(InputAction::UseLeft)) grappleWanted = true;
             if (gInput.isHeld(InputAction::UseLeft)) kitGrappleHeld = true;
         }
+        // A drink or an Empty Can held from the hotbar (game/Drinks.h): use
+        // drinks it, or throws the can (their cast). In combat they're the
+        // kit's X / Y / B
+        if (now.hasBody && !player.combatStance && !kitQuick && gInput.isPressed(InputAction::UseLeft)) {
+            const ItemDef& held = player.activeInventory().heldDef();
+            if (held.drink() || held.cast == "throw_can") { intent.useItem = held.id; note(PlayerAction::UseItem); }
+        }
         if (now.combatActions) {
             if (gInput.isPressed(InputAction::UseLeft)) {
                 note(PlayerAction::Attack);

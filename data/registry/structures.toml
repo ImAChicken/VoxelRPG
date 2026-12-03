@@ -908,6 +908,34 @@ layers = [
   [ "...........", "...........", "...........", "...........", "...........", ".....f.....", "...........", "...........", "...........", "..........." ],
 ]
 
+# A cooking pot over its own fire: a black iron pot on three legs above
+# embers in a ring of stones (it brings its own fire, so it stands
+# anywhere). E: the Cook menu (recipes.toml station "pot", game/Cooking.h,
+# ui/CookScreen.h). The Starter Island has one by the spawn bonfire.
+# (Claude, 2026-12-03)
+[[structure]]
+name = "cooking_pot"
+display = "Cooking Pot"
+part = "station"
+kind = "station"
+station = "pot"
+title = "Cooking Pot"
+tags = ["light"]
+menu = true
+cost = { cobblestone = 8, planks = 4 }
+legend = { c = "cobblestone", i = "obsidian", x = "charred_log", e = "ember", f = "fire", a = "ash", s = "ochre_plaster" }   # (obsidian: the black of cast iron)
+layers = [
+  [ "....ccc....", "..ccccccc..", ".cc.....cc.", ".c..aaa..c.", "cc.aeeea.cc", "cc.aeeea.cc", "cc.aeeea.cc", ".c..aaa..c.", ".cc.....cc.", "..ccccccc..", "....ccc...." ],
+  [ "...........", "........i..", "...........", "...........", ".....x.....", ".i..xex....", ".....x.....", "...........", "...........", "........i..", "..........." ],
+  [ "...........", "........i..", "...........", "...........", ".....f.....", ".i..fff....", ".....f.....", "...........", "...........", "........i..", "..........." ],
+  [ "...........", "........i..", "...........", "...........", "...........", ".i...f.....", "...........", "...........", "...........", "........i..", "..........." ],
+  [ "...........", "...iiiiii..", "..iiiiiii..", ".iiiiiiiii.", ".iiiiiiiii.", ".iiiiiiiii.", ".iiiiiiiii.", ".iiiiiiiii.", "..iiiiiii..", "...iiiiii..", "..........." ],
+  [ "...........", "...iiiiii..", "..ii...ii..", ".ii.....ii.", ".i.......i.", ".i.......i.", ".i.......i.", ".ii.....ii.", "..ii...ii..", "...iiiiii..", "..........." ],
+  [ "...........", "...iiiiii..", "..ii...ii..", ".ii.....ii.", ".i.......i.", ".i.......i.", ".i.......i.", ".ii.....ii.", "..ii...ii..", "...iiiiii..", "..........." ],
+  [ "...........", "...iiiii...", "..iisssii..", ".iisssssii.", ".isssssssi.", ".isssssssi.", ".isssssssi.", ".iisssssii.", "..iisssii..", "...iiiii...", "..........." ],
+  [ "...........", "...iiiii...", "..ii...ii..", ".ii.....ii.", ".i.......i.", ".i.......i.", ".i.......i.", ".ii.....ii.", "..ii...ii..", "...iiiii...", "..........." ],
+]
+
 [[structure]]
 name = "hearth"
 display = "Hearth"

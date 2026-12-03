@@ -15,6 +15,7 @@
 #include "Atv.h"
 #include "../game/CombatMoves.h"
 #include "../world/Woodcutting.h"
+#include "../game/Drinks.h"
 #include "../world/PortalLinks.h"
 #include "../chunk/ChunkManager.h"
 #include "../voxel/Voxel.h"
@@ -918,7 +919,42 @@ public:
             else if (d.effect == "ice_spike") launch(*c, d, all);
             else if (d.effect == "arrow") shoot(*c, d, all);
             else if (d.effect == "shockwave") quake(*c, d);
+            else if (d.effect == "drink") drinkUp(*c);
+            else if (d.effect == "can") throwCan(*c, d, all);
         }
+    }
+
+    // ── Drinks and cans (game/Drinks.h) ───────────────────
+    // The pack a player's drink or can comes from: the one that has it
+    // (Survival's own; Test Play's dev inventory from its hotbar)
+    static Inventory* packWith(Human& c, uint16_t item) {
+        if (!c.isPlayer() || !item) return nullptr;
+        Player& p = static_cast<Player&>(c);
+        if (p.inventory.count(item) > 0) return &p.inventory;
+        if (p.activeInventory().count(item) > 0) return &p.activeInventory();
+        return nullptr;
+    }
+    // The gulp: the drink takes effect, one is used, its can goes in the
+    // pack (or on the ground at the feet, if there's no room)
+    void drinkUp(Human& c) {
+        const uint16_t item = c.attack.item;
+        Inventory* inv = packWith(c, item);
+        if (!inv) return;
+        uint16_t spilled = 0;
+        if (drinks::gulp(c, *inv, item, &spilled) && spilled && wood)
+            wood->drop(spilled, 1, c.position + glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f));
+        drinksDrunk++;
+    }
+    int drinksDrunk = 0;                // (since made: tests)
+    // An Empty Can thrown: one leaves the pack and flies as a projectile
+    // (launch: along the facing, or at an enemy close to it); it knocks a
+    // little what it meets and lands as a pickup (Projectile::drop)
+    void throwCan(Human& c, const AttackDef& d, const std::vector<Human*>& all) {
+        const uint16_t item = c.attack.item;
+        Inventory* inv = packWith(c, item);
+        if (!inv || !inv->take(item, 1)) return;
+        launch(c, d, all);
+        shots.back().drop = item;
     }
 
     // ── Projectiles (ice_spike) ───────────────────────────
@@ -941,6 +977,7 @@ public:
         float       damage = 0.0f, poise = 0.0f, knock = 0.0f;
         std::string place;              // structure left where it lands
         std::string kind;               // the effect ("ice_spike"), for drawing
+        uint16_t    drop = 0;           // an item it is (a thrown can): a pickup where it stops
         // an arrow: what it does to a body (combat::shotHit) and how
         // drawn the bow was; the bodies it passed through (rolling)
         bool        arrow = false;
@@ -1198,6 +1235,8 @@ public:
                     projectileHits++;
                     toolHit(p.owner, b->uuid, p.damage, p.poise, q, dir, false, AttackKind::Cast);
                     if (p.knock > 0.0f && !b->dead()) b->hit(q, glm::normalize(glm::vec3(dir.x, 0.25f, dir.z)) * p.knock * b->mass);
+                    if (p.drop && wood) wood->drop(p.drop, 1, q, -dir * 0.3f);       // (it bounces off)
+                    p.drop = 0;
                     done = true;
                     break;
                 }
@@ -1206,6 +1245,11 @@ public:
                 glm::ivec3 v((int)std::floor(q.x), (int)std::floor(q.y), (int)std::floor(q.z));
                 if (physics->solidAt(v.x, v.y, v.z) || q.y < 0.0f) {
                     if (p.arrow) stickArrow(from + (to - from) * ((float)(s - 1) / steps), p.vel);
+                    if (p.drop && wood) {
+                        const glm::vec3 back = from + (to - from) * ((float)(s - 1) / steps);
+                        wood->drop(p.drop, 1, back, glm::vec3(0.0f));
+                        p.drop = 0;
+                    }
                     if (!p.place.empty()) {
                         Landing l;
                         l.owner = p.owner; l.place = p.place; l.voxel = v;
@@ -1217,6 +1261,7 @@ public:
             }
             p.travelled += len;
             p.pos = to;
+            if (!done && p.travelled > p.range && p.drop && wood) wood->drop(p.drop, 1, p.pos, glm::vec3(0.0f));
             if (done || p.travelled > p.range) shots.erase(shots.begin() + i);
             else i++;
         }

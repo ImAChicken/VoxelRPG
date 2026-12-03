@@ -84,6 +84,7 @@
 #include "ui/BuildMenuScreen.h"
 #include "ui/StationScreen.h"
 #include "ui/RoastScreen.h"
+#include "ui/CookScreen.h"
 #include "ui/MarketScreen.h"
 #include "ui/BankScreen.h"
 #include "ui/JournalScreen.h"
@@ -146,6 +147,7 @@ enum class GameState {
     Inventory,      // the inventory screen (I)
     Station,        // a crafting station's menu (E on a workbench …)
     Roast,          // roasting at a bonfire or campfire (ui/RoastScreen.h)
+    Cook,           // the cooking pot's menu (ui/CookScreen.h)
     Market,         // selling at a fish market (ui/MarketScreen.h)
     Bank,           // your bank, at a bank chest (ui/BankScreen.h)
     Journal,        // the fish journal (ui/JournalScreen.h), from the pause menu
@@ -313,6 +315,7 @@ int main() {
     gSpells.load();
     fishing::gFish.load();                          // fish.toml (game/Fishing.h)
     trade::gTraders.load();                         // traders.toml (game/Trade.h; needs the items)
+    cooking::gRecipes.load();                       // recipes.toml (game/Cooking.h; needs the items)
     music::gMusic.loadStations();                   // radio_stations.toml (game/MusicPlayer.h)
     music::gMusic.loadBooks();                      // audiobooks.toml
     gHeldModels.loadDir("data/models/held");
@@ -454,6 +457,7 @@ int main() {
     BuildMenuScreen buildMenu(window);
     StationScreen   stationScreen(window);
     RoastScreen     roastScreen(window);
+    CookScreen      cookScreen(window);
     MarketScreen    marketScreen(window);
     BankScreen      bankScreen(window);
     JournalScreen   journalScreen(window);
@@ -2482,6 +2486,12 @@ int main() {
             for (const Simulation::Projectile& p : here->sim.projectiles()) {
                 glm::vec3 at = p.pos + p.vel * (alpha * PHYSICS_STEP);
                 if (p.arrow) { drawArrow(vp, at, p.vel); continue; }
+                if (p.drop) {                                          // a thrown can (game/Drinks.h): small, its colour, tumbling
+                    const ItemDef& cd = gItems.get(p.drop);
+                    const float spin = (float)glfwGetTime() * 720.0f + (float)(p.id * 37u % 360u);
+                    blobs.draw(vp, at, { 0.9f, 1.4f, 0.9f }, spin, glm::vec3(cd.color[0], cd.color[1], cd.color[2]));
+                    continue;
+                }
                 glm::vec3 f(p.vel.x, 0.0f, p.vel.z);
                 f = glm::length(f) > 1e-3f ? glm::normalize(f) : glm::vec3(1, 0, 0);
                 float yaw = glm::degrees(std::atan2(f.z, f.x));
@@ -3821,6 +3831,7 @@ int main() {
                 gSpells.load();
                 fishing::gFish.load();
                 trade::gTraders.load();
+                cooking::gRecipes.load();
                 music::gMusic.loadStations();
                 music::gMusic.loadBooks();
                 gHeldModels.loadDir("data/models/held");
@@ -5084,6 +5095,11 @@ int main() {
                             }
                         } else if (st && (st->station == "market" || st->station == "bank" || st->station == "trade")) {
                             say("not on servers yet");
+                        } else if (st && st->station == "pot") {                   // a cooking pot: its recipes
+                            cookScreen.open(&player.activeInventory(), st->title.empty() ? st->displayName : st->title, "pot");
+                            cookScreen.onEnter();
+                            gState = GameState::Cook;
+                            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
                         } else if (st && st->station == "campfire") {              // a campfire: roasting
                             roastScreen.open(&player.activeInventory(), st->displayName);
                             roastScreen.onEnter();
@@ -5177,10 +5193,11 @@ int main() {
                 gInput.resetMouseDelta(window);
             }
 
-        } else if (gState == GameState::Roast) {
+        } else if (gState == GameState::Roast || gState == GameState::Cook) {
 
             drawWorld();
-            ScreenResult r = roastScreen.update(*gRenderer->getUIRenderer(), dt);
+            ScreenResult r = gState == GameState::Cook ? cookScreen.update(*gRenderer->getUIRenderer(), dt)
+                                                       : roastScreen.update(*gRenderer->getUIRenderer(), dt);
             if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) {
                 gState = GameState::Playing;
                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);

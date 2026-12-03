@@ -558,7 +558,8 @@ private:
             aimLabel = t->displayName + (t->station == "market" ? "   {interact}: sell" : t->station == "bank" ? "   {interact}: your bank" :
                                          t->station == "trade" ? "   {interact}: trade" :
                                          t->station == "radio" ? "   {interact}: pair / unpair your MP3 player" :
-                                         t->station == "campfire" ? "   {interact}: roast" : "   {interact}: use");
+                                         t->station == "campfire" ? "   {interact}: roast" :
+                                         t->station == "pot" ? "   {interact}: cook" : "   {interact}: use");
         else if (t->hasTag("rest") && t->hasTag("light"))
             aimLabel = t->displayName + "   {interact}: rest, roast";
         else if (t->hasTag("rest") || t->hasTag("bed"))

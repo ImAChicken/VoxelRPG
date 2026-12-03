@@ -5,6 +5,35 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Cooking pot, meals and drinks (2026-12-03, Claude; Eddie: "add a cooking pot and make sure one spawns on the main
+  island", "the most basic thing to create would probably be broth", "we should be able to drink one in combat to
+  recover", "a 6 pack of all drinks should be equiped in the X slots", cans "throwable" and "picked back up").
+  - **The cooking pot** (structures.toml `cooking_pot`: an iron pot on three legs over its own fire, so it stands
+    anywhere; in the hammer's build menu): E opens the Cook menu (ui/CookScreen.h): each recipe with its meal's
+    numbers, what it takes, how many you could make; cook one or all; what a recipe is short of. The Starter Island
+    places one by the spawn bonfire (GameSession::tickStarter, `cooking_pot` in sky.dat: an island made before gets
+    one too).
+  - **Recipes** (data/registry/recipes.toml, game/Cooking.h): Broth from any fish, vegetable or seaweed; Simple Fish
+    Stew (broth + 2 fish); Fish & Vegetable Stew (broth + fish + vegetable); Hearty Stew (beer + broth + 2 fish).
+    "Any fish" is any item with `cook_as = "fish"` (every raw fish; carrots, potatoes and cabbages are vegetables,
+    seaweed is seaweed), the cheapest carried going in first so a rare fish isn't stewed while a sardine will do. A
+    drink cooked with gives its can back. No salt or other fetched gate.
+  - **The meals** (items.toml, food slots like the roasted fish): Broth 24 health / 16 stamina / 1.5 regen / 13 min
+    (beats 13 of the 22 roasted fish), Simple Fish Stew 34/22/2.0/18 min (health), Fish & Vegetable Stew 32/30/2.0/20
+    min (balanced), Hearty Stew 50/32/3.0/25 min.
+  - **Drinks** (game/Drinks.h): Beer (all stamina), Soda (half health), Energy Drink (half of each), six to a slot.
+    Drunk with a short gulp (movesets.toml `drink`, the Drink clip): it takes effect as its active window opens; a
+    hit before then stops it and the drink is kept. From a combat X / Y / B slot or quick option, or left click from
+    the hotbar. Each leaves an **Empty Can** (stacks 24, sells back for a coin): thrown (`throw_can`, the
+    OverhandThrow clip; X / Y / B or left click from the hotbar) it flies, knocks a little what it meets, and lands as
+    a pickup (Simulation `throwCan`, Projectile `drop`). Held models from tools/gen_held_models.py (`can_*`).
+  - **Where drinks come from:** the fishing trader sells all three; a `drinks` loot table now and then in bandits,
+    bandit stashes, sunken chests and village houses. The Starter Island kit has a six-pack of each, put in both
+    loadouts' X slots (CombatKit::makeDefaults: drinks in X, the spells then in Y; with no drinks, spells in X as
+    before).
+  - Tests: farm_test (the recipes, the cheapest fish first, broth from seaweed, the stews, the can back from hearty
+    stew; the drinks' numbers, the six-packs in X; drinking in a fight, hit out of the gulp, the can thrown, landing
+    and picked back up); sky_test (the starter kit).
 - Grass much further (2026-12-03, Claude; Eddie: "the close grass blades probably need to be drawn 3x or 4x further.
   And the lower res panels probably need to go twice as far as that"). Blades now reach 160 voxels at Full (were 46),
   112 at Short (were 32); the grass cards 320 / 224 (were 140 / 96).

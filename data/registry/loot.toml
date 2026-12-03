@@ -51,6 +51,18 @@ pick = [
 ]
 
 # ── NPC packs (npcs.toml: pack / loot) ────────────────────
+# Drinks now and then (game/Drinks.h; Eddie, 2026-12-03: mostly bought from
+# traders, "available from random loot tables is fine")
+[[table]]
+id = "drinks"
+rolls = [1, 1]
+pick = [
+  { item = "beer", count = [1, 2], weight = 3 },
+  { item = "soda", count = [1, 2], weight = 2 },
+  { item = "energy_drink", weight = 1 },
+  { item = "empty_can", count = [1, 3], weight = 2 },
+]
+
 [[table]]
 id = "bandit"
 rolls = [1, 2]
@@ -59,6 +71,7 @@ pick = [
   { table = "materials", weight = 3 },
   { table = "leather_gear", weight = 2 },
   { weight = 2 },                               # nothing
+  { table = "drinks", weight = 1 },
 ]
 
 [[table]]
@@ -100,6 +113,7 @@ pick = [
   { item = "iron_sword", weight = 1 },
   { item = "spear", weight = 1 },
   { item = "iron_axe", weight = 1 },
+  { table = "drinks", weight = 2 },
 ]
 
 # Chests in village buildings (blueprints: "loot" on a chest part)
@@ -110,6 +124,7 @@ pick = [
   { table = "materials", weight = 4 },
   { item = "hoe", weight = 1 },
   { item = "wooden_shovel", weight = 1 },
+  { table = "drinks", weight = 1 },
 ]
 
 [[table]]
@@ -132,6 +147,7 @@ pick = [
   { item = "driftwood", count = [1, 3], weight = 2 },
   { item = "seaweed", count = [2, 5], weight = 2 },
   { item = "old_boot", weight = 1 },
+  { table = "drinks", weight = 1 },
 ]
 
 [[table]]

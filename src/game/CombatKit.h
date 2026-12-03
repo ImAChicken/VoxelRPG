@@ -109,15 +109,24 @@ struct CombatKit {
                 for (WeaponSet& w : sets) if (!w.off) w.off = s.itemID;
                 break;
             }
-        int n = 0;
-        for (const ItemStack& s : inv.slots) {
-            if (s.empty() || !gItems.get(s.itemID).is(IC_SPELL) || n >= PER_SLOT) continue;
-            bool have = false;
-            for (uint16_t x : sets[0].slots[0]) have = have || x == s.itemID;
-            if (have) continue;
-            for (WeaponSet& w : sets) w.slots[0][n] = s.itemID;
-            n++;
-        }
+        // the drinks carried: X (Eddie, 2026-12-03: "a 6 pack of all drinks
+        // should be equipped in the X slots"; game/Drinks.h); the spells then
+        // in Y, or in X as before when there are no drinks
+        auto fill = [&](int button, auto&& wanted) {
+            int n = 0;
+            for (uint16_t x : sets[0].slots[(size_t)button]) n += x != 0;
+            for (const ItemStack& s : inv.slots) {
+                if (s.empty() || !wanted(gItems.get(s.itemID)) || n >= PER_SLOT) continue;
+                bool have = false;
+                for (uint16_t x : sets[0].slots[(size_t)button]) have = have || x == s.itemID;
+                if (have) continue;
+                for (WeaponSet& w : sets) w.slots[(size_t)button][(size_t)n] = s.itemID;
+                n++;
+            }
+            return n;
+        };
+        const int drinksIn = fill(0, [](const ItemDef& d) { return d.drink(); });
+        fill(drinksIn > 0 ? 1 : 0, [](const ItemDef& d) { return d.is(IC_SPELL); });
     }
 
     // The first grapple carried, put in B (both loadouts) if B's
@@ -191,6 +200,7 @@ struct CombatKit {
         if (d.is(IC_TOOL) && d.canFight()) return "Tool and weapon - the hotbar, or a Weapon slot";
         if (d.is(IC_TOOL))      return "Tool - used from the hotbar";
         if (d.is(IC_WEAPON))    return "Weapon - a Weapon slot or the off hand";
+        if (d.drink())          return "Drink - ability slots (X / Y / B) or quick options; or use from the hotbar";
         if (!d.cast.empty() || !d.spell.empty()) return "Usable - ability slots or quick options";
         if (d.worn >= 0 || !d.accessory.empty()) return "Worn - its equipment slot";
         if (d.is(IC_BLOCK) || d.is(IC_DECOR)) return "Placeable - from the hotbar";

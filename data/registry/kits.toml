@@ -23,6 +23,8 @@ items = [
   "grappling_hook",
   "mp3_player",       # internet radio and your own music (game/MusicPlayer.h)
   "book_spectral_atv", # calls your ATV (sim/Atv.h); Eddie, 2026-12-01: a starter item for now
+  # a six-pack of each drink, in the combat X slots (game/Drinks.h, CombatKit; Eddie, 2026-12-03)
+  { item = "beer", count = 6 }, { item = "soda", count = 6 }, { item = "energy_drink", count = 6 },
 ]
 
 [player]

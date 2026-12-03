@@ -112,6 +112,8 @@ staff_light1    = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }
 staff_light2    = { clip = "Sword_Regular_B", strike = [0.36, 0.57] }
 staff_light3    = { clip = "Sword_Regular_C", strike = [0.30, 0.38] }
 staff_sweep     = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }   # low and wide (band 0-8)
+drink           = "Drink"           # stretched over the drink: the gulp near 0.6 (game/Drinks.h)
+throw_can       = "OverhandThrow"   # an Empty Can thrown
 bow_quick       = { clip = "Spell_Simple_Shoot", strike = [0.35, 0.55] }   # stand-in: no bow clip in the packs yet
 bow_draw        = { clip = "Spell_Simple_Shoot", strike = [0.35, 0.55] }
 dagger_light1   = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }

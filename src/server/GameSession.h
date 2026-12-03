@@ -226,6 +226,7 @@ public:
                 else if (k == "bank_chest") sky.bankChest = true;
                 else if (k == "trade_chest") sky.tradeChest = true;
                 else if (k == "radio") sky.radio = true;
+                else if (k == "cooking_pot") sky.cookingPot = true;
                 else if (k == "valley") sf >> sky.valleyPlaced;
             }
         }
@@ -411,7 +412,7 @@ public:
     // down (ROADMAP Mushroom Islands phase 1, steps 6 and 7). Kept in
     // sky.dat. Not on a client: its server does it.
     struct SkyState { bool bonfire = false, kingSpawned = false, kingDown = false; uint64_t kingId = 0;
-                      bool home = false, starterBonfire = false, market = false, bankChest = false, tradeChest = false, radio = false; uint32_t homePlan = 0;   // (the starter island's: tickStarter)
+                      bool home = false, starterBonfire = false, market = false, bankChest = false, tradeChest = false, radio = false, cookingPot = false; uint32_t homePlan = 0;   // (the starter island's: tickStarter)
                       uint32_t valleyPlaced = 0; };                // (the River Valley's climb: one bit per ValleyGenerator site placed)
     SkyState sky;
     void tickSky(const std::vector<glm::vec3>& players, const std::function<void(const std::string&)>& say = nullptr) {
@@ -469,7 +470,7 @@ public:
     void tickStarter() {
         const auto* sg = dynamic_cast<const StarterGenerator*>(gen.get());
         if (!sg || !world || !structs || !editor || !plans || !sg->places().ok) return;
-        if (sky.home && sky.starterBonfire && sky.market && sky.bankChest && sky.tradeChest && sky.radio) return;
+        if (sky.home && sky.starterBonfire && sky.market && sky.bankChest && sky.tradeChest && sky.radio && sky.cookingPot) return;
         auto loadedRound = [&](glm::ivec3 p, int r) {
             return world->isColumnLoaded(p.x, p.z) && world->isColumnLoaded(p.x + r, p.z) && world->isColumnLoaded(p.x - r, p.z) &&
                    world->isColumnLoaded(p.x, p.z + r) && world->isColumnLoaded(p.x, p.z - r);
@@ -552,6 +553,26 @@ public:
                     if (!done) std::cout << "Starter island: the radio didn't fit\n";
                 }
                 sky.radio = true;
+            }
+        }
+        // a cooking pot by the bonfire (game/Cooking.h: broth and stews from the catch;
+        // Eddie, 2026-12-03: "make sure one spawns on the main island"). An island made
+        // before it gets one too, the first time it's loaded since
+        if (!sky.cookingPot && sky.starterBonfire) {
+            const glm::ivec3 b = sg->bonfireAt();
+            if (loadedRound(b, 24)) {
+                if (uint16_t t = gStructures.find("cooking_pot")) {
+                    bool done = false;
+                    for (glm::ivec2 o : { glm::ivec2(-4, 10), glm::ivec2(6, 10), glm::ivec2(-14, 0), glm::ivec2(4, -14), glm::ivec2(14, -10), glm::ivec2(-14, 12) }) {
+                        const glm::ivec3 p(b.x + o.x, 0, b.z + o.y);
+                        if (structs->place(t, glm::ivec3(p.x, sg->getSurfaceY(p.x, p.z), p.z), 0, EditSource::Script, 0)) {
+                            std::cout << "Starter island: the cooking pot at " << p.x << " " << p.z << "\n";
+                            done = true; break;
+                        }
+                    }
+                    if (!done) std::cout << "Starter island: the cooking pot didn't fit\n";
+                }
+                sky.cookingPot = true;
             }
         }
     }
@@ -648,6 +669,7 @@ public:
             if (sky.bankChest) sf << "bank_chest\n";
             if (sky.tradeChest) sf << "trade_chest\n";
             if (sky.radio) sf << "radio\n";
+            if (sky.cookingPot) sf << "cooking_pot\n";
             if (sky.valleyPlaced) sf << "valley " << sky.valleyPlaced << "\n";
         }
         {   // the village sites built so far

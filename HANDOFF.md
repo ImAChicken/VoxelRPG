@@ -36,6 +36,9 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-03 afternoon): food** done (CHANGELOG "Cooking pot, meals and drinks"). Open: where vegetables
+  and seeds come from without breaking blocks (Eddie to decide: trader, foraging); Vegetable Stew / Carrot Soup / bread
+  are still quick-heal snacks; empty cans in more recipes; NPCs drinking.
 - **Claude (2026-12-03): grass much further** done (CHANGELOG "Grass much further"): three grass maps now (gGrass,
   gGrassMid, gGrassFar), blades in rings with density falling by distance. Not yet timed on a real GPU: watch F3 /
   the "grass" GPU timer on the laptop; the knobs are drawGrass's dens / d0 / densMin and grassReach().

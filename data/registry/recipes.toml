@@ -1,0 +1,40 @@
+# Recipes: what a station makes (game/Cooking.h; the cooking pot's menu,
+# ui/CookScreen.h). (Eddie, 2026-12-03: the most accessible recipes
+# first; nothing fetched from a trader just to gate one, like salt.)
+#
+# Each [[recipe]]:
+#   id         unique key
+#   station    where it's made: "pot" (structures.toml cooking_pot, by a fire)
+#   makes      the item made (items.toml), count (default 1)
+#   takes      what goes in, in order shown: { item = "broth" } (that item),
+#              or { any = ["fish", "vegetable"] } (any item whose cook_as
+#              is one of those, items.toml), with count (default 1).
+#              For "any", the cheapest of what you carry goes in first (its
+#              value): a rare fish isn't stewed while a sardine will do.
+#              An item with leaves = "…" (a drink) gives that back (the can)
+#
+# Meals' stats are on the items (items.toml food = { … }).
+
+[[recipe]]
+id = "broth"
+station = "pot"
+makes = "broth"
+takes = [ { any = ["fish", "vegetable", "seaweed"] } ]
+
+[[recipe]]
+id = "simple_fish_stew"
+station = "pot"
+makes = "simple_fish_stew"
+takes = [ { item = "broth" }, { any = ["fish"], count = 2 } ]
+
+[[recipe]]
+id = "fish_vegetable_stew"
+station = "pot"
+makes = "fish_vegetable_stew"
+takes = [ { item = "broth" }, { any = ["fish"] }, { any = ["vegetable"] } ]
+
+[[recipe]]
+id = "hearty_stew"
+station = "pot"
+makes = "hearty_stew"
+takes = [ { item = "beer" }, { item = "broth" }, { any = ["fish"], count = 2 } ]

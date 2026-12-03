@@ -730,6 +730,7 @@ color = [0.88, 0.76, 0.40]
 id = 1611
 name = "carrot"
 display = "Carrot"
+cook_as = "vegetable"
 max_stack = 64
 food = { heal = 6, time = 3 }
 color = [0.92, 0.50, 0.15]
@@ -738,6 +739,7 @@ color = [0.92, 0.50, 0.15]
 id = 1612
 name = "potato"
 display = "Potato"
+cook_as = "vegetable"
 max_stack = 64
 color = [0.75, 0.62, 0.40]
 
@@ -745,6 +747,7 @@ color = [0.75, 0.62, 0.40]
 id = 1613
 name = "cabbage"
 display = "Cabbage"
+cook_as = "vegetable"
 max_stack = 64
 food = { heal = 5, time = 3 }
 color = [0.55, 0.78, 0.45]
@@ -825,6 +828,7 @@ id = 1710
 name = "sardine"
 display = "Sardine"
 roasts_to = "roasted_sardine"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 3
 max_stack = 16
 color = [0.62, 0.70, 0.78]
@@ -834,6 +838,7 @@ id = 1711
 name = "mackerel"
 display = "Mackerel"
 roasts_to = "roasted_mackerel"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 3
 max_stack = 16
 color = [0.35, 0.55, 0.62]
@@ -843,6 +848,7 @@ id = 1712
 name = "sea_bass"
 display = "Sea Bass"
 roasts_to = "roasted_sea_bass"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 8
 max_stack = 16
 color = [0.48, 0.52, 0.50]
@@ -852,6 +858,7 @@ id = 1713
 name = "red_snapper"
 display = "Red Snapper"
 roasts_to = "roasted_red_snapper"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 8
 max_stack = 16
 color = [0.85, 0.36, 0.30]
@@ -861,6 +868,7 @@ id = 1714
 name = "pufferfish"
 display = "Pufferfish"
 roasts_to = "roasted_pufferfish"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 20
 max_stack = 16
 color = [0.86, 0.78, 0.42]
@@ -870,6 +878,7 @@ id = 1715
 name = "tuna"
 display = "Tuna"
 roasts_to = "roasted_tuna"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 60
 max_stack = 16
 color = [0.24, 0.32, 0.48]
@@ -879,6 +888,7 @@ id = 1716
 name = "bluegill"
 display = "Bluegill"
 roasts_to = "roasted_bluegill"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 3
 max_stack = 16
 color = [0.38, 0.52, 0.66]
@@ -888,6 +898,7 @@ id = 1717
 name = "perch"
 display = "Perch"
 roasts_to = "roasted_perch"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 3
 max_stack = 16
 color = [0.68, 0.70, 0.34]
@@ -897,6 +908,7 @@ id = 1718
 name = "carp"
 display = "Carp"
 roasts_to = "roasted_carp"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 8
 max_stack = 16
 color = [0.70, 0.56, 0.30]
@@ -906,6 +918,7 @@ id = 1719
 name = "pike"
 display = "Pike"
 roasts_to = "roasted_pike"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 20
 max_stack = 16
 color = [0.42, 0.56, 0.32]
@@ -915,6 +928,7 @@ id = 1720
 name = "moonfish"
 display = "Moonfish"
 roasts_to = "roasted_moonfish"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 60
 max_stack = 16
 color = [0.80, 0.84, 0.98]
@@ -924,6 +938,7 @@ id = 1721
 name = "chub"
 display = "Chub"
 roasts_to = "roasted_chub"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 3
 max_stack = 16
 color = [0.55, 0.58, 0.50]
@@ -933,6 +948,7 @@ id = 1722
 name = "trout"
 display = "Trout"
 roasts_to = "roasted_trout"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 3
 max_stack = 16
 color = [0.66, 0.52, 0.50]
@@ -942,6 +958,7 @@ id = 1723
 name = "salmon"
 display = "Salmon"
 roasts_to = "roasted_salmon"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 20
 max_stack = 16
 color = [0.90, 0.52, 0.42]
@@ -951,6 +968,7 @@ id = 1724
 name = "catfish"
 display = "Catfish"
 roasts_to = "roasted_catfish"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 8
 max_stack = 16
 color = [0.40, 0.36, 0.30]
@@ -960,6 +978,7 @@ id = 1725
 name = "eel"
 display = "Eel"
 roasts_to = "roasted_eel"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 20
 max_stack = 16
 color = [0.30, 0.34, 0.24]
@@ -969,6 +988,7 @@ id = 1726
 name = "glowfin"
 display = "Glowfin"
 roasts_to = "roasted_glowfin"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 8
 max_stack = 16
 color = [0.40, 0.90, 0.80]
@@ -978,6 +998,7 @@ id = 1727
 name = "brook_trout"
 display = "Brook Trout"
 roasts_to = "roasted_brook_trout"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 8
 max_stack = 16
 color = [0.42, 0.50, 0.36]
@@ -987,6 +1008,7 @@ id = 1728
 name = "cutthroat_trout"
 display = "Cutthroat Trout"
 roasts_to = "roasted_cutthroat_trout"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 8
 max_stack = 16
 color = [0.72, 0.58, 0.40]
@@ -996,6 +1018,7 @@ id = 1729
 name = "arctic_grayling"
 display = "Arctic Grayling"
 roasts_to = "roasted_arctic_grayling"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 20
 max_stack = 16
 color = [0.56, 0.58, 0.68]
@@ -1005,6 +1028,7 @@ id = 1730
 name = "bull_trout"
 display = "Bull Trout"
 roasts_to = "roasted_bull_trout"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 20
 max_stack = 16
 color = [0.48, 0.46, 0.38]
@@ -1014,6 +1038,7 @@ id = 1731
 name = "golden_trout"
 display = "Golden Trout"
 roasts_to = "roasted_golden_trout"
+cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
 value = 60
 max_stack = 16
 color = [0.95, 0.72, 0.25]
@@ -1240,9 +1265,106 @@ color = [0.62, 0.56, 0.46]
 id = 1742
 name = "seaweed"
 display = "Seaweed"
+cook_as = "seaweed"
 value = 1
 max_stack = 32
 color = [0.24, 0.42, 0.22]
+
+# ── The cooking pot's meals (recipes.toml, game/Cooking.h) ─────
+# Made at a cooking pot by a fire (structures.toml cooking_pot). Meals
+# like the roasted fish (one of the 4 food slots), and Broth is also
+# what the stews are made from. (Eddie, 2026-12-03: broth from any fish,
+# vegetable or seaweed, "weak stats but better than most roasted fish")
+[[item]]
+id = 1950
+name = "broth"
+display = "Broth"
+max_stack = 16
+value = 5
+food = { health = 24, stamina = 16, regen = 1.5, duration = 780 }
+color = [0.78, 0.62, 0.36]
+
+[[item]]
+id = 1951
+name = "simple_fish_stew"
+display = "Simple Fish Stew"
+max_stack = 16
+value = 12
+food = { health = 34, stamina = 22, regen = 2.0, duration = 1080 }
+color = [0.86, 0.70, 0.52]
+
+[[item]]
+id = 1952
+name = "fish_vegetable_stew"
+display = "Fish & Vegetable Stew"
+max_stack = 16
+value = 14
+food = { health = 32, stamina = 30, regen = 2.0, duration = 1200 }
+color = [0.80, 0.56, 0.30]
+
+[[item]]
+id = 1953
+name = "hearty_stew"
+display = "Hearty Stew"
+max_stack = 16
+value = 24
+food = { health = 50, stamina = 32, regen = 3.0, duration = 1500 }
+color = [0.62, 0.36, 0.20]
+
+# ── Drinks (game/Drinks.h) ───────────────────────────────────
+# Drunk mid-fight from the combat X / Y / B slots (or the hotbar: right
+# click), like Elden Ring's flasks: a short gulp ('cast' "drink",
+# movesets.toml) that a hit stops (the drink kept); at the gulp it gives
+# back drink = { health, stamina } shares of max and leaves an Empty Can.
+# Six to a slot (a six-pack). Bought from traders, now and then in loot.
+[[item]]
+id = 1960
+name = "beer"
+display = "Beer"
+max_stack = 6
+value = 8
+cast = "drink"
+drink = { stamina = 1.0 }
+leaves = "empty_can"
+held_model = "can_beer"
+color = [0.86, 0.66, 0.20]
+
+[[item]]
+id = 1961
+name = "soda"
+display = "Soda"
+max_stack = 6
+value = 10
+cast = "drink"
+drink = { health = 0.5 }
+leaves = "empty_can"
+held_model = "can_soda"
+color = [0.80, 0.18, 0.18]
+
+[[item]]
+id = 1962
+name = "energy_drink"
+display = "Energy Drink"
+max_stack = 6
+value = 14
+cast = "drink"
+drink = { health = 0.5, stamina = 0.5 }
+leaves = "empty_can"
+held_model = "can_energy"
+color = [0.30, 0.82, 0.36]
+
+# What a drink leaves. Sells back (recycling); thrown (X / Y / B, or right
+# click from the hotbar: 'cast' "throw_can") it flies, knocks a little, and
+# lands as a pickup to be picked back up
+[[item]]
+id = 1963
+name = "empty_can"
+display = "Empty Can"
+max_stack = 24
+value = 1
+cast = "throw_can"
+held_model = "can_empty"
+color = [0.72, 0.74, 0.78]
 
 # ── Coins (game/Market.h) ─────────────────────────────────
 # Paid for what you sell at a fish market; banked at a bank chest

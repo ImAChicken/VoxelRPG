@@ -115,6 +115,17 @@ struct ItemDef {
     // roasts_to = "roasted_sardine": what a bonfire or campfire makes of it
     // (the roasting menu, ui/RoastScreen.h)
     std::string roastsTo;
+    // cook_as = "fish" / "vegetable" / "seaweed": what a cooking pot's
+    // recipe may take it as (recipes.toml: "any fish"; game/Cooking.h)
+    std::string cookAs;
+    // drink = { health = 0.5, stamina = 0.5 }: a drink (game/Drinks.h):
+    // drunk with its 'cast' (movesets.toml "drink": a short gulp you can be
+    // hit out of), it gives back these shares of max health and stamina at
+    // once. leaves = "empty_can": what's left in the pack after (and after
+    // cooking with it)
+    float       drinkHealth = 0.0f, drinkStamina = 0.0f;
+    bool        drink() const { return drinkHealth > 0.0f || drinkStamina > 0.0f; }
+    std::string leaves;
     // value = 12: what it sells for, in coins (game/Market.h). An item
     // that doesn't say takes items.toml's default_value; blocks are 0
     // (not sold). Prices are fixed for now (dynamic prices later)
@@ -327,6 +338,12 @@ private:
                     d.foodDuration = (float)(*fd)["duration"].value_or(0.0);
                 }
                 d.roastsTo = (*t)["roasts_to"].value_or(std::string());
+                d.cookAs = (*t)["cook_as"].value_or(std::string());
+                d.leaves = (*t)["leaves"].value_or(std::string());
+                if (auto* dk = (*t)["drink"].as_table()) {
+                    d.drinkHealth = (float)(*dk)["health"].value_or(0.0);
+                    d.drinkStamina = (float)(*dk)["stamina"].value_or(0.0);
+                }
                 d.value = std::max(0, (int)(*t)["value"].value_or((int64_t)defaultValue));
                 d.waterCan = (int)(*t)["water_can"].value_or((int64_t)0);
                 if (auto* g = (*t)["grapple"].as_table()) {           // a grapple (game/Grapple.h)

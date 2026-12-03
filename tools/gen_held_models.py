@@ -407,6 +407,33 @@ def mp3_player():
             m.put(i, j, 2, face)
     m.write("mp3_player", "MP3 player: use it for its menu; pair it with a radio (game/MusicPlayer.h)")
 
+def drink_can(name, band, title):
+    """A drink can (items.toml beer / soda / energy_drink / empty_can;
+    game/Drinks.h): 12 oz, about 2.5 inches across and 4.5 tall, held
+    upright in the fist (i up the can); a coloured band round its middle,
+    bright metal top and bottom, a ring pull on top. band None: the empty
+    one, plain tin with a dent. (Claude, 2026-12-03)"""
+    m = Model(title, grip_back=1.0)
+    TIN, TOP, BAND, DARK = 11, 12, 13, 14
+    m.palette[TIN] = (196, 200, 206)
+    m.palette[TOP] = (226, 230, 236)
+    m.palette[DARK] = (120, 124, 130)
+    m.palette[BAND] = band if band else (176, 180, 186)
+    r = 2.6
+    for i in range(0, 10):
+        for j in range(-3, 4):
+            for k in range(-3, 4):
+                dj, dk = j + 0.5, k + 0.5
+                if dj * dj + dk * dk > r * r:
+                    continue
+                if band is None and i in (4, 5) and dj > 1.2 and dk > 0.0:
+                    continue                                 # (the dent)
+                c = TOP if i in (0, 9) else (BAND if 2 <= i <= 7 else TIN)
+                m.put(i, round(CJ - 0.5 + j), round(CK - 0.5 + k), c)
+    m.put(10, round(CJ), round(CK + 1), DARK)               # the ring pull
+    m.put(10, round(CJ), round(CK), DARK)
+    m.write(name, title)
+
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
@@ -427,6 +454,10 @@ if __name__ == "__main__":
     watering_can()
     fishing_rod()
     mp3_player()
+    drink_can("can_beer", (214, 160, 52), "Beer can")
+    drink_can("can_soda", (200, 44, 44), "Soda can")
+    drink_can("can_energy", (64, 200, 84), "Energy drink can")
+    drink_can("can_empty", None, "Empty can")
     for name, gem in [("dev_wand", (90, 200, 255)), ("dev_fill", (90, 220, 120)), ("dev_replace", (240, 200, 70)),
                       ("dev_brush", (230, 120, 220)), ("dev_copy", (120, 150, 255)), ("dev_paste", (150, 120, 255)),
                       ("dev_explode", (255, 110, 60)), ("dev_breaker", (220, 70, 70)), ("dev_cube", (240, 240, 240)),
