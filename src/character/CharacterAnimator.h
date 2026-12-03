@@ -467,7 +467,18 @@ public:
         for (int i = 0; i < 2; i++) {
             const glm::vec3 a = glm::vec3(mats[(size_t)ANK[i]][3]);
             float h = 0.0f, want = 0.0f;
-            if (groundAt(a.x, feet.y, a.z, h)) want = std::clamp(h - feet.y, -1.5f, 1.5f);
+            // (asked again only when the foot has moved or a moment has passed: each
+            // ask reads a thousand-odd voxels round it, and a crowd standing about
+            // asked every frame for every foot; 2026-12-03, Eddie: NPCs dragged the
+            // frames on any machine)
+            footAge[i] += dt;
+            const glm::vec3 q(a.x, feet.y, a.z);
+            if (footAge[i] > FOOT_ASK_EVERY || glm::length(q - footAsked[i]) > FOOT_ASK_MOVE) {
+                footOk[i] = groundAt(a.x, feet.y, a.z, footH[i]);
+                footAsked[i] = q; footAge[i] = 0.0f;
+            }
+            h = footH[i];
+            if (footOk[i]) want = std::clamp(h - feet.y, -1.5f, 1.5f);
             plantOff[i] += (want - plantOff[i]) * std::min(1.0f, dt * 14.0f);
         }
         planted = shown;
@@ -512,6 +523,7 @@ public:
     void reset() {
         pose = shown = Pose(); phase = 0.0f; guardW = 0.0f; firstFrame = true; haveLast = false; inertT = 1.0f;
         plantedValid = false; plantOff[0] = plantOff[1] = 0.0f;
+        footAsked[0] = footAsked[1] = glm::vec3(1e9f); footAge[0] = footAge[1] = 1e9f;
         leanA = leanV = headA = headV = glm::vec3(0.0f); haveHurt = false;
     }
     // the lean spring now (degrees: spine pitch, twist, roll), for tests
@@ -769,6 +781,11 @@ private:
     Pose  planted;                     // shown, with the feet on the drawn ground (plantFeet)
     bool  plantedValid = false;
     float plantOff[2] = { 0.0f, 0.0f };
+    // the last ask of the drawn ground under each foot (plantFeet: kept while the foot is still)
+    static constexpr float FOOT_ASK_EVERY = 0.15f, FOOT_ASK_MOVE = 0.2f;    // (seconds; voxels)
+    glm::vec3 footAsked[2] = { glm::vec3(1e9f), glm::vec3(1e9f) };
+    float footH[2] = { 0.0f, 0.0f }, footAge[2] = { 1e9f, 1e9f };
+    bool footOk[2] = { false, false };
     float inertT = 1.0f;
     bool  haveLast = false;
     const AttackDef* lastAttack = nullptr;

@@ -45,6 +45,7 @@
 // ── Game systems ──────────────────────────────────────────
 #include "render/Camera.h"
 #include "render/Mesher.h"
+#include "world/VoxelMemo.h"
 #include "chunk/Chunk.h"
 #include "chunk/ChunkManager.h"
 #include "chunk/ChunkLoader.h"
@@ -1696,12 +1697,14 @@ int main() {
         // the drawn ground under a point (Settings > Ground: Smooth): where
         // feet go (render/SmoothMesher.h groundHeight; false: the voxels are it)
         const ChunkManager* groundWorld = here->world.get();
+        static VoxelMemo groundMemo;                           // (the voxels read this frame: world/VoxelMemo.h)
+        groundMemo.begin(groundWorld);
         auto drawnGround = [&](float x, float y, float z, float& h) -> bool {
             if (gSettings.groundStyle != 1 || !groundWorld || !blockTable) return false;
             const BlockRenderTable& T = *blockTable;
-            auto solid = [&](int vx, int vy, int vz) { return T.get(groundWorld->typeAtVoxel(vx, vy, vz)).opaque; };
-            auto smoothAt = [&](int vx, int vy, int vz) { return T.get(groundWorld->typeAtVoxel(vx, vy, vz)).smooth; };
-            auto waterAt = [&](int vx, int vy, int vz) { return groundWorld->typeAtVoxel(vx, vy, vz) == BLOCK_WATER; };   // (the shore dips: SmoothMesher onShore)
+            auto solid = [&](int vx, int vy, int vz) { return T.get(groundMemo.at(vx, vy, vz)).opaque; };
+            auto smoothAt = [&](int vx, int vy, int vz) { return T.get(groundMemo.at(vx, vy, vz)).smooth; };
+            auto waterAt = [&](int vx, int vy, int vz) { return groundMemo.at(vx, vy, vz) == BLOCK_WATER; };   // (the shore dips: SmoothMesher onShore)
             return smooth::groundHeight(solid, smoothAt, x, y, z, h, nullptr, 3, waterAt);
         };
         // feet planted when standing or walking on the ground (not flying, rolling, lying, riding)
@@ -3431,10 +3434,12 @@ int main() {
                     if (gSettings.groundStyle == 1 && here->world && blockTable) {
                         const ChunkManager* gw = here->world.get();
                         std::shared_ptr<const BlockRenderTable> T = blockTable;
-                        vp->drawnGround = [gw, T](float x, float y, float z, float& h, glm::vec3& n) {
-                            auto solid = [&](int vx, int vy, int vz) { return T->get(gw->typeAtVoxel(vx, vy, vz)).opaque; };
-                            auto smoothAt = [&](int vx, int vy, int vz) { return T->get(gw->typeAtVoxel(vx, vy, vz)).smooth; };
-                            auto waterAt = [&](int vx, int vy, int vz) { return gw->typeAtVoxel(vx, vy, vz) == BLOCK_WATER; };
+                        auto memo = std::make_shared<VoxelMemo>();    // (each ask reads each voxel once, not three times)
+                        vp->drawnGround = [gw, T, memo](float x, float y, float z, float& h, glm::vec3& n) {
+                            memo->begin(gw);
+                            auto solid = [&](int vx, int vy, int vz) { return T->get(memo->at(vx, vy, vz)).opaque; };
+                            auto smoothAt = [&](int vx, int vy, int vz) { return T->get(memo->at(vx, vy, vz)).smooth; };
+                            auto waterAt = [&](int vx, int vy, int vz) { return memo->at(vx, vy, vz) == BLOCK_WATER; };
                             return smooth::groundHeight(solid, smoothAt, x, y, z, h, &n, 3, waterAt);
                         };
                     } else vp->drawnGround = nullptr;

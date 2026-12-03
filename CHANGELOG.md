@@ -5,6 +5,22 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Crowds, loading and the Settings page (2026-12-03, Claude; Eddie on his low-end PC with no graphics card, on
+  Recommended: "running much better now", but "multiple npcs running around really drags frames regardless of
+  machine", "chunks load in very slowly", and "a lot of settings were hidden" by the presets).
+  - **Feet on the drawn ground:** each foot's ask of the smooth ground (smooth::groundHeight reads some 1,200 voxels
+    round it, each up to three times) is kept while the foot is still: asked again when it has moved 0.2 voxel or
+    0.15 s has passed (CharacterAnimator `footAsked`; a body standing about asks ~12 times a second for both feet
+    instead of 120). The voxels read are remembered for the frame (world/VoxelMemo.h: both feet and nearby bodies
+    read nearly the same box; each voxel read once, not three times); the ragdolls' ground the same per ask.
+  - **Loading:** the erosion filter was two thirds of making a valley chunk (59 of 78 ms here); its noise skips the
+    cells too far away to weigh anything before the exp, cos and sin (the same sum: checked bit for bit on 2 million
+    random inputs against the old code), so a chunk takes 41 ms. Worlds already made don't change.
+  - **Settings:** the effects and speed rows are back on the Graphics page, under the preset (one page that scrolls,
+    with a bar down the side); every setting is there to change, the preset just sets them at once, and changing one
+    makes it Custom. Tabs: General, Graphics, Sound.
+  - Tests: anim_test (standing still, the feet ask the ground a few times a second); valley_test `VALLEY_BENCH=seed`
+    times a chunk's generation.
 - Graphics presets: baked light first (2026-12-02, Claude; Eddie: "I want this to be baked lighting first so the ray
   traced real time shadows isn't exactly high settings, it's another experience from the default", and the third
   one's name: "Real-time light"). **Settings > Graphics > Graphics: CPU (low) / Recommended / Real-time light / Custom**
@@ -18,10 +34,8 @@ the roadmap.
   - Changing any row a preset sets makes it **Custom**; choosing a preset again puts its rows back. A settings file
     from before presets loads as Custom (its rows as they were); Reset to defaults is Recommended. The repo's
     data/settings.toml is on Recommended (Shadows Off).
-  - The Settings screen: the graphics rows on three tabs (Graphics: the preset, distances, render scale, particles,
-    culling; Effects: the looks; Speed: the speed rows), the tabs in their own row under the title (five didn't fit
-    beside it), the panel 700 wide, and a page taller than the window scrolls (the wheel, or the pad off a list's
-    end). Script `settings <page> [scroll]` opens it on a tab.
+  - The Settings screen: the tabs in their own row under the title, the panel 700 wide, and a page taller than the
+    window scrolls (the wheel, or the pad off a list's end). Script `settings <page> [scroll]` opens it on a tab.
   - Test: smooth_test "graphics presets".
 - Speed, first pass (2026-12-02, Claude; Eddie's laptop at 5 fps in a dense valley forest with everything on: shadows
   100-119 ms, world 50 ms, 21-24 million vertices; the tree agent's prompt for what to try, in its order). Every change

@@ -192,6 +192,13 @@ int main() {
         auto none = [&](float, float, float, float&) { return false; };
         for (int i = 0; i < 60; i++) { an.update(model, in, DT); an.plantFeet(model, feet, none, DT); }
         check(glm::length(an.footPlant()) < 0.01f, "  off it, the feet ease back to the voxels");
+        // standing still, the drawn ground is asked a few times a second, not every frame for each foot
+        // (each ask reads a thousand-odd voxels: a crowd standing about dragged the frames; 2026-12-03)
+        int asks = 0;
+        auto counted = [&](float, float, float, float& h) { asks++; h = 40.0f; return true; };
+        for (int i = 0; i < 60; i++) { an.update(model, in, DT); an.plantFeet(model, feet, counted, DT); }
+        std::printf("    standing for 60 frames: %d asks of the ground (120 if every frame)\n", asks);
+        check(asks > 0 && asks <= 30, "  standing still, the feet ask the ground a few times a second");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

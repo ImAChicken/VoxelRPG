@@ -79,6 +79,23 @@ int main() {
         return 0;
     }
     // VALLEY_PROBE="seed x z": the water near a column (for chasing a failure)
+    if (const char* bs = std::getenv("VALLEY_BENCH")) {   // VALLEY_BENCH=seed: ms to work out one chunk's columns (the generator's share of loading)
+        const uint64_t seed = std::strtoull(bs, nullptr, 10);
+        TreeProbe g(seed, ValleyGenerator::SIZE_CHUNKS, styleOf(seed));
+        for (int pass = 0; pass < 2; pass++) {
+            g.erosionOn = pass == 0;
+            const auto t0 = std::chrono::steady_clock::now();
+            long sum = 0;
+            for (int c = 0; c < 4; c++) for (int z = 0; z < 128; z++) for (int x = 0; x < 128; x++) sum += g.column(1024 + c * 128 + x, 1500 + z).ground;
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 4.0;
+            std::printf("columns of a chunk: %.1f ms (erosion %s) [%ld]\n", ms, pass == 0 ? "on" : "off", sum % 7);
+        }
+        g.erosionOn = true;
+        const auto t1 = std::chrono::steady_clock::now();
+        for (int c = 0; c < 4; c++) { auto ch = g.generateChunk(7 + c, 13); (void)ch; }
+        std::printf("a whole chunk (columns, trees, decor, packed): %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count() / 4.0);
+        return 0;
+    }
     if (const char* ft = std::getenv("VALLEY_FOREST")) {   // VALLEY_FOREST=seed: the densest chunks for trees (for speed checks in game)
         const uint64_t seed = std::strtoull(ft, nullptr, 10);
         TreeProbe g(seed, ValleyGenerator::SIZE_CHUNKS, styleOf(seed));

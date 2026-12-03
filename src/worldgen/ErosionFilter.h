@@ -74,7 +74,13 @@ inline glm::vec4 phacelle(glm::vec2 p, glm::vec2 normDir, float freq, float offs
         for (int j = -1; j <= 2; j++) {
             const glm::vec2 g((float)i, (float)j);
             const glm::vec2 v = pf - g - hash2(pi + g) * 0.5f;
-            const float w = std::max(0.0f, std::exp(-glm::dot(v, v) * 2.0f) - 0.01111f);
+            // (a cell farther than 1.5 weighs nothing: exp(-2 d^2) - 0.01111 is below 0
+            // past d^2 = 2.2499, so it's skipped before the exp, cos and sin; the same
+            // sum, about half the work. VoxelRPG, Claude 2026-12-03)
+            const float d2 = glm::dot(v, v);
+            if (d2 >= 2.26f) continue;
+            const float w = std::max(0.0f, std::exp(-d2 * 2.0f) - 0.01111f);
+            if (w <= 0.0f) continue;
             weightSum += w;
             const float wave = glm::dot(v, side) + offset;
             phaseDir += glm::vec2(std::cos(wave), std::sin(wave)) * w;

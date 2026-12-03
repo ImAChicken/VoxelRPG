@@ -55,7 +55,9 @@ public:
         addChoice("Render scale", &gSettings.renderScale, { "Full", "Auto", "85%", "70%", "50%" });
         addChoice("Particles", &gSettings.particles, { "Off", "Fewer", "All" });
         addChoice("Hidden chunk culling", &gSettings.occlusion, { "Off", "On" });
-        page("Effects");
+        // (the effects and the speed rows on the same page, under the preset:
+        // Eddie, 2026-12-03: every setting stays there to change; the preset
+        // only sets them at once, and changing one makes it Custom)
         addChoice("Plants", &gSettings.plantStyle, { "Plain", "Windy" });
         addChoice("Water", &gSettings.waterStyle, { "Plain", "Moving", "Waves" });
         addChoice("Roofs", &gSettings.roofStyle, { "Plain", "Smooth" });
@@ -75,7 +77,6 @@ public:
         addChoice("Sun shading", &gSettings.sunShading, { "Plain", "Terrain" });
         addChoice("Terrain shadows", &gSettings.terrainShadows, { "Off", "On" });
         addChoice("Cloud shadows", &gSettings.cloudShadows, { "Off", "On" });
-        page("Speed");
         addChoice("Far shadows", &gSettings.shadowFar, { "Every frame", "Every few" });
         addChoice("Shadow trees", &gSettings.shadowTrees, { "Leaf blocks", "Blobs" });
         addChoice("Leaf cubes near", &gSettings.nearLeafCubes, { "Drawn", "Skipped" });
@@ -150,6 +151,12 @@ public:
             scrollInput = 0.0f;
             scroll = std::clamp(scroll, 0.0f, std::max(0.0f, total - listH));
             gNav.scrollArea(px, listTop, pw, listH);
+            if (total > listH) {        // (a bar down the side: there's more below)
+                const float bx = px + pw - 9.0f, th = std::max(30.0f, listH * listH / total);
+                const float ty = listTop + (listH - th) * (scroll / std::max(1.0f, total - listH));
+                ui.drawRect(bx, listTop, 4.0f, listH, theme.inputBg);
+                ui.drawRect(bx, ty, 4.0f, th, theme.accent);
+            }
         }
         auto inList = [&](float yy, float h) { return yy >= listTop - 1.0f && yy + h <= listTop + listH + 1.0f; };
         const int graphicsWas = gSettings.graphics;
@@ -161,7 +168,7 @@ public:
             if (!inList(y, 40.0f)) { y += 40; continue; }
             ui.drawText(c.label, px + 20, y + 8, theme.text, 2);
             const std::string& val = c.names[*c.value];
-            float vw = 290.0f, vx = px + pw - 20 - vw, vh = 32.0f;
+            float vw = 290.0f, vx = px + pw - 24 - vw, vh = 32.0f;
             gNav.setKind(vx, y, vw, vh, PadNav::Kind::Choice);                 // pad: left / right step it
             bool hov = hovered(vx, y, vw, vh);
             ui.drawRect(vx, y, vw, vh, hov ? theme.buttonBgHover : theme.inputBg);
