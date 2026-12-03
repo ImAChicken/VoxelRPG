@@ -38,6 +38,7 @@ public:
         chunks.resize(total);
         dirty.assign(total, 0);
         meshDirty.assign(total, 0);
+        groundStamp.assign(total, 0);
     }
 
     int sizeX() const { return sx; }     // chunks
@@ -69,7 +70,16 @@ public:
     void setChunk(int cx, int cz, ChunkPtr chunk) {
         if (!inWorld(cx, cz)) return;
         chunks[index(cx, cz)] = std::move(chunk);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) touchGround(cx + dx, cz + dz);   // (the ground near its edges reads into it)
     }
+
+    // ── What answers about the ground are still good ──
+    // A number per chunk that changes whenever its voxels might have (an edit
+    // marks its mesh dirty; a chunk loaded, replaced or let go touches it and
+    // the eight round it). world/GroundCache.h keeps answers with the numbers
+    // they were made under. (Claude, 2026-12-03)
+    uint32_t groundStampAt(int cx, int cz) const { return inWorld(cx, cz) ? groundStamp[index(cx, cz)] : 0u; }
+    void touchGround(int cx, int cz) { if (inWorld(cx, cz)) groundStamp[index(cx, cz)] = ++groundClock; }
 
     // ── Dirty tracking ────────────────────────────────────
     // dirty     = changed since last save  → written on Save and Quit
@@ -118,7 +128,7 @@ public:
     }
 
     void markMeshDirty(int cx, int cz, uint8_t sections = 0xFF) {
-        if (inWorld(cx, cz)) meshDirty[index(cx, cz)] |= sections;
+        if (inWorld(cx, cz)) { meshDirty[index(cx, cz)] |= sections; touchGround(cx, cz); }
     }
 
     bool isDirty(int cx, int cz) const {
@@ -211,4 +221,6 @@ private:
     std::vector<ChunkPtr> chunks;
     std::vector<uint8_t>  dirty;
     std::vector<uint8_t>  meshDirty;
+    std::vector<uint32_t> groundStamp;     // (touchGround)
+    uint32_t groundClock = 0;
 };

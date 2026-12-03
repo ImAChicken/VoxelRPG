@@ -112,7 +112,7 @@ public:
     void buildGenerator() {
         gen = makeGenerator(info.getWorldType(), info.getSeed(), info.getWorldSize(),
                             info.getWorldBiome(), info.getTerrainStyle(), path + "/terrain.bake",
-                            info.getGenParams(), info.getFlatOptions(), info.getValleyStyle());
+                            info.getGenParams(), info.getFlatOptions(), info.getValleyStyle(), info.getFlushBanks());
         planValley(gen.get(), info.getPlannedSites());   // (a planned valley: its sites and trails in its land)
     }
     // the name it was opened by ("<world>" or "<world>/instances/<id>")

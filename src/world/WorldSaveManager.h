@@ -87,6 +87,7 @@ public:
         worldPortal = -1;
         worldPlan   = type == WorldType::Valley ? 1 : -1;   // (a new valley is planned; old saves have no line: off)
         worldValley = type == WorldType::Valley ? valley::styleForSeed(seed) : -1;   // (its style by its seed; old saves: the Northeast)
+        worldBanks  = type == WorldType::Valley ? 1 : -1;   // (a new valley's banks are flush with its water; old saves: a voxel over)
         worldName   = name;
         worldBiome  = biome;
         worldTerrain = terrain;
@@ -248,6 +249,9 @@ public:
     // in world.vxrp; a new valley's by its seed (valley::styleForSeed); left
     // out (a valley from before styles), the Northeast, as it was made
     int  getValleyStyle() const { return worldValley < 0 ? valley::STYLE_NORTHEAST : worldValley; }
+    // A valley's banks: "banks=flush" in world.vxrp (made since 2026-12-03: a bank's lip at its
+    // water's top); left out (older), a voxel over it, as they were made
+    bool getFlushBanks() const { return worldBanks == 1; }
     // A portal by the spawn (game/Gate.h, world/Realm.h): "portal=on|off"
     // in world.vxrp; left out, on for any world but a dungeon (an
     // instance has its own gates) or a dev world. New World > Portal
@@ -280,6 +284,7 @@ private:
     int            worldPortal = -1;   // a portal at the spawn: 1 on, 0 off, -1 the default
     int            worldPlan = -1;     // planned sites and trails: 1 on, 0 off, -1 not said (off)
     int            worldValley = -1;   // a valley's style (valley::Style), -1 not said (the Northeast)
+    int            worldBanks = -1;    // a valley's banks: 1 flush with the water, 0 or -1 (not said) a voxel over
 
     bool saveDescriptor() {
         std::ofstream f(worldPath + "/world.vxrp");
@@ -299,6 +304,7 @@ private:
         if (worldPortal >= 0) f << "portal=" << (worldPortal ? "on" : "off") << "\n";
         if (worldPlan >= 0) f << "plan=" << (worldPlan ? "on" : "off") << "\n";
         if (worldValley >= 0) f << "valley=" << valley::styleName(worldValley) << "\n";
+        if (worldBanks >= 0) f << "banks=" << (worldBanks ? "flush" : "raised") << "\n";
         f << "version=" << 2        << "\n";
         return true;
     }
@@ -308,6 +314,7 @@ private:
         if (!f) return false;
         worldPlan = -1;                   // (only what this world's file says: an old save stays unplanned)
         worldValley = -1;                 // (and keeps its style: the Northeast)
+        worldBanks = -1;                  // (and its banks a voxel over the water)
         std::string line;
         while (std::getline(f, line)) {
             if (line.substr(0,5) == "seed=")
@@ -335,6 +342,8 @@ private:
                 worldPlan = line.substr(5) == "off" ? 0 : 1;
             if (line.substr(0,7) == "valley=")
                 worldValley = valley::styleFromName(line.substr(7));
+            if (line.substr(0,6) == "banks=")
+                worldBanks = line.substr(6) == "flush" ? 1 : 0;
             if (line.substr(0,8) == "terrain=")
                 worldTerrain = terrainStyleFromKey(line.substr(8));
             if (line.substr(0,6) == "biome=") {

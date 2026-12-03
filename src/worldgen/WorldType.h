@@ -117,12 +117,13 @@ inline TerrainStyle terrainStyleFromKey(const std::string& k) {
 //   bakeCache — file to keep the eroded ground in ("" = none)
 //   flat — flat worlds: the field's options
 //   valleyStyle — valley worlds: their style (valley::Style; WorldSaveManager getValleyStyle)
+//   flushBanks — valley worlds: banks flush with their water (WorldSaveManager getFlushBanks)
 inline std::unique_ptr<TerrainGenerator> makeGenerator(WorldType t, uint64_t seed, int size, int biome = -1,
                                                        TerrainStyle style = TerrainStyle::GuidedRivers,
                                                        const std::string& bakeCache = "",
                                                        const WorldGenParams& params = WorldGenParams(),
                                                        const FlatOptions& flat = FlatOptions(),
-                                                       int valleyStyle = 0) {
+                                                       int valleyStyle = 0, bool flushBanks = true) {
     if (t == WorldType::Flat)
         return std::make_unique<FlatGenerator>((int)seed, size, flat);
     if (t == WorldType::Dungeon)
@@ -132,7 +133,7 @@ inline std::unique_ptr<TerrainGenerator> makeGenerator(WorldType t, uint64_t see
     if (t == WorldType::Starter)
         return std::make_unique<StarterGenerator>(seed, size);
     if (t == WorldType::Valley)
-        return std::make_unique<ValleyGenerator>(seed, size, valleyStyle);
+        return std::make_unique<ValleyGenerator>(seed, size, valleyStyle, flushBanks);
     IslandOptions opt;
     opt.bakeCache    = bakeCache;
     opt.params       = params;

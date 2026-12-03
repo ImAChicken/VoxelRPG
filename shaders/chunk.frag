@@ -32,6 +32,7 @@ in float vCalm;
 in float vDepthW;
 in float vShore;
 in float vShoreD;        // voxels from the land (0 .. 3.5: Mesher.h shoreDistances)
+uniform int   uWaterFalls;        // 1: a waterfall's face falls (Settings > Waterfalls), with the toon look
 uniform int   uWaterLook;         // 1: toon layers on the water (Settings > Water look)
 uniform int   uDepthOn;           // 1: the scene's depth behind the water is here (OpenGLRenderer::beginWater)
 uniform sampler2D uSceneDepth;
@@ -250,8 +251,29 @@ void main() {
                 float zs = texture(uSceneDepth, gl_FragCoord.xy * uDepthInfo.zw).r;
                 thick = max(linDepth(zs) - linDepth(gl_FragCoord.z), 0.0) * max(abs(viewDir.y), 0.25);
             }
-            float h; { vec2 gq; h = waveAt(wp, uTime, gq); }
             float run2 = min(length(fl), 1.0);
+            // the flow in two phases (Claude, 2026-12-03): a pattern carried by a flow that
+            // changes from place to place (a bend, a step down) is pulled out further the
+            // longer it's carried, into streaks along the step; so two copies, each carried
+            // for FP seconds and then started again, half a period apart, crossfaded (the one
+            // starting again unseen). Still water: one copy
+            const float FP = 5.0;
+            float fp0 = fract(uTime / FP), fp1 = fract(uTime / FP + 0.5);
+            float fw = run2 > 0.001 ? abs(2.0 * fp0 - 1.0) : 0.0;          // (the second copy's share)
+            vec2 wpA = vWorld.xz - fl * fp0 * FP * 9.0, wpB = vWorld.xz - fl * fp1 * FP * 9.0 + vec2(13.7, 7.1);
+            if (run2 > 0.001) {
+                vec2 gA, gB;
+                float hA = waveAt(wpA, uTime, gA), hB = waveAt(wpB, uTime, gB);
+                vec2 gm = mix(gA, gB, fw) * vWaveAmp, g2m;
+                waveAt(mix(wpA, wpB, step(0.5, fw)) * 3.1 + vec2(17.0, 5.0), uTime * 1.7, g2m);
+                gm += g2m * 0.035;
+                n = normalize(vec3(-gm.x, 1.0, -gm.y));
+                facingV = max(dot(-viewDir, n), 0.0);
+                fres = 0.02 + 0.98 * pow(1.0 - facingV, 5.0);
+                r = reflect(viewDir, n); r.y = abs(r.y);
+            }
+            float h; { vec2 gq; h = run2 > 0.001 ? mix(waveAt(wpA, uTime, gq), waveAt(wpB, uTime, gq), fw) : waveAt(wp, uTime, gq); }
+            if (run2 <= 0.001) wpA = wp;
             // a clear, bright blue (deeper, darker), the toon palette
             body = mix(vec3(0.10, 0.50, 0.66), vec3(0.02, 0.26, 0.47), vDepthW) * lit;
             // the painted sky in it
@@ -264,7 +286,7 @@ void main() {
             // sideways, shifted with the waves' height as seen at an angle; the
             // first a second blue, the second the foam (more on a running river,
             // by the shore, on the crests; the troughs pull it under)
-            vec2 bp = wp * 0.25;
+            vec2 bp = (uWaterLook == 2 ? wp : vWorld.xz) * 0.25;
             bp += viewDir.xz / max(-viewDir.y, 0.2) * h * 0.02;                 // (parallax)
             float d1 = uTime * 0.07 + (bp.x + bp.y), d2 = uTime * 0.5 + (bp.x + bp.y + 0.25) * 1.3;
             vec2 wob = vec2(sin(d1) * 0.15 + sin(d2) * 0.05, cos(d1) * 0.15 + cos(d2) * 0.05);
@@ -281,19 +303,23 @@ void main() {
                 // a blob about 7 voxels across; wider on a running river and near
                 // the land; a second, finer layer of blobs a second blue under it.
                 // Faded to the colour it averages to where it's too fine to draw
-                vec2 cp = wp / 7.0 + viewDir.xz / max(-viewDir.y, 0.2) * h * 0.02 + wob * 0.6;
+                vec2 cpOff = viewDir.xz / max(-viewDir.y, 0.2) * h * 0.02 + wob * 0.6;
+                vec2 cp = wpA / 7.0 + cpOff, cpB = wpB / 7.0 + cpOff;
                 float ca = length(fwidth(cp));
                 float fine = 1.0 - smoothstep(0.06, 0.2, ca);                // (1 near .. 0 where a blob is a few pixels)
                 float gap = 0.015 + 0.02 * clamp(0.6 * run2 + 0.5 * near * near, 0.0, 1.0);
+                // (the two copies' distances mixed, then cut: one crisp web changing shape)
                 float web = wvBlobs(cp, uTime, gap);
+                if (fw > 0.0) web = mix(web, wvBlobs(cpB, uTime, gap), fw);
                 openFoam = (1.0 - smoothstep(-ca, ca, web)) * fine;
                 float web2 = wvBlobs(cp * 1.35 + vec2(31.3, 17.1) - wob.yx, uTime * 1.3, 0.03);
+                if (fw > 0.0) web2 = mix(web2, wvBlobs(cpB * 1.35 + vec2(31.3, 17.1) - wob.yx, uTime * 1.3, 0.03), fw);
                 tone = (1.0 - smoothstep(-ca, ca, web2)) * fine;
                 openFoam = mix(openFoam, 0.12, 1.0 - fine) * step(0.02, crest + 0.3);   // (far: a pale wash; the troughs pull it under)
             }
             body = mix(body, body * vec3(0.78, 0.88, 0.98), tone);
             // fine ripples for the light (a sum of noise octaves)
-            vec2 rs = wvRippleSlope(wp * 1.3, uTime);
+            vec2 rs = wvRippleSlope((uWaterLook == 2 ? wp : mix(wpA, wpB, step(0.5, fw))) * 1.3, uTime);
             n = normalize(n + vec3(-rs.x, 0.0, -rs.y) * 0.25);
             r = reflect(viewDir, n); r.y = abs(r.y);
             spec = pow(max(dot(r, uSunDir), 0.0), 180.0) * 2.5 * sunVisW * sky * (1.0 - uNight);
@@ -346,6 +372,26 @@ void main() {
     else if (uWaterStyle == 2 && vSprite < 0.5 && abs(vNormal.y) < 0.5 && (vTile == uWaterTiles.xy || vTile == uWaterTiles.zw)) {
         rgb = mix(vec3(0.10, 0.30, 0.33), vec3(0.035, 0.13, 0.20), 0.5) * mix(vec3(1.0), color.rgb * 2.2, 0.3) * lit + waterGlint * lit;
         alpha = 0.85;
+        if (uWaterLook >= 1 && uWaterFalls == 1) {
+            // ── A waterfall's face (Settings > Waterfalls: Falling) ──
+            // the toon blue, lighter, with white streaks running down it: value
+            // noise stretched tall (thin across, long down), sampled higher as
+            // time goes on so it falls; two layers at different speeds, the
+            // finer one fainter; fades to the colour it averages to far off
+            float along = abs(vNormal.x) > abs(vNormal.z) ? vWorld.z : vWorld.x;
+            vec2 s1 = vec2(along * 3.2, vWorld.y * 0.20 + uTime * 1.7);
+            vec2 s2 = vec2(along * 5.6 + 7.3, vWorld.y * 0.36 + uTime * 2.7);
+            float fa = length(fwidth(s1));
+            float fine = 1.0 - smoothstep(0.25, 0.7, fa);
+            float n1 = wvNoise(s1), n2 = wvNoise(s2);
+            float st = smoothstep(0.66 - fa * 0.5, 0.66 + fa * 0.5, n1);
+            float st2 = smoothstep(0.72 - fa * 0.8, 0.72 + fa * 0.8, n2) * 0.7;
+            float streak = mix(0.3, max(st, st2), fine);
+            vec3 fallBlue = mix(vec3(0.16, 0.56, 0.72), vec3(0.08, 0.40, 0.60), n1) * lit;
+            vec3 white = vec3(0.92, 0.96, 1.0) * (lit * 0.6 + uSkyLight * 0.35 * (1.0 - uNight) + 0.05);
+            rgb = mix(fallBlue, white, streak) + waterGlint * lit * 0.5;
+            alpha = mix(0.82, 0.96, streak);
+        }
     }
     float fog = fogAmount(vDist);
     if (vGlow > 0.5) fog *= 0.3;                 // lights shine through the haze

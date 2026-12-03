@@ -37,8 +37,9 @@ notes are in docs/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 - **Claude (2026-12-03): the water look** done as a first pass (CHANGELOG "The water's web and shore"); speed
-  and presets done (CHANGELOG). Open: the brown bank strip where a valley bank stands over the water (terrain side);
-  a shared ground-height cache for feet, ragdolls and ATVs (proposed to Eddie, not started).
+  and presets done (CHANGELOG); the ground cache, flush banks and waterfalls done (CHANGELOG "Kept ground, flush
+  banks and waterfalls"). Open: the ATV's own ground (sim/Atv.h `groundAt`, on voxels) could move onto a
+  GroundCache; the people's simulation cost with a crowd (dbg's `people posed` line) still to measure on Eddie's PC.
 - **TAKEN by Claude (2026-12-02 evening): speed (Eddie's laptop: 5 fps in a dense valley forest, everything on).** The
   prompt's order: measure (F3's new lines: what's drawn by kind, each shadow map), shadows, vertices, CPU. Step 1
   done (CHANGELOG "Speed, first pass"): each change has a setting back to the old way (Settings > Graphics: Far

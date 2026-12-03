@@ -7,6 +7,7 @@
 #include "render/Mesher.h"
 #include "game/Settings.h"
 #include "chunk/ChunkManager.h"
+#include "world/GroundCache.h"
 #include "world/LightBake.h"
 #include "render/SkyState.h"
 #include <chrono>
@@ -402,6 +403,61 @@ int main() {
         float h2 = 0.0f;
         check(!smooth::groundHeight(solid2, smooth2, 22.5f, 44.5f, 22.5f, h2) && smooth::groundHeight(solid2, smooth2, 10.5f, 40.5f, 10.5f, h2) && std::fabs(h2 - 40.0f) < 0.01f,
               "  on a brick block: no answer (its cube top is the ground); on the grass beside it: 40");
+
+        // world/GroundCache.h: the same answers, kept, and thrown out when the voxels change
+        ChunkManager w(2, 2);
+        for (int cx = 0; cx < 2; cx++) for (int cz = 0; cz < 2; cz++) {
+            ChunkPtr c = makeChunk();
+            for (int x = 0; x < VOXEL_DIM; x++) for (int z = 0; z < VOXEL_DIM; z++) for (int y = 0; y < 90; y++) {
+                const uint16_t id = hills(cx * VOXEL_DIM + x, y, cz * VOXEL_DIM + z);
+                if (id != BLOCK_AIR) c->setBlock(x, y, z, id);
+            }
+            w.setChunk(cx, cz, std::move(c));
+        }
+        auto solidW = [&](int x, int y, int z) { const uint16_t id = w.typeAtVoxel(x, y, z); return id != BLOCK_AIR && gRegistry.get(id).opacity == VoxelOpacity::Full; };
+        auto smoothW = [&](int x, int y, int z) { return gRegistry.get(w.typeAtVoxel(x, y, z)).smooth; };
+        auto solidId = [](uint16_t id) { return id != BLOCK_AIR && gRegistry.get(id).opacity == VoxelOpacity::Full; };
+        auto smoothId = [](uint16_t id) { return gRegistry.get(id).smooth; };
+        auto waterId = [](uint16_t) { return false; };
+        GroundCache gc;
+        int same = 0, asked = 0;
+        std::vector<glm::vec3> pts;
+        for (int i = 0; i < 400; i++) {
+            const float x = 4.0f + rnd() * 240.0f, z = 4.0f + rnd() * 240.0f;
+            float top = -1.0f;
+            for (int y = 89; y >= 0; y--) if (solidW((int)std::floor(x), y, (int)std::floor(z))) { top = (float)y + 1.0f; break; }
+            if (top < 0.0f) continue;
+            pts.push_back({x, top + 0.3f, z});
+        }
+        double passMs[3] = {0, 0, 0}, plainMs = 0;
+        for (int pass = 0; pass < 3; pass++)        // (asked again: the kept answers)
+            for (const glm::vec3& q : pts) {
+                float h1 = 0.0f, h2 = 0.0f; glm::vec3 n1(0.0f), n2(0.0f);
+                auto t0 = std::chrono::steady_clock::now();
+                const bool a1 = smooth::groundHeight(solidW, smoothW, q.x, q.y, q.z, h1, &n1);
+                auto t1 = std::chrono::steady_clock::now();
+                const bool a2 = gc.height(w, solidId, smoothId, waterId, q.x, q.y, q.z, h2, &n2);
+                auto t2 = std::chrono::steady_clock::now();
+                plainMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
+                passMs[pass] += std::chrono::duration<double, std::milli>(t2 - t1).count();
+                asked++;
+                if (a1 == a2 && (!a1 || (h1 == h2 && n1 == n2))) same++;
+            }
+        check(asked > 900 && same == asked, "  kept (world/GroundCache.h): the same answers, bit for bit (" + std::to_string(same) + " of " + std::to_string(asked) + ")");
+        check(gc.misses <= (int)pts.size() && gc.hits >= 2 * (int)pts.size(), "  asked again: all kept, worked out only the first time (" + std::to_string(gc.hits) + " kept, " + std::to_string(gc.misses) + " worked out; per ask " +
+              std::to_string((int)(plainMs * 1000.0 / asked)) + " us without, " + std::to_string((int)(passMs[0] * 1000.0 / pts.size())) + " us the first time, " + std::to_string((int)((passMs[1] + passMs[2]) * 1000.0 / (2 * pts.size()))) + " us kept)");
+        // dig a hole under a point: the kept answer goes, the new one is the new ground's
+        const glm::vec3 q = pts[0];
+        const int qx = (int)std::floor(q.x), qz = (int)std::floor(q.z), qy = (int)std::floor(q.y);
+        float before = 0.0f; gc.height(w, solidId, smoothId, waterId, q.x, q.y, q.z, before, nullptr);
+        const int cx = qx / VOXEL_DIM, cz = qz / VOXEL_DIM;
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int y = qy - 3; y <= qy; y++)
+            if (Chunk* c = w.getChunk((qx + dx) / VOXEL_DIM, (qz + dz) / VOXEL_DIM)) c->setBlock((qx + dx) % VOXEL_DIM, y, (qz + dz) % VOXEL_DIM, BLOCK_AIR);
+        w.markDirtyBox(cx, cz, glm::ivec3(qx % VOXEL_DIM - 2, qy - 3, qz % VOXEL_DIM - 2), glm::ivec3(qx % VOXEL_DIM + 2, qy, qz % VOXEL_DIM + 2));
+        float after = 0.0f, want2 = 0.0f;
+        gc.height(w, solidId, smoothId, waterId, q.x, q.y, q.z, after, nullptr);
+        smooth::groundHeight(solidW, smoothW, q.x, q.y, q.z, want2);
+        check(after == want2 && after < before - 1.0f, "  dug out under it: the kept answer is thrown out, the new ground's given (" + f1(before) + " -> " + f1(after) + ")");
     }
 
     std::printf("the water's top, for waves (Settings > Water: Waves)\n");
@@ -510,6 +566,35 @@ int main() {
             if (((v.face & 15) == FACE_EAST || (v.face & 15) == FACE_WEST) && v.x == 60 && v.y >= 39 && v.z > 30 && v.z < 90) sides++;
         }
         check(sides == 0, "  no wall of water at the step: the slope covers it (" + std::to_string(sides) + " side corners)");
+    }
+
+    std::printf("a waterfall: water over a 6-voxel drop (Settings > Waterfalls: its spray)\n");
+    {
+        // a pool with its top at 46 (x 20..60) over a lower one with its top at 40 (x 60..100)
+        auto f = [&](int x, int y, int z) -> uint16_t {
+            const bool across = z >= 30 && z < 50;
+            if (across && x >= 20 && x < 60 && y >= 40 && y < 46) return BLOCK_WATER;
+            if (across && x >= 20 && x < 60 && y < 46) return GRASS;
+            if (across && x >= 60 && x < 100 && y >= 34 && y < 40) return BLOCK_WATER;
+            if (x < 60 && y < 46) return GRASS;
+            return y < 40 ? GRASS : BLOCK_AIR;
+        };
+        auto waveT = std::make_shared<BlockRenderTable>(*smoothT); waveT->waterWaves = true;
+        ChunkMeshData m = meshAt(0, 0, 0, f, waveT);
+        int right = 0, wrong = 0;
+        for (const glm::vec4& p : m.falls) {
+            if (p.x > 60.0f && p.x < 61.0f && p.z > 30.0f && p.z < 50.0f && p.y == 40.0f && p.w == 6.0f) right++; else wrong++;
+        }
+        check(right == 10 && wrong == 0, "the fall's foot found every other voxel along its lip, where it lands, 6 down (" + std::to_string(right) + " right, " + std::to_string(wrong) + " not)");
+        // a step of one level: no fall (the slope covers it)
+        auto g = [&](int x, int y, int z) -> uint16_t {
+            const bool across = z >= 30 && z < 90;
+            if (across && x >= 20 && x < 60 && y >= 34 && y < 40) return BLOCK_WATER;
+            if (across && x >= 60 && x < 100 && y >= 34 && y < 39) return BLOCK_WATER;
+            if (across && x >= 60 && x < 100 && y == 39) return BLOCK_AIR;
+            return y < 40 ? GRASS : BLOCK_AIR;
+        };
+        check(meshAt(0, 0, 0, g, waveT).falls.empty(), "  a river stepping down one level: no fall");
     }
 
     std::printf("water beside a shore a level lower (Settings > Water: Waves)\n");

@@ -52,6 +52,7 @@ public:
         if (faceStart[6] != opaqueCount) { for (int f = 0; f < 6; f++) faceStart[f] = 0; faceStart[6] = opaqueCount; }   // (no ranges: all one)
         paneCount = (GLsizei)data.paneCount;
         waterCount = (GLsizei)data.waterCount;
+        falls = data.falls;
         cardLeafCount = (GLsizei)data.cardLeafCount;
         plantCount = (GLsizei)data.plantCount;
         cutoutCount = (GLsizei)(data.vertices.size()
@@ -156,6 +157,7 @@ public:
         glDrawArrays(GL_TRIANGLES, opaqueCount + cutoutCount + paneCount, waterCount);
     }
     bool hasWater() const { return waterCount > 0; }
+    std::vector<glm::vec4> falls;    // waterfalls' feet, section-local (ChunkMeshData::falls): their spray
 
     void cleanup() {
         releaseBuffers();
@@ -306,6 +308,7 @@ private:
         svao = o.svao; svbo = o.svbo; sebo = o.sebo; smoothCount = o.smoothCount; smoothType = o.smoothType;
         cardLeafCount = o.cardLeafCount; o.cardLeafCount = 0;
         plantCount = o.plantCount; o.plantCount = 0;
+        falls = std::move(o.falls); o.falls.clear();
         std::copy(&o.slots[0][0], &o.slots[0][0] + 32, &slots[0][0]);
         o.svao = 0; o.svbo = 0; o.sebo = 0; o.smoothCount = 0;
         takeCards(o);

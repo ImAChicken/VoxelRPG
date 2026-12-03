@@ -654,10 +654,40 @@ int main() {
         check(treesCy < treesNe && treesCy > 0, "canyon country is more open");
     }
 
+    std::printf("the banks: flush with the water (a new world), a voxel over it (an older one)\n");
+    {
+        // the dry columns beside water, across the valley (every 8th column): how far over the water's top
+        auto lips = [&](bool flush, int& at, int& over) {
+            ValleyGenerator gen(42u, ValleyGenerator::SIZE_CHUNKS, styleOf(42u), flush);
+            at = over = 0;
+            const int W = ValleyGenerator::SIZE_CHUNKS * VOXEL_DIM;
+            for (int z = 8; z < W - 8; z += 8) for (int x = 8; x < W - 8; x += 8) {
+                const TerrainColumn c = gen.column(x, z);
+                if (c.waterLevel > c.ground) continue;
+                const int nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+                for (auto& o : nb) {
+                    const TerrainColumn n = gen.column(x + o[0], z + o[1]);
+                    if (n.waterLevel <= n.ground) continue;
+                    if (c.ground == n.waterLevel) at++; else if (c.ground == n.waterLevel + 1) over++;
+                    break;
+                }
+            }
+        };
+        int fa, fo, ra, ro;
+        lips(true, fa, fo); lips(false, ra, ro);
+        std::printf("    beside water: flush %d at its top, %d a voxel over; raised %d at its top, %d a voxel over\n", fa, fo, ra, ro);
+        check(fa > ro / 2 && fa > fo * 2, "  a new valley's banks mostly meet the water's top (no brown strip)");
+        check(ro > ra * 2, "  an older one's stand a voxel over, as they were made (world.vxrp without banks=flush)");
+    }
+
     std::printf("every water column\n");
     // (VALLEY_SWEEP=n checks n more seeds)
     std::vector<uint32_t> waterSeeds = { 42u, 7919u, 31337u };
     if (const char* sw = std::getenv("VALLEY_SWEEP")) for (int k = 1; k <= std::atoi(sw); k++) waterSeeds.push_back((uint32_t)k * 104729u + 11u);
+    if (const char* only = std::getenv("VALLEY_WATER_SEEDS")) {     // (just these: "3351339 42")
+        waterSeeds.clear();
+        for (const char* p = only; *p;) { char* e; const unsigned long v = std::strtoul(p, &e, 10); if (e == p) break; waterSeeds.push_back((uint32_t)v); p = e; }
+    }
     for (uint32_t seed : waterSeeds) {
         ValleyGenerator gen(seed, ValleyGenerator::SIZE_CHUNKS, styleOf(seed));
         planValley(&gen, true);   // (as a new valley is made: its sites and trails in the land)

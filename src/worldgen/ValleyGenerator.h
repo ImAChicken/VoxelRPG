@@ -54,14 +54,18 @@
 class ValleyGenerator : public TerrainGenerator {
 public:
     static constexpr int SIZE_CHUNKS = 24;
+    float lipUp = 0.0f;    // (the banks' lips over their water's top: 0 flush, 1 a voxel over (older worlds))
     static constexpr int Y0 = 100, YS = 520;    // world y = Y0 + chart height * YS
     static constexpr float RIVER_WIDTH = 0.55f;  // the river as cut: this share of the chart's width
     static constexpr float STREAM_WIDTH = 0.6f;  // and the streams
 
     // style: valley::STYLE_NORTHEAST or STYLE_CANYON (a new world's comes from
     // valley::styleForSeed; the world's file keeps it)
-    ValleyGenerator(uint64_t seed, int sizeChunks, int style = valley::STYLE_NORTHEAST)
+    // flushBanks: a bank's lip at its water's top (a world made since 2026-12-03, WorldSaveManager
+    // banks=flush), or a voxel over it (older worlds keep their shores)
+    ValleyGenerator(uint64_t seed, int sizeChunks, int style = valley::STYLE_NORTHEAST, bool flushBanks = true)
         : TerrainGenerator((int)(seed % 1000000)), size(sizeChunks), fine((uint32_t)(seed * 2654435761u + 99u)) {
+        lipUp = flushBanks ? 0.0f : 1.0f;
         valley::Params P;
         P.seed = (uint32_t)(seed % 1000000007ull) + 1u;
         valley::applyStyle(P, style);
@@ -448,14 +452,17 @@ public:
                     const float bankY = L + 0.5f + out * (rise + 2.4f * gorge) + out * out * 0.004f + far * far * 0.06f;
                     gorgeWall = gorge > 0.25f && out < 3.0f + 16.0f * gorge && std::min(ground, bankY) - L > 2.0f + out * 1.1f;
                     if (bankY < ground) ground = bankY;
-                    // a bank is never below its water (no wall of water): a lip a voxel above
+                    // a bank is never below its water (no wall of water): a lip flush with the top of
                     // the highest water near, and where the land is lower than that, the
                     // bank slopes down to it (the chart lets water stand at most a few
                     // voxels over the land, so this is a low levee, never a dam)
                     // (it falls away from the shoulder as steeply as the land: on a mountainside a
                     // stream running across the slope gets a narrow shoulder on its downhill side,
                     // not a ramp filling the slope out to the edge of its reach)
-                    const float bankTop = (float)waterTop(std::max(w.level, w.lip)) + 1.0f;
+                    // (flush with the water's top, 2026-12-03: no brown strip; a quarter voxel's
+                    // slack, as the level read here can be a hair under the next column's)
+                    const float bankTop = lipUp > 0.0f ? (float)waterTop(std::max(w.level, w.lip)) + lipUp
+                                                       : (float)waterTop(std::max(w.level, w.lip) + 0.25f / YS);
                     ground = std::max(ground, bankTop - std::max(0.0f, out - 3.0f) * std::max(0.9f, rise));   // (a narrow bank, not a plane)
                     if (out < 3.0f) bank = true;
                 }
@@ -466,12 +473,12 @@ public:
         // of standing a one-voxel lip on a cliff (a dike) (2026-11-30, Claude). After the
         // rivers' cuts, on dry ground only: every cut first, then every lift that holds water
         // in (raising dry ground never stands water beside lower air) (2026-12-01, Claude)
-        if (!wet && ph.id >= 0 && ph.k > 0.02f) ground = std::max(ground, (float)ph.top + 1.0f);   // (a pond's lip)
+        if (!wet && ph.id >= 0 && ph.k > 0.02f) ground = std::max(ground, (float)ph.top + lipUp);   // (a pond's lip: flush with its water)
         if (!wet && lk <= 0.5f) {
-            if (lk > 0.02f) ground = std::max(ground, (float)lakeY + 1.0f);
+            if (lk > 0.02f) ground = std::max(ground, (float)lakeY + lipUp);
             else {
                 const float dv = std::max(0.0f, chart.at(lakeD, cx, cz) - 0.5f) * V;   // voxels from the shore
-                const float lift = (float)lakeY + 1.0f - ground;
+                const float lift = (float)lakeY + lipUp - ground;
                 if (dv < SHORE_RAMP && lift > 0) {
                     const float g = 1.0f - valley::smooth(0.0f, 1.0f, dv / SHORE_RAMP);   // 1 at the shore .. 0 at the ramp's end
                     ground += lift * g;

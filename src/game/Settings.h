@@ -50,6 +50,7 @@ struct GameSettings {
     int texFilter     = 1;   // 0 sharp (nearest everywhere: shimmers far off), 1 smooth far (mipmaps, AtlasTexture tile array)
     int groundStyle   = 1;   // 0 blocky (cubes), 1 smooth: one skin over the ground blocks (render/SmoothMesher.h)
     int glassStyle    = 1;   // 0 plain cubes, 1 panes: one see-through sheet, tinting what's behind
+    int waterFalls    = 1;   // a waterfall's face (with Water look: Toon): 0 plain, 1 falling (white streaks running down it, spray at its foot)
     int waterLook     = 1;   // the water's top with Waves: 0 plain, 1 toon (the web of foam, the shore by its distance, swash, the painted sky in it, a crisp glint), 2 toon with the older blots
     int plantSlope    = 1;   // plants on the smooth ground lit by the slope under them (1) or straight up (0)
     int shadowStyle   = 0;   // shadows from the sun: 0 off (the hills' and clouds' only), 1 low (one map), 2 high (a sharp near map and a wide one: render/Shadows.h)
@@ -116,7 +117,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 0; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 0; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -157,6 +158,7 @@ struct GameSettings {
         drawOrder     = std::clamp(drawOrder, 0, 1);
         plantSlope    = std::clamp(plantSlope, 0, 1);
         waterLook     = std::clamp(waterLook, 0, 2);
+        waterFalls    = std::clamp(waterFalls, 0, 1);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
         autosave      = std::clamp(autosave, 0, 1);
         controlHints  = std::clamp(controlHints, 0, 1);
@@ -186,7 +188,7 @@ struct GameSettings {
         f(shadowStyle,   0, 0, 2);  f(shadowFar,     1, 1, 0);  f(shadowTrees, 1, 1, 0);
         f(nearLeafCubes, 1, 1, 1);  f(cardDensity,   1, 1, 0);  f(cardReach,   0, 2, 2);
         f(crownDetail,   1, 1, 0);  f(farTrees,      1, 0, 0);
-        f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(waterLook,   0, 1, 1);
+        f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);
         f(glowStyle,     0, 1, 1);  f(aoStyle,       0, 1, 1);  f(cloudShadows, 0, 0, 1);
         f(skyFarView,    1, 2, 2);  f(particles,     1, 2, 2);
     }
@@ -237,6 +239,7 @@ struct GameSettings {
             drawOrder     = (int)t["world"]["draw_order"].value_or((int64_t)drawOrder);
             plantSlope    = (int)t["world"]["plant_slope"].value_or((int64_t)plantSlope);
             waterLook     = (int)t["world"]["water_look"].value_or((int64_t)waterLook);
+            waterFalls    = (int)t["world"]["water_falls"].value_or((int64_t)waterFalls);
             skyFarView    = (int)t["world"]["sky_far"].value_or((int64_t)skyFarView);
             skyFarShape   = (int)t["world"]["sky_far_shape"].value_or((int64_t)skyFarShape);
             autosave      = (int)t["game"]["autosave"].value_or((int64_t)autosave);
@@ -314,6 +317,7 @@ struct GameSettings {
           << "draw_order = " << drawOrder << "   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)\n"
           << "crown_detail = " << crownDetail << "   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)\n"
           << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)\n"
+          << "water_falls = " << waterFalls << "   # a waterfall's face with the toon look: 0 plain, 1 falling (streaks, spray)\n"
           << "plant_slope = " << plantSlope << "   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope\n"
           << "sky_far = " << skyFarView << "   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full\n"
           << "sky_far_shape = " << skyFarShape << "   # their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)\n"

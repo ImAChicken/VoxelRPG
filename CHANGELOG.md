@@ -5,6 +5,39 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Kept ground, flush banks and waterfalls (2026-12-03, Claude; Eddie: "We may need a much cheaper way to calculate
+  ground height going forward. Maybe the ATVs and other objects would also want that code?", "Go ahead and do 1 and 2",
+  and "Multiple NPCs still drag on this current build. That ground cache is essential").
+  - **The ground, kept** (world/GroundCache.h): feet (the player's and every NPC's) and ragdolls asked
+    smooth::groundHeight, which reads some 1,200 voxels, again and again for the same few columns. Now each column's
+    skin quad is kept (per height band) and only worked out again when the chunks it read may have changed:
+    ChunkManager keeps a stamp per chunk (`groundStampAt`, moved on by `markMeshDirty` and `setChunk`). The same
+    answers bit for bit; in the test an ask kept costs under a microsecond (29 without). One cache for all the feet,
+    one per ragdoll (small). smooth::groundHeight is split into `groundQuads` / `pickGround` so the cache shares its
+    math. Next to plug in: the ATV's wheels (sim/Atv.h `groundAt`).
+  - **Where a crowd's time goes:** `dbg` now prints the people posed last frame, the time posing them, the feet's
+    share of it, the simulation's time since the last `dbg`, and the cache's kept / worked-out counts. Here (no GPU,
+    20 people on seed 42's river): posing about 1 ms a frame, the feet most of it; the simulation of 16 people about
+    0.3 ms a tick headless.
+  - **Banks flush with the water** (worldgen/ValleyGenerator.h): a pond's, the lake's and a river's lip stood a voxel
+    over the water's top, a brown strip of bank all round. Now they're at the water's top (a river's with a quarter
+    voxel's slack, where the level read beside the water is a hair under it). Only in valleys made from now on
+    (world.vxrp `banks=flush`, WorldSaveManager `getFlushBanks`); an older valley keeps its banks a voxel over, so its
+    new chunks meet its saved ones. valley_test's water sweep passes on 103 seeds.
+  - **Waterfalls** (Settings > Graphics > **Waterfalls: Plain / Falling**, with Water look: Toon): a fall's face is
+    the toon blue with white streaks running down it (chunk.frag, the water-side branch: stretched value noise, two
+    layers); spray where it lands (`fall_spray` in particles.toml), from each fall's foot the mesher finds (Mesher
+    `findFalls`: water over a drop of 2 or more, every other voxel along the lip; a one-level step isn't one: its
+    slope covers it). More spray for a longer drop; only within 70 voxels; off with Particles off. Script
+    `waterfalls 0|1`.
+  - **No streaks where a river steps down** (chunk.frag, Water look: Toon): the web was carried by the river's flow
+    from the start of the game, so where the flow changed (a step down a level, a bend) it was pulled out further and
+    further into thin stripes along the step. Now two copies of it are carried, each for 5 seconds and then started
+    again, half a period apart and crossfaded (their distances mixed before the cut, so it stays one crisp web). Still
+    water draws one copy, as before. Toon (blots) and Plain are as they were.
+  - Tests: smooth_test (the cache's answers the same as groundHeight's, kept when asked again, thrown out when dug
+    under; a fall's feet found, none on a one-level step); valley_test (new banks meet the water, old ones stand a voxel
+    over; `VALLEY_WATER_SEEDS="..."` runs just those seeds).
 - The water's web and shore (2026-12-03, Claude; Eddie: "the shoreline still looks off ... I wanted the surface to have
   some voronoi ripples like windwaker", then his reference, the Wind Waker ocean shader, and "do the water").
   **Settings > Graphics > Water look: Plain / Toon / Toon (blots)** (with Water: Waves); Toon is the new look, Toon
@@ -22,7 +55,7 @@ the roadmap.
     edge that breathes with the swash and broken rings rolling in to it. The depth behind the water now only draws a
     hair-thin line where it meets something standing in it (a post, a lily pad, a leg). Before, the whole shoreline
     came from that depth, so its width changed with the camera's angle and it followed the voxel steps of the bed.
-  - Left for the terrain: the brown strip of bank where a valley's bank stands above the water.
+  - Left for the terrain: the brown strip of bank where a valley's bank stands above the water (done: "Kept ground, flush banks and waterfalls").
   - Tests: smooth_test (each corner's distance to the land; the same on both sides of a seam). Script `waterlook 0|1|2`.
 - Crowds, loading and the Settings page (2026-12-03, Claude; Eddie on his low-end PC with no graphics card, on
   Recommended: "running much better now", but "multiple npcs running around really drags frames regardless of

@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-03 10:48:16, network version 12)
+Starting VoxelRPG... (2026-12-03 12:33:26, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -47,68 +47,36 @@ back through the gate
 Game mode: Survival
 World streaming on 7 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-time 07:40 (day 20 min)
-shot: screenshots/VoxelRPG-20261203-105121.png
-Saved 1 chunks
-Save committed: saves/fsh2
-world saved
 You'll come back by this portal.
 The gate opens onto the River Valley. Walk through. (120:00)
 VoxelPhysics initialized
-opened fsh2/instances/river_valley-56f0a7
+opened fsh2/instances/river_valley-d68ee1
 Shaders loaded OK
-through to fsh2/instances/river_valley-56f0a7
-River Valley: the bonfire (the Foothills) stands at 2003 191 1986
-River Valley: the slime_den (the Foothills) stands at 1945 221 1842
-shot: screenshots/VoxelRPG-20261203-105201.png
-River Valley: the bonfire (the Woods) stands at 1772 222 1880
+through to fsh2/instances/river_valley-d68ee1
+River Valley: the bonfire (the Foothills) stands at 1187 176 2108
+River Valley: the bonfire (the Woods) stands at 1179 185 1997
+River Valley: the slime_den (the Foothills) stands at 1178 185 2003
+River Valley: the bandit_camp (the Woods) stands at 1156 188 1931
+River Valley: the slime_den (the Woods) stands at 1185 198 1850
+River Valley: the bonfire (the Highlands) stands at 1084 197 1857
+River Valley: the highland_camp (the Highlands) stands at 1057 201 1801
+River Valley: the grave (the Highlands) stands at 1037 201 1787
+River Valley: the highland_camp (the Highlands) stands at 1012 199 1736
+River Valley: the bonfire (the Headwaters) stands at 1053 219 1662
+River Valley: the grave (the Headwaters) stands at 999 228 1601
+River Valley: the headwaters_camp (the Headwaters) stands at 1053 237 1566
+River Valley: the grave (the Headwaters) stands at 1065 241 1523
+River Valley: the lake_lookout (the Headwaters) stands at 978 257 1506
+shot: screenshots/VoxelRPG-20261203-123542.png
+shot: screenshots/VoxelRPG-20261203-123636.png
+Saved 1 chunks
+Save committed: saves/fsh2/instances/river_valley-d68ee1
+Saved 2 chunks
+Save committed: saves/fsh2
+world saved
 Game mode: Spectator
-Game mode: Test Play
-River Valley: the bandit_camp (the Woods) stands at 1608 210 1803
-River Valley: the slime_den (the Woods) stands at 1558 218 1706
-River Valley: the bonfire (the Highlands) stands at 1709 237 1562
-River Valley: the highland_camp (the Highlands) stands at 1738 246 1471
-River Valley: the grave (the Highlands) stands at 1781 242 1385
-River Valley: the highland_camp (the Highlands) stands at 1810 244 1328
-River Valley: the bonfire (the Headwaters) stands at 1846 240 1197
-debug overlay on (console: debug)
-shot: screenshots/VoxelRPG-20261203-105314.png
-debug overlay off
-River Valley: the grave (the Headwaters) stands at 1902 249 1140
-Game mode: Survival
-Thrown off!
-Saved 2 chunks
-Save committed: saves/fsh2/instances/river_valley-56f0a7
-Saved 2 chunks
-Save committed: saves/fsh2
-world saved
-Thrown off!
-Thrown off!
-Thrown off!
-Your ATV is wrecked. Cast Spectral ATV for a new one.
-Shaders loaded OK
-through to fsh2
-through to fsh2/instances/river_valley-56f0a7
-Shaders loaded OK
-through to fsh2
-through to fsh2/instances/river_valley-56f0a7
-Shaders loaded OK
-through to fsh2
-through to fsh2/instances/river_valley-56f0a7
-Shaders loaded OK
-through to fsh2
-through to fsh2/instances/river_valley-56f0a7
-Shaders loaded OK
-through to fsh2
-through to fsh2/instances/river_valley-56f0a7
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-Save committed: saves/fsh2/instances/river_valley-56f0a7
-Save committed: saves/fsh2
-world saved
-enemy killed
-Save committed: saves/fsh2/instances/river_valley-56f0a7
+shot: screenshots/VoxelRPG-20261203-123800.png
+shot: screenshots/VoxelRPG-20261203-123815.png
+Save committed: saves/fsh2/instances/river_valley-d68ee1
 Save committed: saves/fsh2
 world saved

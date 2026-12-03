@@ -242,6 +242,7 @@ public:
             // the water's look (Settings > Water look): toon layers; the scene's
             // depth only in the world's own water pass (beginWater)
             glUniform1i(uniformLoc(p, "uWaterLook"), gSettings.waterLook);
+            glUniform1i(uniformLoc(p, "uWaterFalls"), gSettings.waterFalls);
             glUniform1i(uniformLoc(p, "uDepthOn"), 0);
             glUniform1i(uniformLoc(p, "uSceneDepth"), 10);
             glUniform1i(uniformLoc(p, "uRefl0"), 11);

@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <string>
 #include <vector>
+#include <random>
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
@@ -46,6 +47,7 @@
 #include "render/Camera.h"
 #include "render/Mesher.h"
 #include "world/VoxelMemo.h"
+#include "world/GroundCache.h"
 #include "chunk/Chunk.h"
 #include "chunk/ChunkManager.h"
 #include "chunk/ChunkLoader.h"
@@ -617,6 +619,10 @@ int main() {
     struct BuildCam { bool on = false; glm::vec3 focus{ 0.0f }; float dist = 70.0f; } buildCam;
     std::unordered_map<uint64_t, float> animOwed;   // NPCs animated less often far off: the time owed them
     uint32_t animFrame = 0;
+    // where the time goes with people about (dbg; ms this frame, Claude 2026-12-03)
+    double tSimMs = 0.0, tPoseMs = 0.0, tFeetMs = 0.0; int tPosed = 0;
+    auto msSince = [](std::chrono::steady_clock::time_point a) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count(); };
+    GroundCache feetGround;        // (the feet's drawn ground, kept: world/GroundCache.h)
     float autosaveTimer = 0.0f;
 
     // ── Playing on a server (client/ClientWorld.h) ────────
@@ -926,7 +932,7 @@ int main() {
         player.aimPitch = aimPitchOf(player, camera);
         remote->sendInput(in, player.facing, player.aimPitch);
         here->sim.setIntent(player.uuid, in);
-        here->sim.step(PHYSICS_STEP);
+        { const auto t0 = std::chrono::steady_clock::now(); here->sim.step(PHYSICS_STEP); tSimMs += msSince(t0); }
         remote->afterPrediction();
         for (auto& n : here->sim.npcs().all()) if (n->puppet && here->physics) here->physics->stepRagdoll(*n, PHYSICS_STEP);
         // through a server's portal, as the game sees it: crossed at once (no
@@ -1697,15 +1703,17 @@ int main() {
         // the drawn ground under a point (Settings > Ground: Smooth): where
         // feet go (render/SmoothMesher.h groundHeight; false: the voxels are it)
         const ChunkManager* groundWorld = here->world.get();
-        static VoxelMemo groundMemo;                           // (the voxels read this frame: world/VoxelMemo.h)
-        groundMemo.begin(groundWorld);
+        // (the skin's quads kept between frames and between bodies: world/GroundCache.h;
+        // started again for another world or another render table)
+        static const void* feetWorld = nullptr; static const void* feetTable = nullptr;
+        if (groundWorld != feetWorld || blockTable.get() != feetTable) { feetGround.kept.clear(); feetWorld = groundWorld; feetTable = blockTable.get(); }
         auto drawnGround = [&](float x, float y, float z, float& h) -> bool {
             if (gSettings.groundStyle != 1 || !groundWorld || !blockTable) return false;
             const BlockRenderTable& T = *blockTable;
-            auto solid = [&](int vx, int vy, int vz) { return T.get(groundMemo.at(vx, vy, vz)).opaque; };
-            auto smoothAt = [&](int vx, int vy, int vz) { return T.get(groundMemo.at(vx, vy, vz)).smooth; };
-            auto waterAt = [&](int vx, int vy, int vz) { return groundMemo.at(vx, vy, vz) == BLOCK_WATER; };   // (the shore dips: SmoothMesher onShore)
-            return smooth::groundHeight(solid, smoothAt, x, y, z, h, nullptr, 3, waterAt);
+            return feetGround.height(*groundWorld,
+                [&](uint16_t id) { return T.get(id).opaque; }, [&](uint16_t id) { return T.get(id).smooth; },
+                [](uint16_t id) { return id == BLOCK_WATER; },   // (the shore dips: SmoothMesher onShore)
+                x, y, z, h, nullptr, 3);
         };
         // feet planted when standing or walking on the ground (not flying, rolling, lying, riding)
         auto plantable = [](const AnimInput& in) {
@@ -1821,9 +1829,12 @@ int main() {
                     if (GameSession* fw = worlds.get(l.b.world))
                         for (auto& np : fw->sim.npcs().all())
                             if (glm::length(np->position - l.b.centre) < 140.0f) toPose.push_back(np.get());
+            const auto tPose0 = std::chrono::steady_clock::now();
+            tFeetMs = 0.0; tPosed = 0;
             for (Npc* npp : toPose) {
                 Npc& n = *npp;
                 if (n.type && !n.type->person()) continue;         // a slime: no skeleton (drawn below)
+                tPosed++;
                 alive[n.uuid] = true;
                 auto& ch = npcBodies[n.uuid];
                 if (!ch) ch = std::make_unique<Character>();
@@ -1854,7 +1865,11 @@ int main() {
                         const float stepDt = owed;
                         ch->animate(nin, owed);
                         owed = 0.0f;
-                        if (plantable(nin) && dist < 100.0f) ch->plantFeet(glm::mix(n.prevPosition, n.position, alpha), drawnGround, stepDt);
+                        if (plantable(nin) && dist < 100.0f) {
+                            const auto tf = std::chrono::steady_clock::now();
+                            ch->plantFeet(glm::mix(n.prevPosition, n.position, alpha), drawnGround, stepDt);
+                            tFeetMs += msSince(tf);
+                        }
                     }
                 }
                 const CharacterModel& model = ch->getModel();
@@ -1869,6 +1884,7 @@ int main() {
             }
             for (auto it = npcBodies.begin(); it != npcBodies.end();)
                 if (!alive.count(it->first)) { animOwed.erase(it->first); it = npcBodies.erase(it); } else ++it;
+            tPoseMs = msSince(tPose0);
             animFrame++;
         }
 
@@ -2730,6 +2746,26 @@ int main() {
                     wsecs.push_back({ glm::length(c - camera.position), cx, sy, cz });
                 }
             }
+            // spray where the waterfalls land (Settings > Waterfalls: Falling, with the toon
+            // look; Mesher findFalls): a few drops a second at each foot near, more for a
+            // longer drop (Claude, 2026-12-03)
+            if (gSettings.waterFalls == 1 && gSettings.waterLook >= 1 && gSettings.waterStyle == 2 && gSettings.particles > 0 && gState == GameState::Playing) {
+                static std::mt19937 sprayRng(1234u);
+                std::uniform_real_distribution<float> u01(0.0f, 1.0f);
+                for (const WSec& w : wsecs) {
+                    if (w.d > 110.0f) continue;
+                    const ChunkMesh* mesh = streamer->getMesh(w.cx, w.sy, w.cz);
+                    const glm::vec3 o = here->world->chunkOrigin(w.cx, w.cz) + glm::vec3(0.0f, (float)(w.sy * VOXEL_DIM), 0.0f);
+                    for (const glm::vec4& f : mesh->falls) {
+                        const glm::vec3 at = o + glm::vec3(f);
+                        const float dist = glm::length(at - camera.position);
+                        if (dist > 70.0f) continue;
+                        const float rate = 2.5f + std::min(f.w, 12.0f) * 0.5f;          // bursts a second
+                        if (u01(sprayRng) < rate * frameDt)
+                            gParticles.burst("fall_spray", at + glm::vec3(0.0f, 0.3f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), 1.0f, 1.0f, 0.8f + std::min(f.w, 10.0f) * 0.05f);
+                    }
+                }
+            }
             if (!wsecs.empty()) {
                 std::sort(wsecs.begin(), wsecs.end(), [](const WSec& a, const WSec& b) { return a.d > b.d; });
                 glr->beginWater();
@@ -3136,6 +3172,8 @@ int main() {
             gSettings.cardReach = 2; gSettings.farTrees = 0; gSettings.crownDetail = g; gSettings.drawOrder = g;
         } else if (w == "waterlook") {             // waterlook 0|1|2: Settings > Water look (plain, toon, toon with the older blots)
             int g = 1; ls >> g; gSettings.waterLook = std::clamp(g, 0, 2);
+        } else if (w == "waterfalls") {            // waterfalls 0|1: Settings > Waterfalls (plain, falling)
+            int g = 1; ls >> g; gSettings.waterFalls = std::clamp(g, 0, 1);
         } else if (w == "draworder") {             // draworder 0|1: Settings > Speed > Draw order (section by section, or by kind)
             int g = 1; ls >> g; gSettings.drawOrder = std::clamp(g, 0, 1);
         } else if (w == "fartrees") {              // fartrees 0|1: Settings > Far trees
@@ -3355,6 +3393,9 @@ int main() {
             std::string rest; std::getline(ls, rest);
             runCommand(rest.substr(rest.find_first_not_of(' ') == std::string::npos ? 0 : rest.find_first_not_of(' ')));
         } else if (w == "dbg") {
+            std::printf("dbg: people posed %d: posing %.2f ms (feet %.2f) last frame; simulation %.2f ms since the last dbg; ground kept %d, worked out %d\n",
+                        tPosed, tPoseMs, tFeetMs, tSimMs, feetGround.hits, feetGround.misses);
+            tSimMs = 0.0;
             std::printf("dbg: attack %s t %.2f chain %d  combo '%s' hits %d launched %d idle %.2f\n",
                         player.attack.active() && player.attack.d ? player.attack.d->id.c_str() : "-", player.attack.t, player.attack.chain,
                         player.comboInputs.c_str(), player.comboHits, (int)player.comboLaunched, player.comboIdle);
@@ -3436,13 +3477,12 @@ int main() {
                     if (gSettings.groundStyle == 1 && here->world && blockTable) {
                         const ChunkManager* gw = here->world.get();
                         std::shared_ptr<const BlockRenderTable> T = blockTable;
-                        auto memo = std::make_shared<VoxelMemo>();    // (each ask reads each voxel once, not three times)
-                        vp->drawnGround = [gw, T, memo](float x, float y, float z, float& h, glm::vec3& n) {
-                            memo->begin(gw);
-                            auto solid = [&](int vx, int vy, int vz) { return T->get(memo->at(vx, vy, vz)).opaque; };
-                            auto smoothAt = [&](int vx, int vy, int vz) { return T->get(memo->at(vx, vy, vz)).smooth; };
-                            auto waterAt = [&](int vx, int vy, int vz) { return memo->at(vx, vy, vz) == BLOCK_WATER; };
-                            return smooth::groundHeight(solid, smoothAt, x, y, z, h, &n, 3, waterAt);
+                        auto cache = std::make_shared<GroundCache>();    // (its own kept quads: world/GroundCache.h)
+                        cache->limit = 4000;                              // (one body's: the ground round where it lies)
+                        vp->drawnGround = [gw, T, cache](float x, float y, float z, float& h, glm::vec3& n) {
+                            return cache->height(*gw,
+                                [&](uint16_t id) { return T->get(id).opaque; }, [&](uint16_t id) { return T->get(id).smooth; },
+                                [](uint16_t id) { return id == BLOCK_WATER; }, x, y, z, h, &n, 3);
                         };
                     } else vp->drawnGround = nullptr;
                 }
@@ -4236,7 +4276,7 @@ int main() {
                     else {
                         player.aimPitch = aimPitchOf(player, camera);
                         here->sim.setIntent(player.uuid, controller.intent);
-                        here->sim.step(PHYSICS_STEP);
+                        { const auto t0 = std::chrono::steady_clock::now(); here->sim.step(PHYSICS_STEP); tSimMs += msSince(t0); }
                         // through a portal into another world: you (the
                         // focus follows) or an NPC after you
                         for (const Simulation::Transfer& t : here->sim.takeTransfers()) {

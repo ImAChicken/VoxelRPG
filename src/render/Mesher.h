@@ -70,6 +70,11 @@ struct ChunkMeshData {
     // faceStart[f + 1]; a camera wholly on the back side of a section's
     // faces of one direction skips them (ChunkMesh::drawOpaque)
     uint32_t faceStart[7] = { 0, 0, 0, 0, 0, 0, 0 };
+    // where water falls over an edge two or more voxels (a waterfall): every
+    // other voxel along the lip, the foot of the fall (x, z the column it
+    // lands in, y where it lands; section-local) and w its drop. For the
+    // spray (Settings > Waterfalls; main.cpp) (Claude, 2026-12-03)
+    std::vector<glm::vec4> falls;
 
     uint32_t quadCount() const {
         return (uint32_t)vertices.size() / 6;
@@ -311,6 +316,7 @@ public:
         out.paneCount = (uint32_t)s.panes.size();
         out.vertices.insert(out.vertices.end(), s.panes.begin(), s.panes.end());
         if (!s.water.empty()) shoreDistances(in, s);
+        findFalls(s, out.falls);
         out.waterCount = (uint32_t)s.water.size();
         out.vertices.insert(out.vertices.end(), s.water.begin(), s.water.end());
     }
@@ -751,6 +757,32 @@ private:
     // river's step down). Read up to 8 voxels into the sections round (the
     // same answer from both sides of a seam). (pad0 bit 7 stays clear: a face
     // with it is a leaf)
+    // ── Waterfalls' feet (ChunkMeshData::falls) ──
+    // A water voxel with open air over it (its top) beside a column open
+    // two voxels down: the water falls there; down that column to where
+    // it lands (the padded volume's bottom at most: a fall crossing a
+    // section lands in the next one's)
+    static void findFalls(const Scratch& s, std::vector<glm::vec4>& out) {
+        out.clear();
+        const uint16_t* vol = s.vol.data();
+        const int dirs[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        for (int y = 0; y < DIM; y++)
+        for (int x = 0; x < DIM; x++)
+        for (int z = 0; z < DIM; z++) {
+            if (vol[(size_t)pidx(x, y, z)] != BLOCK_WATER || vol[(size_t)pidx(x, y + 1, z)] == BLOCK_WATER) continue;
+            if (((x + z) & 1) != 0) continue;           // (every other voxel along the lip)
+            for (auto& d : dirs) {
+                const int nx = x + d[0], nz = z + d[1];
+                if (vol[(size_t)pidx(nx, y, nz)] != BLOCK_AIR || y < 1 || vol[(size_t)pidx(nx, y - 1, nz)] != BLOCK_AIR) continue;
+                int fy = y - 1;
+                while (fy > -1 && vol[(size_t)pidx(nx, fy, nz)] == BLOCK_AIR) fy--;
+                const float drop = (float)(y + 1 - (fy + 1));
+                if (drop < 2.0f) continue;
+                out.push_back(glm::vec4((float)nx + 0.5f - d[0] * 0.35f, (float)(fy + 1), (float)nz + 0.5f - d[1] * 0.35f, drop));
+            }
+        }
+    }
+
     static constexpr int SHORE_REACH = 8;
     static void shoreDistances(const MeshInput& in, Scratch& s) {
         auto blockAt = [&](int x, int y, int z) -> uint16_t {

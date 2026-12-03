@@ -454,18 +454,23 @@ public:
 // the ground there is cubes (built blocks, thin ground) or there's none
 // near: then the voxels are the ground.
 struct NoWater { bool operator()(int, int, int) const { return false; } };
-template <class SolidFn, class SmoothFn, class WaterFn = NoWater>
-inline bool groundHeight(const SolidFn& solid, const SmoothFn& smoothAt, float x, float y, float z,
-                         float& h, glm::vec3* normal = nullptr, int reach = 3, const WaterFn& waterAt = WaterFn()) {
-    // the skin over voxel column (qx, qz) is the quad of the 4 cubes round
-    // that column's sample, where the column goes from inside to out. The
-    // point is under that quad, or (vertices sit anywhere in their cube)
-    // a neighbouring column's: each is tried, the one holding it wins
-    const int fx = (int)std::floor(x), fz = (int)std::floor(z);
-    const int ylo = (int)std::floor(y) - reach - 1, yhi = (int)std::floor(y) + reach;   // sample rows looked at
+// The same in two steps, so the answers can be kept (world/GroundCache.h):
+// groundQuads works out the skin's quad over each of the 9 columns round
+// (fx, fz) (the top crossing at or under yhi, from ylo), and pickGround finds
+// the point under them. groundHeight is the two together.
+struct GroundQuad { bool ok = false; glm::vec3 V[4], N[4]; };
+// the columns' order: ox in { 0, -1, 1 }, then oz in { 0, -1, 1 }
+inline void groundColumn(int i, int fx, int fz, int& qx, int& qz) {
+    static const int O[3] = { 0, -1, 1 };
+    qx = fx + O[i / 3]; qz = fz + O[i % 3];
+}
+template <class SolidFn, class SmoothFn, class WaterFn>
+inline bool groundQuads(const SolidFn& solid, const SmoothFn& smoothAt, const WaterFn& waterAt,
+                        int fx, int fz, int ylo, int yhi, GroundQuad out[9]) {
     // the solid voxels round (samples fx-2 .. fx+2, ylo-1 .. yhi+2, and R round them)
     const int X0 = fx - 2 - R, Z0 = fz - 2 - R, Y0 = ylo - 1 - R;
     const int NX = 5 + 2 * R, NZ = 5 + 2 * R, NY = (yhi + 2 - (ylo - 1) + 1) + 2 * R;
+    for (int i = 0; i < 9; i++) out[i].ok = false;
     if (NY > 40) return false;
     uint8_t S[9][40][9];
     for (int ix = 0; ix < NX; ix++) for (int iy = 0; iy < NY; iy++) for (int iz = 0; iz < NZ; iz++)
@@ -479,11 +484,9 @@ inline bool groundHeight(const SolidFn& solid, const SmoothFn& smoothAt, float x
         const bool shore = onShore([&](int ax, int ay, int az) { return S[ax][ay][az]; }, bx, by, bz);
         return S[bx][by][bz] == 2 && !shore ? (float)(int)holdIn((float)s) : (float)s;   // (as the mesher: ground held in)
     };
-    float best = -1e9f;
-    for (int ox : { 0, -1, 1 })
-    for (int oz : { 0, -1, 1 }) {
-        if (best >= -1e-4f) break;                       // (held already)
-        const int qx = fx + ox, qz = fz + oz;
+    for (int i = 0; i < 9; i++) {
+        int qx, qz;
+        groundColumn(i, fx, fz, qx, qz);
         // where this column crosses from inside to out: the top one at or under yhi
         int k = yhi;
         float dk1 = dens(qx, k + 1, qz);
@@ -512,16 +515,27 @@ inline bool groundHeight(const SolidFn& solid, const SmoothFn& smoothAt, float x
         if (!ok) continue;
         // the quad's 4 vertices: cubes (qx-1 .. qx, k, qz-1 .. qz), in the mesher's order
         static const int ORD[4][2] = { {-1,-1}, {0,-1}, {0,0}, {-1,0} };      // (z, x) offsets
-        glm::vec3 V[4], N[4];
+        GroundQuad& g = out[i];
         for (int q = 0; q < 4 && ok; q++) {
             const int cz = qz + ORD[q][0], cx = qx + ORD[q][1];
             float d[8];
             for (int c = 0; c < 8; c++) d[c] = dens(cx + (c & 1), k + ((c >> 1) & 1), cz + ((c >> 2) & 1));
             glm::vec3 in;
-            if (!cubeVertex(d, in, N[q])) { ok = false; break; }
-            V[q] = glm::vec3((float)cx, (float)k, (float)cz) + in + 0.5f;
+            if (!cubeVertex(d, in, g.N[q])) { ok = false; break; }
+            g.V[q] = glm::vec3((float)cx, (float)k, (float)cz) + in + 0.5f;
         }
-        if (!ok) continue;
+        g.ok = ok;
+    }
+    return true;
+}
+// The point (x, z) under the quads: each tried in order, the one holding it wins
+inline bool pickGround(const GroundQuad* const q[9], float x, float z, float& h, glm::vec3* normal = nullptr) {
+    float best = -1e9f;
+    for (int i = 0; i < 9; i++) {
+        if (best >= -1e-4f) break;                       // (held already)
+        if (!q[i] || !q[i]->ok) continue;
+        const glm::vec3* V = q[i]->V;
+        const glm::vec3* N = q[i]->N;
         // split along the shorter diagonal as the mesher does; the triangle under the point
         const bool diag02 = glm::dot(V[0] - V[2], V[0] - V[2]) <= glm::dot(V[1] - V[3], V[1] - V[3]);
         const int T[2][3] = { { 0, 1, diag02 ? 2 : 3 }, { diag02 ? 0 : 1, 2, 3 } };
@@ -544,6 +558,21 @@ inline bool groundHeight(const SolidFn& solid, const SmoothFn& smoothAt, float x
         }
     }
     return best > -1e8f;
+}
+// The rows a query at height y looks through (reach: how far up and down)
+inline void groundRows(float y, int reach, int& ylo, int& yhi) { ylo = (int)std::floor(y) - reach - 1; yhi = (int)std::floor(y) + reach; }
+
+template <class SolidFn, class SmoothFn, class WaterFn = NoWater>
+inline bool groundHeight(const SolidFn& solid, const SmoothFn& smoothAt, float x, float y, float z,
+                         float& h, glm::vec3* normal = nullptr, int reach = 3, const WaterFn& waterAt = WaterFn()) {
+    const int fx = (int)std::floor(x), fz = (int)std::floor(z);
+    int ylo, yhi;
+    groundRows(y, reach, ylo, yhi);
+    GroundQuad q[9];
+    if (!groundQuads(solid, smoothAt, waterAt, fx, fz, ylo, yhi, q)) return false;
+    const GroundQuad* p[9];
+    for (int i = 0; i < 9; i++) p[i] = &q[i];
+    return pickGround(p, x, z, h, normal);
 }
 
 } // namespace smooth
