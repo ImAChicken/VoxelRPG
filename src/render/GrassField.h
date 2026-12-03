@@ -28,28 +28,37 @@
 // colour carries on); bending with the wind; lit as one soft mass, two greens
 // mixed by noise, darker at the roots. They cast no shadows.
 //
-// Short: 32 voxels round, 7 blades a voxel; Full: 46 round, 12 a voxel.
-//
-// A second, coarser map (gGrassFar: a cell every 'step' voxels, the column in
-// its middle read) feeds the grass cards past the blades (Settings > Grass
-// far: shaders/grasscard.*); the same reading, its cells counted in steps.
+// Three maps (Eddie, 2026-12-03: "the close grass blades probably need to be
+// drawn 3x or 4x further. And the lower res panels probably need to go twice
+// as far as that"):
+//   gGrass      a cell a voxel, 96 wide: the near blades (and the plants up close)
+//   gGrassMid   a cell every 2 voxels, 176 wide: the blades further out, fewer
+//               and wider (OpenGLRenderer::drawGrass, its rings)
+//   gGrassFar   a cell every 4 voxels, 176 wide: the grass cards past the blades
+// Each cell reads the voxel column in its middle. The big ones fill in a
+// budget of cells a frame, the rows nearest the camera first (no hitch when a
+// world loads: a cell not read yet has no grass), and say which rows changed
+// (the renderer sends only those).
 
 struct GrassField {
-    static constexpr int N = 96;             // the map's width (voxel columns)
+    static constexpr int N = 96;             // the near map's width (cells)
     static constexpr int SCAN_UP = 24, SCAN_DOWN = 48;   // how far above / below the camera a column is read
     static constexpr int REFRESH_ROWS = 3;   // rows re-read each frame (edits, chunks arriving)
 
     struct Col { float top = 0.0f, flags = 0.0f, wx = 1e9f, wz = 1e9f; };   // (as the texture: RGBA32F)
-    std::vector<Col> cols = std::vector<Col>((size_t)N * N);
-    bool dirty = true;                       // (the renderer sends the map again: OpenGLRenderer::drawGrass; no GL here)
+    int size = N;                            // this map's width (cells)
+    int step = 1;                            // voxels a cell
+    std::vector<Col> cols;
+    std::vector<uint8_t> rowDirty;           // rows read since the renderer last sent them (no GL here)
+    bool dirty = true;                       // (any row)
     int refreshRow = 0;
     glm::ivec2 centre{ 0, 0 };               // (in cells: voxels / step)
-    int step = 1;                            // voxels a cell (1 the blades' map; the cards' coarser)
+    int scanUp = SCAN_UP, scanDown = SCAN_DOWN, refreshRows = REFRESH_ROWS;
+    int budget = 1 << 30;                    // cells read a frame, at most (refreshed rows aside)
 
-    int scanUp = SCAN_UP, scanDown = SCAN_DOWN, refreshRows = REFRESH_ROWS;   // (the coarser map reads further, re-reads fewer)
-
-    explicit GrassField(int cellStep = 1) : step(cellStep) {
-        if (step > 1) { scanUp = 40; scanDown = 72; refreshRows = 1; }
+    explicit GrassField(int cellStep = 1, int width = N) : size(width), step(cellStep),
+        cols((size_t)width * width), rowDirty((size_t)width, 1) {
+        if (step > 1) { scanUp = 16 + 8 * step; scanDown = 40 + 12 * step; refreshRows = 1; budget = 6000; }
     }
 
     // Read the columns that changed: those now in the square round 'cam'
@@ -63,22 +72,32 @@ struct GrassField {
     template <class KindFn>
     void update(glm::vec3 cam, const KindFn& kindAt) {
         centre = glm::ivec2((int)std::floor(cam.x / (float)step), (int)std::floor(cam.z / (float)step));
-        const int x0 = centre.x - N / 2, z0 = centre.y - N / 2;
+        const int x0 = centre.x - size / 2, z0 = centre.y - size / 2;
         const int camY = (int)std::floor(cam.y);
-        for (int dz = 0; dz < N; dz++)
-        for (int dx = 0; dx < N; dx++) {
-            const int wx = x0 + dx, wz = z0 + dz;
-            Col& c = at(wx, wz);
-            const bool stale = c.wx != (float)wx || c.wz != (float)wz;
-            const bool refresh = ((wz % N) + N) % N >= refreshRow && ((wz % N) + N) % N < refreshRow + refreshRows;
-            if (!stale && !refresh) continue;
-            read(c, wx, wz, wx * step + step / 2, wz * step + step / 2, camY, scanUp, scanDown, kindAt);
-            dirty = true;
+        int left = budget;
+        // rows outward from the camera's: the near ones first when the budget runs out
+        for (int r = 0; r < size; r++) {
+            const int dz = size / 2 + ((r & 1) ? (r + 1) / 2 : -(r / 2));
+            if (dz < 0 || dz >= size) continue;
+            const int wz = z0 + dz;
+            const int row = ((wz % size) + size) % size;
+            const bool refresh = row >= refreshRow && row < refreshRow + refreshRows;
+            for (int dx = 0; dx < size; dx++) {
+                const int wx = x0 + dx;
+                Col& c = at(wx, wz);
+                const bool stale = c.wx != (float)wx || c.wz != (float)wz;
+                if (!stale && !refresh) continue;
+                if (stale && !refresh && left <= 0) continue;
+                read(c, wx, wz, wx * step + step / 2, wz * step + step / 2, camY, scanUp, scanDown, kindAt);
+                if (stale) left--;
+                rowDirty[(size_t)row] = 1;
+                dirty = true;
+            }
         }
-        refreshRow = (refreshRow + refreshRows) % N;
+        refreshRow = (refreshRow + refreshRows) % size;
     }
 
-    Col& at(int wx, int wz) { return cols[(size_t)(((wz % N) + N) % N) * N + (size_t)(((wx % N) + N) % N)]; }
+    Col& at(int wx, int wz) { return cols[(size_t)(((wz % size) + size) % size) * size + (size_t)(((wx % size) + size) % size)]; }
 
     template <class KindFn>
     static void read(Col& c, int cx, int cz, int wx, int wz, int camY, int up, int down, const KindFn& kindAt) {
@@ -106,9 +125,10 @@ struct GrassField {
     }
 
     // A forgotten world (a new one, a portal): read everything again
-    void reset() { for (Col& c : cols) c = Col{}; dirty = true; }
+    void reset() { for (Col& c : cols) c = Col{}; std::fill(rowDirty.begin(), rowDirty.end(), (uint8_t)1); dirty = true; }
 
 };
 
 inline GrassField gGrass;
-inline GrassField gGrassFar(3);              // the grass cards' map: a cell every 3 voxels, 144 round
+inline GrassField gGrassMid(2, 176);         // the further blades' map: a cell every 2 voxels, 176 round
+inline GrassField gGrassFar(4, 176);         // the grass cards' map: a cell every 4 voxels, 352 round

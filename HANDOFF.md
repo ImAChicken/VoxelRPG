@@ -36,6 +36,9 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-03): grass much further** done (CHANGELOG "Grass much further"): three grass maps now (gGrass,
+  gGrassMid, gGrassFar), blades in rings with density falling by distance. Not yet timed on a real GPU: watch F3 /
+  the "grass" GPU timer on the laptop; the knobs are drawGrass's dens / d0 / densMin and grassReach().
 - **Claude (2026-12-03): far land painted** done (CHANGELOG "The far land painted"; far.frag `farPaint`, FarTerrain
   `paintKeys` set in main.cpp beside the paint classes). The grass plan (ROADMAP step 8) is through: painted ground,
   two-tone blades, plants up close, grass cards, far colours. Open: the clumps as placed grass's own art; blades

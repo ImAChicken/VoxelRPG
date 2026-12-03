@@ -823,11 +823,16 @@ int main() {
         check(col(9).flags == 0.0f && col(9).top == 41.0f, "  none on a path (its height kept, for the blades beside it)");
         // the cards' coarser map: a cell every 3 voxels, the column in its middle read
         {
-            GrassField far(3);
+            GrassField far(2, 176);
             far.update(glm::vec3(0.5f, 44.0f, 0.5f), kind);
-            check(far.centre == glm::ivec2(0, 0) && far.at(1, 0).top == 41.0f && far.at(1, 0).flags == 1.0f + 4.0f * 2.0f
-                  && far.at(1, 0).wx == 1.0f && far.at(0, 0).flags == 1.0f,
-                  "  the cards' map: a cell every 3 voxels, its middle column read (cell 1: x 4, the tall grass)");
+            check(far.centre == glm::ivec2(0, 0) && far.at(0, 0).flags == 1.0f && far.at(1, 0).top == 41.0f
+                  && far.at(1, 0).wx == 1.0f && far.at(1, 0).flags == 1.0f + 4.0f * (3.0f + 1.0f) && far.at(2, 0).flags == 3.0f,
+                  "  the coarser maps: a cell every 2 voxels, its middle column read (cell 1: x 3, the flower; cell 2: x 5, leaves)");
+            int readCells = 0;
+            for (const auto& cc : far.cols) readCells += cc.wx != 1e9f;
+            check(readCells <= far.budget + far.size * far.refreshRows && readCells > 0,
+                  "  a big map reads a budget of cells a frame, the rows nearest first (" + std::to_string(readCells) + ")");
+            check(far.at(0, 0).wx == 0.0f && far.at(0, 80).wx != 0.0f, "  (the camera's row read, a far one not yet)");
         }
         // moving a voxel east reads only the new column's row of the square (plus the rows refreshed each frame)
         int reads = 0;

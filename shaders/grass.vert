@@ -14,8 +14,13 @@ uniform vec3  uWind;              // way x, z, strength (render/Wind.h)
 uniform sampler2D uGrassMap;      // per column: top, flags (1 blades, 2 under leaves), its world x, z
 uniform int   uGrassN;
 uniform ivec2 uGrassCentre;
-uniform int   uGrassReach;        // voxels round the camera
-uniform int   uGrassPer;          // blades a voxel, near
+uniform int   uGrassStep;         // voxels a cell of this map (1 near, 2 the mid map: render/GrassField.h)
+uniform int   uRingIn, uRingOut;  // this draw's ring: cells from the camera's, a square annulus (in 0: the whole square)
+uniform int   uGrassPer;          // instances a cell (the most blades a cell of this ring can have)
+uniform float uGrassDens;         // blades a voxel near
+uniform float uGrassD0;           // that many out to here (voxels); then fewer as the square of the distance, each wider
+uniform float uGrassDensMin;      // never fewer than this a voxel (before the fade at the reach)
+uniform float uGrassReach;        // none past here (voxels), thinning from 0.8 of it
 uniform float uGrassHeight;       // their height, at most (voxels)
 
 out vec3  vWorld;
@@ -55,45 +60,53 @@ vec4 colAt(ivec2 w) {
 void nothing() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vWorld = vec3(0.0); vNormal = vec3(0, 1, 0); vT = 0.0; vShade = 0.0; vDist = 0.0; vTone = 0.0; vPush = 0.0; vRoot = vec3(0.0); vTip = vec3(0.0); vDot = 0.0; vUV = vec2(0.0); }
 
 void main() {
-    int side = uGrassReach * 2;
+    // the cell: this ring's square annulus counted out (two full bands, then the middle rows' two sides)
     int cell = gl_InstanceID / uGrassPer, k = gl_InstanceID % uGrassPer;
-    ivec2 rel = ivec2(cell % side, cell / side) - uGrassReach;
-    ivec2 w = uGrassCentre + rel;
-    // fewer with distance: all of them in the near half, none at the reach
-    float d = length(vec2(w) + 0.5 - uCamPos.xz);
-    float keep = float(uGrassPer) * (1.0 - smoothstep(float(uGrassReach) * 0.5, float(uGrassReach) * 0.97, d));
-    // clumps: thicker on the sunny swells of the ground's masses, thinner in the troughs
-    float massHere = uGroundPaint == 1 ? paintMass(vec2(w) + 0.5) : 0.6;
-    keep *= mix(0.7, 1.0, massHere);
+    int so = uRingOut * 2, si = uRingIn * 2, wb = uRingOut - uRingIn;
+    ivec2 xy;
+    if (cell < wb * so) xy = ivec2(cell % so, cell / so);
+    else if (cell < 2 * wb * so) { int i = cell - wb * so; xy = ivec2(i % so, so - wb + i / so); }
+    else { int i = cell - 2 * wb * so; int j = i % (2 * wb); xy = ivec2(j < wb ? j : j + si, wb + i / (2 * wb)); }
+    ivec2 w = uGrassCentre + xy - uRingOut;
+    float st = float(uGrassStep);
+    vec2 cellMid = (vec2(w) + 0.5) * st;
+    float d = length(cellMid - uCamPos.xz);
+    // how many here: all of them near, then fewer as the square of the distance
+    // (each wider: the same cover on screen), a floor, thinning out at the reach;
+    // thicker on the sunny swells of the ground's masses, thinner in the troughs
+    float massHere = uGroundPaint == 1 ? paintMass(cellMid) : 0.6;
+    float dens = max(uGrassDens * min(1.0, (uGrassD0 * uGrassD0) / max(d * d, 1.0)), uGrassDensMin);
+    float widen = clamp(sqrt(uGrassDens / dens), 1.0, 4.0);
+    float keep = dens * st * st * (1.0 - smoothstep(uGrassReach * 0.8, uGrassReach, d)) * mix(0.7, 1.0, massHere);
     vec4 c = colAt(w);
     if (mod(c.y, 2.0) < 0.5) { nothing(); return; }
     // a placed plant in the column (render/GrassField.h): grass drawn as more,
     // taller blades; a flower as three petal blobs over the blades; thinning out
-    // across the last fifth of the reach as its sprite comes back
+    // across the last fifth of the reach as its sprite comes back (the near map only)
     int plant = int(floor(c.y / 4.0 + 0.01));
-    float pf = uPlantReach > 0.0 ? 1.0 - smoothstep(uPlantReach * 0.8, uPlantReach, d) : 0.0;
+    float pf = uPlantReach > 0.0 && uGrassStep == 1 ? 1.0 - smoothstep(uPlantReach * 0.8, uPlantReach, d) : 0.0;
     if ((plant == 1 || plant == 2) && pf <= 0.0) { nothing(); return; }   // (its sprite draws it: no blades under placed grass)
     bool flower = plant >= 3 && pf > 0.0 && k < 3;
-    if (plant == 1 || plant == 2) keep = float(uGrassPer);                 // (every blade a placed tuft has)
-    if (flower) keep = float(uGrassPer);
-    if (float(k) >= keep) { nothing(); return; }
-    // where in the voxel, and the ground there: the column tops round it,
+    if (plant == 1 || plant == 2 || flower) keep = float(uGrassPer);       // (every blade a placed tuft has)
+    vec2 wk = vec2(w) * st + vec2(float(k) * 1.618, float(k) * 2.414);
+    if (float(k) >= floor(keep) + step(hash12(vec2(w) + 91.7), fract(keep))) { nothing(); return; }
+    // where in the cell, and the ground there: the cells' tops round it,
     // blended (the drawn ground's skin runs smooth between them), a
-    // neighbour that's a step away (a ledge) not counted
-    vec2 wk = vec2(w) + vec2(float(k) * 1.618, float(k) * 2.414);
-    vec2 p = vec2(w) + 0.06 + 0.88 * vec2(hash12(wk), hash12(wk + 7.31));
-    vec2 q = p - 0.5;
+    // neighbour that's a ledge away not counted
+    vec2 p = (vec2(w) + 0.06 + 0.88 * vec2(hash12(wk), hash12(wk + 7.31))) * st;
+    vec2 q = p / st - 0.5;
     ivec2 b = ivec2(floor(q));
     vec2 f = q - vec2(b);
     float hs[4]; float own = c.x;
+    float ledge = uGrassStep == 1 ? 1.5 : 1.6 * st;         // (a single voxel's step is the smooth slope: blended; two, a ledge)
     for (int i = 0; i < 4; i++) {
         vec4 n = colAt(b + ivec2(i & 1, i >> 1));
-        hs[i] = (n.z == 0.0 && n.w == 0.0) || abs(n.x - own) > 0.9 ? own : n.x;
+        hs[i] = (n.z == 0.0 && n.w == 0.0) || abs(n.x - own) > ledge ? own : n.x;
     }
     float ground = mix(mix(hs[0], hs[1], f.x), mix(hs[2], hs[3], f.x), f.y);
     // the blade: its height, its way across, its own lean
     float r1 = hash12(wk + 3.7), r2 = hash12(wk + 11.9), r3 = hash12(wk + 5.3);
-    float H = uGrassHeight * mix(0.45, 1.0, r1) * mix(1.0, 0.6, smoothstep(float(uGrassReach) * 0.6, float(uGrassReach), d))
+    float H = uGrassHeight * mix(0.45, 1.0, r1) * mix(1.0, 0.75, smoothstep(uGrassReach * 0.5, uGrassReach, d))
             * mix(0.8, 1.15, massHere);
     if (plant == 1) H *= mix(1.0, 1.6, pf);
     if (plant == 2) H *= mix(1.0, 2.4, pf);
@@ -132,7 +145,7 @@ void main() {
     int v = gl_VertexID;
     float t = v < 2 ? 0.0 : v < 4 ? 0.55 : 1.0;
     float s = v == 4 ? 0.0 : ((v & 1) == 0 ? -1.0 : 1.0);
-    float width = 0.17 * (1.0 - t * 0.85);
+    float width = 0.17 * widen * (1.0 - t * 0.85);
     // bent as an arc, its length kept: the lean and the wind tip it over by
     // an angle (at most about 60 degrees), more toward the tip
     vec2 tilt = lean + (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push;
@@ -160,6 +173,11 @@ void main() {
         vRoot = uGrassTint * 0.55;
         vTip = uGrassTint * vec3(1.25, 1.2, 0.85);
     }
+    // further off, less root-to-tip contrast: the wide far blades would show mostly their pale tips
+    float farOff = smoothstep(uGrassD0, uGrassReach * 0.7, d) * 0.6;
+    vec3 groundCol = uGroundPaint == 1 ? paintGrass(wroot) : uGrassTint * 0.8;
+    vTip = mix(vTip, groundCol * 1.06, farOff);
+    vRoot = mix(vRoot, groundCol * 0.82, farOff);
     vPush = push;
     gl_Position = uProjection * uView * vec4(pos, 1.0);
 }

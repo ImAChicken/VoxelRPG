@@ -2795,7 +2795,7 @@ int main() {
         // Settings > Grass): the field's map follows the camera a column at a time
         if (gSettings.grassStyle > 0 && blockTable && here->world) {
             static const ChunkManager* grassWorld = nullptr;
-            if (grassWorld != here->world.get()) { gGrass.reset(); gGrassFar.reset(); grassWorld = here->world.get(); }
+            if (grassWorld != here->world.get()) { gGrass.reset(); gGrassMid.reset(); gGrassFar.reset(); grassWorld = here->world.get(); }
             static const uint16_t grassId = gRegistry.getIDByName("grass");
             // plant blocks that are grass themselves (tall grass, tufts): no blades
             // under them; flowers and the rest: blades round them as anywhere
@@ -2827,9 +2827,10 @@ int main() {
                 return id == grassId ? 1 : 2;
             };
             gGrass.update(glr->viewPosition(), kindAt);         // (the eye the frame is drawn from)
+            gGrassMid.update(glr->viewPosition(), kindAt);
             const BlockRenderInfo& gi = T.get(grassId);
             const glm::u8vec3 gc = glr->tileAverage(gi.tileX[FACE_TOP], gi.tileY[FACE_TOP]);
-            glr->drawGrass(gGrass, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
+            glr->drawGrass(gGrass, gGrassMid, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
             // the ring of grass cards past the blades (Settings > Grass far), from a coarser map
             if (gSettings.grassCards == 1) {
                 gGrassFar.update(glr->viewPosition(), kindAt);

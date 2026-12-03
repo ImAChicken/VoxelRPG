@@ -5,6 +5,24 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Grass much further (2026-12-03, Claude; Eddie: "the close grass blades probably need to be drawn 3x or 4x further.
+  And the lower res panels probably need to go twice as far as that"). Blades now reach 160 voxels at Full (were 46),
+  112 at Short (were 32); the grass cards 320 / 224 (were 140 / 96).
+  - Blades in three rings (OpenGLRenderer::drawGrass): the near map as before (a cell a voxel, every blade, the plants
+    up close) out to 44 voxels (Short 32), then a new mid map (`gGrassMid`, a cell every 2 voxels, 176 wide) in two
+    rings to the reach. How many a voxel: all of them out to 24 voxels (Short 16), then fewer as the square of the
+    distance, each wider by as much (the same cover on screen, at most 4 times as wide), never under 0.6 a voxel
+    (Short 0.45), thinning out over the last fifth. Further off, less root-to-tip contrast (the wide blades would
+    show their pale tips). Each ring's instances sized to its nearest cell's need: about 285k instances at Full, 87k
+    at Short (was 101k at Full: Short is now cheaper than the old Full).
+  - The cards' map a cell every 4 voxels, 176 wide (`gGrassFar`), 3 cards a cell, coming in across 0.7-0.95 of the
+    blades' reach.
+  - The big maps fill a budget of cells a frame (6000), the rows nearest the camera first (no hitch on loading a
+    world), and the renderer sends only the rows read (`rowDirty`; all of it when a third or more changed).
+  - Blades on a slope follow the smooth ground across single-voxel steps (they stood on each block's top: rows on a
+    valley's hillside); a ledge of two or more still splits them.
+  - Plants up close: 42 voxels at Full, 30 at Short (inside the near blades' square).
+  - Test: smooth_test "grass blades" (the coarser maps' cells, the read budget nearest first).
 - The far land painted (2026-12-03, Claude; the agreed plan: "far terrain colours from the palette"). With Settings >
   Ground look: Painted, the distant terrain (shaders/far.frag) uses the near ground's palette: its grasslands with the
   same light-and-shade masses, cool drifts and blue-green areas as the ground and blades near (so the two meet without

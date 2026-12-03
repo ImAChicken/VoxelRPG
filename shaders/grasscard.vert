@@ -87,7 +87,7 @@ void main() {
     // the card: a little taller than the blades, wider than a cell, shorter as it fades
     float massHere = uGroundPaint == 1 ? paintMass(p) : 0.6;
     float H = uGrassHeight * mix(0.7, 1.45, r2 * r2) * mix(0.85, 1.15, massHere) * mix(0.55, 1.0, fade);
-    float W = st * mix(1.1, 1.5, r3) * mix(0.7, 1.0, fade);
+    float W = st * mix(0.8, 1.1, r3) * mix(0.7, 1.0, fade);
     int v = gl_VertexID;                                        // a strip: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right
     vec2 uv = vec2(float(v & 1), float(v >> 1));
     vec2 toCam = uCamPos.xz - p;

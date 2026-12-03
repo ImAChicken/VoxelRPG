@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-03 15:48:06, network version 12)
+Starting VoxelRPG... (2026-12-03 16:03:55, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -45,30 +45,21 @@ Loading world: fsh2
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-back through the gate
-Game mode: Survival
+welcome back
+Game mode: Test Play
 World streaming on 7 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-MP3 player paired with the Radio: playing Boot Liquor
-You rest by the Bed. You'll come back here.
-Game mode: Spectator
-Game mode: Test Play
-Game mode: Survival
-Saved 1 chunks
-Save committed: saves/fsh2
-world saved
-Game mode: Spectator
-Game mode: Test Play
-Game mode: Survival
-Game mode: Spectator
-Game mode: Test Play
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
-You rest by the Bonfire. You'll come back here.
+time 07:40 (day 20 min)
+You'll come back by this portal.
+The gate opens onto the River Valley. Walk through. (120:00)
+VoxelPhysics initialized
+opened fsh2/instances/river_valley-3955cf
+Shaders loaded OK
+through to fsh2/instances/river_valley-3955cf
+River Valley: the bonfire (the Foothills) stands at 1156 188 1919
+River Valley: the slime_den (the Foothills) stands at 1004 214 1853
+Saved 2 chunks
+Save committed: saves/fsh2/instances/river_valley-3955cf
+Saved 2 chunks
 Save committed: saves/fsh2
 world saved
