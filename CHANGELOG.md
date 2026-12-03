@@ -5,6 +5,11 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The web nearer at a low look (2026-12-03, Claude; Eddie: "at this angle we don't need it drawn that far. Though
+  from above, it should definitely be drawn that far. We should reduce the draw distance probably based on view
+  angle"). chunk.frag: the web's fade (where a cell gets to a few pixels) comes 2.5 times nearer when the look across
+  the water is under about 6 degrees, easing back to as far as before from 30 degrees up (looking along the water the
+  cells crowd into thin stripes toward the far shore); past it, the same pale wash.
 - The water's web unbroken, kept further out, and the far water's colour (2026-12-03, Claude; Eddie: "far drawn chunk
   water color does not match. Also specular effects are very visible from far away, but the vernoli fades at a very
   close distance. There are also a lot of breaks in the vernoli effect").

@@ -309,7 +309,13 @@ void main() {
                 // kept out to where a cell is a few pixels across (Eddie, 2026-12-03: "the
                 // voronoi fades at a very close distance"); its lines at least most of a
                 // pixel wide on the way, so they thin out evenly instead of breaking up
-                float fine = 1.0 - smoothstep(0.2, 0.55, ca);
+                // ... sooner the lower the look across the water (Eddie, 2026-12-03: "at this angle
+                // we don't need it drawn that far. Though from above, it should definitely be drawn
+                // that far"): looking along it the cells crowd into thin stripes toward the far
+                // shore, so at a glance across (under about 6 degrees) it fades 2.5 times nearer;
+                // from 30 degrees up, as far as before
+                float glance = mix(2.5, 1.0, smoothstep(0.1, 0.5, -viewDir.y));
+                float fine = 1.0 - smoothstep(0.2, 0.55, ca * glance);
                 float gap = 0.015 + 0.02 * clamp(0.6 * run2 + 0.5 * near * near, 0.0, 1.0);
                 float gapE = gap + ca * 0.3;
                 // (each copy cut crisp, then the two crossfaded: mixing their distances
