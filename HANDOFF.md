@@ -36,6 +36,10 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-03): far land painted** done (CHANGELOG "The far land painted"; far.frag `farPaint`, FarTerrain
+  `paintKeys` set in main.cpp beside the paint classes). The grass plan (ROADMAP step 8) is through: painted ground,
+  two-tone blades, plants up close, grass cards, far colours. Open: the clumps as placed grass's own art; blades
+  pushed aside by walkers; biome tints in the palette.
 - **Claude (2026-12-03): grass cards** done (CHANGELOG "Grass cards past the blades"; gGrassFar, shaders/grasscard.*,
   tools/gen_grass_cards.py, Settings > Grass far). Texture units 13 (the cards' map) and 15 (their pictures) now taken.
   Next: the far terrain's colours from the palette; maybe the clumps as the placed grass's own sprite art.

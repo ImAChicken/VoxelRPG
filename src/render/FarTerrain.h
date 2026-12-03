@@ -75,6 +75,14 @@ public:
 
     // Per block ID: its colour seen from far away (0..255)
     using ColorTable = std::vector<glm::u8vec3>;
+    // The painted ground far off (Settings > Ground look: Painted; shaders/far.frag):
+    // the colours the far land is built from that are a painted material's (each
+    // smooth block's top tile average, with its paint class 1-5), so the shader can
+    // tell a far grassland from its colour and paint it as the near ground is.
+    // Set by main.cpp with the paint classes (OpenGLRenderer::setGroundPaint)
+    struct PaintKey { glm::vec3 rgb; int cls; };
+    static constexpr int MAX_PAINT_KEYS = 16;
+    static inline std::vector<PaintKey> paintKeys;
 
     FarTerrain(const TerrainGenerator& gen, int chunksX, int chunksZ,
                std::shared_ptr<const ColorTable> colors)
@@ -258,6 +266,17 @@ public:
             v3("uLightDir", fl.sky.lightDir());
             // far water as the near water's toon look averages to (Settings > Water: Waves, Water look: Toon)
             glUniform1i(glGetUniformLocation(p, "uWaterToon"), gSettings.waterStyle == 2 && gSettings.waterLook >= 1 ? 1 : 0);
+            // the painted ground's palette far off (Settings > Ground look)
+            {
+                const int n = std::min((int)paintKeys.size(), MAX_PAINT_KEYS);
+                glUniform1i(glGetUniformLocation(p, "uGroundPaint"), gSettings.groundPaint == 1 && n > 0 ? 1 : 0);
+                glUniform1i(glGetUniformLocation(p, "uPaintKeyCount"), n);
+                for (int i = 0; i < n; i++) {
+                    const std::string k = "uPaintKey[" + std::to_string(i) + "]", c = "uPaintKeyClass[" + std::to_string(i) + "]";
+                    glUniform3f(glGetUniformLocation(p, k.c_str()), paintKeys[(size_t)i].rgb.x, paintKeys[(size_t)i].rgb.y, paintKeys[(size_t)i].rgb.z);
+                    glUniform1i(glGetUniformLocation(p, c.c_str()), paintKeys[(size_t)i].cls);
+                }
+            }
             terrainlight::bindFrame(p);
         }
         glActiveTexture(GL_TEXTURE1);

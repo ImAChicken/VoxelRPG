@@ -2776,6 +2776,19 @@ int main() {
                 }
                 for (int& c : cls) if (c < 0) c = 0;
                 glr->setGroundPaint(cls);
+                // the far land's colours that are a painted material's (render/FarTerrain.h paintKeys:
+                // the far view is built from each block's top tile average)
+                FarTerrain::paintKeys.clear();
+                for (size_t id = 1; id < gRegistry.size() && id < T.blocks.size(); id++) {
+                    const BlockRenderInfo& b = T.get((uint16_t)id);
+                    if (!b.smooth) continue;
+                    const int c = classOf(gRegistry.get((uint16_t)id).name);
+                    if (c <= 0) continue;
+                    const glm::vec3 rgb = glm::vec3(glr->tileAverage(b.tileX[FACE_TOP], b.tileY[FACE_TOP])) / 255.0f;
+                    bool seen = false;
+                    for (const auto& k : FarTerrain::paintKeys) if (glm::length(k.rgb - rgb) < 0.01f) seen = true;
+                    if (!seen && FarTerrain::paintKeys.size() < (size_t)FarTerrain::MAX_PAINT_KEYS) FarTerrain::paintKeys.push_back({ rgb, c });
+                }
             }
         }
         // Grass blades round the camera, over grass blocks (render/GrassField.h;

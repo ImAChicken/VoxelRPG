@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-03 14:08:02, network version 12)
+Starting VoxelRPG... (2026-12-03 15:48:06, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -32,6 +32,7 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
+Shaders loaded OK
 UIRenderer initialized
 Font loaded: "data/resourcepacks\\jrpg\\ui\\font.png"
 OpenGLRenderer initialized 1280x720
@@ -45,56 +46,29 @@ Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
 back through the gate
-Game mode: Test Play
+Game mode: Survival
 World streaming on 7 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-You'll come back by this portal.
-The gate opens onto the River Valley. Walk through. (120:00)
-VoxelPhysics initialized
-opened fsh2/instances/river_valley-b58cee
-Shaders loaded OK
-through to fsh2/instances/river_valley-b58cee
-River Valley: the bonfire (the Foothills) stands at 1634 189 1966
-River Valley: the slime_den (the Foothills) stands at 1571 201 1894
-shot: screenshots/VoxelRPG-20261203-140900.png
-River Valley: the bonfire (the Woods) stands at 1545 213 1728
-River Valley: the bandit_camp (the Woods) stands at 1364 219 1704
-River Valley: the slime_den (the Woods) stands at 1295 218 1630
-River Valley: the bonfire (the Highlands) stands at 1274 242 1460
-River Valley: the highland_camp (the Highlands) stands at 1340 247 1358
-River Valley: the grave (the Highlands) stands at 1271 247 1301
-River Valley: the highland_camp (the Highlands) stands at 1215 253 1234
-River Valley: the bonfire (the Headwaters) stands at 1157 250 1175
-Game mode: Survival
-River Valley: the grave (the Headwaters) stands at 1102 250 1059
-River Valley: the headwaters_camp (the Headwaters) stands at 1043 248 961
-River Valley: the lake_lookout (the Headwaters) stands at 1158 245 906
+MP3 player paired with the Radio: playing Boot Liquor
+You rest by the Bed. You'll come back here.
 Game mode: Spectator
-Saved 2 chunks
-Save committed: saves/fsh2/instances/river_valley-b58cee
-Saved 2 chunks
-Save committed: saves/fsh2
-world saved
 Game mode: Test Play
 Game mode: Survival
-shot: screenshots/VoxelRPG-20261203-141329.png
-Save committed: saves/fsh2/instances/river_valley-b58cee
+Saved 1 chunks
 Save committed: saves/fsh2
 world saved
-Shaders loaded OK
-through to fsh2
-through to fsh2/instances/river_valley-b58cee
-Shaders loaded OK
-through to fsh2
-through to fsh2/instances/river_valley-b58cee
-Shaders loaded OK
-through to fsh2
-through to fsh2/instances/river_valley-b58cee
-Shaders loaded OK
-through to fsh2
-through to fsh2/instances/river_valley-b58cee
-Shaders loaded OK
-through to fsh2
+Game mode: Spectator
+Game mode: Test Play
+Game mode: Survival
+Game mode: Spectator
+Game mode: Test Play
+You rest by the Bonfire. You'll come back here.
+You rest by the Bonfire. You'll come back here.
+You rest by the Bonfire. You'll come back here.
+You rest by the Bonfire. You'll come back here.
+You rest by the Bonfire. You'll come back here.
+You rest by the Bonfire. You'll come back here.
+You rest by the Bonfire. You'll come back here.
+You rest by the Bonfire. You'll come back here.
 Save committed: saves/fsh2
-Save committed: saves/fsh2/instances/river_valley-b58cee
 world saved

@@ -19,6 +19,36 @@ uniform vec3  uSkyLight, uAmbient, uFogHorizon, uFogSunGlow, uSunDir;
 uniform float uFogDensity, uSeamStart, uSeamEnd, uSeamHaze, uNight;
 uniform vec3  uLightDir;
 #include "terrainlight.glsl"
+#include "paint.glsl"
+
+// The painted ground far off (Settings > Ground look: Painted). The far land
+// is coloured from each block's texture average (render/FarTerrain.h); the
+// colours that are a painted material's come as keys with their class, so a
+// far grassland is told by its colour and painted with the near ground's own
+// palette, masses and blue-green areas (the two meet without a seam). Mixed
+// colours (a biome's tint, a forest's edge) keep as much of their own as they
+// are off the key.
+uniform int  uGroundPaint;
+uniform int  uPaintKeyCount;
+uniform vec3 uPaintKey[16];
+uniform int  uPaintKeyClass[16];
+vec3 farPaint(vec3 rgb, vec3 w) {
+    float best = 0.0; int cls = 0;
+    for (int i = 0; i < uPaintKeyCount; i++) {
+        float m = 1.0 - smoothstep(0.035, 0.16, length(rgb - uPaintKey[i]));
+        if (m > best) { best = m; cls = uPaintKeyClass[i]; }
+    }
+    if (cls == 0) return rgb;
+    vec3 wb = vec3(w.x, w.y * 0.2, w.z);                     // (rock's bands broader far off: the near ones would shimmer)
+    vec3 c = paintColor(cls, cls == 4 ? wb : w, rgb);
+    if (cls == 1) c *= 0.9;                                  // (the near grass reads darker under its blades)
+    // the steep faces rock, as on the near ground (shaders/smooth.frag): the far
+    // land's own slope, from its triangles
+    vec3 fn = normalize(cross(dFdx(w), dFdy(w)));
+    float up = abs(fn.y);
+    if (cls == 1 || cls == 2 || cls == 3) c = mix(c, paintColor(4, wb, rgb), 1.0 - smoothstep(0.5, 0.72, up));
+    return mix(rgb, c, best);
+}
 
 // Haze at the voxel / far-terrain seam: measured along the square
 // of voxel chunks (the larger of the X and Z distances), thickest
@@ -43,7 +73,10 @@ void main() {
     float facing = (uSunShading != 0 || uTerrainShadows != 0 || uCloudShadows != 0)
                  ? 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(n, uLightDir), 0.0) * sunVis
                  : 0.82;
-    vec3 lit = vColor * (uSkyLight * facing * (1.0 + vGust * 0.12) + uAmbient);   // (a gust shows the leaves' paler undersides)
+    vec3 base = vColor;
+    if (uGroundPaint == 1 && vWater < 0.5 && vGlow < 0.5) base = farPaint(vColor, vWorld);
+    vec3 lit = base * (uSkyLight * facing * (1.0 + vGust * 0.12) + uAmbient);   // (a gust shows the leaves' paler undersides)
+    if (uGroundPaint == 1 && vWater < 0.5 && vGlow < 0.5) lit = paintShade(lit, facing * sunVis);
     if (vGlow > 0.5) { lit = vColor * 1.1; fog *= 0.3; }
     // water far off in the colour the near water's toon look comes to at a distance
     // (shaders/chunk.frag: its deep blue, a little sky by Fresnel, its web a pale

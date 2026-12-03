@@ -81,12 +81,12 @@ void main() {
     float hs[4]; float own = c.x;
     for (int i = 0; i < 4; i++) {
         vec4 n = cellAt(b + ivec2(i & 1, i >> 1));
-        hs[i] = (n.z == 0.0 && n.w == 0.0) || abs(n.x - own) > 1.5 ? own : n.x;
+        hs[i] = (n.z == 0.0 && n.w == 0.0) || abs(n.x - own) > 4.5 ? own : n.x;   // (cells are 3 apart: a slope steps a few between them)
     }
     float ground = mix(mix(hs[0], hs[1], f.x), mix(hs[2], hs[3], f.x), f.y);
     // the card: a little taller than the blades, wider than a cell, shorter as it fades
     float massHere = uGroundPaint == 1 ? paintMass(p) : 0.6;
-    float H = uGrassHeight * mix(0.95, 1.35, r2) * mix(0.85, 1.15, massHere) * mix(0.55, 1.0, fade);
+    float H = uGrassHeight * mix(0.7, 1.45, r2 * r2) * mix(0.85, 1.15, massHere) * mix(0.55, 1.0, fade);
     float W = st * mix(1.1, 1.5, r3) * mix(0.7, 1.0, fade);
     int v = gl_VertexID;                                        // a strip: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right
     vec2 uv = vec2(float(v & 1), float(v >> 1));
@@ -103,7 +103,7 @@ void main() {
     float push = clamp(uWind.z * (0.3 + 0.7 * gust) * flutter * 0.3, 0.0, 0.7);
     vec2 sway = (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push * H * 0.5 * uv.y;
     vec3 pos = vec3(p.x + right.x * (uv.x - 0.5) * W + sway.x,
-                    ground - 0.3 + uv.y * (H + 0.3) - length(sway) * 0.3 * uv.y,
+                    ground - 0.5 + uv.y * (H + 0.5) - length(sway) * 0.3 * uv.y,
                     p.y + right.y * (uv.x - 0.5) * W + sway.y);
     vWorld = pos;
     // lit as one soft mass, as the blades
@@ -117,10 +117,10 @@ void main() {
     vec3 wroot = vec3(p.x, ground, p.y);
     if (uGroundPaint == 1) {
         float tone = step(hash12(ck + 23.1), paintCool(p) * 0.7 + 0.15);
-        vRoot = paintGrass(wroot) * mix(0.62, 0.72, tone);
+        vRoot = paintGrass(wroot) * mix(0.86, 0.94, tone);       // (near the ground's own: a card's foot must not draw a line)
         vTip = paintTip(wroot, tone);
     } else {
-        vRoot = uGrassTint * 0.55;
+        vRoot = uGrassTint * 0.8;
         vTip = uGrassTint * vec3(1.25, 1.2, 0.85);
     }
     gl_Position = uProjection * uView * vec4(pos, 1.0);

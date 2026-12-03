@@ -32,7 +32,7 @@ void main() {
     if (tex.a < 0.45) discard;
     float t = 1.0 - vUV.y;                                      // 0 the root .. 1 the top
     vec3 col = mix(vRoot, vTip, smoothstep(0.05, 1.15, t));
-    col *= mix(0.66, 1.02, tex.r);                              // (the clump's own shading: the back tufts darker)
+    col *= mix(0.78, 1.02, tex.r);                              // (the clump's own shading: the back tufts darker)
     col *= mix(0.94, 1.06, vTone);
     vec3 n = normalize(vNormal);
     vec3 viewDir = normalize(vWorld - uCamPos);

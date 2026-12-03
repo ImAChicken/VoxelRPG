@@ -5,6 +5,18 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The far land painted (2026-12-03, Claude; the agreed plan: "far terrain colours from the palette"). With Settings >
+  Ground look: Painted, the distant terrain (shaders/far.frag) uses the near ground's palette: its grasslands with the
+  same light-and-shade masses, cool drifts and blue-green areas as the ground and blades near (so the two meet without
+  a seam), a touch darker (the near grass reads darker under its blades); dirt, sand, snow in their palette colours;
+  the steep faces warm grey rock in broad bands, as on the near ground; the shade cool (`paintShade`). The far land
+  is built from each block's texture average with no material in it, so main.cpp hands the shader those averages that
+  are a painted material's, with their class (render/FarTerrain.h `paintKeys`, made with the paint classes); a
+  colour near a key is painted as that material, a mixed one (a biome's tint, a forest's edge) keeps as much of its own
+  as it is off the key. Forests, water and lava as they were. Ground look: Textured: as before. No rebuild on
+  switching (a uniform).
+  - Grass cards: their feet nearer the ground's own colour, more spread in height, and their ground blended across
+    the steps of a slope (on a valley's hillside they showed as rows).
 - Grass cards past the blades (2026-12-03, Claude; the agreed plan after Eddie's "Any kenny assets for grass come in
   handy here or not really?"). **Settings > Graphics > Grass far: Off / Cards** (`[world] grass_far`, default Cards;
   in the presets: off for CPU (low); script command `grasscards 0|1`; only with Grass on).
