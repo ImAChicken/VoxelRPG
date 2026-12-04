@@ -57,6 +57,19 @@ vec3 paintTip(vec3 w, float tone) {
     return mix(t, TIP_BLUE, paintBlue(w));
 }
 
+// The grass seen from far off: its ground with the blades over it, as they come
+// to at a distance (their roots a little darker than the ground, their tips light
+// and warm, between them about two thirds of the ground hidden). The far land's
+// grass (far.frag) and the near ground past the grass cards (smooth.frag) both
+// take it, so the grass doesn't change colour where the far view begins
+// (Eddie, 2026-12-04: "the low lod might also need the painted grass surface")
+vec3 paintGrassFar(vec3 w) {
+    vec3 ground = paintGrass(w);
+    vec3 root = ground * 0.73, tip = paintTip(w, 0.5);
+    vec3 blades = mix(root, tip, 0.58);
+    return mix(ground, blades, 0.64);
+}
+
 vec3 paintColor(int cls, vec3 w, vec3 fallback) {
     float m = paintMass(w.xz);
     float fine = pnNoise(w.xz * 0.6) * 0.05 - 0.025;      // (a breath of variation, no texture)

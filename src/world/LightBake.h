@@ -149,10 +149,26 @@ using Snap9 = std::array<std::array<const Snap*, 3>, 3>;
 class Baker {
 public:
     // cx, cz: the column (for emitter world positions)
+    // (light_bench / smooth_test set it to bake every layer, as before, and compare)
+    static inline bool fullHeight = false;
     static void bake(const Snap9& cols, const LightTable& lt, int cx, int cz, ColumnLight& out) {
         thread_local std::vector<uint8_t>  opq, passv, leafv;
         thread_local std::vector<uint16_t> glowv, L, filt, T;
-        const size_t N = (size_t)RX * RX * RY;
+        // Only as high as anything is built: every cell above the highest section
+        // that has a block in it (any of the nine columns) is open sky, full light,
+        // and is never stored (2026-12-04: the bake had cleared and walked all 512
+        // cell layers, most of them sky)
+        int topSec = -1;
+        for (int oz = 0; oz < 3; oz++) for (int ox = 0; ox < 3; ox++) {
+            const Snap* col = cols[oz][ox];
+            if (!col) continue;
+            for (int sy = SECTIONS - 1; sy > topSec; sy--) {
+                const auto& rle = (*col)[sy];
+                if (rle && !(rle->types.size() == 1 && rle->types[0] == BLOCK_AIR)) { topSec = sy; break; }
+            }
+        }
+        const int Rb = fullHeight ? RY : std::min(RY, (topSec + 1) * SC + 2);
+        const size_t N = (size_t)RX * RX * Rb;
         opq.assign(N, 0); passv.assign(N, 0); glowv.assign(N, 0); leafv.assign(N, 0);
         bool anyFilter = false;              // any tinted glass near: then the tint is worked out
         filt.clear();
@@ -240,7 +256,7 @@ public:
                 }
             }
         }
-        topCell = std::min(RY - 1, topCell + 2);
+        topCell = std::min(Rb - 1, topCell + 2);
 
         // a cell's final pass: blocks if most voxels block
         for (size_t c = 0; c < N; c++) passv[c] = opq[c] >= 5 ? 15 : passv[c];
@@ -262,7 +278,7 @@ public:
             int tx = x - (MARGIN - 1), tz = z - (MARGIN - 1);
             bool record = tx >= 0 && tx < TEX && tz >= 0 && tz < TEX;
             uint16_t* cn = record ? &canopy[((size_t)tz * TEX + tx) * 3] : nullptr;
-            for (int y = RY - 1; y >= 0; y--) {
+            for (int y = Rb - 1; y >= 0; y--) {
                 size_t c = ci(x, y, z);
                 if (y <= topCell) {
                     int p = passv[c];
@@ -295,13 +311,13 @@ public:
             if (s < 2) continue;
             for (auto& o : N6) {
                 int nx = x + o[0], ny = y + o[1], nz = z + o[2];
-                if (nx < 0 || nz < 0 || nx >= RX || nz >= RX || ny < 0 || ny >= RY) continue;
+                if (nx < 0 || nz < 0 || nx >= RX || nz >= RX || ny < 0 || ny >= Rb) continue;
                 size_t n = ci(nx, ny, nz);
                 if (passv[n] < 15 && (L[n] & 15) < s - 1) { q.push_back((int)c); break; }
             }
         }
         if (anyLeaf) out.canopy.swap(canopy);
-        spread(q, passv, L, [](uint16_t v) { return (int)(v & 15); },
+        spread(Rb, q, passv, L, [](uint16_t v) { return (int)(v & 15); },
                [](uint16_t v, int s) { return (uint16_t)((v & ~15) | s); }, ci,
                anyFilter ? &filt : nullptr, anyFilter ? &T : nullptr);
 
@@ -319,14 +335,14 @@ public:
                 out.emitters.push_back({ cx * D + (x - MARGIN) * CELL + 1, y * CELL + 1, cz * D + (z - MARGIN) * CELL + 1,
                                          (uint8_t)(g >> 8), (uint8_t)((g >> 4) & 15), (uint8_t)(g & 15) });
         }
-        spreadRGB(q, passv, L, ci, anyFilter ? &filt : nullptr);
+        spreadRGB(Rb, q, passv, L, ci, anyFilter ? &filt : nullptr);
 
         // ── out: one texture's worth per section ──────────
         for (int sy = 0; sy < SECTIONS; sy++) {
             SectionLight& sl = out.sections[(size_t)sy];
             int cy0 = sy * SC - 1;
             auto get = [&](int x, int y, int z) -> uint16_t {
-                if (y >= RY) return pack(15, 0, 0, 0);
+                if (y >= Rb) return pack(15, 0, 0, 0);
                 if (y < 0) return 0;
                 return L[ci(x, y, z)];
             };
@@ -346,7 +362,7 @@ public:
                 // the sky's colour through glass, where any of it is tinted
                 bool tinted = false;
                 auto tAt = [&](int x, int y, int z) -> uint16_t {
-                    if (y < 0 || y >= RY) return CLEAR;
+                    if (y < 0 || y >= Rb) return CLEAR;
                     return T[ci(x, y, z)];
                 };
                 for (int y = 0; y < TEX && !tinted; y++)
@@ -374,7 +390,7 @@ private:
     // filt / T (with glass near): the sky takes on each glass's colour
     // as it spreads through it, and keeps it
     template <class Get, class Set, class CI>
-    static void spread(std::vector<int>& q, const std::vector<uint8_t>& passv, std::vector<uint16_t>& L,
+    static void spread(int Rb, std::vector<int>& q, const std::vector<uint8_t>& passv, std::vector<uint16_t>& L,
                        Get get, Set set, CI ci,
                        const std::vector<uint16_t>* filt = nullptr, std::vector<uint16_t>* T = nullptr) {
         static const int N6[6][3] = {{1,0,0},{-1,0,0},{0,0,1},{0,0,-1},{0,1,0},{0,-1,0}};
@@ -385,7 +401,7 @@ private:
             if (v <= 1) continue;
             for (auto& o : N6) {
                 int nx = x + o[0], ny = y + o[1], nz = z + o[2];
-                if (nx < 0 || nz < 0 || nx >= RX || nz >= RX || ny < 0 || ny >= RY) continue;
+                if (nx < 0 || nz < 0 || nx >= RX || nz >= RX || ny < 0 || ny >= Rb) continue;
                 size_t n = ci(nx, ny, nz);
                 int p = passv[n];
                 if (p >= 15) continue;
@@ -401,7 +417,7 @@ private:
     // filt (with glass near): a lamp's light through coloured glass
     // keeps only what the glass lets through of each colour
     template <class CI>
-    static void spreadRGB(std::vector<int>& q, const std::vector<uint8_t>& passv, std::vector<uint16_t>& L, CI ci,
+    static void spreadRGB(int Rb, std::vector<int>& q, const std::vector<uint8_t>& passv, std::vector<uint16_t>& L, CI ci,
                           const std::vector<uint16_t>* filt = nullptr) {
         static const int N6[6][3] = {{1,0,0},{-1,0,0},{0,0,1},{0,0,-1},{0,1,0},{0,-1,0}};
         for (size_t h = 0; h < q.size(); h++) {
@@ -412,7 +428,7 @@ private:
             if (r <= 1 && g <= 1 && b <= 1) continue;
             for (auto& o : N6) {
                 int nx = x + o[0], ny = y + o[1], nz = z + o[2];
-                if (nx < 0 || nz < 0 || nx >= RX || nz >= RX || ny < 0 || ny >= RY) continue;
+                if (nx < 0 || nz < 0 || nx >= RX || nz >= RX || ny < 0 || ny >= Rb) continue;
                 size_t n = ci(nx, ny, nz);
                 int p = passv[n];
                 if (p >= 15) continue;

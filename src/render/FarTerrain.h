@@ -155,6 +155,10 @@ public:
 
     // Once per frame: take finished regions, ask for new ones
     void update(glm::vec3 cam) {
+        if (farForestWas != gSettings.farForest) {          // (Settings > Far forest changed: every region again)
+            if (farForestWas >= 0) for (Region& g : regions) g.dirty = true;
+            farForestWas = gSettings.farForest;
+        }
         std::vector<Result> done;
         {
             std::lock_guard<std::mutex> lock(mutex);
@@ -270,6 +274,7 @@ public:
             {
                 const int n = std::min((int)paintKeys.size(), MAX_PAINT_KEYS);
                 glUniform1i(glGetUniformLocation(p, "uGroundPaint"), gSettings.groundPaint == 1 && n > 0 ? 1 : 0);
+                glUniform1i(glGetUniformLocation(p, "uGrassFarLook"), gSettings.grassFarLook);
                 glUniform1i(glGetUniformLocation(p, "uPaintKeyCount"), n);
                 for (int i = 0; i < n; i++) {
                     const std::string k = "uPaintKey[" + std::to_string(i) + "]", c = "uPaintKeyClass[" + std::to_string(i) + "]";
@@ -307,6 +312,7 @@ public:
 
 private:
     static constexpr int MAX_IN_FLIGHT = 4;
+    int farForestWas = -1;
     std::shared_ptr<const Summaries> summaries;
     float maxDistance = 0.0f;
 
@@ -538,7 +544,7 @@ private:
                     // canopy: darker leaf colour, raised
                     glm::vec3 lc = (L && L->hasLeaf) ? L->leaf : glm::vec3(leaf);
                     rgb = glm::mix(rgb, lc * 0.85f, std::min(1.0f, cover * 1.1f));
-                    y  += cover * 40.0f;
+                    y  += cover * (gSettings.farForest == 1 ? 12.0f : 40.0f);   // (with crowns of their own: the canopy's colour lower, under them)
                     forest[(size_t)j * G + i] = (uint8_t)std::lround(std::min(1.0f, cover) * 120.0f);
                 }
             }
@@ -618,6 +624,63 @@ private:
         skirt(0, 0, 0, 1, true);    // west edge, faces -X
         skirt(N, 0, 0, 1, false);   // east edge, faces +X
         out.minY -= drop;
+        if (gSettings.farForest == 1) trees(rx, rz, step, out);
+    }
+
+    // ── The forest's trees far off (Settings > Far forest: Trees) ──
+    // Every tree the generator would plant (TerrainGenerator::farTree: the
+    // same cells, the same trees) as a crown: a six-sided double cone in its
+    // leaves' colour, lit from above, standing a little over the canopy's
+    // raised colour. Near and middle regions get every tree; the far ones
+    // (step 32) every other, a little bigger; past that the canopy's colour
+    // alone. Alpha 120 marks a crown (far.vert / far.frag: swaying, not
+    // painted as ground). Sinks with the ground under voxel chunks (the near
+    // mask), so it never stands in the real forest. Eddie, 2026-12-04: "The
+    // renderer also probably will need a far tree fix" (Claude)
+    static constexpr uint8_t CROWN_ALPHA = 120;
+    void trees(int rx, int rz, int step, Result& out) const {
+        if (step > 32) return;
+        const int TC = TerrainGenerator::TREE_CELL;
+        const int x0 = rx * REGION, z0 = rz * REGION;
+        const float scale = step >= 32 ? 1.35f : 1.0f;
+        for (int cz = z0 / TC; cz < (z0 + REGION) / TC; cz++)
+            for (int cx = x0 / TC; cx < (x0 + REGION) / TC; cx++) {
+                if (step >= 32 && ((cx ^ cz) & 1)) continue;
+                TerrainGenerator::FarTree t;
+                if (!gen.farTree(cx, cz, t) || !t.leaf || t.height < 6) continue;
+                if (t.at.x < x0 || t.at.z < z0 || t.at.x >= x0 + REGION || t.at.z >= z0 + REGION) continue;
+                const uint32_t hsh = (uint32_t)(cx * 73856093) ^ (uint32_t)(cz * 19349663);
+                const float jit = 0.92f + 0.16f * (float)(hsh & 255) / 255.0f, turn = (float)((hsh >> 8) & 255) / 255.0f * 1.047f;
+                // a rounded crown: a cap, two rings (the upper one narrower, turned half a
+                // step), an underside; its top at the tree's top, its bottom two fifths up
+                const float h = (float)t.height, rad = std::max(2.5f, (float)t.radius * 0.6f) * scale;   // (its reach counts its longest branch: the crown reads narrower)
+                const float up = h * 0.36f * scale, down = h * 0.22f * scale;
+                const glm::vec3 c((float)t.at.x + 0.5f, (float)t.at.y + h * 0.62f, (float)t.at.z + 0.5f);
+                const glm::vec3 leaf = glm::vec3(colorOf(t.leaf)) * jit * 0.7f;        // (darker than the leaf's average: a crown's own shade)
+                auto put = [&](glm::vec3 p, float shade) {
+                    const glm::vec3 k = glm::clamp(leaf * shade, glm::vec3(0.0f), glm::vec3(255.0f));
+                    out.verts.push_back({ p.x, p.y, p.z, (uint8_t)k.r, (uint8_t)k.g, (uint8_t)k.b, CROWN_ALPHA });
+                    out.minY = std::min(out.minY, p.y); out.maxY = std::max(out.maxY, p.y);
+                };
+                const uint32_t base = (uint32_t)out.verts.size();
+                put(c + glm::vec3(0.0f, up, 0.0f), 1.05f);                                 // base + 0: the top
+                put(c - glm::vec3(0.0f, down, 0.0f), 0.5f);                                // base + 1: the underside
+                for (int k = 0; k < 6; k++) {                                              // base + 2..7: the upper ring
+                    const float a = turn + (float)k * 1.0472f;
+                    put(c + glm::vec3(std::cos(a) * rad * 0.72f, up * 0.5f, std::sin(a) * rad * 0.72f), 0.95f + 0.06f * std::cos(a - 2.4f));
+                }
+                for (int k = 0; k < 6; k++) {                                              // base + 8..13: the wide ring
+                    const float a = turn + 0.5236f + (float)k * 1.0472f;
+                    put(c + glm::vec3(std::cos(a) * rad, 0.0f, std::sin(a) * rad), 0.78f + 0.1f * std::cos(a - 2.4f));   // (a little light from the south-west)
+                }
+                for (int k = 0; k < 6; k++) {
+                    const uint32_t a = base + 2 + (uint32_t)k, an = base + 2 + (uint32_t)((k + 1) % 6);
+                    const uint32_t b = base + 8 + (uint32_t)k, bp = base + 8 + (uint32_t)((k + 5) % 6);
+                    out.indices.insert(out.indices.end(), { base, an, a,           // the cap
+                                                            a, an, b, a, b, bp,    // between the rings
+                                                            base + 1, b, (uint32_t)(base + 8 + (uint32_t)((k + 1) % 6)) });   // the underside
+                }
+            }
     }
 
     // Flat sea from the edge of the world to the horizon:

@@ -479,7 +479,7 @@ public:
         }
 
         // ATVs nobody's on roll on by themselves; wrecks go
-        for (auto& a : atvList) if (!a->rider) a->step(AtvInput(), dt, atvWorld());
+        for (auto& a : atvList) if (!a->rider && atvGroundLoaded(*a)) a->step(AtvInput(), dt, atvWorld());
         for (size_t i = 0; i < atvList.size();) {
             Atv& a = *atvList[i];
             if (a.wrecked()) removeAtv(a.id, true);
@@ -1791,7 +1791,8 @@ public:
         queued.erase(p.uuid);
         AtvInput ai;
         ai.steer = in.rideSteer; ai.lean = in.rideLean; ai.gas = in.rideGas; ai.hop = in.rideHop; ai.trick = in.rideTrick;
-        a->step(ai, dt, atvWorld());
+        if (atvGroundLoaded(*a)) a->step(ai, dt, atvWorld());
+        else a->vel = glm::vec3(0.0f);              // (held where it is till the ground ahead arrives, as a person waits)
         // the rider: on the seat (up off it in a trick), going its way
         p.position = a->seat() - glm::vec3(0.0f, SEAT_SINK - a->trickLift(), 0.0f);
         if (a->trickStarted >= 0) { SimEvent e; e.kind = SimEvent::Kind::AtvTrick; e.b = p.uuid; e.count = a->trickStarted; e.at = a->pos; events.push_back(e); a->trickStarted = -1; }
@@ -1852,6 +1853,18 @@ public:
             a.health = std::max(1.0f, a.health - 2.0f);
             a.vel *= 0.85f;
         }
+    }
+    // The ground under an ATV and a little ahead of it has loaded (unloaded
+    // reads as air: it would drop through the world). The streamer keeps the
+    // voxel data well ahead of a rider (world/StreamOrder.h), so this should
+    // only ever hold one on a slow machine (2026-12-04)
+    bool atvGroundLoaded(const Atv& a) const {
+        if (!physics) return true;
+        const glm::vec3 p = a.pos + a.vel * 0.15f;
+        const float m = Atv::LENGTH * 0.5f + 4.0f;
+        for (float dx : { -m, m }) for (float dz : { -m, m })
+            if (!physics->columnLoaded((int)std::floor(p.x + dx), (int)std::floor(p.z + dz))) return false;
+        return physics->columnLoaded((int)std::floor(a.pos.x), (int)std::floor(a.pos.z));
     }
     Atv::World atvWorld() {
         Atv::World w;

@@ -1,5 +1,8 @@
 #pragma once
 #include <unordered_map>
+#if defined(_MSC_VER)
+#include <intrin.h>     // (_BitScanForward64: Mesher lowBit; not windows.h)
+#endif
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <cstring>
@@ -203,6 +206,45 @@ class ChunkMesher {
 public:
     // Build the mesh for one chunk. Thread-safe: uses only
     // its inputs and per-thread scratch memory.
+    // (tests turn it off to compare: the same mesh either way)
+    static inline bool skipBuried = true;
+    static inline bool plainSweep = false;      // (every voxel tested in the sweeps, as before)
+
+    // Every voxel of the section opaque, and every voxel within reach round it
+    static bool buried(const MeshInput& in) {
+        const BlockRenderTable& T = *in.table;
+        auto allOpaque = [&](const RleData& r) { for (uint16_t t : r.types) if (!T.get(t).opaque || T.get(t).card >= 0) return false; return true; };   // (leaf cards and crowns draw inside leaves)
+        if (!allOpaque(*in.center)) return false;
+        const int Dm = DIM;
+        // the band of a neighbour (dx, dy, dz) within h of this section, all opaque
+        auto band = [&](const RleData* r, int dx, int dy, int dz, int h) {
+            if (allOpaque(*r)) return true;
+            auto span = [&](int d, int& lo, int& hi) { lo = d < 0 ? Dm - h : 0; hi = d > 0 ? h - 1 : Dm - 1; if (d == 0) { lo = 0; hi = Dm - 1; } };
+            int x0, x1, y0, y1, z0, z1;
+            span(dx, x0, x1); span(dy, y0, y1); span(dz, z0, z1);
+            for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++)
+                { const BlockRenderInfo& b = T.get(r->at((uint32_t)Chunk::index(x, y, z))); if (!b.opaque || b.card >= 0) return false; }
+            return true;
+        };
+        if (in.around) {
+            const int h = smooth::HALO;
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+                if (!dx && !dy && !dz) continue;
+                const RleData* r = (*in.around)[(size_t)((dy + 1) * 9 + (dx + 1) * 3 + (dz + 1))].get();
+                if (!r) { if (dy == -1 && in.bottomOfWorld) continue; return false; }   // (open air; under the world: solid)
+                if (!band(r, dx, dy, dz, h)) return false;
+            }
+            return true;
+        }
+        const RleData* nb[6] = { in.west.get(), in.east.get(), in.below.get(), in.above.get(), in.south.get(), in.north.get() };
+        const int off[6][3] = { {-1,0,0}, {1,0,0}, {0,-1,0}, {0,1,0}, {0,0,-1}, {0,0,1} };
+        for (int i = 0; i < 6; i++) {
+            if (!nb[i]) { if (i == 2 && in.bottomOfWorld) continue; return false; }
+            if (!band(nb[i], off[i][0], off[i][1], off[i][2], 1)) return false;
+        }
+        return true;
+    }
+
     static void build(const MeshInput& in, ChunkMeshData& out) {
         out.vertices.clear();
         out.smooth.clear();
@@ -232,9 +274,17 @@ public:
             (in.bottomOfWorld || solid(in.below)))
             return;
 
+        // Buried: every voxel opaque, and so is every voxel round it that the
+        // cubes (1 voxel) or the smooth ground (its halo) would look at. No face
+        // shows and the ground's skin is nowhere near: nothing to build. Deep
+        // rock under the ground costs as much as the surface to mesh otherwise
+        // (2026-12-04: 33-46 ms a section for nothing)
+        if (skipBuried && !in.cuts && buried(in)) return;
+
         Scratch& s = scratch();
         fillVolume(in, s);
         if (in.cuts) applyCuts(in, s);
+        rowBits(s, *in.table);
 
         const BlockRenderTable& table = *in.table;
         s.cutout.clear();
@@ -347,7 +397,52 @@ private:
         std::vector<ChunkVertex> water;    // the water's top with waves
         bool anyWater = false;             // any water in the padded volume (the shore's overlap: emitShore)
         smooth::Mesher smooth;             // the smooth ground's working memory
+        // The padded volume as bits, a row of z (130 voxels: bit z + 1) per (y, x)
+        // (rowBits; read by sweep). draw: a block whose cube faces can show; opq:
+        // opaque; smo: smooth ground; cube: an opaque cube block that isn't ground
+        struct Bits { uint64_t w[3]; };
+        std::vector<Bits> draw, opq, smo, cube;
+        std::vector<uint8_t> idFlags;      // per block id: the four, as bits 0-3
     };
+    static int rowOf(int x, int y) { return (y + 1) * PAD + (x + 1); }
+    // The lowest set bit's place (c not 0)
+    static int lowBit(uint64_t c) {
+#if defined(_MSC_VER)
+        unsigned long i; _BitScanForward64(&i, c); return (int)i;
+#else
+        return __builtin_ctzll(c);
+#endif
+    }
+    // The volume's rows as bits (after fillVolume and the cuts)
+    static void rowBits(Scratch& s, const BlockRenderTable& table) {
+        const size_t nid = table.blocks.size();
+        s.idFlags.assign(nid, 0);
+        for (size_t id = 1; id < nid; id++) {
+            const BlockRenderInfo& b = table.blocks[id];
+            s.idFlags[id] = (uint8_t)((!b.sprite && !b.pane ? 1 : 0) | (b.opaque ? 2 : 0) | (b.smooth ? 4 : 0) |
+                                      (b.opaque && !b.smooth && !b.sprite && !b.pane ? 8 : 0));
+        }
+        if (nid) s.idFlags[0] = (uint8_t)(table.blocks[0].opaque ? 2 : 0);   // (air: never drawn; opaque only if the table says)
+        const size_t rows = (size_t)PAD * PAD;
+        s.draw.resize(rows); s.opq.resize(rows); s.smo.resize(rows); s.cube.resize(rows);
+        const uint16_t* vol = s.vol.data();
+        for (size_t r = 0; r < rows; r++) {
+            Scratch::Bits d{}, o{}, m{}, c{};
+            const uint16_t* row = vol + r * PAD;
+            for (int b = 0; b < PAD; b++) {
+                const uint16_t id = row[b];
+                const uint8_t f = id < nid ? s.idFlags[id] : s.idFlags.empty() ? 0 : s.idFlags[0];
+                if (!f) continue;
+                const uint64_t bit = 1ull << (b & 63);
+                const int w = b >> 6;
+                if (f & 1) d.w[w] |= bit;
+                if (f & 2) o.w[w] |= bit;
+                if (f & 4) m.w[w] |= bit;
+                if (f & 8) c.w[w] |= bit;
+            }
+            s.draw[r] = d; s.opq[r] = o; s.smo[r] = m; s.cube[r] = c;
+        }
+    }
 
     // One set of buffers per thread, reused for every chunk
     static Scratch& scratch() {
@@ -430,49 +525,98 @@ private:
         const int origin   = pidx(0, 0, 0);
         const int toNeighbour = sign * sn;
 
+        // Whether a voxel's face shows: id is its block, other the one beside it
+        auto showAt = [&](int idx) -> bool {
+            uint16_t id    = vol[idx];
+            uint16_t other = vol[idx + toNeighbour];
+            bool show = false;
+            if (id != BLOCK_AIR && id != other) {
+                // Visible if the neighbour is air, or
+                // is something you can see through.
+                // Sprites draw no cube faces, and water
+                // doesn't wall off a reed standing in it.
+                const BlockRenderInfo& oi = table.get(other);
+                show = ((other == BLOCK_AIR) || !oi.opaque) &&
+                       !table.get(id).sprite && !table.get(id).pane &&
+                       !(id == BLOCK_WATER && oi.sprite);
+                // with waves, a river stepping down a level: the two tops meet in
+                // a slope (waterCorner), which covers the step's side
+                if (show && table.waterWaves && id == BLOCK_WATER && n != 1 && other == BLOCK_AIR &&
+                    vol[idx + toNeighbour - STRIDE[1]] == BLOCK_WATER)
+                    show = false;
+                // ... and a shore a level under the water: its edge slopes down to it
+                // (waterCorner, DRY_LOW) instead of standing as a wall
+                if (show && table.waterWaves && id == BLOCK_WATER && n != 1 && (other == BLOCK_AIR || oi.sprite) &&
+                    vol[idx + toNeighbour - STRIDE[1]] != BLOCK_AIR && vol[idx + toNeighbour - STRIDE[1]] != BLOCK_WATER &&
+                    table.get(vol[idx + toNeighbour - STRIDE[1]]).opaque && vol[idx + STRIDE[1]] != BLOCK_WATER)
+                    show = false;
+                // smooth ground: the skin draws it (all of it is inside)
+                if (show && hide && table.get(id).smooth) show = false;
+                // a cube block against smooth ground: the skin can dip under
+                // its edge (a trunk on a slope), so that face shows, unless
+                // the ground there is buried deep (the density's index is the
+                // padded volume's)
+                if (!show && hide && other != BLOCK_AIR && oi.smooth && !table.get(id).smooth &&
+                    !table.get(id).sprite && !table.get(id).pane && table.get(id).opaque && hide[idx + toNeighbour] < 118)
+                    show = true;
+            }
+            return show;
+        };
+        // Which voxels could show a face, 64 at a time (Scratch::Bits): a block
+        // whose faces can show beside one that isn't opaque, or a cube beside
+        // smooth ground. Every face showAt would show is among them, so only those
+        // are looked at (2026-12-04: the six sweeps had tested every voxel)
+        auto candidates = [&](const Scratch::Bits& d, const Scratch::Bits& c, const Scratch::Bits& o, const Scratch::Bits& m, int w) {
+            return d.w[w] & ~o.w[w] | (hide ? c.w[w] & m.w[w] : 0ull);
+        };
+        static constexpr uint64_t KEEP[3] = { ~1ull, ~0ull, 1ull };   // (bits 1..128: z 0..127)
+        // a row's bits moved one voxel along z (+1: bit b holds bit b + 1)
+        auto shifted = [](const Scratch::Bits& a, int by) {
+            Scratch::Bits o{};
+            if (by > 0) { o.w[0] = (a.w[0] >> 1) | (a.w[1] << 63); o.w[1] = (a.w[1] >> 1) | (a.w[2] << 63); o.w[2] = a.w[2] >> 1; }
+            else        { o.w[0] = a.w[0] << 1; o.w[1] = (a.w[1] << 1) | (a.w[0] >> 63); o.w[2] = (a.w[2] << 1) | (a.w[1] >> 63); }
+            return o;
+        };
+
         for (int slice = 0; slice < DIM; slice++) {
             // ── Which voxels in this slice show a face? ───
             bool any = false;
-            for (int j = 0; j < DIM; j++) {
-                int idx = origin + slice * sn + j * sv;
-                uint16_t* row = mask + j * DIM;
-                for (int i = 0; i < DIM; i++, idx += su) {
-                    uint16_t id    = vol[idx];
-                    uint16_t other = vol[idx + toNeighbour];
-                    bool show = false;
-                    if (id != BLOCK_AIR && id != other) {
-                        // Visible if the neighbour is air, or
-                        // is something you can see through.
-                        // Sprites draw no cube faces, and water
-                        // doesn't wall off a reed standing in it.
-                        const BlockRenderInfo& oi = table.get(other);
-                        show = ((other == BLOCK_AIR) || !oi.opaque) &&
-                               !table.get(id).sprite && !table.get(id).pane &&
-                               !(id == BLOCK_WATER && oi.sprite);
-                        // with waves, a river stepping down a level: the two tops meet in
-                        // a slope (waterCorner), which covers the step's side
-                        if (show && table.waterWaves && id == BLOCK_WATER && n != 1 && other == BLOCK_AIR &&
-                            vol[idx + toNeighbour - STRIDE[1]] == BLOCK_WATER)
-                            show = false;
-                        // ... and a shore a level under the water: its edge slopes down to it
-                        // (waterCorner, DRY_LOW) instead of standing as a wall
-                        if (show && table.waterWaves && id == BLOCK_WATER && n != 1 && (other == BLOCK_AIR || oi.sprite) &&
-                            vol[idx + toNeighbour - STRIDE[1]] != BLOCK_AIR && vol[idx + toNeighbour - STRIDE[1]] != BLOCK_WATER &&
-                            table.get(vol[idx + toNeighbour - STRIDE[1]]).opaque && vol[idx + STRIDE[1]] != BLOCK_WATER)
-                            show = false;
-                        // smooth ground: the skin draws it (all of it is inside)
-                        if (show && hide && table.get(id).smooth) show = false;
-                        // a cube block against smooth ground: the skin can dip under
-                        // its edge (a trunk on a slope), so that face shows, unless
-                        // the ground there is buried deep (the density's index is the
-                        // padded volume's)
-                        if (!show && hide && other != BLOCK_AIR && oi.smooth && !table.get(id).smooth &&
-                            !table.get(id).sprite && !table.get(id).pane && table.get(id).opaque && hide[idx + toNeighbour] < 118)
-                            show = true;
-                    }
-                    row[i] = show ? id : (uint16_t)0;
-                    any |= show;
+            std::memset(mask, 0, (size_t)DIM * DIM * sizeof(uint16_t));
+            auto test = [&](int x, int y, int z, int i, int j) {
+                const int idx = pidx(x, y, z);
+                if (showAt(idx)) { mask[j * DIM + i] = vol[idx]; any = true; }
+            };
+            if (plainSweep) {                   // (every voxel, as before: smooth_test compares)
+                for (int j = 0; j < DIM; j++) for (int i = 0; i < DIM; i++) {
+                    const int idx = origin + slice * sn + j * sv + i * su;
+                    if (showAt(idx)) { mask[j * DIM + i] = vol[idx]; any = true; }
                 }
+            } else if (n == 1) {                // top / bottom: y = slice; i along z, j along x
+                for (int x = 0; x < DIM; x++) {
+                    const int r = rowOf(x, slice), nr = rowOf(x, slice + sign);
+                    for (int w = 0; w < 3; w++) {
+                        uint64_t c = candidates(s.draw[r], s.cube[r], s.opq[nr], s.smo[nr], w) & KEEP[w];
+                        while (c) { const int b = w * 64 + lowBit(c); c &= c - 1; test(x, slice, b - 1, b - 1, x); }
+                    }
+                }
+            } else if (n == 0) {                // west / east: x = slice; i along y, j along z
+                for (int y = 0; y < DIM; y++) {
+                    const int r = rowOf(slice, y), nr = rowOf(slice + sign, y);
+                    for (int w = 0; w < 3; w++) {
+                        uint64_t c = candidates(s.draw[r], s.cube[r], s.opq[nr], s.smo[nr], w) & KEEP[w];
+                        while (c) { const int b = w * 64 + lowBit(c); c &= c - 1; test(slice, y, b - 1, y, b - 1); }
+                    }
+                }
+            } else {                            // north / south: z = slice; i along x, j along y
+                const int b = slice + 1, w = b >> 6;
+                const uint64_t bit = 1ull << (b & 63);
+                for (int y = 0; y < DIM; y++)
+                    for (int x = 0; x < DIM; x++) {
+                        const int r = rowOf(x, y);
+                        if (!(s.draw[r].w[w] & bit) && !(s.cube[r].w[w] & bit)) continue;
+                        const Scratch::Bits o = shifted(s.opq[r], sign), m = shifted(s.smo[r], sign);
+                        if (candidates(s.draw[r], s.cube[r], o, m, w) & bit) test(x, y, slice, x, y);
+                    }
             }
             if (!any) continue;
             bool waterHere = false;                 // (a water top in this slice)

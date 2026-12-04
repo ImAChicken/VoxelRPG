@@ -10,6 +10,7 @@ in vec3 vWorld;
 in float vGlow;
 in float vGust;
 in float vWater;
+in float vCrown;
 uniform int uWaterToon;       // the near water's toon look (Settings > Water look: Toon), averaged
 
 out vec4 outColor;
@@ -32,6 +33,7 @@ uniform int  uGroundPaint;
 uniform int  uPaintKeyCount;
 uniform vec3 uPaintKey[16];
 uniform int  uPaintKeyClass[16];
+uniform int  uGrassFarLook;          // Settings > Grass far off: 1 the grass's colour (paint.glsl paintGrassFar), 0 its ground's
 vec3 farPaint(vec3 rgb, vec3 w) {
     float best = 0.0; int cls = 0;
     for (int i = 0; i < uPaintKeyCount; i++) {
@@ -41,7 +43,7 @@ vec3 farPaint(vec3 rgb, vec3 w) {
     if (cls == 0) return rgb;
     vec3 wb = vec3(w.x, w.y * 0.2, w.z);                     // (rock's bands broader far off: the near ones would shimmer)
     vec3 c = paintColor(cls, cls == 4 ? wb : w, rgb);
-    if (cls == 1) c *= 0.9;                                  // (the near grass reads darker under its blades)
+    if (cls == 1) c = uGrassFarLook == 1 ? paintGrassFar(w) : c * 0.9;   // (the grass as it reads from afar; plain: its ground, darker)
     // the steep faces rock, as on the near ground (shaders/smooth.frag): the far
     // land's own slope, from its triangles
     vec3 fn = normalize(cross(dFdx(w), dFdy(w)));
@@ -74,9 +76,9 @@ void main() {
                  ? 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(n, uLightDir), 0.0) * sunVis
                  : 0.82;
     vec3 base = vColor;
-    if (uGroundPaint == 1 && vWater < 0.5 && vGlow < 0.5) base = farPaint(vColor, vWorld);
+    if (uGroundPaint == 1 && vWater < 0.5 && vGlow < 0.5 && vCrown < 0.5) base = farPaint(vColor, vWorld);
     vec3 lit = base * (uSkyLight * facing * (1.0 + vGust * 0.12) + uAmbient);   // (a gust shows the leaves' paler undersides)
-    if (uGroundPaint == 1 && vWater < 0.5 && vGlow < 0.5) lit = paintShade(lit, facing * sunVis);
+    if (uGroundPaint == 1 && vWater < 0.5 && vGlow < 0.5) lit = paintShade(lit, facing * sunVis);   // (a crown too: the same light and shade)
     if (vGlow > 0.5) { lit = vColor * 1.1; fog *= 0.3; }
     // water far off in the colour the near water's toon look comes to at a distance
     // (shaders/chunk.frag: its deep blue, a little sky by Fresnel, its web a pale

@@ -68,7 +68,11 @@ struct GameSettings {
     int cardReach     = 2;   // how near the leaf cards are drawn: 0 150 voxels, 1 220, 2 300
     int drawOrder     = 1;   // the world pass: 0 section by section (each switching programs four or five times), 1 by kind (each program once)
     int crownDetail   = 1;   // the crowns' blobs: 0 fine (on every voxel), 1 coarse (every other voxel: a quarter of the triangles)
-    int farTrees      = 0;   // trees past the cards' reach: 0 their leaf blocks, 1 the crowns' blobs (solid, cheaper; a thin crown has none)
+    int farTrees      = 1;   // trees past the cards' reach: 1 the crowns' blobs (solid, cheaper; a thin crown has none), 0 their leaf
+                             // blocks (Eddie, 2026-12-04: drawn as voxels only with this set, "but generally not")
+    int farForest     = 1;   // the far view's forests (render/FarTerrain.h): 0 flat (the canopy's colour), 1 trees (a crown each)
+    int grassFarLook  = 1;   // the grass seen far off: 0 its ground's paint, 1 the grass's colour (blades and all; the near ground
+                             // takes it on as the grass cards thin out, so the far land matches: shaders/paint.glsl paintGrassFar)
     int grassCards    = 1;   // grass cards past the blades (Kenney's clumps): 0 off, 1 on (render/GrassField.h gGrassFar, shaders/grasscard.*)
     int plantPaint    = 1;   // placed grass and flowers near the camera: 0 their sprites, 1 drawn by the grass shader (blades, flower dots: render/GrassField.h)
     int groundPaint   = 1;   // the smooth ground's look: 0 its block textures, 1 painted (shaders/paint.glsl: big soft masses, the palette)
@@ -121,7 +125,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; groundPaint = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 0; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; groundPaint = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -162,6 +166,8 @@ struct GameSettings {
         cardDensity   = std::clamp(cardDensity, 0, 1);
         cardReach     = std::clamp(cardReach, 0, 2);
         farTrees      = std::clamp(farTrees, 0, 1);
+        farForest     = std::clamp(farForest, 0, 1);
+        grassFarLook  = std::clamp(grassFarLook, 0, 1);
         crownDetail   = std::clamp(crownDetail, 0, 1);
         drawOrder     = std::clamp(drawOrder, 0, 1);
         plantSlope    = std::clamp(plantSlope, 0, 1);
@@ -195,7 +201,7 @@ struct GameSettings {
     template <class F> void forGraphics(F&& f) {
         f(shadowStyle,   0, 0, 2);  f(shadowFar,     1, 1, 0);  f(shadowTrees, 1, 1, 0);
         f(nearLeafCubes, 1, 1, 1);  f(cardDensity,   1, 1, 0);  f(cardReach,   0, 2, 2);
-        f(crownDetail,   1, 1, 0);  f(farTrees,      1, 0, 0);
+        f(crownDetail,   1, 1, 0);  f(farTrees,      1, 1, 1);  f(farForest,   0, 1, 1);
         f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);
         f(glowStyle,     0, 1, 1);  f(aoStyle,       0, 1, 1);  f(cloudShadows, 0, 0, 1);
         f(skyFarView,    1, 2, 2);  f(particles,     1, 2, 2);  f(grassStyle,  0, 1, 1);   // (Short in both: Eddie, "the short grass setting looks better, should be the default")
@@ -247,7 +253,9 @@ struct GameSettings {
             nearLeafCubes = (int)t["world"]["near_leaf_cubes"].value_or((int64_t)nearLeafCubes);
             cardDensity   = (int)t["world"]["card_density"].value_or((int64_t)cardDensity);
             cardReach     = (int)t["world"]["card_reach"].value_or((int64_t)cardReach);
-            farTrees      = (int)t["world"]["far_trees"].value_or((int64_t)farTrees);
+            farTrees      = (int)t["world"]["far_tree_look"].value_or((int64_t)farTrees);   // (renamed from far_trees, 2026-12-04: the blobs the default for everyone)
+            farForest     = (int)t["world"]["far_forest"].value_or((int64_t)farForest);
+            grassFarLook  = (int)t["world"]["grass_far_look"].value_or((int64_t)grassFarLook);
             crownDetail   = (int)t["world"]["crown_detail"].value_or((int64_t)crownDetail);
             drawOrder     = (int)t["world"]["draw_order"].value_or((int64_t)drawOrder);
             plantSlope    = (int)t["world"]["plant_slope"].value_or((int64_t)plantSlope);
@@ -330,7 +338,9 @@ struct GameSettings {
           << "near_leaf_cubes = " << nearLeafCubes << "   # leaf cubes under the cards near you: 0 drawn, 1 skipped (faster, same look)\n"
           << "card_density = " << cardDensity << "   # leaf cards: 0 all, 1 fewer far off (faster)\n"
           << "card_reach = " << cardReach << "   # leaf cards drawn within: 0 150 voxels, 1 220, 2 300\n"
-          << "far_trees = " << farTrees << "   # trees past the cards: 0 leaf blocks, 1 the crowns' blobs (faster)\n"
+          << "far_tree_look = " << farTrees << "   # trees past the cards: 1 the crowns' blobs, 0 their leaf blocks (voxels)\n"
+          << "far_forest = " << farForest << "   # the far view's forests: 0 flat (the canopy's colour), 1 trees (a crown each)\n"
+          << "grass_far_look = " << grassFarLook << "   # grass far off: 0 its ground's paint, 1 the grass's colour (matches the near grass)\n"
           << "draw_order = " << drawOrder << "   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)\n"
           << "crown_detail = " << crownDetail << "   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)\n"
           << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)\n"

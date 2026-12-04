@@ -3301,7 +3301,7 @@ int main() {
         } else if (w == "speed") {                 // speed 0|1: the speed settings all old (0) or all new (1: the defaults), for comparing (F3 / dbg)
             int g = 1; ls >> g; g = std::clamp(g, 0, 1);
             gSettings.shadowFar = g; gSettings.shadowTrees = g; gSettings.nearLeafCubes = g; gSettings.cardDensity = g;
-            gSettings.cardReach = 2; gSettings.farTrees = 0; gSettings.crownDetail = g; gSettings.drawOrder = g;
+            gSettings.cardReach = 2; gSettings.farTrees = 1; gSettings.crownDetail = g; gSettings.drawOrder = g;
         } else if (w == "waterlook") {             // waterlook 0|1|2: Settings > Water look (plain, toon, toon with the older blots)
             int g = 1; ls >> g; gSettings.waterLook = std::clamp(g, 0, 2);
         } else if (w == "mouse") {                 // mouse <x> <y>: the pointer there (a menu's hover: the item card, ui/ItemCard.h)
@@ -3394,6 +3394,12 @@ int main() {
         } else if (w == "journallog") {            // journallog <item> <inches> <water>: log a catch as if landed (testing)
             std::string item, water = "lake"; float in = 0.0f; ls >> item >> in >> water;
             for (const fishing::Catch& c : fishing::gFish.all) if (c.item == item) { player.journal.log(c, in, water); break; }
+        } else if (w == "set") {                  // set <far_forest|grass_far_look> <n>: a look setting (before / after shots)
+            std::string k; int v = 0; ls >> k >> v;
+            if (k == "far_forest") gSettings.farForest = v;
+            else if (k == "grass_far_look") gSettings.grassFarLook = v;
+            else std::cout << "script: set what? " << k << "\n";
+            gSettings.clamp();
         } else if (w == "settings") {             // settings <page> [scroll]: the Settings screen open on a tab (looking at it)
             int pg = 0; float sc = 0.0f; ls >> pg >> sc;
             settingsScreen.onEnter();
@@ -3916,6 +3922,16 @@ int main() {
             gState != GameState::MainMenu) {
             glm::ivec2 pc =
                 here->world->worldToChunk(camera.position);
+            {   // where you're heading (on foot, riding, the ATV): the chunks ahead load first
+                // (world/StreamOrder.h); a jump of more than 64 voxels in a frame is a teleport
+                static glm::vec2 lastPos(camera.position.x, camera.position.z), vel(0.0f);
+                const glm::vec2 p(camera.position.x, camera.position.z);
+                const float fdt = std::max(frameTime, 1e-3f);
+                if (glm::length(p - lastPos) > 64.0f) vel = glm::vec2(0.0f);
+                else vel = glm::mix(vel, (p - lastPos) / fdt, std::min(1.0f, fdt * 4.0f));
+                lastPos = p;
+                streamer->setMotion(p, vel);
+            }
             streamer->update(pc.x, pc.y);
             // the far sides of portals into other worlds, a little round
             // each far end (server/Worlds.h has those worlds running)

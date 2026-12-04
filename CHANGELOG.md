@@ -5,6 +5,67 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Loading, round two, and the far view (2026-12-04, Claude; Eddie: "Do the rest of the loading work we discussed then
+  go ahead and do 2 and 3").
+  - **The light bake only as high as anything is built** (world/LightBake.h): the cells above the highest section with
+    a block in it (any of the nine columns) are open sky at full light and are no longer cleared, walked or stored;
+    the same light out (smooth_test compares, Baker::fullHeight). About 40% quicker.
+  - **The face sweep 64 voxels at a time** (render/Mesher.h): the padded volume as bit rows (drawable, opaque, smooth,
+    cube); a face is only looked at where a drawable block meets one that isn't opaque, or a cube meets smooth
+    ground, so the exact per-voxel test runs only there. The same meshes byte for byte (smooth_test, with
+    ChunkMesher::plainSweep). `_BitScanForward64` on MSVC (intrin.h, not windows.h).
+  - **Far forests have trees** (render/FarTerrain.h trees; TerrainGenerator::farTree): every tree the generator would
+    plant, as a six-sided double cone in its leaves' colour, near and middle regions every tree, the step-32 ones
+    every other a little bigger, past that the canopy's colour as before. The canopy's raised colour sits lower under
+    them. They sway with the far forest's gusts and sink with the ground under voxel chunks. Settings > Far forest:
+    Trees (new) / Flat (as before).
+  - **The grass seen far off** (shaders/paint.glsl paintGrassFar): the ground with the blades over it as they come to at
+    a distance. The far land's grass takes it (far.frag), and the near ground takes it on as the grass cards thin out
+    (smooth.frag uGrassFar, from 70% of the cards' reach to its end), so the grass doesn't change colour where the far
+    view begins. Settings > Grass far off: Grass (new) / Ground (as before: its ground's paint, darker far off).
+  - Measured (a column, -O3, 3 cores; generate + light + mesh), from before today's loading work to now: island 369 ->
+    305 ms, valley 163 -> 131, slice 134 -> 81.
+  - **No leaf voxels past the cards** (Eddie: "At a middle distance, the tree leaf voxels show up ... They should be drawn
+    as voxels with a setting on. But generally not"): Settings > Far trees is now Blobs by default and in every
+    graphics preset (Leaf voxels kept as the choice); its key in settings.toml is renamed `far_tree_look`, so a saved
+    `far_trees = 0` no longer keeps the voxels. (A tree with too thin a crown for a blob still shows its leaf blocks.)
+  - Script `set far_forest|grass_far_look <n>` for before / after shots. valley_test: the slice's far trees (12758
+    sampled, nearly all with leaves, most of them maples); smooth_test: the light the same and quicker.
+
+- A quicker mesher (2026-12-04, Claude; Eddie: "We should just optimize the slow loads"). Profiled first: the
+  smooth ground's 5x5x5 sums and buried rock were most of a column's mesh time.
+  - **Running sums** for the smooth ground's density (render/SmoothMesher.h): each sum along a line takes the next
+    voxel in and the last one out instead of adding up all 2R + 1 again; the up sums a whole layer at a time from the
+    one below. The same numbers exactly. A section all solid or all open round about (deep rock, open sky) skips the
+    sums: its density is the same everywhere.
+  - **Buried sections skipped** (render/Mesher.h ChunkMesher::buried): every voxel opaque and every voxel the cubes or
+    the smooth ground would look at round it opaque too: no face shows and no skin is near, so nothing is built. Deep
+    rock had cost 33-46 ms a section for no triangles; now a millisecond or two.
+  - Measured (a column, -O3, 3 cores): mesh island 270 -> 196 ms, valley 99 -> 68, slice 95 -> 63; generate + light +
+    mesh island 369 -> 297 ms, valley 163 -> 136, slice 134 -> 105.
+  - smooth_test meshes every section of four real columns (the valley's and the slice's) both the quick way and the
+    old way (ChunkMesher::skipBuried off, smooth::Mesher::plainSums on: kept for that) and finds them the same byte
+    for byte.
+
+- Streaming ahead of the ATV (2026-12-04, Claude; Eddie: "it is easy to get to an unloaded chunk and be stalled or
+  going over unrendered terrain on the ATV"; "run fixes 1 and 2").
+  - **Measured first:** a chunk column costs 7-45 ms to generate but 100-375 ms to light and mesh (island 418 ms in
+    all, valley 223, slice 139; -O3, 3 cores), and the ATV crosses a chunk in under a second. A faster language
+    wouldn't change that; what's built, and in what order, does.
+  - **Voxel data further out than the meshes** (world/StreamOrder.h DATA_RINGS = 2): generated two rings past the
+    meshed ones, and a load sorts before the meshes two rings in. Loads also jump the workers' queue. You stall only
+    where the data isn't (physics reads it), and that's cheap to keep ahead.
+  - **Your heading first:** moving, a column is ranked by its distance from your path over the next 2.5 s (half
+    weight for how far along it is), so the workers build what you're driving into, not what's behind you. Standing
+    still it's nearest-first as before. main.cpp hands WorldStreamer::setMotion the camera's smoothed velocity (a
+    jump of more than 64 voxels in a frame is a teleport: reset).
+  - **An ATV waits for its ground** (Simulation::atvGroundLoaded): where the ground under it or just ahead hasn't
+    loaded, it's held (as a person on foot already waits), instead of reading the unloaded column as air.
+  - atv_test drives the streaming at top speed with the measured costs: where the workers keep up nothing changes;
+    where they fall behind (the island on 3 workers, or 7 at half speed) the time with nothing drawn just ahead drops
+    from 27 s to 2 s and from 24 s to 5 s of a 36 s drive, and the data is never missing under the rider
+    (`STREAM_SWEEP=1` prints more draw distances and speeds).
+
 - The Vertical Slice world (2026-12-04, Claude; Eddie: "a test map to lay all our features out", built step by step
   from the browser mock-up: "slicing our world with vernoli noise", "a starter lake near one corner, a big lake in the
   opposite corner, and 3 other lakes", "roads between lakes ... wide as 3 atvs", "plains, then collapse towards our

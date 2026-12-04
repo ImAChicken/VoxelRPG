@@ -15,6 +15,7 @@
 #include "../render/ChunkMesh.h"
 #include "../render/Mesher.h"
 #include "LightBake.h"
+#include "StreamOrder.h"
 #include <glad/glad.h>
 #include <unordered_map>
 
@@ -141,6 +142,10 @@ public:
             }
         cuts = c.empty() ? nullptr : std::make_shared<const std::vector<MeshCut>>(c);
     }
+
+    // Where the player is going (world voxels, voxels a second): the work
+    // ahead of them goes first (world/StreamOrder.h). Left unset: still
+    void setMotion(glm::vec2 pos, glm::vec2 vel) { motion.pos = pos; motion.vel = vel; }
 
     void update(int playerCX, int playerCZ) {
         collectResults(playerCX, playerCZ);
@@ -439,6 +444,7 @@ private:
     }
 
     std::vector<Slot> slots;
+    stream::Motion motion;                 // setMotion
     int  inFlight    = 0;
     int  maxInFlight = 2;
     bool idle        = false;
@@ -643,7 +649,7 @@ private:
         for (int cx = 0; cx < world.sizeX(); cx++)
         for (int cz = 0; cz < world.sizeZ(); cz++) {
             if (!world.isLoaded(cx, cz)) continue;
-            if (ringDistance(cx, cz, pcx, pcz) <= meshR() + 1 + UNLOAD_SLACK) continue;
+            if (ringDistance(cx, cz, pcx, pcz) <= meshR() + 1 + stream::DATA_RINGS + UNLOAD_SLACK) continue;
             if (nearExtra(cx, cz, EXTRA_RADIUS + 1 + UNLOAD_SLACK)) continue;
             const Slot& s = slot(cx, cz);
             if (s.loading || s.meshing || world.isDirty(cx, cz)) continue;
@@ -656,7 +662,7 @@ private:
 
     // ── 4. Hand out new work, nearest chunks first ────────
     struct Candidate {
-        int     priority;
+        float   priority;
         JobKind kind;
         int     cx, cz;
     };
@@ -681,50 +687,26 @@ private:
     }
 
     void scheduleWork(int pcx, int pcz) {
-        std::vector<Candidate> candidates;
-
-        // round the player, then round each extra centre (a portal's far side)
+        // round the player, then round each extra centre (a portal's far side);
+        // the order is world/StreamOrder.h's (data ahead of meshes, your path first)
         std::vector<std::pair<glm::ivec2, int>> areas = { { glm::ivec2(pcx, pcz), meshR() } };
         for (const glm::ivec2& e : extras) areas.push_back({ e, EXTRA_RADIUS });
-        std::set<std::pair<int, int>> seen;
-        for (size_t ai = 0; ai < areas.size(); ai++) {
-        const glm::ivec2 ac = areas[ai].first;
-        const int meshR = areas[ai].second, loadR = meshR + 1;
-        for (int cx = ac.x - loadR;
-                 cx <= ac.x + loadR; cx++)
-        for (int cz = ac.y - loadR;
-                 cz <= ac.y + loadR; cz++) {
-            if (!world.inWorld(cx, cz)) continue;
-            if (!seen.insert({ cx, cz }).second) continue;
-            const Slot& s = slot(cx, cz);
-            int d = ringDistance(cx, cz, ac.x, ac.y) + (ai ? 2 : 0);   // (the player's first)
-
-            if (!world.isLoaded(cx, cz)) {
-                if (skipLoad && skipLoad(cx, cz)) continue;      // it comes from elsewhere (a server)
-                if (!s.loading)
-                    candidates.push_back(
-                        { d * 2, JobKind::Load, cx, cz });
-                continue;
-            }
-
-            // A chunk at ring d can be meshed once ring d + 1
-            // is loaded, so its mesh sorts just after those
-            if (ringDistance(cx, cz, ac.x, ac.y) <= meshR && (s.needMask || s.needLight) &&
-                !s.meshing && neighboursLoaded(cx, cz))
-                candidates.push_back(
-                    { (d + 1) * 2 + 1, JobKind::Mesh, cx, cz });
-        }
-        }
+        stream::View v;
+        v.inWorld = [this](int x, int z) { return world.inWorld(x, z); };
+        v.loaded = [this](int x, int z) { return world.isLoaded(x, z); };
+        v.busy = [this](int x, int z) { const Slot& s = slot(x, z); return s.loading || s.meshing; };
+        v.wantsMesh = [this](int x, int z) { const Slot& s = slot(x, z); return s.needMask || s.needLight; };
+        v.neighboursLoaded = [this](int x, int z) { return neighboursLoaded(x, z); };
+        v.skipLoad = skipLoad;
+        std::vector<Candidate> candidates;
+        for (const stream::Want& w : stream::rank(areas, motion, v))
+            candidates.push_back({ w.priority, w.kind == stream::Kind::Load ? JobKind::Load : JobKind::Mesh, w.cx, w.cz });
 
         idle = candidates.empty() && uploadQueue.empty();
 
         int room = maxInFlight - inFlight;
         if (room <= 0 || candidates.empty()) return;
 
-        std::sort(candidates.begin(), candidates.end(),
-            [](const Candidate& a, const Candidate& b) {
-                return a.priority < b.priority;
-            });
         if ((int)candidates.size() > room)
             candidates.resize((size_t)room);
 
@@ -752,7 +734,10 @@ private:
         inFlight += (int)newJobs.size();
         {
             std::lock_guard<std::mutex> lock(mutex);
-            for (Job& j : newJobs) jobs.push_back(std::move(j));
+            // (loads jump the queue: they're quick, and data is what you'd stall on)
+            for (auto it = newJobs.rbegin(); it != newJobs.rend(); ++it)
+                if (it->kind == JobKind::Load) jobs.push_front(std::move(*it));
+            for (Job& j : newJobs) if (j.kind == JobKind::Mesh) jobs.push_back(std::move(j));
         }
         wake.notify_all();
     }

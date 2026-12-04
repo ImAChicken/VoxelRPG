@@ -241,6 +241,13 @@ public:
             // the painted ground (shaders/paint.glsl; Settings > Ground look)
             glUniform1i(uniformLoc(p, "uGroundPaint"), gSettings.groundPaint);
             glUniform1iv(uniformLoc(p, "uPaintClass"), 256, paintClass);
+            // the grass past its cards takes on its colour from afar (smooth.frag; Settings > Grass far off)
+            {
+                const int gs = gSettings.grassStyle;
+                const float reach = gs <= 0 ? 0.0f : gSettings.grassCards == 1 ? grassCardReach(gs) : grassReach(gs);
+                if (gSettings.grassFarLook == 1 && gSettings.groundPaint == 1) glUniform2f(uniformLoc(p, "uGrassFar"), reach * 0.7f, std::max(reach, 1.0f));
+                else glUniform2f(uniformLoc(p, "uGrassFar"), -1.0f, -1.0f);
+            }
             // placed grass and flowers drawn by the grass shader this near (0: their sprites)
             glUniform1f(uniformLoc(p, "uPlantReach"), gSettings.plantPaint == 1 && gSettings.grassStyle > 0 ? plantReach(gSettings.grassStyle) : 0.0f);
             // past it, the sprites in the grass shader's look (chunk.frag paintedPlant): the clumps on unit 15

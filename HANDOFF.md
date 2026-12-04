@@ -36,6 +36,10 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-04): loading and the far view** done (CHANGELOG "Streaming ahead of the ATV", "A quicker mesher",
+  "Loading, round two, and the far view"): world/StreamOrder.h, the buried / bitmask mesher, the light bake's open-sky
+  skip, far trees (FarTerrain trees, Settings > Far forest), the grass's far colour (paint.glsl paintGrassFar, far.frag,
+  smooth.frag uGrassFar; Settings > Grass far off). Shader agent: far.frag / smooth.frag gained those two hooks.
 - **Claude (2026-12-04): the Vertical Slice world** done (CHANGELOG "The Vertical Slice world"): world type `slice`
   (worldgen/SliceChart.h + SliceGenerator.h), a trip from the starter island's gate (portals.toml `vertical_slice`,
   seed 7), per-lake fish (fish.toml `lakes`). Open (Eddie to decide): what each landmark becomes (stone pillars for

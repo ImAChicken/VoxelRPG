@@ -173,6 +173,7 @@ public:
 
     // the solid grid, the sums along the way, the density
     std::vector<uint8_t> solidG, sumZ, sumXZ, dens;
+    std::vector<int> run, rowXZ;                     // the y sums of the layer being made; the x sums of a row
     std::vector<int32_t> cubeVert;                   // a cube's vertex (index into verts), -1 none yet, -2 none
     struct CV { glm::vec3 p, n; uint8_t tile[4]; };
     std::vector<CV> verts;
@@ -249,7 +250,86 @@ public:
                 solidG[(size_t)sidx(x, y, z)] = v;
             }
         }
-        // the 5 x 5 x 5 sums, one axis at a time
+        if (plainSums) { plainDensity(); return; }
+        // all solid or all open round about (deep rock, open sky): the density is the same
+        // everywhere, no sums needed (a solid ground voxel's is already over ISO: holdIn keeps it)
+        {
+            size_t solidN = 0, waterN = 0;
+            for (uint8_t g : solidG) { solidN += (g == 1 || g == 2); waterN += g == WATER_CELL; }
+            if (solidN == solidG.size() || (solidN == 0 && waterN == 0)) {
+                const uint8_t v = solidN ? (uint8_t)FULL : 0;
+                dens.assign((size_t)DN * DN * DN, v);
+                for (uint8_t& l : layer) l = solidN ? 1 : 0;
+                return;
+            }
+        }
+        // the 5 x 5 x 5 sums, one axis at a time, each a running sum along its
+        // line (the next voxel in, the last one out: the same sums as adding
+        // up the 2R + 1 each time, a few times quicker. 2026-12-04)
+        sumZ.assign(solidG.size(), 0);
+        auto solidAt = [&](int x, int y, int z) -> int { const uint8_t g = solidG[(size_t)sidx(x, y, z)]; return (g == 1 || g == 2) ? 1 : 0; };
+        for (int y = -HALO; y < D + HALO; y++)
+        for (int x = -HALO; x < D + HALO; x++) {
+            int sum = 0;
+            for (int k = -R; k <= R; k++) sum += solidAt(x, y, -1 + k);
+            for (int z = -1; z <= D; z++) {
+                sumZ[(size_t)sidx(x, y, z)] = (uint8_t)sum;
+                if (z < D) sum += solidAt(x, y, z + R + 1) - solidAt(x, y, z - R);
+            }
+        }
+        sumXZ.assign(solidG.size(), 0);
+        rowXZ.assign((size_t)DN, 0);
+        for (int y = -HALO; y < D + HALO; y++) {
+            for (int z = 0; z < DN; z++) rowXZ[(size_t)z] = 0;
+            for (int k = -R; k <= R; k++) { const uint8_t* a = &sumZ[(size_t)sidx(-1 + k, y, -1)]; for (int z = 0; z < DN; z++) rowXZ[(size_t)z] += a[z]; }
+            for (int x = -1; x <= D; x++) {
+                uint8_t* o = &sumXZ[(size_t)sidx(x, y, -1)];
+                for (int z = 0; z < DN; z++) o[z] = (uint8_t)rowXZ[(size_t)z];
+                if (x < D) {
+                    const uint8_t* in = &sumZ[(size_t)sidx(x + R + 1, y, -1)];
+                    const uint8_t* out = &sumZ[(size_t)sidx(x - R, y, -1)];
+                    for (int z = 0; z < DN; z++) rowXZ[(size_t)z] += (int)in[z] - (int)out[z];
+                }
+            }
+        }
+        // (and up: a layer's sums from the one under it, a whole layer at a time)
+        run.assign((size_t)DN * DN, 0);
+        for (int x = -1; x <= D; x++)
+        for (int z = -1; z <= D; z++) {
+            int sum = 0;
+            for (int k = -R; k <= R; k++) sum += sumXZ[(size_t)sidx(x, -1 + k, z)];
+            run[(size_t)((x + 1) * DN + (z + 1))] = sum;
+        }
+        dens.assign((size_t)DN * DN * DN, 0);
+        for (int y = -1; y <= D; y++) {
+            int in = 0;
+            if (y > -1)
+                for (int x = -1; x <= D; x++) {
+                    const uint8_t* up = &sumXZ[(size_t)sidx(x, y + R, -1)];
+                    const uint8_t* out = &sumXZ[(size_t)sidx(x, y - R - 1, -1)];
+                    int* r = &run[(size_t)((x + 1) * DN)];
+                    for (int z = 0; z < DN; z++) r[z] += (int)up[z] - (int)out[z];
+                }
+            for (int x = -1; x <= D; x++)
+            for (int z = -1; z <= D; z++) {
+                int s = run[(size_t)((x + 1) * DN + (z + 1))];
+                if (solidG[(size_t)sidx(x, y, z)] == 2 &&                               // ground: inside the skin,
+                    !onShore([&](int ax, int ay, int az) { return solidG[(size_t)sidx(ax, ay, az)]; }, x, y, z))   // (not on the water's edge)
+                    s = (int)holdIn((float)s);
+                dens[(size_t)didx(x, y, z)] = (uint8_t)s;
+                in += s > ISO ? 1 : 0;
+            }
+            // the layer: all outside (0), all inside (1), or the surface goes through it (2)
+            layer[(size_t)(y + 1)] = in == 0 ? 0 : in == DN * DN ? 1 : 2;
+        }
+    }
+    uint8_t layer[DN] = {};       // per density layer (y + 1): 0 all out, 1 all in, 2 mixed
+
+    // The sums as they were first written: each voxel adds up its 2R + 1 every
+    // time (slow; smooth_test sets plainSums to check the running sums give the
+    // very same density, mesh for mesh)
+    static inline bool plainSums = false;
+    void plainDensity() {
         sumZ.assign(solidG.size(), 0);
         for (int y = -HALO; y < D + HALO; y++)
         for (int x = -HALO; x < D + HALO; x++)
@@ -273,17 +353,15 @@ public:
             for (int z = -1; z <= D; z++) {
                 int s = 0;
                 for (int k = -R; k <= R; k++) s += sumXZ[(size_t)sidx(x, y + k, z)];
-                if (solidG[(size_t)sidx(x, y, z)] == 2 &&                               // ground: inside the skin,
-                    !onShore([&](int ax, int ay, int az) { return solidG[(size_t)sidx(ax, ay, az)]; }, x, y, z))   // (not on the water's edge)
+                if (solidG[(size_t)sidx(x, y, z)] == 2 &&
+                    !onShore([&](int ax, int ay, int az) { return solidG[(size_t)sidx(ax, ay, az)]; }, x, y, z))
                     s = (int)holdIn((float)s);
                 dens[(size_t)didx(x, y, z)] = (uint8_t)s;
                 in += s > ISO ? 1 : 0;
             }
-            // the layer: all outside (0), all inside (1), or the surface goes through it (2)
             layer[(size_t)(y + 1)] = in == 0 ? 0 : in == DN * DN ? 1 : 2;
         }
     }
-    uint8_t layer[DN] = {};       // per density layer (y + 1): 0 all out, 1 all in, 2 mixed
 
     // 2. The skin. 'vol' is the mesher's padded volume (raw block ids, -1 .. D
     //    a side; pidx gives the index)

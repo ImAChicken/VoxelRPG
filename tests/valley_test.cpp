@@ -839,6 +839,7 @@ int main() {
         check(ms < 1500.0f, sd + "planned in " + std::to_string((int)ms) + " ms");
     }
     {
+        decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");   // (its maples, snags and birches)
         const auto t0 = std::chrono::steady_clock::now();
         SliceGenerator g(slice::DEFAULT_SEED);
         const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -891,6 +892,20 @@ int main() {
         }
         check(level && hi - lo <= 1 && gate.y == hi, "  the portal stands on a level, dry pad (" + std::to_string(hi - lo) + " voxels from low to high)");
         check(g.placeSites().size() == C.fires.size() + 1 + C.landmarks.size(), "  a place for every bonfire, the shack and each landmark");
+        {   // the far view's trees (TerrainGenerator::farTree; render/FarTerrain.h): the maple forest's, with maple leaves
+            int trees = 0, leafy = 0, maple = 0; double hs = 0, rs = 0;
+            auto isMaple = [](uint16_t id) { return id && gRegistry.get(id).name.find("maple") != std::string::npos; };
+            for (int cz = 0; cz < slice::WORLD / TerrainGenerator::TREE_CELL; cz += 3)
+                for (int cx = 0; cx < slice::WORLD / TerrainGenerator::TREE_CELL; cx += 3) {
+                    TerrainGenerator::FarTree t;
+                    if (!g.farTree(cx, cz, t)) continue;
+                    trees++; leafy += t.leaf != 0; hs += t.height; rs += t.radius;
+                    maple += isMaple(t.leaf);
+                }
+            check(trees > 1000 && leafy * 10 > trees * 8 && maple * 2 > trees, "  far trees: " + std::to_string(trees) + " sampled, " +
+                  std::to_string(leafy) + " with leaves, " + std::to_string(maple) + " of them maples; on average " +
+                  std::to_string((int)(hs / std::max(1, trees))) + " tall, reaching " + std::to_string((int)(rs / std::max(1, trees))));
+        }
         realm::DungeonKinds kinds;
         kinds.load();
         const realm::DungeonKind* k = kinds.find("vertical_slice");

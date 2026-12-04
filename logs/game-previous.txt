@@ -1,19 +1,19 @@
-Starting VoxelRPG... (2026-12-03 18:44:40, network version 12)
+Starting VoxelRPG... (2026-12-04 10:14:20, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
-Item registry: 259 items (blocks + data/registry/items.toml)
-Movesets: 8 (36 attacks) from data/registry/movesets.toml
+Item registry: 283 items (blocks + data/registry/items.toml)
+Movesets: 9 (36 attacks) from data/registry/movesets.toml
 Spells: 18 from data/registry/spells.toml
 Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 40 from data/models/held
 Factions: 7 from data/registry/factions.toml
-Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
+Sound: Headphones (Realtek(R) Audio) at 48000 Hz
 Loot tables: 13
 NPC types: 13, looks: 7
-Dungeons: 2 from data/registry/portals.toml
+Dungeons: 3 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
 Monster models: 4 from data/models/monsters
 Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
@@ -41,94 +41,15 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh 6
+Loading world: fsh4
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-welcome back
+back through the gate
 Game mode: Survival
-World streaming on 8 worker thread(s)
+World streaming on 7 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-Save committed: saves/fsh 6
+Save committed: saves/fsh4
 world saved
-You'll come back by this portal.
-The gate opens onto the River Valley. Walk through. (120:00)
-VoxelPhysics initialized
-opened fsh 6/instances/river_valley-02f93f
-Shaders loaded OK
-through to fsh 6/instances/river_valley-02f93f
-River Valley: the bonfire (the Foothills) stands at 1204 175 2121
-River Valley: the slime_den (the Foothills) stands at 1293 184 2038
-River Valley: the bonfire (the Woods) stands at 1417 197 2016
-River Valley: the bandit_camp (the Woods) stands at 1445 204 1858
-River Valley: the slime_den (the Woods) stands at 1506 209 1799
-River Valley: the bonfire (the Highlands) stands at 1637 215 1761
-River Valley: the highland_camp (the Highlands) stands at 1630 221 1638
-River Valley: the grave (the Highlands) stands at 1625 223 1608
-River Valley: the grave (the Headwaters) stands at 1553 247 1364
-River Valley: the headwaters_camp (the Headwaters) stands at 1518 246 1354
-River Valley: the bonfire (the Headwaters) stands at 1616 241 1427
-River Valley: the grave (the Headwaters) stands at 1440 239 1293
-River Valley: the lake_lookout (the Headwaters) stands at 1422 240 1314
-Saved 1 chunks
-Save committed: saves/fsh 6/instances/river_valley-02f93f
-Saved 2 chunks
-Save committed: saves/fsh 6
-world saved
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-River Valley: the highland_camp (the Highlands) stands at 1683 230 1508
-enemy killed
-Save committed: saves/fsh 6/instances/river_valley-02f93f
-Save committed: saves/fsh 6
-world saved
-enemy killed
-you were parried
-enemy killed
-enemy killed
-enemy killed
-You died
-Shaders loaded OK
-through to fsh 6
-through to fsh 6/instances/river_valley-02f93f
-Shaders loaded OK
-through to fsh 6
-through to fsh 6/instances/river_valley-02f93f
-Shaders loaded OK
-through to fsh 6
-through to fsh 6/instances/river_valley-02f93f
-enemy killed
-enemy killed
-enemy killed
-Save committed: saves/fsh 6/instances/river_valley-02f93f
-Save committed: saves/fsh 6
-world saved
-enemy killed
-Thrown off!
-Save committed: saves/fsh 6/instances/river_valley-02f93f
-Save committed: saves/fsh 6
-world saved
-Thrown off!
-Your ATV is wrecked. Cast Spectral ATV for a new one.
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-You'll come back by this portal.
-The River Valley is closing: everyone out in 0:30.
-Save committed: saves/fsh 6/instances/river_valley-02f93f
-Save committed: saves/fsh 6
-world saved
-River Valley has closed. You're pulled back out.
-Save committed: saves/fsh 6/instances/river_valley-02f93f
-Save committed: saves/fsh 6
-world saved
-Loading world: fsh 6
-Starter Island world, 8 x 8 chunks
-Shaders loaded OK
-Game mode: Survival
-World streaming on 8 worker thread(s)
-Save committed: saves/fsh 6
+Save committed: saves/fsh4
 world saved

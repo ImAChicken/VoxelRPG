@@ -24,6 +24,7 @@ out float vDist;
 out vec3 vWorld;
 out float vGlow;
 out float vGust;
+out float vCrown;             // 1 on a far tree's crown (alpha 120; FarTerrain trees)
 out float vWater;             // 1 on water's top (alpha 64; FarTerrain), 0 elsewhere              // the wind on a forest's canopy here, now (-1 .. 1; 0 not forest)
 uniform float uTime;
 uniform vec3  uWind;          // direction (xz), strength (0: still, or Settings > Leaves: Plain)
@@ -46,6 +47,7 @@ void main() {
     vColor = aColor.rgb;
     vGlow  = aColor.a < 0.1 ? 1.0 : 0.0;      // alpha 0 marks glowing ground (lava)
     vWater = aColor.a > 0.1 && aColor.a < 0.4 ? 1.0 : 0.0;
+    vCrown = abs(aColor.a * 255.0 - 120.0) < 1.5 ? 1.0 : 0.0;
     // a forest far off in the wind: gusts rolling across its canopy downwind,
     // the canopy bobbing a little with them (alpha: 1 less the forest's cover)
     float forest = vGlow > 0.5 || vWater > 0.5 ? 0.0 : clamp((1.0 - aColor.a) / (120.0 / 255.0), 0.0, 1.0);

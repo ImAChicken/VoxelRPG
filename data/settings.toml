@@ -9,7 +9,7 @@ mouse_sensitivity = 0.1   # 0.02 - 0.4
 pad_glyphs = 0   # button pictures: 0 auto (by the controller), 1 Xbox, 2 PlayStation, 3 positions
 
 [view]
-chunk_distance  = 13   # chunks drawn as voxels, 2 - 16
+chunk_distance  = 12   # chunks drawn as voxels, 2 - 16
 render_distance = 160   # distant terrain, chunks, 16 - 160 (160 = whole world)
 eye_height      = 16   # first-person eye height, voxels (4 in each), 13 - 17.5
 occlusion       = 1   # 0 off, 1 on: sections hidden behind others aren't drawn
@@ -41,7 +41,9 @@ shadow_trees = 1   # trees in the shadows: 0 every leaf block, 1 the crowns' blo
 near_leaf_cubes = 1   # leaf cubes under the cards near you: 0 drawn, 1 skipped (faster, same look)
 card_density = 1   # leaf cards: 0 all, 1 fewer far off (faster)
 card_reach = 2   # leaf cards drawn within: 0 150 voxels, 1 220, 2 300
-far_trees = 0   # trees past the cards: 0 leaf blocks, 1 the crowns' blobs (faster)
+far_tree_look = 1   # trees past the cards: 1 the crowns' blobs, 0 their leaf blocks (voxels)
+far_forest = 1   # the far view's forests: 0 flat (the canopy's colour), 1 trees (a crown each)
+grass_far_look = 1   # grass far off: 0 its ground's paint, 1 the grass's colour (matches the near grass)
 draw_order = 1   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)
 crown_detail = 1   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)
 water_look = 1   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)

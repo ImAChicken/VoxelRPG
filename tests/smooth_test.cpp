@@ -11,6 +11,8 @@
 #include "world/LightBake.h"
 #include "render/SkyState.h"
 #include "render/GrassField.h"
+#include "worldgen/WorldType.h"
+#include <cstring>
 #include <chrono>
 #include <cstdio>
 #include <functional>
@@ -896,6 +898,84 @@ int main() {
         // (a guard against big slowdowns, not a budget: it varies with the machine and its load)
         check(dms + sms < 100.0, "a hilly section's skin in under 100 ms (" + f1((float)(dms + sms)) + ")");
     }
+    // ── The quicker mesher builds the very same meshes (2026-12-04) ──
+    // Running sums for the smooth ground and skipping buried sections: every
+    // section of real columns (the valley, the slice), meshed both ways, the
+    // same bytes; and how much quicker
+    {
+        auto same = [](const auto& a, const auto& b) {
+            return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(a[0])) == 0);
+        };
+        auto table = std::shared_ptr<const BlockRenderTable>(BlockRenderTable::build(gRegistry, packs, true, true, false, true));
+        int sections = 0, differ = 0, buried = 0, columns = 0, lightDiffer = 0;
+        double quick = 0, plain = 0, lightQuick = 0, lightPlain = 0;
+        auto lights = light::LightTable::build(gRegistry);
+        struct Where { WorldType t; glm::ivec2 c; };
+        for (const Where& w : { Where{ WorldType::Valley, { 40, 60 } }, Where{ WorldType::Valley, { 50, 50 } }, Where{ WorldType::Slice, { 22, 105 } },
+                                Where{ WorldType::Slice, { 60, 90 } } }) {
+            auto gen = makeGenerator(w.t, 7, worldSizeFor(w.t, 0));
+            std::array<std::array<std::array<std::shared_ptr<const RleData>, SECTIONS>, 3>, 3> snap;
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                ChunkPtr ch = gen->generateChunk(w.c.x + dx, w.c.y + dz);
+                for (int sy = 0; sy < SECTIONS; sy++) snap[(size_t)(dz + 1)][(size_t)(dx + 1)][(size_t)sy] = ch->snapshot(sy);
+            }
+            {   // the light: baked only as high as anything is built, the same as every layer
+                light::Snap9 nine{};
+                for (int dz = 0; dz < 3; dz++) for (int dx = 0; dx < 3; dx++) nine[(size_t)dz][(size_t)dx] = &snap[(size_t)dz][(size_t)dx];
+                light::ColumnLight la, lb;
+                auto t0 = std::chrono::steady_clock::now();
+                light::Baker::bake(nine, *lights, w.c.x, w.c.y, la);
+                lightQuick += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                light::Baker::fullHeight = true;
+                t0 = std::chrono::steady_clock::now();
+                light::Baker::bake(nine, *lights, w.c.x, w.c.y, lb);
+                lightPlain += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                light::Baker::fullHeight = false;
+                bool same1 = la.topY == lb.topY && la.topId == lb.topId && same(la.canopy, lb.canopy) && la.emitters.size() == lb.emitters.size();
+                for (int sy = 0; sy < SECTIONS; sy++) {
+                    const auto &A = la.sections[(size_t)sy], &B = lb.sections[(size_t)sy];
+                    same1 = same1 && A.uniform == B.uniform && A.value == B.value && same(A.cells, B.cells) && same(A.tint, B.tint);
+                }
+                lightDiffer += !same1;
+                columns++;
+            }
+            for (int sy = 0; sy < SECTIONS; sy++) {
+                MeshInput in;
+                in.center = snap[1][1][(size_t)sy]; in.west = snap[1][0][(size_t)sy]; in.east = snap[1][2][(size_t)sy];
+                in.south = snap[0][1][(size_t)sy]; in.north = snap[2][1][(size_t)sy];
+                in.above = sy + 1 < SECTIONS ? snap[1][1][(size_t)sy + 1] : nullptr; in.below = sy > 0 ? snap[1][1][(size_t)sy - 1] : nullptr;
+                in.bottomOfWorld = sy == 0; in.table = table; in.origin = glm::ivec3(w.c.x * VOXEL_DIM, sy * VOXEL_DIM, w.c.y * VOXEL_DIM);
+                auto around = std::make_shared<smooth::Around>();
+                for (int dy = -1; dy <= 1; dy++) {
+                    const int y = sy + dy;
+                    if (y < 0 || y >= SECTIONS) continue;
+                    for (int dx = 0; dx < 3; dx++) for (int dz = 0; dz < 3; dz++) (*around)[(size_t)((dy + 1) * 9 + dx * 3 + dz)] = snap[(size_t)dz][(size_t)dx][(size_t)y];
+                }
+                in.around = around;
+                ChunkMeshData a, b;
+                auto t0 = std::chrono::steady_clock::now();
+                ChunkMesher::build(in, a);
+                quick += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                ChunkMesher::skipBuried = false; ChunkMesher::plainSweep = true; smooth::Mesher::plainSums = true;
+                t0 = std::chrono::steady_clock::now();
+                ChunkMesher::build(in, b);
+                plain += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                ChunkMesher::skipBuried = true; ChunkMesher::plainSweep = false; smooth::Mesher::plainSums = false;
+                if (in.center && ChunkMesher::buried(in)) buried++;
+                sections++;
+                if (!(same(a.vertices, b.vertices) && same(a.smooth.verts, b.smooth.verts) && same(a.smooth.idx, b.smooth.idx) &&
+                      same(a.cards, b.cards) && same(a.crown.verts, b.crown.verts) && same(a.crown.idx, b.crown.idx) && a.opaqueCount == b.opaqueCount &&
+                      a.waterCount == b.waterCount && a.plantCount == b.plantCount)) differ++;
+            }
+        }
+        check(differ == 0, "the quicker mesher makes the same meshes, byte for byte (" + std::to_string(sections) + " sections, " +
+              std::to_string(buried) + " of them buried, " + std::to_string(differ) + " differ)");
+        check(buried > 0 && quick < plain, "  and quicker: " + f1((float)quick) + " ms against " + f1((float)plain) + " ms");
+        check(lightDiffer == 0, "the light baked only as high as anything is built is the same (" + std::to_string(columns) + " columns, " +
+              std::to_string(lightDiffer) + " differ)");
+        check(lightQuick < lightPlain, "  and quicker: " + f1((float)lightQuick) + " ms against " + f1((float)lightPlain) + " ms");
+    }
+
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");
     return failures ? 1 : 0;
 }

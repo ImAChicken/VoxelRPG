@@ -449,6 +449,32 @@ public:
                         std::min(surfaceY, MAX_SURFACE));
     }
 
+    // ── A tree for the far view (render/FarTerrain.h) ─────
+    // The one in a tree cell, if there is one: its trunk's foot, how
+    // tall it is and how far its crown reaches, and its leaves' block
+    // (the shape's commonest block that isn't wood; 0: no leaves, a
+    // snag). Thread-safe, as treeInCell is
+    struct FarTree { glm::ivec3 at{ 0 }; int height = 0, radius = 0; uint16_t leaf = 0; };
+    bool farTree(int cellX, int cellZ, FarTree& t) const {
+        int wx = 0, wz = 0, type = 0;
+        if (!treeInCell(cellX, cellZ, wx, wz, type) || type < 0 || type >= (int)trees.size()) return false;
+        const TreeShape& s = trees[(size_t)type];
+        t.at = glm::ivec3(wx, getSurfaceY(wx, wz), wz);
+        t.height = s.height; t.radius = s.radius;
+        uint16_t ids[8] = {}; int counts[8] = {}; int kinds = 0;
+        for (const TreeVoxel& v : s.voxels) {
+            if (v.wood || isWood(v.id)) continue;
+            int k = 0;
+            while (k < kinds && ids[k] != v.id) k++;
+            if (k == kinds) { if (kinds == 8) continue; ids[kinds++] = v.id; }
+            counts[k]++;
+        }
+        int best = -1;
+        for (int k = 0; k < kinds; k++) if (best < 0 || counts[k] > counts[best]) best = k;
+        t.leaf = best >= 0 && counts[best] * 4 >= (int)s.voxels.size() ? ids[best] : (uint16_t)0;   // (mostly wood: a snag)
+        return true;
+    }
+
 protected:
     enum { TREE_OAK, TREE_PINE, TREE_DEAD, TREE_ANCIENT, TREE_COUNT };
 

@@ -3,9 +3,14 @@
 // stops at a wall (hurt if fast), jumps a ramp and lands, hops, and a
 // landing on its back throws the rider. Then in the simulation: the
 // Spectral ATV spell calls one, riding it, fighting from the saddle,
-// running into someone, a wreck. Run from the repo root.
+// running into someone, a wreck. Last, the chunk streaming keeping up with
+// it at top speed (world/StreamOrder.h). Run from the repo root.
 #include "TestWorld.h"
 #include "sim/Atv.h"
+#include "world/StreamOrder.h"
+#include <cstdlib>
+#include <deque>
+#include <map>
 #include <cstdio>
 #include <string>
 #include <unordered_set>
@@ -30,6 +35,89 @@ struct Bench {
 static void run(Atv& a, const AtvInput& in, float seconds, Bench& b, const std::function<void(Atv&)>& each = nullptr) {
     Atv::World w = b.world();
     for (int i = 0; i < (int)(seconds * 60.0f); i++) { a.step(in, 1.0f / 60.0f, w); if (each) each(a); }
+}
+
+
+// ── Streaming at the ATV's top speed (world/StreamOrder.h) ──
+// WorldStreamer's loop with made-up workers: each job takes its measured
+// time (2026-12-04, -O3 on 3 cores: a column's generate, then its light and
+// mesh). The ATV drives a long bend at top speed; counted: seconds its
+// column had no voxel data (it would stall) and seconds a column just
+// ahead had no mesh (driving over nothing). 'old' is the order before:
+// nearest first all round, loads one ring past the meshes
+struct StreamRun { float stall = 0, unseen = 0; };
+static StreamRun streamDrive(bool old, int workers, float loadMs, float meshMs, int meshR) {
+    const int N = 128;
+    std::vector<uint8_t> loaded(N * N, 0), meshed(N * N, 0), busy(N * N, 0);
+    auto in = [&](int x, int z) { return x >= 0 && z >= 0 && x < N && z < N; };
+    auto at = [&](int x, int z) { return (size_t)(z * N + x); };
+    struct Job { bool load; int cx, cz; float left; };
+    std::deque<Job> queue; std::vector<Job> running;
+    int inFlight = 0;
+    StreamRun r;
+    glm::vec2 pos(20.5f * 128, 20.5f * 128), vel(0.0f);
+    const float dt = 1.0f / 60.0f, settle = 8.0f, drive = 36.0f;
+    float heading = 0.7f;
+    for (float t = 0; t < settle + drive; t += dt) {
+        if (t >= settle) {
+            heading = 0.7f + 0.5f * std::sin((t - settle) / 5.0f);
+            vel = glm::vec2(std::cos(heading), std::sin(heading)) * Atv::TOP_SPEED;
+            pos += vel * dt;
+        }
+        const int pcx = (int)std::floor(pos.x / 128), pcz = (int)std::floor(pos.y / 128);
+        // the workers
+        for (Job& j : running) j.left -= dt * 1000.0f;
+        for (size_t i = 0; i < running.size();) {
+            if (running[i].left > 0) { i++; continue; }
+            const Job j = running[i];
+            (j.load ? loaded : meshed)[at(j.cx, j.cz)] = 1; busy[at(j.cx, j.cz)] = 0; inFlight--;
+            running.erase(running.begin() + (long)i);
+        }
+        while ((int)running.size() < workers && !queue.empty()) { running.push_back(queue.front()); queue.pop_front(); }
+        // the order
+        std::vector<stream::Want> want;
+        if (old) {
+            for (int cx = pcx - meshR - 1; cx <= pcx + meshR + 1; cx++)
+                for (int cz = pcz - meshR - 1; cz <= pcz + meshR + 1; cz++) {
+                    if (!in(cx, cz) || busy[at(cx, cz)]) continue;
+                    const int d = stream::ringDistance(cx, cz, pcx, pcz);
+                    if (!loaded[at(cx, cz)]) { want.push_back({ (float)(d * 2), stream::Kind::Load, cx, cz }); continue; }
+                    bool nb = true;
+                    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) nb = nb && (!in(cx + dx, cz + dz) || loaded[at(cx + dx, cz + dz)]);
+                    if (d <= meshR && !meshed[at(cx, cz)] && nb) want.push_back({ (float)((d + 1) * 2 + 1), stream::Kind::Mesh, cx, cz });
+                }
+            std::stable_sort(want.begin(), want.end(), [](const stream::Want& a, const stream::Want& b) { return a.priority < b.priority; });
+        } else {
+            stream::View v;
+            v.inWorld = in;
+            v.loaded = [&](int x, int z) { return loaded[at(x, z)] != 0; };
+            v.busy = [&](int x, int z) { return busy[at(x, z)] != 0; };
+            v.wantsMesh = [&](int x, int z) { return !meshed[at(x, z)]; };
+            v.neighboursLoaded = [&](int x, int z) {
+                for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (in(x + dx, z + dz) && !loaded[at(x + dx, z + dz)]) return false;
+                return true;
+            };
+            stream::Motion m; m.pos = pos; m.vel = vel;
+            want = stream::rank({ { glm::ivec2(pcx, pcz), meshR } }, m, v);
+        }
+        for (const stream::Want& w : want) {
+            if (inFlight >= workers * 2) break;
+            busy[at(w.cx, w.cz)] = 1; inFlight++;
+            const Job j{ w.kind == stream::Kind::Load, w.cx, w.cz, w.kind == stream::Kind::Load ? loadMs : meshMs };
+            if (j.load && !old) queue.push_front(j); else queue.push_back(j);
+        }
+        // what the rider meets
+        if (t < settle) continue;
+        if (!loaded[at(pcx, pcz)]) r.stall += dt;
+        bool seen = true;
+        for (float ahead : { 0.0f, 64.0f, 128.0f, 192.0f }) {
+            const glm::vec2 q = pos + glm::normalize(vel) * ahead;
+            const int qx = (int)std::floor(q.x / 128), qz = (int)std::floor(q.y / 128);
+            seen = seen && meshed[at(qx, qz)];
+        }
+        if (!seen) r.unseen += dt;
+    }
+    return r;
 }
 
 int main() {
@@ -333,6 +421,34 @@ int main() {
                 check(wrecked && !w.sim.atvOf(p.uuid) && p.riding == 0, "out of health: wrecked, gone, you're off it");
             }
         }
+    }
+
+    // ── The chunks keep up at top speed (world/StreamOrder.h) ──
+    std::printf("streaming at top speed\n");
+    {
+        struct Case { const char* name; int workers; float load, mesh; };
+        // (keeping up: the slice on 7 workers; falling behind: the island on 3, and on 7 at half the speed)
+        for (const Case& c : { Case{ "slice, 7 workers", 7, 7.0f, 132.0f }, Case{ "island, 3 workers", 3, 44.0f, 374.0f },
+                               Case{ "island, 7 slow", 7, 88.0f, 748.0f } }) {
+            const StreamRun o = streamDrive(true, c.workers, c.load, c.mesh, 6), n = streamDrive(false, c.workers, c.load, c.mesh, 6);
+            std::printf("  %-18s before: stalled %4.1f s, nothing ahead %4.1f s | now: stalled %4.1f s, nothing ahead %4.1f s (of 36)\n",
+                        c.name, o.stall, o.unseen, n.stall, n.unseen);
+            check(n.stall <= o.stall && n.stall < 0.5f, std::string("  ") + c.name + ": the voxel data stays ahead of the ATV (stalled " + f1(n.stall) + " s)");
+            check(n.unseen <= o.unseen * 0.35f + 0.05f, std::string("  ") + c.name + ": far less time with nothing drawn ahead (" + f1(o.unseen) + " s -> " + f1(n.unseen) + " s)");
+        }
+        if (std::getenv("STREAM_SWEEP"))
+            for (int R : { 3, 4, 6, 8 }) for (int W : { 3, 7 }) for (float k : { 1.0f, 2.0f }) {
+                const StreamRun o = streamDrive(true, W, 44.0f * k, 374.0f * k, R), n = streamDrive(false, W, 44.0f * k, 374.0f * k, R);
+                std::printf("    sweep R%d W%d x%.0f: before %.1f / %.1f  now %.1f / %.1f\n", R, W, k, o.stall, o.unseen, n.stall, n.unseen);
+            }
+        // standing still, the order is the plain ring distance, as before
+        stream::Motion still;
+        bool same = true;
+        for (int dx = -5; dx <= 5; dx++) for (int dz = -5; dz <= 5; dz++)
+            same = same && stream::distance(10 + dx, 10 + dz, 10, 10, still, 7) == (float)stream::ringDistance(10 + dx, 10 + dz, 10, 10);
+        stream::Motion east; east.vel = glm::vec2(Atv::TOP_SPEED, 0.0f);
+        check(same && stream::distance(14, 10, 10, 10, east, 7) < stream::distance(6, 10, 10, 10, east, 7),
+              "standing still: nearest first; driving east: east first");
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");

@@ -74,10 +74,15 @@ int paintOf(ivec2 t) { int i = t.y * uAtlasCols + t.x; return i >= 0 && i < 256 
 vec3 tileAverage(ivec2 t) { return textureLod(uTiles, vec3(0.5, 0.5, float(t.y * uAtlasCols + t.x)), 12.0).rgb; }
 // painted: the top's material on the flat, the under's as it steepens (a
 // grass slope shows its earth), rock on the steepest
+// the grass past its cards (Settings > Grass far off: Grass): from where they
+// start thinning out to where they end, the ground takes on the grass's colour
+// as seen from afar, so it meets the far land's (far.frag) the same. x < 0: off
+uniform vec2 uGrassFar;
 vec3 paintedMaterial(int s, vec3 wp, vec3 n) {
     ivec4 t = uSlots[s];
     float flatness = smoothstep(0.45, 0.8, n.y);
     vec3 top = paintColor(paintOf(t.xy), wp, tileAverage(t.xy));
+    if (uGrassFar.x >= 0.0 && paintOf(t.xy) == 1) top = mix(top, paintGrassFar(wp), smoothstep(uGrassFar.x, uGrassFar.y, length(wp.xz - uCamPos.xz)));
     vec3 under = paintColor(paintOf(t.zw), wp, tileAverage(t.zw));
     vec3 c = mix(under, top, flatness);
     if (n.y < 0.35) c = mix(c, paintColor(4, wp, c), smoothstep(0.35, 0.1, n.y) * 0.6);
