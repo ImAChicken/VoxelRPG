@@ -41,6 +41,7 @@ struct DungeonKind {
     WorldType   type = WorldType::Dungeon;
     float minutes = 60.0f, afterBoss = 5.0f, closeWarn = 30.0f;
     bool plan = true;     // a trip world: its sites and trails planned in the land (ValleyGenerator::plan); false: placed at runtime
+    uint64_t seed = 0;    // a fixed seed (the Vertical Slice: the same map every time); 0: a new one each time
 };
 
 class DungeonKinds {
@@ -61,6 +62,7 @@ public:
                     k.afterBoss = (float)(*d)["after_boss"].value_or(5.0);
                     k.closeWarn = (float)(*d)["close_warn"].value_or(30.0);
                     k.plan = (*d)["plan"].value_or(true);
+                    k.seed = (uint64_t)(*d)["seed"].value_or((int64_t)0);
                     if (!k.id.empty()) out.push_back(k);
                 }
         } catch (const toml::parse_error& e) {
@@ -161,6 +163,7 @@ public:
     Instance* create(const std::string& kind, uint64_t seed, std::string* why = nullptr) {
         const DungeonKind* k = gDungeonKinds.find(kind);
         if (!k) { if (why) *why = "no dungeon '" + kind + "'"; return nullptr; }
+        if (k->seed) seed = k->seed;    // (a fixed map: portals.toml seed)
         Instance i;
         char hex[16]; std::snprintf(hex, sizeof(hex), "%06llx", (unsigned long long)(seed & 0xffffff));
         i.id = kind + "-" + hex;

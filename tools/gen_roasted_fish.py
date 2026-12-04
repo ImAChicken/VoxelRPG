@@ -70,7 +70,11 @@ def main():
         b = re.sub(r'^roasts_to = .*\n', "", b, flags=re.M)
         b = re.sub(r'^value = .*\n', "", b, flags=re.M)
         price = PRICE.get(rarity[fish], PRICE["common"])
-        b = re.sub(r'(^display = .*\n)', r'\1roasts_to = "roasted_%s"\nvalue = %d\n' % (fish, price), b, count=1, flags=re.M)
+        # (in the order items.toml keeps: display, description, roasts_to, cook_as, value)
+        at = r'(^description = .*\n)' if re.search(r'^description = ', b, re.M) else r'(^display = .*\n)'
+        b = re.sub(at, r'\1roasts_to = "roasted_%s"\n' % fish, b, count=1, flags=re.M)
+        at = r'(^cook_as = .*\n)' if re.search(r'^cook_as = ', b, re.M) else r'(^roasts_to = .*\n)'
+        b = re.sub(at, r'\1value = %d\n' % price, b, count=1, flags=re.M)
         blocks[i] = b
         last_fish = i
         hp, st, rg, dur = MEAL.get(rarity[fish], MEAL["common"])
@@ -80,6 +84,7 @@ def main():
             f"id = {fid + 100}\n"
             f'name = "roasted_{fish}"\n'
             f'display = "Roasted {display}"\n'
+            'description = "Roasted on a fire: a meal on the go."\n'
             "max_stack = 16\n"
             f"value = {round(price * 1.5)}\n"
             f"food = {{ health = {hp}, stamina = {st}, regen = {rg}, duration = {dur} }}\n"

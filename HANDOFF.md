@@ -36,6 +36,11 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-04): the Vertical Slice world** done (CHANGELOG "The Vertical Slice world"): world type `slice`
+  (worldgen/SliceChart.h + SliceGenerator.h), a trip from the starter island's gate (portals.toml `vertical_slice`,
+  seed 7), per-lake fish (fish.toml `lakes`). Open (Eddie to decide): what each landmark becomes (stone pillars for
+  now); the Hollow's own look (fog, dark water: the shader agent's, behind a setting); rivers; mobs (roaming is off
+  for this type); a ring road's travel isn't counted in the road distances that number the lakes.
 - **Claude (2026-12-04): items, menus and hands** done (CHANGELOG "Items, menus and hands"). Open: the inventory
   screen's own grid still shows its old info line beside the new card (fine, or trim it); a tooltip for controller
   users who don't hover (the card follows the pad's pointer); the empty charm / ring slots and placeholder stations are

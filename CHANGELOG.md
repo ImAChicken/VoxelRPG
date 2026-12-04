@@ -5,6 +5,40 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The Vertical Slice world (2026-12-04, Claude; Eddie: "a test map to lay all our features out", built step by step
+  from the browser mock-up: "slicing our world with vernoli noise", "a starter lake near one corner, a big lake in the
+  opposite corner, and 3 other lakes", "roads between lakes ... wide as 3 atvs", "plains, then collapse towards our
+  maple forest", "draw roads around the lakes", "fill everything on the border with mountain tiles, then a ring of
+  maple", "lakes cannot be placed along the maple ring", "mystery lake ... one road to this lake, ring around it", "a
+  portal in a plains tile", landmarks "by road, not by air", "a fishing shack", "a bonfire ... so they see it when they
+  approach", "no cooking pot", "the hollow", "accessible from the starter island by portal", "no mob spawns yet").
+  - **A new world type, Vertical Slice** (New World > Slice; `newworld <name> <seed> slice`; saved as `slice`), the
+    large island's size (128 chunks). Planned by worldgen/SliceChart.h (a G x G chart, 32 voxels a sample: Voronoi
+    sections; the mountain border and its maple ring placed first and never overwritten; six lakes; roads by A* with
+    the valley's steepness cost, 36 voxels wide; a ring road round every lake; plains along roads and shores
+    collapsing to maple; the Hollow round the mystery lake; the start, the portal, the fishing shack, five
+    landmarks, a bonfire by each lake; lakes 1-3 and landmarks numbered by road distance). Built into columns by
+    worldgen/SliceGenerator.h: rolling ground (±8 on the plains to ±16 in the maple), mountains rising to a wall,
+    each lake its own level with a bed 12-16 deep and flush banks, roads levelled across and eased along, pads under
+    every place. The places are built as you come near (GameSession::tickSlice, sky.dat `slice`): bonfires, the fish
+    market as the fishing shack, stone pillars as placeholder landmarks. No cooking pot; no roaming spawns.
+  - **New biomes** Maple forest and Hollow (island::MapleForest / Hollow, appended: no renumbering): maples, snags and
+    birches, leaf litter, ferns and mushrooms in decorations.toml (`maple_forest`, `hollow`).
+  - **From the starter island:** portals.toml `vertical_slice` (type slice, `seed = 7`: the same map every time, 4 h);
+    `seed` is a new portals.toml field (world/Realm.h). Its gate home stands on a levelled pad in the plains by the
+    starter lake (SliceGenerator::gateSite).
+  - **New World preview:** the slice's chart from above with its places marked (MainMenuScreen drawSlicePreview).
+  - **Each lake its own fish** (fish.toml `lakes`, game/Fishing.h Spot::lake from SliceGenerator::lakeKeyAt): in a
+    lake with its own table only fish listing it bite (junk and chests still can). Twelve new fish, each with a
+    roasted meal and an icon (tools/gen_roasted_fish.py now writes the roasted ones' description; tools/
+    gen_item_icons.py): pumpkinseed (starter), largemouth bass (lake 1), bullhead and bowfin (lake 2), whitefish and
+    lake trout (lake 3), walleye, muskellunge, sturgeon and Old Muskie (big), pale gar and the Lantern-Eye (mystery).
+    The mystery lake's bottom holds far more chests. The journal counts a fish once however many lakes list it.
+  - **tools/vertical_slice_map.html:** the browser map builder (the same rules, its own numbers): try a rule there
+    first. valley_test checks the slice (its rules on eight seeds; roads drivable and level, the starter lake holding
+    its water, the start dry, the portal's pad level, the trip in portals.toml; `SLICE_MAP="seed file.ppm [step]"`
+    draws its land); fishing_test checks each lake's table.
+
 - Items, menus and hands (2026-12-04, Claude; Eddie: "flesh out our items a bit and maybe do something with our menus",
   "swords should be usable out of combat as normal. Anything else in the right hand should be interacted with using
   right click or right trigger ... With nothing in the left hand, left click or trigger can simply work as an interact

@@ -20,6 +20,7 @@
 #   minutes     how long an instance stays open
 #   after_boss  minutes left once its boss is beaten
 #   close_warn  s of warning before a closed instance moves everyone out
+#   seed        a fixed seed: the same map every time (left out: a new one each time)
 
 # A destination (not a dungeon: type is another world type) has no
 # portal room or boss: you come out of a gate by its spawn (its world
@@ -30,6 +31,17 @@ name = "River Valley"
 type = "valley"
 minutes = 120         # Eddie, 2026-12-01: "give it 2 hours"; no boss closes it
 plan = true           # its camps, bonfires and trails planned in the land (false: placed as you come near)
+close_warn = 30
+
+# The Vertical Slice: the test map, every feature laid out on it (Eddie,
+# 2026-12-04). Always the same map (seed); you come out of its portal by the
+# starter lake, and it takes you home.
+[[dungeon]]
+id = "vertical_slice"
+name = "Vertical Slice"
+type = "slice"
+seed = 7
+minutes = 240
 close_warn = 30
 
 [[dungeon]]

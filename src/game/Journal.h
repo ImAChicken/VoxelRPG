@@ -6,6 +6,7 @@
 #include <map>
 #include <ostream>
 #include <sstream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -59,8 +60,10 @@ struct Journal {
     // or everything)
     std::pair<int, int> progress(const fishing::Table& t, bool fishOnly) const {
         int got = 0, all = 0;
+        std::set<std::string> seen;            // (a fish can be on the table more than once: a Vertical Slice lake's own entry)
         for (const fishing::Catch& c : t.all) {
             if (fishOnly && (c.junk || c.chest)) continue;
+            if (!seen.insert(keyOf(c)).second) continue;
             all++;
             if (has(c)) got++;
         }

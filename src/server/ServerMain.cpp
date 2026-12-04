@@ -182,9 +182,9 @@ int main(int argc, char** argv) {
         // with only the server can start from nothing
         WorldType type = cfg.newWorld == "island" ? WorldType::Island : cfg.newWorld == "classic" ? WorldType::Classic :
                          cfg.newWorld == "dungeon" ? WorldType::Dungeon : cfg.newWorld == "sky" ? WorldType::Sky : cfg.newWorld == "starter" ? WorldType::Starter :
-                         cfg.newWorld == "valley" ? WorldType::Valley : WorldType::Flat;
+                         cfg.newWorld == "valley" ? WorldType::Valley : cfg.newWorld == "slice" ? WorldType::Slice : WorldType::Flat;
         if (cfg.newWorld != "flat" && cfg.newWorld != "classic" && cfg.newWorld != "island" && cfg.newWorld != "dungeon" && cfg.newWorld != "sky" &&
-            cfg.newWorld != "starter" && cfg.newWorld != "valley") {
+            cfg.newWorld != "starter" && cfg.newWorld != "valley" && cfg.newWorld != "slice") {
             std::cerr << "No world '" << cfg.world << "' in " << WorldSaveManager::rootFor(cfg.dev)
                       << "/ (copy one in, make one in the game, or set new_world in server.toml)\n";
             return 1;

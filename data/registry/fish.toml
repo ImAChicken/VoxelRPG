@@ -25,6 +25,11 @@
 #   tags       only at a tagged spot: a block with this fish_tag
 #              (blocks.toml) within a few voxels of the bobber. Where a
 #              spot is tagged, the entries with its tag take over
+#   lakes      only in these lakes of the Vertical Slice (starter, lake1,
+#              lake2, lake3, big, mystery; worldgen/SliceChart.h). A lake
+#              there has its own table: only fish listing it bite in it
+#              (junk and chests without `lakes` still come up anywhere).
+#              Lakes 1-3 are numbered by road from the starter lake
 #
 # [[chest]] entries lie on the bottom instead: hooked, the reel window
 # shows it where it lies; reel with the arc on it to drag it in (it
@@ -308,6 +313,293 @@ arc = 44
 fill = 0.14
 drain = 0.22
 pull = 0.35
+
+# ── The Vertical Slice's lakes (Eddie, 2026-12-04) ────────
+# Each lake its own table: a few of the usual lake fish and a couple of its
+# own, harder the further by road from the starter lake. Lakes 1-3 by road
+# distance; the mystery lake is the Hollow's (dark water, mostly night, and
+# chests on the bottom).
+
+# the starter lake: small and easy, the first lake you fish
+[[fish]]
+item = "bluegill"
+lakes = ["starter", "lake1"]
+water = ["lake"]
+weight = 30
+rarity = "common"
+size = [4, 9]
+speed = 0.38
+dart = 0.10
+arc = 70
+fill = 0.26
+drain = 0.14
+
+[[fish]]
+item = "perch"
+lakes = ["starter", "lake3", "big"]
+water = ["lake"]
+weight = 22
+rarity = "common"
+size = [6, 13]
+
+[[fish]]
+item = "pumpkinseed"
+family = "sunfish"
+lakes = ["starter"]
+water = ["lake"]
+weight = 14
+rarity = "uncommon"
+size = [4, 8]
+speed = 0.45
+dart = 0.20
+arc = 66
+fill = 0.24
+
+# lake 1: shallow, weedy and warm
+[[fish]]
+item = "carp"
+lakes = ["lake1", "lake2"]
+water = ["lake"]
+weight = 16
+rarity = "uncommon"
+size = [14, 32]
+speed = 0.42
+dart = 0.10
+pause = 0.25
+fill = 0.16
+pull = 0.35
+
+[[fish]]
+item = "largemouth_bass"
+family = "bass"
+lakes = ["lake1"]
+water = ["lake"]
+weight = 12
+rarity = "uncommon"
+size = [10, 22]
+speed = 0.62
+dart = 0.40
+arc = 56
+pull = 0.25
+
+[[fish]]
+item = "pike"
+lakes = ["lake1", "big"]
+water = ["lake"]
+weight = 6
+rarity = "rare"
+size = [18, 40]
+speed = 0.85
+dart = 0.65
+arc = 50
+
+# lake 2: muddy, best at night
+[[fish]]
+item = "bullhead"
+family = "catfish"
+lakes = ["lake2"]
+water = ["lake"]
+weight = 22
+rarity = "common"
+size = [6, 14]
+speed = 0.40
+dart = 0.15
+pause = 0.25
+
+[[fish]]
+item = "catfish"
+lakes = ["lake2"]
+water = ["lake"]
+time = "night"
+weight = 16
+rarity = "uncommon"
+size = [16, 40]
+speed = 0.50
+dart = 0.20
+fill = 0.16
+pull = 0.45
+
+[[fish]]
+item = "bowfin"
+family = "bowfin"
+lakes = ["lake2"]
+water = ["lake"]
+weight = 6
+rarity = "rare"
+size = [16, 30]
+speed = 0.80
+dart = 0.55
+arc = 48
+fill = 0.15
+pull = 0.45
+
+# lake 3: cold and clear, the furthest by road
+[[fish]]
+item = "whitefish"
+family = "whitefish"
+lakes = ["lake3"]
+water = ["lake"]
+weight = 22
+rarity = "common"
+size = [10, 20]
+
+[[fish]]
+item = "brook_trout"
+lakes = ["lake3"]
+water = ["lake"]
+weight = 12
+rarity = "uncommon"
+size = [7, 16]
+speed = 0.70
+dart = 0.45
+
+[[fish]]
+item = "lake_trout"
+family = "trout"
+lakes = ["lake3"]
+water = ["lake"]
+weight = 6
+rarity = "rare"
+size = [18, 36]
+speed = 0.75
+dart = 0.45
+arc = 50
+fill = 0.15
+pull = 0.35
+
+# the big lake: deep, the best mix
+[[fish]]
+item = "walleye"
+family = "perch"
+lakes = ["big"]
+water = ["lake"]
+weight = 22
+rarity = "common"
+size = [12, 26]
+speed = 0.55
+dart = 0.30
+
+[[fish]]
+item = "muskellunge"
+family = "pike"
+lakes = ["big"]
+water = ["lake"]
+weight = 5
+rarity = "rare"
+size = [28, 50]
+speed = 0.90
+dart = 0.60
+arc = 46
+fill = 0.14
+pull = 0.45
+
+[[fish]]
+item = "sturgeon"
+family = "sturgeon"
+lakes = ["big"]
+water = ["lake"]
+weight = 3
+rarity = "rare"
+size = [36, 72]
+speed = 0.45
+dart = 0.15
+pause = 0.20
+fill = 0.11
+pull = 0.65
+
+[[fish]]
+item = "old_muskie"
+name = "Old Muskie"
+family = "pike"
+lakes = ["big"]
+water = ["lake"]
+weight = 1.5
+rarity = "legendary"
+size = [50, 64]
+speed = 1.00
+dart = 0.70
+pause = 0.08
+arc = 42
+fill = 0.12
+drain = 0.22
+pull = 0.55
+
+# the mystery lake: the Hollow's dark water, mostly at night
+[[fish]]
+item = "pale_gar"
+family = "gar"
+lakes = ["mystery"]
+water = ["lake"]
+weight = 14
+rarity = "uncommon"
+size = [18, 36]
+speed = 0.70
+dart = 0.35
+arc = 52
+
+[[fish]]
+item = "eel"
+lakes = ["mystery"]
+water = ["lake"]
+time = "night"
+weight = 20
+rarity = "rare"
+size = [20, 44]
+speed = 0.70
+dart = 0.40
+fill = 0.14
+pull = 0.55
+
+[[fish]]
+item = "moonfish"
+lakes = ["mystery"]
+water = ["lake"]
+time = "night"
+weight = 4
+rarity = "legendary"
+size = [10, 20]
+speed = 0.75
+dart = 0.50
+pause = 0.35
+arc = 48
+fill = 0.16
+
+[[fish]]
+item = "lantern_eye"
+name = "Lantern-Eye"
+family = "lanternfish"
+lakes = ["mystery"]
+water = ["lake"]
+time = "night"
+weight = 2
+rarity = "legendary"
+size = [8, 16]
+speed = 0.95
+dart = 0.70
+pause = 0.20
+arc = 42
+fill = 0.14
+drain = 0.22
+pull = 0.30
+
+# (the mystery lake's chests: far more on its bottom than anywhere else)
+[[chest]]
+name = "Sunken Chest"
+loot = "sunken_chest"
+lakes = ["mystery"]
+water = ["lake"]
+weight = 14
+rarity = "uncommon"
+fill = 0.20
+
+[[chest]]
+name = "Old Strongbox"
+loot = "sunken_strongbox"
+lakes = ["mystery"]
+water = ["lake"]
+weight = 6
+rarity = "rare"
+fill = 0.13
 
 # ── Anywhere ──────────────────────────────────────────────
 [[junk]]

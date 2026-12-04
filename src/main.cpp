@@ -652,6 +652,7 @@ int main() {
         }
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) return "pool";
         if (auto* vg = dynamic_cast<const ValleyGenerator*>(here->gen.get())) return vg->waterKindAt(at.x, at.z);   // the high lake, else the river
+        if (dynamic_cast<const SliceGenerator*>(here->gen.get())) return "lake";                                  // (all lakes: which one is Spot::lake)
         const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
         std::string byBiome;
         {
@@ -684,6 +685,7 @@ int main() {
         s.water = fishWaterKind(at);
         const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
         s.tier = here->gen->climbTier(c.x, c.z);
+        if (auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get())) s.lake = sg->lakeKeyAt(at.x, at.z);   // (the Vertical Slice: each lake its own fish)
         const uint8_t eco = here->gen->column(c.x, c.z).eco;
         if (eco != decor::ECO_NONE) {
             const auto& bi = island::biomeInfo(eco);
@@ -3262,11 +3264,12 @@ int main() {
                 enterWorld(true, name, 1, GameMode::Dev, WorldType::Flat, 32, -1, TerrainStyle::NoErosion, WorldGenParams(), fo, false);
             }
             changeMode(GameMode::Dev);
-        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley]: a new world (survival): classic, an island, the starter island, a valley
+        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley|slice]: a new world (survival): classic, an island, the starter island, a valley, the vertical slice
             std::string name, kind; uint64_t seed = 1; ls >> name >> seed >> kind;
             if (kind == "island") enterWorld(true, name, seed, GameMode::Survival, WorldType::Island, worldSizeFor(WorldType::Island, 0));
             else if (kind == "starter") enterWorld(true, name, seed, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
             else if (kind == "valley") enterWorld(true, name, seed, GameMode::Survival, WorldType::Valley, worldSizeFor(WorldType::Valley, 0));
+            else if (kind == "slice") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice, worldSizeFor(WorldType::Slice, 0));
             else enterWorld(true, name, seed, GameMode::Survival, WorldType::Classic, 32);
         } else if (w == "newvalley") {             // newvalley <name> <seed>: a new Headwater Valley world (survival)
             std::string name; uint64_t seed = 1; ls >> name >> seed;

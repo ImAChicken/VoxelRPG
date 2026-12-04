@@ -56,6 +56,7 @@ struct Spot {
     std::vector<std::string> tags;
     bool night = false;
     int tier = 0;                     // how far up a climb (the River Valley: 1..4; 0 elsewhere)
+    std::string lake;                 // which lake (the Vertical Slice: starter, big, mystery, lake1..3; "" elsewhere)
     bool tagged(const std::string& t) const { for (const std::string& x : tags) if (x == t) return true; return false; }
 };
 // A biome's name as a key: "Forest lake" -> "forest_lake"
@@ -73,6 +74,8 @@ struct Catch {
     std::vector<std::string> biomes;  // empty: any; else a biome's key or group (fishing::biomeKey)
     std::vector<std::string> tags;    // a tagged spot's (blocks.toml fish_tag): only there, and there it takes over
     std::vector<int> tiers;           // empty: anywhere; else only this high up a climb (Spot::tier)
+    std::vector<std::string> lakes;   // empty: anywhere; else only in these lakes (Spot::lake). In a lake that has
+                                      // its own table, only fish listing it bite there (junk and chests still can)
     std::string time = "any";         // day, night, any
     float weight = 1.0f;
     std::string rarity = "common";
@@ -90,6 +93,8 @@ struct Catch {
             if (!any) return false;
         }
         if (!tiers.empty() && std::find(tiers.begin(), tiers.end(), s.tier) == tiers.end()) return false;
+        if (!lakes.empty() && std::find(lakes.begin(), lakes.end(), s.lake) == lakes.end()) return false;
+        if (lakes.empty() && !s.lake.empty() && !junk && !chest) return false;   // (a lake with its own fish: only those)
         if (!biomes.empty()) {
             bool any = false;
             for (const std::string& b : biomes) any = any || b == s.biome || b == s.group;
@@ -139,6 +144,7 @@ public:
                     if (auto* b = (*t)["biomes"].as_array()) for (auto& x : *b) c.biomes.push_back(x.value_or(std::string()));
                     if (auto* g = (*t)["tags"].as_array()) for (auto& x : *g) c.tags.push_back(x.value_or(std::string()));
                     if (auto* g = (*t)["tiers"].as_array()) for (auto& x : *g) c.tiers.push_back((int)x.value_or(0));
+                    if (auto* g = (*t)["lakes"].as_array()) for (auto& x : *g) c.lakes.push_back(x.value_or(std::string()));
                     if (auto* w = (*t)["water"].as_array())
                         for (auto& x : *w) c.water.push_back(x.value_or(std::string()));
                     if (c.water.empty()) c.water.push_back("any");

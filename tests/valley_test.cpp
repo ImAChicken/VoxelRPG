@@ -43,6 +43,34 @@ static int styleOf(uint64_t seed) {
 
 int main() {
     if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
+    // SLICE_MAP="seed file.ppm [step]": the Vertical Slice from above (every step-th column,
+    // 16 by default): shaded relief, water blue, roads tan (for looking at the land)
+    if (const char* mp = std::getenv("SLICE_MAP")) {
+        unsigned seed = 0, step = 16; char path[512] = { 0 };
+        std::sscanf(mp, "%u %511s %u", &seed, path, &step);
+        SliceGenerator gen(seed ? seed : slice::DEFAULT_SEED);
+        const int N = slice::WORLD / (int)step;
+        std::vector<int> h((size_t)N * N); std::vector<TerrainColumn> cs((size_t)N * N);
+        for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) { cs[(size_t)(z * N + x)] = gen.column(x * (int)step, z * (int)step); h[(size_t)(z * N + x)] = cs[(size_t)(z * N + x)].ground; }
+        FILE* f = std::fopen(path, "wb");
+        std::fprintf(f, "P6 %d %d 255\n", N, N);
+        for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
+            const TerrainColumn& c = cs[(size_t)(z * N + x)];
+            const float sh = std::clamp(1.0f + (h[(size_t)(std::max(0, z - 1) * N + std::max(0, x - 1))] - h[(size_t)(z * N + x)]) * 0.05f, 0.5f, 1.4f);
+            float r = 120, gg = 160, b = 80;
+            if (c.waterLevel > c.ground) { r = 50; gg = 110; b = 190; }
+            else if (c.top == BLOCK_GRAVEL || c.top == BLOCK_DIRT) { r = 200; gg = 180; b = 140; }
+            else if (c.top == BLOCK_SAND) { r = 214; gg = 196; b = 140; }
+            else if (c.eco == island::MapleForest) { r = 176; gg = 80; b = 50; }
+            else if (c.eco == island::Hollow) { r = 140; gg = 110; b = 180; }
+            else if (c.top == BLOCK_STONE || c.eco == island::MidMountain) { r = 140; gg = 136; b = 130; }
+            const unsigned char px[3] = { (unsigned char)std::min(255.0f, r * sh), (unsigned char)std::min(255.0f, gg * sh), (unsigned char)std::min(255.0f, b * sh) };
+            std::fwrite(px, 1, 3, f);
+        }
+        std::fclose(f);
+        std::printf("wrote %s\n", path);
+        return 0;
+    }
     // VALLEY_MAP="seed file.ppm": the whole valley from above, every other column:
     // shaded relief (light from the north-west), water blue, for looking at the land
     if (const char* mp = std::getenv("VALLEY_MAP")) {
@@ -770,6 +798,104 @@ int main() {
             if (a != b) { badJoin++; std::printf("    seed %u: a stream ends at %d into water at %d\n", seed, a, b); }
         }
         check(badJoin == 0, "  seed " + std::to_string(seed) + ": every stream meets its water at that water's level (" + std::to_string(badJoin) + " of " + std::to_string(C.tribs.size()) + " off)");
+    }
+
+    // ── The Vertical Slice (worldgen/SliceChart.h, SliceGenerator.h; 2026-12-04) ──
+    // Its rules on several seeds; then on its fixed seed, the land: the roads
+    // drivable and level across, the lakes holding their water, the start dry,
+    // the portal's pad level, and the trip there from portals.toml
+    std::printf("the vertical slice\n");
+    for (uint32_t seed : { 1u, 2u, 3u, 4u, 5u, 7u, 11u, 23u }) {
+        slice::Params P; P.seed = seed;
+        const auto t0 = std::chrono::steady_clock::now();
+        const slice::Chart C = slice::build(P);
+        const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        const std::string sd = "  seed " + std::to_string(seed) + ": ";
+        check(C.lakes.size() == 6, sd + "six lakes (" + std::to_string(C.lakes.size()) + ")");
+        bool off = true;
+        for (const slice::Lake& L : C.lakes)
+            for (int c : L.cells) {
+                off = off && !C.fixed[(size_t)c];
+                for (int o : C.nb[(size_t)c]) off = off && !C.fixed[(size_t)o];
+            }
+        check(off, sd + "no lake in or touching the mountains or the maple ring");
+        int mystRoads = 0, broken = 0;
+        for (const slice::Road& r : C.roads) {
+            if (!r.ring && !r.spur && (r.a == slice::Chart::MYST || r.b == slice::Chart::MYST)) mystRoads++;
+            if (!r.ring && r.pts.empty()) broken++;
+        }
+        check(mystRoads == 1 && broken == 0, sd + "every road found its way; one road to the mystery lake (" + std::to_string(mystRoads) + ")");
+        int roadOnRock = 0;
+        for (int k = 0; k < slice::G * slice::G; k++) if (C.road[(size_t)k] && C.kindAt(k) == slice::MOUNTAIN) roadOnRock++;
+        check(roadOnRock == 0, sd + "no road on the mountains");
+        check(C.landmarks.size() == 5 && C.fires.size() == C.lakes.size() && C.portal >= 0 && C.shack >= 0 && C.start >= 0,
+              sd + "five landmarks, a bonfire a lake, the portal, the shack and the start (" + std::to_string(C.landmarks.size()) + ", " + std::to_string(C.fires.size()) + ")");
+        check(C.shack < 0 || C.portal < 0 || C.cellOf[(size_t)C.shack] != C.cellOf[(size_t)C.portal], sd + "the shack isn't in the portal's section");
+        bool inOrder = true;
+        for (int i = 1; i <= 3; i++)
+            for (const slice::Lake& a : C.lakes) for (const slice::Lake& b : C.lakes)
+                if (a.key == "lake" + std::to_string(i) && b.key == "lake" + std::to_string(i + 1)) inOrder = inOrder && a.roadDist <= b.roadDist;
+        check(inOrder, sd + "lakes 1-3 numbered by road from the starter lake");
+        check(ms < 1500.0f, sd + "planned in " + std::to_string((int)ms) + " ms");
+    }
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        SliceGenerator g(slice::DEFAULT_SEED);
+        const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("  the generator made in %.0f ms\n", ms);
+        const slice::Chart& C = g.map();
+        // the roads: along each, no step a car would notice; across, level
+        int steep = 0, tilt = 0, samples = 0;
+        for (const slice::Road& r : C.roads) {
+            for (size_t q = 1; q + 1 < r.pts.size(); q++) {
+                const glm::vec2 a = slice::Chart::world(r.pts[q]), b = slice::Chart::world(r.pts[q + 1]);
+                glm::vec2 d = b - a; if (glm::length(d) < 1) continue; d = glm::normalize(d);
+                const glm::vec2 side(-d.y, d.x);
+                float y0 = 0; const float rd = g.roadAt(a.x, a.y, y0);
+                if (rd > 6.0f) continue;                       // (the smoothed road runs a little off the chart's points)
+                const int h0 = g.getSurfaceY((int)a.x, (int)a.y), h1 = g.getSurfaceY((int)(a.x + d.x * 4), (int)(a.y + d.y * 4));
+                if (std::abs(h1 - h0) > 2) steep++;
+                const int l = g.getSurfaceY((int)(a.x + side.x * 10), (int)(a.y + side.y * 10)), rr = g.getSurfaceY((int)(a.x - side.x * 10), (int)(a.y - side.y * 10));
+                if (std::abs(l - rr) > 2) tilt++;
+                samples++;
+            }
+        }
+        check(samples > 500 && steep * 100 <= samples && tilt * 50 <= samples, "  the roads: drivable along (" + std::to_string(steep) + " steep of " + std::to_string(samples) +
+              ") and level across (" + std::to_string(tilt) + " tilted)");
+        // the starter lake: water where it should be, never beside lower dry ground
+        const slice::Lake& L = C.lakes[0];
+        const int cx = (int)((L.cx + 0.5f) * slice::SAMPLE), cz = (int)((L.cy + 0.5f) * slice::SAMPLE);
+        int wet = 0, walls = 0;
+        for (int z = cz - 400; z <= cz + 400; z += 2)
+            for (int x = cx - 400; x <= cx + 400; x += 2) {
+                const TerrainColumn c = g.column(x, z);
+                if (c.waterLevel <= c.ground) continue;
+                wet++;
+                for (glm::ivec2 o : { glm::ivec2(2, 0), glm::ivec2(-2, 0), glm::ivec2(0, 2), glm::ivec2(0, -2) }) {
+                    const TerrainColumn n = g.column(x + o.x, z + o.y);
+                    if (n.waterLevel <= n.ground && n.ground < c.waterLevel) { walls++; break; }
+                }
+            }
+        check(wet > 2000 && walls == 0, "  the starter lake holds its water (" + std::to_string(wet) + " wet, " + std::to_string(walls) + " beside lower dry ground)");
+        check(g.lakeKeyAt((float)cx, (float)cz) == "starter", "  fishing knows the starter lake (" + g.lakeKeyAt((float)cx, (float)cz) + ")");
+        const glm::ivec3 sp = g.spawnPoint(SliceGenerator::SIZE_CHUNKS, SliceGenerator::SIZE_CHUNKS);
+        const TerrainColumn sc = g.column(sp.x, sp.z);
+        check(sc.waterLevel <= sc.ground, "  you start on dry ground by the starter lake");
+        glm::ivec3 gate; int axis = 0;
+        bool level = g.gateSite(gate, axis);
+        int lo = 1 << 20, hi = -(1 << 20);
+        for (int dz = -7; dz <= 7; dz++) for (int dx = -7; dx <= 7; dx++) {
+            const TerrainColumn c = g.column(gate.x + dx, gate.z + dz);
+            level = level && c.waterLevel <= c.ground;
+            lo = std::min(lo, c.ground); hi = std::max(hi, c.ground);
+        }
+        check(level && hi - lo <= 1 && gate.y == hi, "  the portal stands on a level, dry pad (" + std::to_string(hi - lo) + " voxels from low to high)");
+        check(g.placeSites().size() == C.fires.size() + 1 + C.landmarks.size(), "  a place for every bonfire, the shack and each landmark");
+        realm::DungeonKinds kinds;
+        kinds.load();
+        const realm::DungeonKind* k = kinds.find("vertical_slice");
+        check(k && k->type == WorldType::Slice && k->seed == slice::DEFAULT_SEED, "  portals.toml: the Vertical Slice, a trip on its fixed seed");
+        check(worldSizeFor(WorldType::Slice, 0) == 128 && worldTypeFromKey("slice") == WorldType::Slice, "  the large island's size, saved as 'slice'");
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");

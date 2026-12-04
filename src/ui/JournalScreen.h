@@ -4,6 +4,7 @@
 #include "../game/ItemRegistry.h"
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -35,8 +36,9 @@ public:
         auto bw = [&](const std::string& s) { return (float)ui.textWidth(s, 2) + 40.0f; };
 
         std::vector<const fishing::Catch*> rows;
+        std::set<std::string> listed;          // (each catch once: a Vertical Slice lake lists some fish again)
         for (const fishing::Catch& c : fishing::gFish.all)
-            if ((c.junk || c.chest) == (tab == 1)) rows.push_back(&c);
+            if ((c.junk || c.chest) == (tab == 1) && listed.insert(journal::keyOf(c)).second) rows.push_back(&c);
         const int pages = std::max(1, ((int)rows.size() + ROWS - 1) / ROWS);
         page = std::clamp(page, 0, pages - 1);
 

@@ -1,0 +1,394 @@
+<title>Vertical Slice Map</title>
+<!-- The Vertical Slice's rules in the browser (Eddie and Claude, 2026-12-04): try a rule change here, then port it to
+     src/worldgen/SliceChart.h. Same rules as the game, not the same numbers (its own noise and random). Open the file in a browser. -->
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design tool for a world generator
+   IDEA a surveyor's atlas plate of one generated world
+   PICTURE the map itself, square and large, live as the controls move
+   COLOUR deep sea ground, white ink, sky blue water, pink for roads and the start
+   TYPE Hanken Grotesk light display + Hanken Grotesk text
+   LAYOUT laptop: map left, controls and readings right; phone: title, map, controls */
+:root{color-scheme:dark;--bg:#0a2540;--panel:#0f2f50;--line:#24507a;--ink:#f4f8fc;--dim:#a9c3dc;--sky:#8fd3ff;--pink:#ff5c8a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1320px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px}
+.sub{color:var(--dim);margin:0 0 22px;max-width:70ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+.mapbox{position:relative;aspect-ratio:1/1;background:#06182b;border:1px solid var(--line)}
+.mapbox canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.read{position:absolute;left:10px;bottom:10px;background:rgba(6,24,43,.86);padding:6px 10px;font-size:13px;color:var(--ink);pointer-events:none;border:1px solid var(--line)}
+.busy{position:absolute;right:10px;top:10px;font-size:13px;color:var(--sky)}
+.side{display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);padding:16px}
+.card h2{font-size:17px;font-weight:600;margin:0 0 10px}
+label{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14px;color:var(--dim);margin-bottom:12px;align-items:center}
+label span.v{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{grid-column:1/3;width:100%;accent-color:var(--pink);height:28px}
+select,input[type=number]{font:16px "Hanken Grotesk",sans-serif;background:#06182b;color:var(--ink);border:1px solid var(--line);padding:6px 8px;width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 120px}
+button{font:600 15px "Hanken Grotesk",sans-serif;background:var(--pink);color:#1a0610;border:0;padding:10px 14px;min-height:44px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:14px}
+.checks label{display:flex;gap:8px;margin:0;color:var(--ink)}
+.legend{display:grid;gap:6px;font-size:14px}
+.legend div{display:flex;gap:10px;align-items:center}
+.sw{width:18px;height:14px;flex:none;border:1px solid rgba(255,255,255,.25)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:4px 0;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rules{color:var(--dim);font-size:14px;margin:0;padding-left:18px}
+.rules li{margin-bottom:4px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<div class="band">
+  <h1>Vertical slice map</h1>
+  <p class="sub">A test map to lay all our features out on, previewed from a seed: Voronoi sections, a starter lake in one corner and a big lake opposite, a mystery lake in its own biome in a third corner with one road in, three more lakes, roads routed between them three ATVs wide, plains along the roads and shores giving way to maple forest, all inside a border of mountains. Rough ground, no rivers yet.</p>
+  <div class="grid">
+    <div>
+      <div class="mapbox"><canvas id="map"></canvas><div class="read" id="read">Point at the map</div><div class="busy" id="busy"></div></div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h2>World</h2>
+        <div class="row" style="margin-bottom:12px">
+          <input type="number" id="seed" value="7" aria-label="Seed">
+          <button id="reroll">New seed</button>
+        </div>
+        <label>Size<span class="v" id="sizeV"></span></label>
+        <label>Section size<span class="v" id="cellV"></span><input type="range" id="cell" min="2" max="8" step="1" value="4"></label>
+        <label>Big lake<span class="v" id="bigV"></span><input type="range" id="big" min="3" max="12" step="1" value="7"></label>
+        <label>Ground roughness<span class="v" id="roughV"></span><input type="range" id="rough" min="0" max="40" step="2" value="16"></label>
+        <label>Ring roads<span class="v" id="ringV"></span><input type="range" id="ring" min="0" max="192" step="16" value="64"></label>
+        <label>Forest pull<span class="v" id="pullV"></span><input type="range" id="pull" min="0" max="100" step="5" value="55"></label>
+        <div class="checks">
+          <label><input type="checkbox" id="showCells" checked>Sections</label>
+          <label><input type="checkbox" id="showShade" checked>Hill shade</label>
+          <label><input type="checkbox" id="showRoads" checked>Roads</label>
+          <label><input type="checkbox" id="showGrid">Chunk grid</label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Key</h2>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="card">
+        <h2>Readings</h2>
+        <table id="stats"></table>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="band" style="padding-top:0">
+  <div class="card">
+    <h2>The rules drawn here</h2>
+    <ol class="rules">
+      <li>The world is cut into Voronoi sections on a jittered grid, one point per section size, its edges warped by noise so they wander.</li>
+      <li>Before anything else is placed, every section touching the map's edge becomes mountains, and every section touching those becomes maple forest. Nothing after this overwrites them: lakes are never placed on them or in a section touching the maple ring, roads never cross the mountains, and the plains don't reach them.</li>
+      <li>The starter lake takes a few sections near one corner, the big lake the sections round the opposite corner, and three more lakes of one to three sections sit apart from each other and from the shore of every other lake. Each lake's shore is pulled in from its sections' edges, unevenly.</li>
+      <li>The mystery lake takes three sections in one of the two corners left, and every section within two of it is the mystery biome; nothing else is placed there. The other lakes keep at least four sections between them and the biome, fewer only if there's no room.</li>
+      <li>Every lake has a bonfire. The starter lake's is at the start. Every other lake's sits beside the road you arrive on from the starter lake (by the shortest road route), right where it meets the lake's ring road, so it's in view as you come in; never in a section that already holds the portal, the shack or a landmark. (No cooking pot anywhere: roasting is the easy food here.)</li>
+      <li>A fishing shack sits on the starter lake's ring road, on the lake side between the road and the water, never in the portal's section, on the stretch of ring farthest from the portal and the roads that join the ring.</li>
+      <li>A portal sits in a plains section beside the starter lake, one no road already crosses where there is one, with its own road to the nearest road.</li>
+      <li>A test landmark sits beside each of the four longest roads between lakes (never the mystery lake's road): in a section the road runs through, near the road's middle, a little off the road. One section never holds two. They're numbered 1–4 from the one nearest the starter lake by road. The three plain lakes are numbered the same way: Lake 1 is the fewest road miles from the starter lake. Landmark 5 sits just outside the big lake's ring road, on the stretch of ring farthest from where the other roads join it.</li>
+      <li>Lakes are joined by a minimum spanning tree plus one extra link (the mystery lake left out), so there's a loop; the mystery lake gets one road only, to its nearest lake. so there's a loop. Each road is A* over the ground in 16 directions, each step costing its length times one plus its steepness squared (the valley's trail rule), and it can't cross water. A road is 36 voxels wide: three ATVs side by side.</li>
+      <li>Each lake has a ring road a set distance out from its shore. It follows the lake's outline from its middle outward, smoothed so it cuts across inlets instead of chasing them, and never closer to the water than the set distance. The roads between lakes start and end on these rings.</li>
+      <li>Sections a road crosses, and sections touching a lake, are plains. The rest collapse outward: each section's chance of maple forest grows with its distance from the plains and with how many of its neighbours are already forest. One section of open woodland usually sits between.</li>
+    </ol>
+  </div>
+</div>
+
+<script>
+{
+const C = { mountain:[138,132,128], lake:[52,124,190], shore:[214,196,140], plains:[150,196,96], meadow:[186,190,92], wood:[206,140,58], maple:[176,72,44], mystery:[146,104,196], road:[242,222,170] };
+const NAMES = { mountain:"Mountains (the border)", lake:"Lake", shore:"Shore", plains:"Plains (by roads and lakes)", meadow:"Open woodland (between)", maple:"Maple forest", mystery:"Mystery biome (round the mystery lake)", road:"Road, 36 voxels wide" };
+document.getElementById('legend').innerHTML = ['mountain','maple','lake','shore','plains','meadow','mystery','road'].map(k=>`<div><span class="sw" style="background:rgb(${(k==='maple'?C.maple:C[k]).join(',')})"></span>${NAMES[k]}</div>`).join('') +
+  `<div><span class="sw" style="background:#ff5c8a;border-radius:50%"></span>Start, by the starter lake</div><div><span class="sw" style="background:#7cf2e0;border-radius:50%"></span>Portal, in plains by the starter lake</div><div><span class="sw" style="background:#fff;clip-path:polygon(0 100%,0 40%,50% 0,100% 40%,100% 100%)"></span>Fishing shack, on the starter lake's ring road</div><div><span class="sw" style="background:#ff9a1f;border-radius:50% 50% 30% 30%"></span>Bonfire, one by each lake (the starter lake's at the start)</div><div><span class="sw" style="background:#ffd23f;transform:rotate(45deg) scale(.8)"></span>Test landmark: 1–4 beside the long roads, 5 outside the big lake's ring</div>`;
+
+const $ = id => document.getElementById(id);
+const VOX = 128, SAMPLE = 32;            // voxels a chunk, voxels a map sample
+let W = null;                            // the world last made
+
+// seeded random and value noise
+function rng(seed){ let s = (seed>>>0) % 2147483647; if (s<=0) s += 2147483646; return ()=> (s = s*16807 % 2147483647) / 2147483647; }
+function hash2(x,y,seed){ let h = x*374761393 + y*668265263 + seed*1442695041; h = (h^(h>>>13))*1274126177; return ((h^(h>>>16))>>>0)/4294967295; }
+function vnoise(x,y,seed){ const xi=Math.floor(x), yi=Math.floor(y), xf=x-xi, yf=y-yi; const u=xf*xf*(3-2*xf), v=yf*yf*(3-2*yf);
+  const a=hash2(xi,yi,seed), b=hash2(xi+1,yi,seed), c=hash2(xi,yi+1,seed), d=hash2(xi+1,yi+1,seed); return (a+(b-a)*u)+((c+(d-c)*u)-(a+(b-a)*u))*v; }
+function fbm(x,y,seed){ let s=0,a=.5,f=1; for(let i=0;i<4;i++){ s+=a*vnoise(x*f,y*f,seed+i*31); f*=2.03; a*=.5;} return s/.9375; }
+
+function make(opt){
+  const N = opt.size*VOX, G = Math.round(N/SAMPLE), seed = opt.seed|0, R = rng(seed*7919+13);
+  // ground: rolling noise, then every step no steeper than walkable (half the 5-voxel walk-up a 2-voxel cell)
+  const H = new Float32Array(G*G);
+  for (let j=0;j<G;j++) for (let i=0;i<G;i++) H[j*G+i] = 64 + opt.rough*(fbm(i*SAMPLE/1400, j*SAMPLE/1400, seed)-.5)*2 + opt.rough*.35*(fbm(i*SAMPLE/380, j*SAMPLE/380, seed+99)-.5)*2;
+  const maxRise = 2.5/2*SAMPLE;          // voxels of rise over one sample
+  for (let pass=0;pass<4;pass++) for (let j=0;j<G;j++) for (let i=0;i<G;i++){ const k=j*G+i; for (const [di,dj] of [[1,0],[0,1],[-1,0],[0,-1]]){ const a=i+di,b=j+dj; if(a<0||b<0||a>=G||b>=G) continue; const m=b*G+a; if (H[k]>H[m]+maxRise) H[k]=H[m]+maxRise; } }
+  // sections: a jittered grid of points
+  const S = opt.cell*VOX, n = Math.ceil(N/S), sites = [];
+  for (let b=0;b<n;b++) for (let a=0;a<n;a++) sites.push({ x:(a+.15+.7*R())*S, y:(b+.15+.7*R())*S, a, b });
+  const cellOf = new Int32Array(G*G), gap = new Float32Array(G*G), second = new Int32Array(G*G);
+  for (let j=0;j<G;j++) for (let i=0;i<G;i++){
+    let x=(i+.5)*SAMPLE, y=(j+.5)*SAMPLE;
+    x += (fbm(x/700,y/700,seed+5)-.5)*S*.5; y += (fbm(x/700,y/700,seed+6)-.5)*S*.5;
+    const ca=Math.floor(x/S), cb=Math.floor(y/S); let d1=1e18,d2=1e18,c1=0,c2=0;
+    for (let b=cb-2;b<=cb+2;b++) for (let a=ca-2;a<=ca+2;a++){ if(a<0||b<0||a>=n||b>=n) continue; const s=sites[b*n+a], d=(s.x-x)**2+(s.y-y)**2;
+      if (d<d1){ d2=d1;c2=c1; d1=d;c1=b*n+a; } else if (d<d2){ d2=d; c2=b*n+a; } }
+    const k=j*G+i; cellOf[k]=c1; second[k]=c2; gap[k]=(Math.sqrt(d2)-Math.sqrt(d1))*.5;
+  }
+  // neighbours, from where sections meet
+  const nb = sites.map(()=>new Set());
+  for (let j=0;j<G-1;j++) for (let i=0;i<G-1;i++){ const k=j*G+i; for (const m of [k+1,k+G]) if (cellOf[k]!==cellOf[m]){ nb[cellOf[k]].add(cellOf[m]); nb[cellOf[m]].add(cellOf[k]); } }
+  // first, before anything else: mountains on every section touching the border, then a ring of maple along them; nothing later overwrites these
+  const fixed = new Array(sites.length).fill(null);
+  for (let t=0;t<G;t++) for (const k of [t, (G-1)*G+t, t*G, t*G+G-1]) fixed[cellOf[k]]='mountain';
+  sites.forEach((_,c)=>{ if (!fixed[c] && [...nb[c]].some(o=>fixed[o]==='mountain')) fixed[c]='maple'; });
+  // (the mountains rise; the ground above stays walkable, they don't need to be)
+  for (let k=0;k<G*G;k++) if (fixed[cellOf[k]]==='mountain') H[k] += 40 + 120*fbm((k%G)/14,(k/G|0)/14,seed+77);
+  // a lake section may not be a border section or touch one (so lakes never sit along the maple ring)
+  const mystic = new Uint8Array(sites.length);       // the mystery biome's sections (set once the mystery lake is placed)
+  const offLimits = c => !!fixed[c] || [...nb[c]].some(o=>fixed[o]) || !!mystic[c];
+  const nearest = (x,y)=>{ let best=0,bd=1e18; sites.forEach((s,i)=>{ const d=(s.x-x)**2+(s.y-y)**2; if(d<bd && !offLimits(i)){bd=d;best=i;} }); return best; };
+  // lakes: the starter in one corner, the big lake opposite, three more apart
+  const lakeOf = new Int32Array(sites.length).fill(-1), lakes = [];
+  const near = c => [...nb[c]].some(o=>lakeOf[o]>=0);
+  function grow(start, count, id){ const cells=[start]; lakeOf[start]=id; const front=[start];
+    while (cells.length<count && front.length){ const f=front[Math.floor(R()*front.length)]; const opts=[...nb[f]].filter(o=>lakeOf[o]<0 && !offLimits(o) && ![...nb[o]].some(q=>lakeOf[q]>=0 && lakeOf[q]!==id));
+      if (!opts.length){ front.splice(front.indexOf(f),1); continue; } const o=opts[Math.floor(R()*opts.length)]; lakeOf[o]=id; cells.push(o); front.push(o); }
+    return cells; }
+  const corner = R()<.5 ? 0 : 1;          // which pair of corners
+  const st = corner ? [N*.17, N*.83] : [N*.17, N*.17], bg = corner ? [N*.83, N*.17] : [N*.83, N*.83];
+  lakes.push({ name:"Starter lake", cells:grow(nearest(st[0],st[1]), 3, 0) });
+  lakes.push({ name:"Big lake", cells:grow(nearest(bg[0],bg[1]), opt.big, 1) });
+  // the mystery lake: one of the two corners left, inside its own biome two sections deep
+  const rest = corner ? [[N*.17,N*.17],[N*.83,N*.83]] : [[N*.83,N*.17],[N*.17,N*.83]], mc = rest[R()<.5?0:1];
+  const MYST = 2; lakes.push({ name:"Mystery lake", mystery:true, cells:grow(nearest(mc[0],mc[1]), 3, MYST) });
+  const mDist = new Int32Array(sites.length).fill(-1), mq = [...lakes[MYST].cells]; mq.forEach(c=>mDist[c]=0);
+  for (let q=0;q<mq.length;q++){ const c=mq[q]; for (const o of nb[c]) if (mDist[o]<0){ mDist[o]=mDist[c]+1; mq.push(o); } }
+  sites.forEach((_,c)=>{ if (mDist[c]>=1 && mDist[c]<=2 && !fixed[c] && lakeOf[c]<0) mystic[c]=1; });
+  for (let t=0, made=0; made<3 && t<1200; t++){
+    const c = Math.floor(R()*sites.length), s = sites[c];
+    if (lakeOf[c]>=0 || offLimits(c) || near(c)) continue;
+    const far = lakes.every(L=>{ const m=sites[L.cells[0]]; return Math.hypot(m.x-s.x,m.y-s.y) > N*.24*(1 - .7*Math.min(1, t/1000)); });   // (spread apart; closer if the free ground is small)
+    if (!far) continue;
+    if (mDist[c] < (t<800 ? 5 : 3)) continue;   // (well clear of the mystery biome: a few sections, fewer if room is short)
+    lakes.push({ name:"Lake "+(made+1), cells:grow(c, 1+Math.floor(R()*3), lakes.length) }); made++;
+  }
+  // water: a lake section's samples, the shore pulled in from where it meets dry sections, unevenly
+  const water = new Uint8Array(G*G), shore = new Uint8Array(G*G);
+  for (let k=0;k<G*G;k++){ const L=lakeOf[cellOf[k]]; if (L<0) continue; const other = lakeOf[second[k]]===L;
+    const inset = other ? -1 : SAMPLE*1.2 + fbm((k%G)/9,(k/G|0)/9,seed+40)*S*.22;
+    if (gap[k] > inset) water[k]=1; else if (gap[k] > inset - SAMPLE*1.4) shore[k]=1; }
+  // (thin slivers of shore inside a lake, where its sections meet a dry one, are water)
+  for (let pass=0;pass<3;pass++) for (let k=G;k<G*G-G;k++) if (shore[k] && water[k-1]+water[k+1]+water[k-G]+water[k+G]>=3){ shore[k]=0; water[k]=1; }
+  lakes.forEach(L=>{ let sx=0,sy=0,c=0; for (let k=0;k<G*G;k++) if (water[k] && lakeOf[cellOf[k]]===lakes.indexOf(L)){ sx+=k%G; sy+=k/G|0; c++; } L.cx=sx/Math.max(1,c); L.cy=sy/Math.max(1,c); L.area=c; });
+  // roads: a minimum spanning tree of the lakes and one more link, each A* over the ground
+  const links=[], inTree=[0], edges=[], open = lakes.length-1;
+  for (let a=0;a<lakes.length;a++) for (let b=a+1;b<lakes.length;b++) if (a!==MYST && b!==MYST) edges.push([Math.hypot(lakes[a].cx-lakes[b].cx,lakes[a].cy-lakes[b].cy),a,b]);
+  edges.sort((p,q)=>p[0]-q[0]);
+  while (inTree.length<open){ const e=edges.find(e=>inTree.includes(e[1])!==inTree.includes(e[2])); if(!e) break; links.push(e); inTree.push(inTree.includes(e[1])?e[2]:e[1]); }
+  const extra = edges.find(e=>!links.includes(e)); if (extra) links.push(extra);
+  // the mystery lake: one road only, to the nearest lake
+  { let best=null; lakes.forEach((L,i)=>{ if (i===MYST) return; const d=Math.hypot(L.cx-lakes[MYST].cx,L.cy-lakes[MYST].cy); if (!best||d<best[0]) best=[d,MYST,i]; }); if (best) links.push(best); }
+  const shoreStart = (L, tx, ty)=>{ let best=-1,bd=1e18; for (let k=0;k<G*G;k++){ if (water[k]||lakeOf[cellOf[k]]!==L) continue; const i=k%G,j=k/G|0;
+      if (![k-1,k+1,k-G,k+G].some(m=>m>=0&&m<G*G&&water[m])) continue; const d=(i-tx)**2+(j-ty)**2; if(d<bd){bd=d;best=k;} } return best; };
+  const DIR=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1],[2,1],[1,2],[-1,2],[-2,1],[-2,-1],[-1,-2],[1,-2],[2,-1]];
+  function astar(s,g){ const cost=new Float32Array(G*G).fill(1e30), from=new Int32Array(G*G).fill(-1), done=new Uint8Array(G*G); const heap=[];
+    const push=(f,k)=>{ heap.push([f,k]); let i=heap.length-1; while(i>0){ const p=(i-1)>>1; if(heap[p][0]<=heap[i][0]) break; [heap[p],heap[i]]=[heap[i],heap[p]]; i=p; } };
+    const pop=()=>{ const top=heap[0], last=heap.pop(); if(heap.length){ heap[0]=last; let i=0; for(;;){ const l=2*i+1,r=l+1; let m=i; if(l<heap.length&&heap[l][0]<heap[m][0]) m=l; if(r<heap.length&&heap[r][0]<heap[m][0]) m=r; if(m===i) break; [heap[m],heap[i]]=[heap[i],heap[m]]; i=m; } } return top; };
+    const gx=g%G, gy=g/G|0, h=k=>Math.hypot(k%G-gx,(k/G|0)-gy);
+    cost[s]=0; push(h(s),s);
+    while (heap.length){ const k=pop()[1]; if(done[k]) continue; done[k]=1; if(k===g) break; const x=k%G,y=k/G|0;
+      for (const [dx,dy] of DIR){ const X=x+dx,Y=y+dy; if(X<1||Y<1||X>=G-1||Y>=G-1) continue; const m=Y*G+X; if(done[m]||water[m]||fixed[cellOf[m]]==='mountain') continue;
+        if (Math.abs(dx)+Math.abs(dy)===3 && water[(y+(dy/2|0))*G+(x+(dx/2|0))]) continue;
+        const len=Math.hypot(dx,dy), steep=Math.abs(H[m]-H[k])/(len*SAMPLE); const c=len*(1+(steep*6)**2) + (shore[m]?.6:0);
+        if (cost[k]+c<cost[m]){ cost[m]=cost[k]+c; from[m]=k; push(cost[m]+h(m),m); } } }
+    const out=[]; if (from[g]<0) return out; for (let k=g;k>=0;k=from[k]) out.push(k); return out.reverse(); }
+  // ring roads: round each lake, a set distance out from its shore, smoothed so they don't chase every inlet
+  const ring = opt.ring/SAMPLE, rings = lakes.map((L,li)=>{
+    if (!ring) return [];
+    const A=240, need=new Float32Array(A);
+    for (let a=0;a<A;a++){ const th=a/A*Math.PI*2, dx=Math.cos(th), dy=Math.sin(th); let last=0;
+      for (let r=0;r<G;r+=.5){ const X=Math.round(L.cx+dx*r), Y=Math.round(L.cy+dy*r); if(X<0||Y<0||X>=G||Y>=G) break; const k=Y*G+X;
+        if ((water[k]||shore[k]) && lakeOf[cellOf[k]]===li) last=r; }
+      need[a]=last+ring; }
+    let rad=Float32Array.from(need);
+    for (let it=0;it<6;it++){ const nr=new Float32Array(A); for (let a=0;a<A;a++){ let s=0; for (let w=-8;w<=8;w++) s+=rad[(a+w+A)%A]; nr[a]=Math.max(need[a], s/17); } rad=nr; }
+    const segs=[[]];
+    for (let a=0;a<=A;a++){ const th=(a%A)/A*Math.PI*2, x=L.cx+Math.cos(th)*rad[a%A], y=L.cy+Math.sin(th)*rad[a%A];
+      const X=Math.round(x), Y=Math.round(y), bad = X<1||Y<1||X>=G-1||Y>=G-1 || water[Y*G+X] || fixed[cellOf[Y*G+X]]==='mountain';
+      if (bad){ if (segs[segs.length-1].length) segs.push([]); } else segs[segs.length-1].push([x,y]); }
+    return segs.filter(s=>s.length>1);
+  });
+  // links run ring to ring (shore to shore with no rings)
+  const ringNear = (li,tx,ty)=>{ let best=-1,bd=1e18; for (const s of rings[li]) for (const [x,y] of s){ const d=(x-tx)**2+(y-ty)**2; if(d<bd){ bd=d; best=Math.round(y)*G+Math.round(x); } } return best; };
+  const endAt = (li,tx,ty)=> rings[li].length ? ringNear(li,tx,ty) : shoreStart(li,tx,ty);
+  const roads = links.map(([,a,b])=>{ const s=endAt(a,lakes[b].cx,lakes[b].cy), g=endAt(b,lakes[a].cx,lakes[a].cy); const path = s>=0&&g>=0 ? astar(s,g) : [];
+    return { a, b, mystery: a===MYST||b===MYST, pts: path.map(k=>[k%G, k/G|0]) }; });
+  rings.forEach((segs,li)=>segs.forEach(p=>roads.push({ a:li, b:li, ring:true, pts:p })));
+  // where the roads run (their width), per sample
+  const road = new Uint8Array(G*G), half = 18/SAMPLE;
+  const stamp = r=>{ for (let q=1;q<r.pts.length;q++){ const [x0,y0]=r.pts[q-1], [x1,y1]=r.pts[q]; const steps=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)*2));
+    for (let t=0;t<=steps;t++){ const x=x0+(x1-x0)*t/steps, y=y0+(y1-y0)*t/steps; const rr=Math.ceil(half+.5);
+      for (let b=-rr;b<=rr;b++) for (let a=-rr;a<=rr;a++){ const X=Math.round(x+a),Y=Math.round(y+b); if(X<0||Y<0||X>=G||Y>=G) continue; if (Math.hypot(X-x,Y-y)<=half+.5 && !water[Y*G+X]) road[Y*G+X]=1; } } } };
+  roads.forEach(stamp);
+  // the sections' kinds: plains by roads and lakes, then outward toward maple forest
+  const kind = sites.map((_,c)=>lakeOf[c]>=0 ? 'lake' : fixed[c] || (mystic[c] ? 'mystery' : null)), dist = new Int32Array(sites.length).fill(-1), queue=[];
+  const roadIn = new Uint8Array(sites.length); for (let k=0;k<G*G;k++) if (road[k]) roadIn[cellOf[k]]=1;
+  sites.forEach((_,c)=>{ if (kind[c]) return; if (roadIn[c] || [...nb[c]].some(o=>lakeOf[o]>=0)){ kind[c]='plains'; dist[c]=0; queue.push(c); } });
+  for (let q=0;q<queue.length;q++){ const c=queue[q]; for (const o of nb[c]) if (dist[o]<0 && !kind[o]){ dist[o]=dist[c]+1; queue.push(o); } }
+  const pull = opt.pull/100;
+  queue.filter(c=>dist[c]>0).forEach(c=>{ const ns=[...nb[c]], fr=ns.filter(o=>kind[o]==='maple').length/Math.max(1,ns.length);
+    const p = Math.min(1, (dist[c]-1)*(.35+pull*.5) + fr*pull*.6 + .05);
+    kind[c] = R() < p ? 'maple' : (dist[c]===1 || R()<.5 ? 'meadow' : 'maple'); });
+  sites.forEach((_,c)=>{ if(!kind[c]) kind[c]='maple'; });
+  // the start: on the starter lake's shore, toward the middle of the world
+  const sk = shoreStart(0, G/2, G/2);
+  // the portal: in a plains section beside the starter lake (one no road crosses, if there is one), with a road to the nearest road
+  let portal = -1;
+  { const byLake = sites.map((_,c)=>c).filter(c=>kind[c]==='plains' && [...nb[c]].some(o=>lakeOf[o]===0));
+    const pick = byLake.filter(c=>!roadIn[c]).concat(byLake.filter(c=>roadIn[c]));
+    for (const c of pick){ const st=sites[c], i=Math.min(G-2,Math.max(1,Math.floor(st.x/SAMPLE))), j=Math.min(G-2,Math.max(1,Math.floor(st.y/SAMPLE)));
+      // (the section's own point; if that's shore or water, the driest sample of the section nearest it)
+      let k=j*G+i; if (water[k]||shore[k]||cellOf[k]!==c){ let bd=1e18; for (let m=0;m<G*G;m++) if (cellOf[m]===c && !water[m] && !shore[m]){ const d=(m%G-i)**2+((m/G|0)-j)**2; if(d<bd){bd=d;k=m;} } }
+      if (water[k]) continue; portal=k; break; }
+    if (portal>=0 && !road[portal]){ let g=-1, bd=1e18; const px=portal%G, py=portal/G|0;
+      for (let m=0;m<G*G;m++) if (road[m]){ const d=(m%G-px)**2+((m/G|0)-py)**2; if(d<bd){bd=d;g=m;} }
+      if (g>=0){ const r = { a:0, b:0, spur:true, pts: astar(portal,g).map(k=>[k%G,k/G|0]) }; roads.push(r); stamp(r); } } }
+  const plen = (r, upTo=r.pts.length-1)=>{ let l=0; for (let q=1;q<=upTo;q++) l+=Math.hypot(r.pts[q][0]-r.pts[q-1][0], r.pts[q][1]-r.pts[q-1][1]); return l; };
+  // distance from the starter lake by road, not by air (Dijkstra over the roads between lakes), and the other lakes numbered by it
+  const dRoad = lakes.map(()=>Infinity), viaRoad = lakes.map(()=>null), doneL = new Set(); dRoad[0]=0;
+  for (;;){ let u=-1; lakes.forEach((_,i)=>{ if (!doneL.has(i) && dRoad[i]<Infinity && (u<0 || dRoad[i]<dRoad[u])) u=i; }); if (u<0) break; doneL.add(u);
+    roads.forEach(r=>{ if (r.ring || r.spur || !r.pts.length) return; const L=plen(r);
+      if (r.a===u && dRoad[u]+L<dRoad[r.b]){ dRoad[r.b]=dRoad[u]+L; viaRoad[r.b]=r; } if (r.b===u && dRoad[u]+L<dRoad[r.a]){ dRoad[r.a]=dRoad[u]+L; viaRoad[r.a]=r; } }); }
+  lakes.forEach((L,i)=>L.roadDist=dRoad[i]*SAMPLE);
+  lakes.map((_,i)=>i).filter(i=>i>MYST).sort((a,b)=>dRoad[a]-dRoad[b]).forEach((i,n)=>lakes[i].name='Lake '+(n+1));
+  // test landmarks: one beside each of the four longest roads between lakes (not the mystery lake's), in a section the road runs through, near its middle
+  const landmarks = [], used = new Set();
+  roads.filter(r=>!r.ring && !r.spur && !r.mystery && r.pts.length>8).sort((p,q)=>plen(q)-plen(p)).slice(0,4).forEach(r=>{
+    // (from the middle outward along the road, the first section not used yet, then a spot in it a little off the road)
+    const mid = r.pts.length>>1;
+    for (let o=0;o<mid;o++) for (const q of [mid+o, mid-o]){ if (q<0||q>=r.pts.length) continue; const [x,y]=r.pts[q], c=cellOf[y*G+x];
+      if (used.has(c) || lakeOf[c]>=0) continue; let best=-1, bd=1e18;
+      for (let b=-6;b<=6;b++) for (let a=-6;a<=6;a++){ const X=x+a,Y=y+b; if(X<1||Y<1||X>=G-1||Y>=G-1) continue; const k=Y*G+X;
+        if (cellOf[k]!==c || road[k] || water[k] || shore[k]) continue; if ([k-1,k+1,k-G,k+G,k-2,k+2,k-2*G,k+2*G].some(m=>road[m])) continue;
+        const d=a*a+b*b; if (d<bd){ bd=d; best=k; } }
+      if (best<0) continue; used.add(c); landmarks.push({ k:best, len:plen(r)*SAMPLE, from:lakes[r.a].name, to:lakes[r.b].name, r, q }); return; }
+  });
+  // numbered by how close they are to the starter lake
+  // (by road too: to its spot on its road from either end, whichever is shorter)
+  const dLm = L=>{ const toQ=plen(L.r, L.q), tot=plen(L.r); return Math.min(dRoad[L.r.a]+toQ, dRoad[L.r.b]+tot-toQ); };
+  landmarks.forEach(L=>L.roadDist=dLm(L)*SAMPLE); landmarks.sort((p,q)=>p.roadDist-q.roadDist);
+  // landmark 5: just outside the big lake's ring road, on the stretch of ring farthest from where roads join it
+  { const joins = roads.filter(r=>!r.ring).flatMap(r=>r.pts.filter((_,q)=>q%3===0)); let best=-1, bs=-1;
+    for (const seg of rings[1]) for (let q=0;q<seg.length;q+=2){ const [x,y]=seg[q], ux=x-lakes[1].cx, uy=y-lakes[1].cy, ul=Math.hypot(ux,uy)||1;
+      const X=Math.round(x+ux/ul*3), Y=Math.round(y+uy/ul*3); if (X<2||Y<2||X>=G-2||Y>=G-2) continue; const k=Y*G+X;
+      if (road[k]||water[k]||shore[k]||fixed[cellOf[k]]==='mountain'||kind[cellOf[k]]==='mystery') continue;
+      if ([k-1,k+1,k-G,k+G,k-2,k+2,k-2*G,k+2*G].some(m=>road[m])) continue;
+      let sc=1e18; for (const [jx,jy] of joins){ const d=(jx-X)**2+(jy-Y)**2; if (d<sc) sc=d; }
+      if (sc>bs){ bs=sc; best=k; } }
+    if (best>=0) landmarks.push({ k:best, ring:true, from:lakes[1].name, to:'its ring road' }); }
+  // the fishing shack: on the starter lake's ring road, on its lake side (between the road and the water), not in the portal's section,
+  // on the stretch of ring farthest from the portal and from where the other roads join it
+  let shack = -1;
+  { const away = roads.filter(r=>!r.ring).flatMap(r=>r.pts.filter((_,q)=>q%3===0)); if (portal>=0) away.push([portal%G, portal/G|0]);
+    let bs=-1;
+    for (const seg of rings[0]) for (let q=0;q<seg.length;q+=2){ const [x,y]=seg[q], ux=lakes[0].cx-x, uy=lakes[0].cy-y, ul=Math.hypot(ux,uy)||1;
+      for (const o of [1.2,1.6,2.0]){ const X=Math.round(x+ux/ul*o), Y=Math.round(y+uy/ul*o), k=Y*G+X;
+        if (road[k] || water[k] || (portal>=0 && cellOf[k]===cellOf[portal])) continue;
+        let sc=1e18; for (const [jx,jy] of away){ const d=(jx-X)**2+(jy-Y)**2; if (d<sc) sc=d; }
+        if (sc>bs){ bs=sc; shack=k; } break; } } }
+  // a bonfire by each lake: the starter lake's at the start; the others on the lake side of their ring road, away from the roads joining it
+  const fires = [];
+  if (sk>=0) fires.push(sk);
+  // (the others: beside the road you arrive on from the starter lake, where it meets the lake's ring, so you see it coming in)
+  { const taken = new Set([portal, shack, ...landmarks.map(L=>L.k)].filter(k=>k>=0).map(k=>cellOf[k]));
+    lakes.forEach((L,li)=>{ const r = viaRoad[li]; if (li===0 || !r || !r.pts.length) return;
+      const [jx,jy] = r.b===li ? r.pts[r.pts.length-1] : r.pts[0]; let best=-1, bd=1e18;
+      for (let b=-8;b<=8;b++) for (let a=-8;a<=8;a++){ const X=jx+a, Y=jy+b; if (X<2||Y<2||X>=G-2||Y>=G-2) continue; const k=Y*G+X;
+        if (road[k] || water[k] || taken.has(cellOf[k]) || fixed[cellOf[k]]==='mountain') continue;
+        if ([k-1,k+1,k-G,k+G].some(m=>road[m])) continue;            // (beside the road, not on its edge)
+        const d=a*a+b*b; if (d<4) continue;                          // (and not right in the junction)
+        if (d<bd){ bd=d; best=k; } }
+      if (best>=0) fires.push(best); }); }
+  return { opt, N, G, H, sites, cellOf, water, shore, road, roads, kind, lakes, fixed, start: sk, portal, landmarks, shack, fires };
+}
+
+// ── Drawing ──
+const cv = $('map'); let img = null;
+function paint(){
+  if (!W) return;
+  const { G, H, cellOf, water, shore, road, kind } = W, sh = $('showShade').checked, cells = $('showCells').checked;
+  const id = new ImageData(G, G);
+  for (let j=0;j<G;j++) for (let i=0;i<G;i++){
+    const k=j*G+i; let c = water[k] ? C.lake : shore[k] ? C.shore : C[kind[cellOf[k]]] || C.maple;
+    let f = 1;
+    if (sh && !water[k]){ const dx=(H[Math.min(G-1,i+1)+j*G]-H[Math.max(0,i-1)+j*G]), dy=(H[i+Math.min(G-1,j+1)*G]-H[i+Math.max(0,j-1)*G]); f = Math.max(.7, Math.min(1.3, 1 + (-dx-dy)*.03)); }
+    if (cells && i<G-1 && j<G-1 && (cellOf[k]!==cellOf[k+1] || cellOf[k]!==cellOf[k+G]) && !water[k]) f *= .8;
+    if (water[k]) f = .85 + .15*Math.min(1, (W.H[k]-40)/50);
+    const o=k*4; id.data[o]=Math.min(255,c[0]*f); id.data[o+1]=Math.min(255,c[1]*f); id.data[o+2]=Math.min(255,c[2]*f); id.data[o+3]=255;
+  }
+  img = document.createElement('canvas'); img.width=G; img.height=G; img.getContext('2d').putImageData(id,0,0);
+  draw();
+}
+function draw(){
+  if (!W || !img) return;
+  const dpr = window.devicePixelRatio||1, px = cv.clientWidth; cv.width = px*dpr; cv.height = px*dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.imageSmoothingEnabled = true; g.drawImage(img,0,0,px,px);
+  const s = px / W.G;                    // pixels a sample
+  if ($('showGrid').checked){ g.strokeStyle='rgba(255,255,255,.12)'; g.lineWidth=1; const step = px/W.opt.size*8; for (let t=step;t<px;t+=step){ g.beginPath(); g.moveTo(t,0); g.lineTo(t,px); g.moveTo(0,t); g.lineTo(px,t); g.stroke(); } }
+  if ($('showRoads').checked) W.roads.forEach(r=>{ if (!r.pts.length) return; g.lineJoin=g.lineCap='round';
+    const line=(w,col)=>{ g.strokeStyle=col; g.lineWidth=Math.max(1.5,w); g.beginPath(); r.pts.forEach(([px,py],q)=>{ const x=(px+.5)*s, y=(py+.5)*s; q?g.lineTo(x,y):g.moveTo(x,y); }); g.stroke(); };
+    line(36/SAMPLE*s+2, 'rgba(60,40,20,.55)'); line(36/SAMPLE*s, `rgb(${C.road.join(',')})`); });
+  g.font='600 13px "Hanken Grotesk",sans-serif'; g.textAlign='center';
+  W.lakes.forEach(L=>{ const x=(L.cx+.5)*s, y=(L.cy+.5)*s; g.lineWidth=4; g.strokeStyle='rgba(6,24,43,.8)'; g.strokeText(L.name,x,y); g.fillStyle='#fff'; g.fillText(L.name,x,y); });
+  W.landmarks.forEach((L,n)=>{ const x=(L.k%W.G+.5)*s, y=((L.k/W.G|0)+.5)*s; g.fillStyle='#ffd23f'; g.strokeStyle='#06182b'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(x,y-8); g.lineTo(x+7,y); g.lineTo(x,y+8); g.lineTo(x-7,y); g.closePath(); g.fill(); g.stroke();
+    const t='Landmark '+(n+1); g.lineWidth=4; g.strokeStyle='rgba(6,24,43,.8)'; g.strokeText(t,x,y-13); g.fillStyle='#fff'; g.fillText(t,x,y-13); });
+  W.fires.forEach(k=>{ const x=(k%W.G+.5)*s, y=((k/W.G|0)+.5)*s; g.fillStyle='#ff9a1f'; g.strokeStyle='#06182b'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(x,y-7); g.quadraticCurveTo(x+6,y,x+3,y+5); g.lineTo(x-3,y+5); g.quadraticCurveTo(x-6,y,x,y-7); g.fill(); g.stroke(); });
+  if (W.shack>=0){ const x=(W.shack%W.G+.5)*s, y=((W.shack/W.G|0)+.5)*s; g.fillStyle='#ffffff'; g.strokeStyle='#06182b'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(x-6,y+5); g.lineTo(x-6,y-1); g.lineTo(x,y-7); g.lineTo(x+6,y-1); g.lineTo(x+6,y+5); g.closePath(); g.fill(); g.stroke();
+    g.lineWidth=4; g.strokeStyle='rgba(6,24,43,.8)'; g.strokeText('Fishing shack',x,y+19); g.fillStyle='#fff'; g.fillText('Fishing shack',x,y+19); }
+  if (W.portal>=0){ const x=(W.portal%W.G+.5)*s, y=((W.portal/W.G|0)+.5)*s; g.fillStyle='#7cf2e0'; g.strokeStyle='#06182b'; g.lineWidth=2;
+    g.beginPath(); g.ellipse(x,y,5,9,0,0,7); g.fill(); g.stroke(); g.lineWidth=4; g.strokeStyle='rgba(6,24,43,.8)'; g.strokeText('Portal',x,y-14); g.fillStyle='#fff'; g.fillText('Portal',x,y-14); }
+  if (W.start>=0){ const x=(W.start%W.G+.5)*s, y=((W.start/W.G|0)+.5)*s; g.fillStyle='#ff5c8a'; g.strokeStyle='#fff'; g.lineWidth=2; g.beginPath(); g.arc(x,y,7,0,7); g.fill(); g.stroke(); }
+}
+
+function stats(){
+  const { N, G, lakes, roads, kind, sites, fixed } = W, ft = v => Math.round(v/3).toLocaleString();
+  const count = k => kind.filter(x=>x===k).length;
+  const lenOf = list => list.reduce((t,r)=>{ let l=0; for (let q=1;q<r.pts.length;q++) l+=Math.hypot(r.pts[q][0]-r.pts[q-1][0], r.pts[q][1]-r.pts[q-1][1]); return t+l*SAMPLE; },0);
+  const links = roads.filter(r=>!r.ring && !r.spur), ringRoads = roads.filter(r=>r.ring), roadLen = lenOf(links);
+  const rows = [["World", `${N.toLocaleString()} voxels, ${ft(N)} ft across`], ["Sections", `${sites.length}`],
+    ...[...lakes].sort((p,q)=>p.roadDist-q.roadDist).map(L=>[L.name, `${L.cells.length} section${L.cells.length>1?'s':''}, ${Math.round(L.area*SAMPLE*SAMPLE/(VOX*VOX))} chunks of water` + (L.roadDist ? `, ${ft(L.roadDist)} ft by road` : '')]),
+    ["Roads between lakes", `${links.filter(r=>r.pts.length).length} of ${links.length}, ${ft(roadLen)} ft`],
+    ["Ring roads", ringRoads.length ? `${new Set(ringRoads.map(r=>r.a)).size} lakes, ${ft(lenOf(ringRoads))} ft` : 'off'], ["Test landmarks", `${W.landmarks.length}: ` + W.landmarks.map((L,n)=>L.ring ? `${n+1} outside the big lake's ring` : `${n+1} ${L.from}–${L.to}`).join(", ")], ["Bonfires", `${W.fires.length} of ${lakes.length} lakes`], ["Fishing shack", W.shack>=0 ? "placed" : "no room"], ["Portal road", W.portal<0 ? "no portal" : (roads.some(r=>r.spur) ? `${ft(lenOf(roads.filter(r=>r.spur)))} ft` : "on a road already")], ["Mountains / maple ring", `${fixed.filter(x=>x==='mountain').length} / ${fixed.filter(x=>x==='maple').length}`], ["Plains sections", `${count('plains')}`], ["Woodland / maple", `${count('meadow')} / ${count('maple')}`]];
+  $('stats').innerHTML = rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+}
+
+function opts(){ return { seed:+$('seed').value||0, size:128, cell:+$('cell').value, big:+$('big').value, rough:+$('rough').value, pull:+$('pull').value, ring:+$('ring').value }; }
+function labels(o){ $('sizeV').textContent = `Large island, ${o.size} chunks`; $('cellV').textContent = `${o.cell} chunks`; $('bigV').textContent = `${o.big} sections`;
+  $('roughV').textContent = o.rough ? `±${o.rough} voxels` : 'flat'; $('pullV').textContent = `${o.pull}%`;
+  $('ringV').textContent = o.ring ? `${o.ring} voxels from shore` : 'off'; }
+let timer = 0;
+function regen(){ const o = opts(); labels(o); $('busy').textContent = 'Drawing…'; clearTimeout(timer);
+  timer = setTimeout(()=>{ try { W = make(o); paint(); stats(); $('busy').textContent=''; } catch(e){ $('busy').textContent = 'Error: ' + e.message; } }, 30); }
+['seed','cell','big','rough','pull','ring'].forEach(id=>$(id).addEventListener('input', regen));
+['showShade','showCells'].forEach(id=>$(id).addEventListener('change', paint));
+['showRoads','showGrid'].forEach(id=>$(id).addEventListener('change', draw));
+$('reroll').addEventListener('click', ()=>{ $('seed').value = Math.floor(Math.random()*99999); regen(); });
+new ResizeObserver(draw).observe(cv);
+cv.addEventListener('mousemove', e=>{ if (!W) return; const r=cv.getBoundingClientRect(); const fx=(e.clientX-r.left)/r.width, fy=(e.clientY-r.top)/r.height;
+  const i=Math.floor(fx*W.G), j=Math.floor(fy*W.G); if(i<0||j<0||i>=W.G||j>=W.G) return; const k=j*W.G+i;
+  const what = W.water[k] ? 'Lake' : W.road[k] ? 'Road' : W.shore[k] ? 'Shore' : NAMES[W.kind[W.cellOf[k]]].split(' (')[0];
+  $('read').textContent = `${what} · voxel ${Math.round(fx*W.N)}, ${Math.round(fy*W.N)} · chunk ${Math.floor(fx*W.opt.size)}, ${Math.floor(fy*W.opt.size)} · ground ${Math.round(W.H[k])}`; });
+regen();
+}
+</script>

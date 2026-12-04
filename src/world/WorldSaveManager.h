@@ -236,7 +236,7 @@ public:
     // flat one or a dev world (a stage). Console `roaming on|off`
     bool getRoamingSpawns() const {
         if (worldRoaming >= 0) return worldRoaming == 1;
-        return !worldDev && worldType != WorldType::Flat && worldType != WorldType::Dungeon && worldType != WorldType::Starter;   // (the starter island: a safe hub)
+        return !worldDev && worldType != WorldType::Flat && worldType != WorldType::Dungeon && worldType != WorldType::Starter && worldType != WorldType::Slice;   // (the starter island: a safe hub; the slice: no mobs yet)
     }
     bool setRoamingSpawns(bool on) { worldRoaming = on ? 1 : 0; return saveDescriptor(); }
     // Planned sites and trails (worldgen/ValleyGenerator.h plan): "plan=on|off"

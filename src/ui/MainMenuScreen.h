@@ -164,6 +164,10 @@ private:
     std::vector<uint32_t> valleyCols;
     uint64_t      valleySeed = ~0ull;
     float         valleyMs   = 0.0f;
+    std::unique_ptr<slice::Chart> sliceChart;     // the Vertical Slice's preview
+    std::vector<uint32_t> sliceCols;
+    uint64_t      sliceSeed = ~0ull;
+    float         sliceMs   = 0.0f;
     uint64_t      previewSeed = ~0ull;
     int           previewSize = 0;
     float         previewMs   = 0.0f;
@@ -459,17 +463,17 @@ private:
         // ── World type, and what it is ────────────────────
         rowLabel(ui, theme, "Type", lx, ly, bh, true);
         {
-            static const WorldType ORDER[] = { WorldType::Starter, WorldType::Island, WorldType::Valley, WorldType::Sky,
+            static const WorldType ORDER[] = { WorldType::Starter, WorldType::Island, WorldType::Valley, WorldType::Slice, WorldType::Sky,
                                                WorldType::SingleBiome, WorldType::Classic, WorldType::Flat, WorldType::Dungeon };
             constexpr int TYPES = (int)(sizeof(ORDER) / sizeof(ORDER[0]));
-            // two rows of four: eight names don't fit in one (shorter names
+            // two rows (four, then five): nine names don't fit in one (shorter names
             // on the buttons; the blurb under them says what each is)
             for (int row = 0; row < 2; row++) {
                 const int k0 = row == 0 ? 0 : 4, k1 = row == 0 ? 4 : TYPES;
                 std::vector<std::string> names;
                 int sel = -1;
                 for (int k = k0; k < k1; k++) {
-                    names.push_back(ORDER[k] == WorldType::Sky ? "Mushroom" : ORDER[k] == WorldType::Starter ? "Starter" : worldTypeName(ORDER[k]));
+                    names.push_back(ORDER[k] == WorldType::Sky ? "Mushroom" : ORDER[k] == WorldType::Starter ? "Starter" : ORDER[k] == WorldType::Slice ? "Slice" : worldTypeName(ORDER[k]));
                     if (ORDER[k] == worldType) sel = k - k0;
                 }
                 int c = choiceRow(ui, theme, cx, ly, cw, names, sel);
@@ -790,6 +794,85 @@ private:
         fitText(ui, "yellow: where you start   white: waterfalls", x, ty + 22, w, theme.textDim);
     }
 
+    // The Vertical Slice: its chart from above (worldgen/SliceChart.h), as the
+    // browser mock-up draws it: sections by kind, lakes, roads, and its places
+    // (the start, the portal, the fishing shack, the bonfires, the landmarks)
+    // (2026-12-04, Claude)
+    void drawSlicePreview(UIRenderer& ui, const UITheme& theme, float x, float y, float w, float h) {
+        const uint64_t seed = getNewWorldSeed();
+        const int G = slice::G, S = G / 2;
+        if (seed != sliceSeed || !sliceChart) {
+            sliceSeed = seed;
+            slice::Params P;
+            P.seed = (uint32_t)(seed % 1000000007ull);     // (as SliceGenerator does)
+            if (!P.seed) P.seed = slice::DEFAULT_SEED;
+            auto t0 = std::chrono::steady_clock::now();
+            sliceChart = std::make_unique<slice::Chart>(slice::build(P));
+            sliceMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            const slice::Chart& C = *sliceChart;
+            sliceCols.assign((size_t)S * S, 0);
+            for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) {
+                const int k = (j * 2) * G + i * 2;
+                uint32_t c = 0;
+                if (C.water[(size_t)k]) c = 0x347cbe;
+                else if (C.road[(size_t)k]) c = 0xf2deaa;
+                else if (C.shore[(size_t)k]) c = 0xd6c48c;
+                else switch (C.kindAt(k)) {
+                    case slice::MOUNTAIN: c = 0x8a8480; break;
+                    case slice::MAPLE:    c = 0xb0482c; break;
+                    case slice::PLAINS:   c = 0x96c460; break;
+                    case slice::WOODS:    c = 0xbabe5c; break;
+                    case slice::HOLLOW:   c = 0x9268c4; break;
+                    default:              c = 0x96c460; break;
+                }
+                // (the sections' edges a shade darker)
+                if (!C.water[(size_t)k] && i < S - 1 && j < S - 1 && (C.cellOf[(size_t)k] != C.cellOf[(size_t)k + 2] || C.cellOf[(size_t)k] != C.cellOf[(size_t)(k + 2 * G)])) {
+                    const uint32_t r = ((c >> 16) & 255) * 4 / 5, g = ((c >> 8) & 255) * 4 / 5, b = (c & 255) * 4 / 5;
+                    c = (r << 16) | (g << 8) | b;
+                }
+                sliceCols[(size_t)(j * S + i)] = c;
+            }
+        }
+        const slice::Chart& C = *sliceChart;
+        ui.drawText("Vertical Slice", x, y, theme.title, 2);
+        const float top = y + 32;
+        const float side = std::min(w, h - (top - y) - 60.0f);
+        const float cell = side / S, mx = x + (w - side) * 0.5f, my = top;
+        for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) {
+            const uint32_t c = sliceCols[(size_t)(j * S + i)];
+            float col[4] = { (float)((c >> 16) & 255), (float)((c >> 8) & 255), (float)(c & 255), 255.0f };
+            const float x0 = std::floor(mx + i * cell), y0 = std::floor(my + j * cell);
+            const float x1 = std::floor(mx + (i + 1) * cell), y1 = std::floor(my + (j + 1) * cell);
+            ui.drawRect(x0, y0, x1 - x0, y1 - y0, col);
+        }
+        const float k = side / G;   // samples to pixels
+        auto dot = [&](int s, float r, const float c[4]) {
+            if (s < 0) return;
+            ui.drawRect(mx + (s % G + 0.5f) * k - r, my + (s / G + 0.5f) * k - r, r * 2, r * 2, c);
+        };
+        static const float FIRE[4] = { 255, 154, 31, 255 }, LANDMARK[4] = { 255, 210, 63, 255 }, PORTAL[4] = { 124, 242, 224, 255 },
+                           SHACK[4] = { 255, 255, 255, 255 }, START[4] = { 255, 92, 138, 255 };
+        for (int f : C.fires) dot(f, 3.0f, FIRE);
+        for (const slice::Landmark& L : C.landmarks) dot(L.k, 3.0f, LANDMARK);
+        dot(C.shack, 3.0f, SHACK);
+        dot(C.portal, 4.0f, PORTAL);
+        dot(C.start, 4.0f, START);
+        for (const slice::Lake& L : C.lakes) {
+            const std::string n = L.name;
+            const float tw = (float)ui.textWidth(n, 1);
+            ui.drawText(n, mx + (L.cx + 0.5f) * k - tw * 0.5f, my + (L.cy + 0.5f) * k - 6.0f, theme.text, 1);
+        }
+        ui.drawBorder(mx, my, side, side, theme.border, 1.0f);
+        const float ty = my + side + 8;
+        char buf[160];
+        int roads = 0; float len = 0;
+        for (const slice::Road& r : C.roads) if (!r.ring && !r.spur) { roads++; len += r.length(); }
+        std::snprintf(buf, sizeof buf, "%d lakes, %d roads (%.0f ft), %d landmarks, %d bonfires", (int)C.lakes.size(), roads, len / 3.0f,
+                      (int)C.landmarks.size(), (int)C.fires.size());
+        fitText(ui, buf, x, ty, w, theme.text);
+        fitText(ui, "pink: start  cyan: portal  white: fishing shack  orange: bonfires  yellow: landmarks", x, ty + 22, w, theme.textDim);
+    }
+
     void drawPreview(UIRenderer& ui, const UITheme& theme, float x, float y, float w, float h) {
         if (copyFrom) {
             // the dev world being copied: what its world file says
@@ -951,6 +1034,7 @@ private:
         }
 
         if (worldType == WorldType::Valley) { drawValleyPreview(ui, theme, x, y, w, h); return; }
+        if (worldType == WorldType::Slice) { drawSlicePreview(ui, theme, x, y, w, h); return; }
 
         // Rebuild the chart when the seed, size or biome changes
         uint64_t seed = getNewWorldSeed() % 1000000ull;

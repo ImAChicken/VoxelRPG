@@ -50,6 +50,9 @@ enum Biome : uint8_t {
     // the canyon country into autumn uplands, and the ground around
     // lava lakes into ashlands
     AutumnUplands, Ashlands, CanyonMesa,
+    // surfaces of the Vertical Slice (worldgen/SliceGenerator.h): its maple
+    // forest and the Hollow (2026-12-04)
+    MapleForest, Hollow,
     BIOME_COUNT
 };
 
@@ -81,6 +84,7 @@ inline const BiomeInfo& biomeInfo(int id) {
         {"Bridge","Settlement",0xefe4cc}, {"Mountain pass","Mountain",0xc4b08a},
         {"Autumn uplands","Forest",0xc8962c}, {"Ashlands","Volcanic",0x4a4442},
         {"Canyon mesa","Volcanic",0x9cb85c},
+        {"Maple forest","Forest",0xb0482c}, {"Hollow","Forest",0x9268c4},
     };
     return table[(id >= 0 && id < BIOME_COUNT) ? id : 0];
 }

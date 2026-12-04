@@ -6,6 +6,8 @@
 // wind-up, flight, landing, nibbles, bite, hook, reel, catch; junk
 // comes straight up; a cast onto ground comes back. Run from the repo
 // root.
+#include <map>
+#include <set>
 #include "TestWorld.h"
 #include "game/Fishing.h"
 #include "game/Roasting.h"
@@ -106,6 +108,42 @@ int main() {
         }
         check(lowValley == 0 && brook > 0, "up the valley's river, brook trout; by the gate, none of the climb's fish (" + std::to_string(brook) + ")");
         check(golden > 0 && goldenRiver == 0 && goldenLow == 0, "the golden trout bites only in the headwaters lake (" + std::to_string(golden) + " of 4000)");
+        // the Vertical Slice: each lake its own fish (Spot::lake; fish.toml lakes)
+        {
+            auto tally = [&](const std::string& lake, bool night) {
+                std::map<std::string, int> n;
+                Spot sp; sp.water = "lake"; sp.lake = lake; sp.night = night;
+                for (int i = 0; i < 6000; i++) if (const Catch* c = gFish.pick(sp, rng)) n[c->chest ? "chest" : c->item]++;
+                return n;
+            };
+            auto only = [&](const std::map<std::string, int>& n, std::set<std::string> ok) {
+                for (const auto& [k, v] : n) if (!ok.count(k)) { std::printf("    unexpected %s (%d)\n", k.c_str(), v); return false; }
+                return true;
+            };
+            const std::set<std::string> anywhere = { "old_boot", "driftwood", "chest" };
+            auto with = [&](std::set<std::string> a) { a.insert(anywhere.begin(), anywhere.end()); return a; };
+            const auto st = tally("starter", false);
+            check(only(st, with({ "bluegill", "perch", "pumpkinseed" })) && st.count("pumpkinseed"),
+                  "the starter lake: bluegill, perch and pumpkinseed (and junk, chests), nothing else");
+            const auto big = tally("big", false);
+            check(only(big, with({ "perch", "walleye", "pike", "muskellunge", "sturgeon", "old_muskie" })) && big.count("walleye") && big.count("old_muskie"),
+                  "the big lake: its own mix, Old Muskie among them (" + std::to_string(big.count("old_muskie") ? big.at("old_muskie") : 0) + " of 6000)");
+            const auto l2 = tally("lake2", false), l2n = tally("lake2", true);
+            check(!l2.count("catfish") && l2n.count("catfish") && only(l2n, with({ "carp", "bullhead", "catfish", "bowfin" })), "lake 2: catfish at night only");
+            const auto md = tally("mystery", false), mn = tally("mystery", true);
+            check(only(md, with({ "pale_gar" })) && only(mn, with({ "pale_gar", "eel", "moonfish", "lantern_eye" })) && mn.count("lantern_eye") && !md.count("lantern_eye"),
+                  "the mystery lake: pale gar by day; eels, moonfish and the Lantern-Eye at night");
+            const int chestsM = md.count("chest") ? md.at("chest") : 0, chestsS = st.count("chest") ? st.at("chest") : 0;
+            check(chestsM > chestsS * 3, "the mystery lake's bottom has far more chests (" + std::to_string(chestsM) + " vs " + std::to_string(chestsS) + " of 6000)");
+            Spot plain; plain.water = "lake";
+            int ownOutside = 0;
+            for (int i = 0; i < 4000; i++) if (const Catch* c = gFish.pick(plain, rng); c && !c->lakes.empty()) ownOutside++;
+            check(ownOutside == 0, "a lake anywhere else never gives the slice's lake-only entries");
+            bool items = true;
+            for (const char* f : { "pumpkinseed", "largemouth_bass", "bullhead", "bowfin", "whitefish", "lake_trout", "walleye", "muskellunge", "sturgeon", "pale_gar", "old_muskie", "lantern_eye" })
+                items = items && gItems.find(f) && gItems.get(gItems.find(std::string("roasted_") + f)).meal();
+            check(items, "the slice's new fish are items, each with a roasted meal");
+        }
         check(gFish.pick("lava", false, rng) == nullptr || gFish.pick("lava", false, rng)->fits("lava", false), "a water nothing lives in gives only 'any' catches");
         check(waterKindFor("swamp", 170, 160, 0.9f) == "swamp" && waterKindFor("", 160, 160, 0.9f) == "sea" &&
               waterKindFor("", 175, 160, 0.2f) == "river" && waterKindFor("", 175, 160, 0.8f) == "lake",
