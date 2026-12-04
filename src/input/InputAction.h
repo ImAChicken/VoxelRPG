@@ -56,6 +56,7 @@ enum class InputAction {
     CycleSlotY,
     CycleSlotB,
     QuickLayer,     // held: the slot keys pick one of the 8 quick options instead
+    LightAttack,    // out of combat: the right hand's weapon (or rod) swings its light chain (the pad's RB; game/Hands.h)
 
     // ── Camera ───────────────────────────────────────────
     CameraToggle,   // first/third person toggle F5

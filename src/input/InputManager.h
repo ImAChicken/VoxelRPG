@@ -94,6 +94,7 @@ public:
             {InputAction::CycleSlotY,   "actions", "cycle_slot_y",    "Next Y item",    "5"},
             {InputAction::CycleSlotB,   "actions", "cycle_slot_b",    "Next B item",    "6"},
             {InputAction::QuickLayer,   "actions", "quick_layer",     "Quick options (hold)", "LEFT_ALT"},
+            {InputAction::LightAttack,  "actions", "light_attack",    "Swing out of combat (weapon or rod in hand)", "NONE"},
             {InputAction::LockOn,       "actions", "lock_on",        "Lock on",        "TAB"},
             {InputAction::ToolbarNext,  "actions", "toolbar_next",   "Next tool",      "MOUSE_SCROLL_DOWN"},
             {InputAction::ToolbarPrev,  "actions", "toolbar_prev",   "Previous tool",  "MOUSE_SCROLL_UP"},
@@ -345,7 +346,18 @@ public:
         if (dpadTaken) for (int b : { (int)pad::Up, (int)pad::Down, (int)pad::Left, (int)pad::Right }) play.down[b] = false;
         padLayer = pad::layerFor(combatLayer, play.connected && play.down[pad::quickButton()], toolLayer,
                                  play.connected && play.down[pad::toolAltButton()]);
+        const bool keyLeft = currState[(int)InputAction::UseLeft];
         if (!menuMode) pad::apply(play, padLayer, currState);   // in a menu the pad drives the menu (ui/PadNav.h)
+        // the left button as interact (game/Hands.h: nothing in the left hand):
+        // 1 the left click and LT both, 2 only LT (the mouse's left click swings)
+        {
+            const int L = (int)InputAction::UseLeft, I = (int)InputAction::Interact;
+            const bool padLeft = currState[L] && !keyLeft;
+            if (!menuMode && ((leftInteract == 1 && currState[L]) || (leftInteract == 2 && padLeft))) {
+                currState[I] = true;
+                currState[L] = keyLeft && leftInteract == 2;
+            }
+        }
         // Select: a tap (on release) draws / sheathes; Select and
         // Start together open the inventory instead (pad::chord)
         pad::chord(menuMode ? padState : play, selectChorded, currState);
@@ -446,6 +458,9 @@ public:
 
     // GLFW scroll callback
     void onScroll(float yOffset) { scrollAccum += yOffset; }
+    // The left button as interact, set each frame by the game from what's in
+    // hand (game/Hands.h): 0 no, 1 left click and LT, 2 LT only
+    int leftInteract = 0;
 
     // GLFW char callback (text input)
     void onChar(unsigned int codepoint) { lastChar = codepoint; hasChar = true; }

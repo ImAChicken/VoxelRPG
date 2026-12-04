@@ -111,6 +111,7 @@ inline const std::vector<Map>& defaults() {
         { Up,    Layer::Explore, InputAction::CycleOffhand },
         { LT,    Layer::Explore, InputAction::UseLeft },
         { RT,    Layer::Explore, InputAction::UseRight },
+        { RB,    Layer::Explore, InputAction::LightAttack },   // a weapon or the rod in hand: its light chain (game/Hands.h)
         { X,     Layer::Explore, InputAction::RotatePiece },
         // tool: over explore (a hammer or dev tool in hand)
         { B,     Layer::Tool,    InputAction::ToolCancel },

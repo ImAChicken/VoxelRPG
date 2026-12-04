@@ -1,4 +1,5 @@
 #pragma once
+#include "Hands.h"
 #include "DevTools.h"
 #include "ItemRegistry.h"
 #include "../entity/Player.h"
@@ -220,6 +221,14 @@ public:
             submit(request(WorldRequest::Op::Eat, held.id), player, editor, structs);
             return;
         }
+        // ── … and in the left hand: left click (game/Hands.h: the left hand first) ──
+        {
+            const ItemDef& L = gItems.get(inv.offhandItem().itemID);
+            if (L.food() && !onPlot && hands::resolve(held, L).leftWithLeftHand && gInput.isPressed(InputAction::UseLeft)) {
+                submit(request(WorldRequest::Op::Eat, L.id), player, editor, structs);
+                return;
+            }
+        }
 
         // ── Middle click: pick block ──────────────────────
         if (gInput.isPressed(InputAction::PickBlock) && target.hit) {
@@ -237,6 +246,13 @@ public:
         if (held.tool == ToolKind::FishingRod) { breakProgress = 0.0f; return; }
         // … and the MP3 player's (its menu: game/MusicPlayer.h, ui/Mp3PlayerView.h)
         if (held.tool == ToolKind::MusicPlayer) { breakProgress = 0.0f; return; }
+        // … and a weapon's, a drink's, a can's, a spellbook's (PlayerController: game/Hands.h);
+        // they don't break blocks
+        {
+            const hands::Kind hk = hands::kindOf(held);
+            if (hk == hands::Kind::Melee || hk == hands::Kind::TwoHanded || hk == hands::Kind::Drink || hk == hands::Kind::Can ||
+                hk == hands::Kind::Spellbook) { breakProgress = 0.0f; return; }
+        }
 
         // ── Builder's Hammer ──────────────────────────────
         if (hammer) {

@@ -85,6 +85,8 @@
 #include "ui/StationScreen.h"
 #include "ui/RoastScreen.h"
 #include "ui/CookScreen.h"
+#include "ui/ItemList.h"
+#include "game/Hands.h"
 #include "ui/MarketScreen.h"
 #include "ui/BankScreen.h"
 #include "ui/JournalScreen.h"
@@ -182,6 +184,7 @@ void scrollCallback(GLFWwindow* window,
                     double xoffset, double yoffset) {
     (void)window; (void)xoffset;
     gInput.onScroll((float)yoffset);
+    gListWheel += (float)yoffset;        // the item lists in the menus (ui/ItemList.h)
     if (gState == GameState::Controls && gControls)
         gControls->onScroll((float)yoffset);
     if (gState == GameState::Settings && gSettingsScreen)
@@ -3298,6 +3301,9 @@ int main() {
             gSettings.cardReach = 2; gSettings.farTrees = 0; gSettings.crownDetail = g; gSettings.drawOrder = g;
         } else if (w == "waterlook") {             // waterlook 0|1|2: Settings > Water look (plain, toon, toon with the older blots)
             int g = 1; ls >> g; gSettings.waterLook = std::clamp(g, 0, 2);
+        } else if (w == "mouse") {                 // mouse <x> <y>: the pointer there (a menu's hover: the item card, ui/ItemCard.h)
+            double x = 0, y = 0; ls >> x >> y;
+            glfwSetCursorPos(window, x, y);
         } else if (w == "waterfalls") {            // waterfalls 0|1: Settings > Waterfalls (plain, falling)
             int g = 1; ls >> g; gSettings.waterFalls = std::clamp(g, 0, 1);
         } else if (w == "draworder") {             // draworder 0|1: Settings > Speed > Draw order (section by section, or by kind)
@@ -3644,6 +3650,16 @@ int main() {
         // the body (no swing or jump by mistake)
         gInput.setMenuMode(menuUp || talkingTo != 0 || portals.menuOpen);
         gInput.setToolLayer(!player.combatStance && rulesFor(player.mode, false).hasBody && PlayerInteraction::takesPad(player));
+        // nothing in the left hand, out of combat: the left button interacts, as E does
+        // (game/Hands.h; with a weapon or the rod in the right hand, only LT: the mouse's
+        // left click swings it). The rod's line out: the rod has its buttons
+        controller.rodOut = rod.active();
+        {
+            const Inventory& hin = player.activeInventory();
+            const hands::Buttons hb = hands::resolve(hin.heldDef(), gItems.get(hin.offhandItem().itemID), rod.active());
+            gInput.leftInteract = (gState == GameState::Playing && !player.combatStance && rulesFor(player.mode, false).hasBody &&
+                                   !player.riding && !mp3View.open && hb.left == hands::Act::Interact) ? (hb.mouseLeftSwings ? 2 : 1) : 0;
+        }
         gInput.poll(window);
         // the controller in menus (ui/PadNav.h): a new screen starts its focus afresh
         if (gState != navState) { gNav.reset(); navState = gState; }
@@ -4973,9 +4989,13 @@ int main() {
                     }
                     // ── The MP3 player in hand: use brings up its menu ──
                     {
-                        const bool mp3Held = player.activeInventory().heldDef().tool == ToolKind::MusicPlayer && !player.dead();
-                        if (mp3Held && !talkingTo && !portals.menuOpen &&
-                            (gInput.isPressed(InputAction::UseRight) || gInput.isPressed(InputAction::UseLeft))) {
+                        // (right hand: right click / RT; left hand: left click / LT, game/Hands.h)
+                        const bool mp3Right = player.activeInventory().heldDef().tool == ToolKind::MusicPlayer;
+                        const bool mp3Left = gItems.get(player.activeInventory().offhandItem().itemID).tool == ToolKind::MusicPlayer &&
+                                             hands::resolve(player.activeInventory().heldDef(), gItems.get(player.activeInventory().offhandItem().itemID)).leftWithLeftHand;
+                        const bool mp3Held = (mp3Right || mp3Left) && !player.dead();
+                        if (mp3Held && !talkingTo && !portals.menuOpen && !player.combatStance &&
+                            ((mp3Right && gInput.isPressed(InputAction::UseRight)) || (mp3Left && gInput.isPressed(InputAction::UseLeft)))) {
                             if (mp3View.open) mp3View.hide(); else mp3View.show(music::gMusic);
                         }
                         // riding an ATV: hold D-pad up (or the up arrow) for its menu, no need to hold it

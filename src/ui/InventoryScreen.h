@@ -1,6 +1,7 @@
 #pragma once
 #include "UIScreen.h"
 #include "ItemIcon.h"
+#include "ItemCard.h"
 #include "../entity/Player.h"
 #include "../game/Inventory.h"
 #include "../game/CombatKit.h"
@@ -209,6 +210,7 @@ public:
         // ── Info line: what's under the mouse ─────────────
         const ItemStack* hs = nullptr;
         int hsEquip = -1;
+        cardItem = 0; cardCount = 0;
         if (hoverSlot >= 0 && !inv.slots[hoverSlot].empty()) { hs = &inv.slots[hoverSlot]; hsEquip = inv.equippedAs(hoverSlot); }
         if (hoverEquip >= 0 && !inv.equipped((EquipSlot)hoverEquip).empty()) { hs = &inv.equipped((EquipSlot)hoverEquip); hsEquip = hoverEquip; }
         if (hoverChest >= 0 && !chest->slots[hoverChest].empty()) hs = &chest->slots[hoverChest];
@@ -220,6 +222,7 @@ public:
             ui.drawText(refHint(hoverRefKind), gx, infoY, theme.textHover, 2);
             hs = nullptr;
         } else if (hs && drag < 0 && dragEquip < 0 && !dragRef) {
+            cardItem = hs->itemID; cardCount = hs->count;
             const ItemDef& d = gItems.get(hs->itemID);
             std::string t = d.displayName;
             if (hs->count > 1) t += "  x" + std::to_string(hs->count);
@@ -332,6 +335,8 @@ public:
         const Inventory& dragInv = (drag >= 0 && dragChest) ? *chest : inv;
         if (dragging >= 0 && !dragInv.slots[dragging].empty())
             swatch(ui, gItems.get(dragInv.slots[dragging].itemID), (float)mx - slot * 0.35f, (float)my - slot * 0.35f, slot * 0.7f);
+        // what's under the pointer: its card (ui/ItemCard.h), not while dragging
+        else if (cardItem) itemcard::draw(ui, cardItem, (float)mx, (float)my, cardCount);
 
         ui.end();
         return menuResult;          // a pause button, or Continue
@@ -341,6 +346,8 @@ private:
     GLFWwindow* window = nullptr;
     Player*     player = nullptr;
     double mx = 0, my = 0, dragX = 0, dragY = 0;
+    uint16_t cardItem = 0;          // the item whose card shows (under the pointer)
+    int cardCount = 0;
     bool   mouseDown = false, mousePrev = false, rightDown = false, rightPrev = false;
     bool   remote = false, devMenuAllowed = false, devWorld = false;
     std::string noticeText, refusal;

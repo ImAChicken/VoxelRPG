@@ -72,6 +72,7 @@ struct ItemDef {
     uint16_t    id          = 0;
     std::string name;            // unique key: "stone", "iron_pickaxe"
     std::string displayName;     // shown in menus: "Iron Pickaxe"
+    std::string description;     // a line or two shown on hover (ui/ItemCard.h): what it's for, where it comes from
     uint32_t    categories  = 0;
     uint16_t    maxStack    = 1;
 
@@ -146,7 +147,8 @@ struct ItemDef {
     bool is(uint32_t category) const { return (categories & category) != 0; }
     // Can it go in a weapon slot and fight when drawn (R): a
     // weapon, or a tool with a moveset (the axe)
-    bool canFight() const { return is(IC_WEAPON) || !moveset.empty(); }
+    // (the fishing rod's moveset is only its light swings out of combat: game/Hands.h; it isn't a weapon)
+    bool canFight() const { return is(IC_WEAPON) || (!moveset.empty() && tool != ToolKind::FishingRod); }
     bool valid() const { return id != 0; }
 };
 
@@ -195,6 +197,7 @@ public:
             if (find(d.name)) d.name += "_decor";               // never shadow a block item
             d.displayName = dd.display;
             d.categories  = IC_DECOR;
+            d.description = dd.layer == decor::Layer::Plant ? "A plant. Place it from the hotbar." : "Place it from the hotbar.";
             d.maxStack    = dd.layer == decor::Layer::Plant ? 99 : 1;
             d.decor       = (int)i;
             for (int k = 0; k < 3; k++) d.color[k] = dd.color[k];
@@ -259,6 +262,7 @@ private:
                 shown.resize(shown.size() - 2);
             d.displayName = prettify(shown);
             d.categories  = IC_BLOCK;
+            d.description = "A building block. Place it from the hotbar.";
             d.maxStack    = 999;
             d.blockID     = (uint16_t)id;
             for (int k = 0; k < 3; k++) d.color[k] = b.color[k];
@@ -285,6 +289,7 @@ private:
                 }
                 d.name        = (*t)["name"].value_or(std::string("item"));
                 d.displayName = (*t)["display"].value_or(prettify(d.name));
+                d.description = (*t)["description"].value_or(std::string());
                 d.maxStack    = (uint16_t)(*t)["max_stack"].value_or(1);
 
                 if (auto* cats = (*t)["categories"].as_array())

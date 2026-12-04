@@ -1,4 +1,5 @@
 #pragma once
+#include "../game/Hands.h"
 #include <glm/glm.hpp>
 #include <string>
 #include <vector>
@@ -665,8 +666,19 @@ private:
             default: break;
             }
         }
-        add(InputAction::UseLeft, left);
+        // the rest by what's in each hand (game/Hands.h): the left hand first
+        const ItemDef& offD = gItems.get(player.activeInventory().offhandItem().itemID);
+        const hands::Buttons hb = hands::resolve(d, offD);
+        if (!hb.takenOver) {
+            if (hb.left == hands::Act::Interact) left = (!pad && hb.mouseLeftSwings) ? "swing" : "interact";
+            else if (hb.leftWithLeftHand) left = hands::word(hb.left, offD) + " (left hand)";
+            else left = "";
+            if (hb.right != hands::Act::None) right = hands::word(hb.right, d);
+            else if (d.valid() && d.is(IC_WEAPON)) right = "";
+        }
+        if (!left.empty()) add(InputAction::UseLeft, left);
         if (!right.empty()) add(InputAction::UseRight, right);
+        if (!hb.takenOver && hb.shoulder == hands::Act::Light && pad) add(InputAction::LightAttack, "swing");
         if (d.is(IC_TOOL) && d.tool == ToolKind::Hammer) add(InputAction::RotatePiece, "turn the piece");
         if (d.is(IC_TOOL) && d.tool == ToolKind::Hoe)    add(InputAction::RotatePiece, "change what it does");
         if (tool) {

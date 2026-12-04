@@ -89,7 +89,9 @@ public:
         const Inventory& inv = activeInventory();
         if (combatStance) return inv.weapon().empty() ? nullptr : &gItems.get(inv.weapon().itemID);
         const ItemDef& d = inv.heldDef();
-        return d.is(IC_WEAPON) ? &d : nullptr;
+        // out of combat: a weapon in hand, or the fishing rod (its light swings on RB:
+        // game/Hands.h; movesets.toml "rod")
+        return d.is(IC_WEAPON) || (d.tool == ToolKind::FishingRod && !d.moveset.empty()) ? &d : nullptr;
     }
     // Keep Human's combat numbers in step with the hand
     // (called every frame, like refreshMass)
@@ -123,7 +125,11 @@ public:
     // The shield up in the off hand, if any: the drawn loadout's off
     // hand (game/CombatKit.h), while it's still carried
     const ItemDef* shieldUp() const {
-        if (!combatStance || mode != GameMode::Survival) return nullptr;
+        if (mode != GameMode::Survival) return nullptr;
+        if (!combatStance) {                       // out of combat: a shield in the left hand (game/Hands.h)
+            const ItemDef& d = gItems.get(inventory.offhandItem().itemID);
+            return d.shield ? &d : nullptr;
+        }
         int set = std::clamp(inventory.activeWeapon, 0, CombatKit::SETS - 1);
         uint16_t off = kit.sets[(size_t)set].off;
         if (!off || inventory.find(off) < 0) return nullptr;

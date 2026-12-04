@@ -7,7 +7,9 @@
 #include "../voxel/VoxelRegistry.h"
 #include "../render/ResourcePack.h"
 #include <glm/glm.hpp>
+#include <toml++/toml.hpp>
 #include <algorithm>
+#include <iostream>
 
 // ══════════════════════════════════════════════════════════
 // Item icons for every menu (HUD hotbar, inventory, dev menu)
@@ -18,6 +20,9 @@
 //   models    tools, weapons and worn gear: their own model drawn
 //             once at load (render/IconRaster.h) into one sheet
 //             (gItemIcons: buildItemIcons, again on F6)
+//   painted   fish, food, crops, seeds, junk, coins: their picture
+//             from data/textures/item_icons.png (tools/gen_item_icons.py;
+//             its cells named in item_icons.toml), copied into the sheet
 //   others    a coloured square with a letter (T tool, W weapon,
 //             X both, A armour, D dev)
 //
@@ -55,9 +60,40 @@ inline void buildItemIcons() {
     sh.slot.clear();
     CharacterModel ref = CharacterModel::build(Appearance());
     std::vector<std::pair<uint16_t, iconraster::Image>> pics;
-    for (uint16_t id : gItems.inCategory(IC_TOOL | IC_WEAPON | IC_SPELLBOOK | IC_SHIELD | IC_DEV | IC_WORN)) {
-        iconraster::Image im = itemModelIcon(gItems.get(id), ref, sh.cell);
-        if (!im.empty() && im.coverage() > 0) pics.push_back({ id, std::move(im) });
+    // every item with a model (held or worn), whatever it is (a drink's can too)
+    for (const ItemDef& d : gItems.all()) {
+        if (!d.valid() || (d.heldModel.empty() && d.gear.shape.empty())) continue;
+        iconraster::Image im = itemModelIcon(d, ref, sh.cell);
+        if (!im.empty() && im.coverage() > 0) pics.push_back({ d.id, std::move(im) });
+    }
+    // the painted ones (tools/gen_item_icons.py), for those without a model
+    {
+        std::unordered_map<uint16_t, bool> have;
+        for (auto& p : pics) have[p.first] = true;
+        int w = 0, h = 0, n = 0;
+        stbi_set_flip_vertically_on_load(false);
+        unsigned char* png = stbi_load("data/textures/item_icons.png", &w, &h, &n, 4);
+        try {
+            toml::table t = toml::parse_file("data/textures/item_icons.toml");
+            const int cell = (int)t["cell"].value_or((int64_t)64), cols = (int)t["cols"].value_or((int64_t)16);
+            if (png && cell == sh.cell)
+                if (auto* ic = t["icons"].as_table())
+                    for (auto& [k, v] : *ic) {
+                        const uint16_t id = gItems.find(std::string(k.str()));
+                        const int at = (int)v.value_or((int64_t)-1);
+                        if (!id || at < 0 || have.count(id)) continue;
+                        const int cx = (at % cols) * cell, cy = (at / cols) * cell;
+                        if (cx + cell > w || cy + cell > h) continue;
+                        iconraster::Image im; im.size = cell; im.rgba.resize((size_t)cell * cell * 4);
+                        for (int y = 0; y < cell; y++)
+                            std::copy_n(&png[((size_t)(cy + y) * w + cx) * 4], cell * 4, &im.rgba[(size_t)y * cell * 4]);
+                        pics.push_back({ id, std::move(im) });
+                    }
+        } catch (const toml::parse_error& e) {
+            std::cerr << "data/textures/item_icons.toml: " << e.description() << "\n";
+        }
+        if (png) stbi_image_free(png);
+        else std::cerr << "no painted item icons (data/textures/item_icons.png): letters instead\n";
     }
     sh.rows = std::max(1, ((int)pics.size() + sh.cols - 1) / sh.cols);
     const int W = sh.cols * sh.cell, H = sh.rows * sh.cell;

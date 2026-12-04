@@ -1,5 +1,6 @@
 #pragma once
 #include "UIScreen.h"
+#include "ItemList.h"
 #include "../game/Cooking.h"
 #include <algorithm>
 #include <cmath>
@@ -9,17 +10,17 @@
 // ══════════════════════════════════════════════════════════
 // CookScreen — the cooking pot's menu (game/Cooking.h)
 // ══════════════════════════════════════════════════════════
-// Every recipe of the station (recipes.toml), each with what it gives
-// (a meal's health, stamina, regen and how long it lasts), what it takes,
-// and how many you could make from what you carry; cook one or all. A
-// recipe you can't make yet shows what it's short of. Like the roasting
-// menu (ui/RoastScreen.h): no timing, nothing burns. (Claude, 2026-12-03)
+// Every recipe of the station (recipes.toml), a row each (ui/ItemList.h:
+// the meal's icon, what it takes, what it gives; hover for its card), and
+// how many you could make from what you carry; cook one or all. A recipe
+// you can't make yet shows what it's short of. Like the roasting menu
+// (ui/RoastScreen.h): no timing, nothing burns. (Claude, 2026-12-03)
 class CookScreen : public UIScreen {
 public:
     explicit CookScreen(GLFWwindow* win) : window(win) {}
 
     void open(Inventory* inv, const std::string& title, const std::string& station = "pot") {
-        this->inv = inv; this->title = title; this->station = station;
+        this->inv = inv; this->title = title; this->station = station; list.reset();
     }
     void onEnter() override { mouseDown = mousePrev = true; note.clear(); }
 
@@ -42,50 +43,52 @@ public:
         const bool click = mouseDown && !mousePrev;
         ScreenResult result = ScreenResult::Continue;
 
-        const std::vector<const cooking::Recipe*> list = cooking::gRecipes.at(station);
-        const float rowH = 76.0f, pw = 860.0f;
+        const std::vector<const cooking::Recipe*> recipes = cooking::gRecipes.at(station);
+        const float rowH = 70.0f, pw = 900.0f;
         const float wOne = (float)ui.textWidth("Cook 1", 2) + 40.0f, wAll = (float)ui.textWidth("Cook all", 2) + 40.0f;
-        const float ph = 150.0f + std::max(1, (int)list.size()) * rowH;
+        const float ph = std::min(sh - 40.0f, 166.0f + std::clamp((int)recipes.size(), 1, 7) * rowH);
         const float px = (sw - pw) * 0.5f, py = std::max(20.0f, (sh - ph) * 0.5f);
         ui.begin();
         ui.drawRect(0, 0, sw, sh, theme.overlay);
         drawPanel(ui, px, py, pw, ph);
         ui.drawText(title.empty() ? std::string("Cooking Pot") : title, px + 20, py + 16, theme.title, 3);
-        float y = py + 64;
-        if (list.empty()) ui.drawText("Nothing cooks here yet (recipes.toml).", px + 20, y + 8, theme.textDim, 2);
         auto hovered = [&](float x, float yy, float w) { return mx >= x && mx <= x + w && my >= yy && my <= yy + theme.buttonH; };
-        for (const cooking::Recipe* r : list) {
+        const float listTop = py + 64, listH = ph - 64 - 96;
+        list.begin(ui, px + 20, listTop, pw - 50, listH, rowH, (int)recipes.size());
+        if (recipes.empty()) ui.drawText("Nothing cooks here yet (recipes.toml).", px + 20, listTop + 8, theme.textDim, 2);
+        for (int k = 0; k < (int)recipes.size(); k++) {
+            float y;
+            if (!list.row(k, y)) continue;
+            const cooking::Recipe* r = recipes[(size_t)k];
             const ItemDef& made = gItems.get(r->makes);
             const int can = inv ? cooking::howMany(*inv, *r) : 0;
-            float sw4[4] = { made.color[0] * 255.0f, made.color[1] * 255.0f, made.color[2] * 255.0f, 255.0f };
-            ui.drawRect(px + 20, y + 6, 20, 20, sw4);
-            ui.drawText(made.displayName, px + 50, y + 4, theme.text, 2);
             std::string takes = "takes ";
             for (size_t i = 0; i < r->takes.size(); i++) takes += (i ? " + " : "") + r->takes[i].label();
-            ui.drawText(takes, px + 50, y + 28, theme.textDim, 1);
-            ui.drawText(mealLine(made) + (inv ? "    you have " + std::to_string(inv->count(r->makes)) : std::string()), px + 50, y + 46, theme.textDim, 1);
-            const float b2 = px + pw - 20 - wAll, b1 = b2 - 10 - wOne;
+            const float b2 = list.x + list.w - wAll, b1 = b2 - 10 - wOne;
+            list.item(ui, r->makes, y, b1, made.displayName, takes,
+                      mealLine(made) + (inv ? "    you have " + std::to_string(inv->count(r->makes)) : std::string()), can <= 0, mx, my);
             if (can > 0) {
-                const bool h1 = hovered(b1, y, wOne), h2 = hovered(b2, y, wAll);
-                drawButton(ui, "Cook 1", b1, y, h1, 2, wOne);
-                drawButton(ui, "Cook all", b2, y, h2, 2, wAll);
-                ui.drawText("can make " + std::to_string(can), b1, y + theme.buttonH + 6, theme.textDim, 1);
+                const bool h1 = hovered(b1, y + 4, wOne), h2 = hovered(b2, y + 4, wAll);
+                drawButton(ui, "Cook 1", b1, y + 4, h1, 2, wOne);
+                drawButton(ui, "Cook all", b2, y + 4, h2, 2, wAll);
+                ui.drawText("can make " + std::to_string(can), b1, y + 8 + theme.buttonH, theme.textDim, 1);
                 if (click && h1) cook(*r, 1);
                 if (click && h2) cook(*r, can);
             } else if (inv) {
                 std::vector<std::pair<uint16_t, int>> take;
                 std::string why;
                 cooking::plan(*inv, *r, take, &why);
-                ui.drawText(why, b1, y + 10, theme.textDim, 1);
+                ui.drawText(ItemList::fit(ui, why, list.x + list.w - b1, 1), b1, y + 14, theme.textDim, 1);
             }
-            y += rowH;
         }
+        list.end(ui);
         const float by = py + ph - 56;
         if (!note.empty()) ui.drawText(note, px + 20, by - 30, theme.textDim, 2);
         const float bw = (float)ui.textWidth("Close", 2) + 60.0f, bx = px + pw - bw - 20;
         const bool hc = hovered(bx, by, bw);
         drawButton(ui, "Close", bx, by, hc, 2, bw);
         if (click && hc) result = ScreenResult::CloseMenu;
+        list.card(ui, mx, my);
         ui.end();
         return result;
     }
@@ -96,6 +99,7 @@ private:
     GLFWwindow* window;
     Inventory* inv = nullptr;
     std::string title, station, note;
+    ItemList list;
     double mx = 0, my = 0;
     bool mouseDown = false, mousePrev = false;
 };

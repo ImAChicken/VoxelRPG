@@ -6,6 +6,7 @@
 #include "TestWorld.h"
 #include "input/PadLayout.h"
 #include "game/CombatKit.h"
+#include "game/Hands.h"
 #include "net/Protocol.h"
 #include <fstream>
 #include <cstdio>
@@ -93,6 +94,58 @@ int main() {
         check(it[(int)A::Interact] && !it[(int)A::Sprint] && !it[(int)A::ToolbarPrev], "Start + LB: interact");
         check(pad::layerFor(true, true) == pad::Layer::Quick && pad::layerFor(false, true) == pad::Layer::Quick &&
               pad::layerFor(false, false) == pad::Layer::Explore, "the quick layer in combat or out (Start held)");
+    }
+
+    std::printf("what's in hand, out of combat (game/Hands.h)\n");
+    {
+        using hands::Act; using hands::Kind;
+        auto it = [](const char* n) -> const ItemDef& { return gItems.get(gItems.find(n)); };
+        const ItemDef none;
+        const ItemDef &sword = it("iron_sword"), &great = it("crypt_greatsword"), &shield = it("wooden_shield"), &book = it("book_firebolt"),
+                      &hook = it("grappling_hook"), &beer = it("beer"), &can = it("empty_can"), &bread = it("bread"), &mp3 = it("mp3_player"),
+                      &rod = it("fishing_rod"), &hammer = it("builders_hammer"), &hoe = it("hoe"), &stone = it("stone"), &fish = it("sardine");
+        check(hands::kindOf(sword) == Kind::Melee && hands::kindOf(great) == Kind::TwoHanded && hands::kindOf(shield) == Kind::Shield &&
+              hands::kindOf(book) == Kind::Spellbook && hands::kindOf(hook) == Kind::Grapple && hands::kindOf(beer) == Kind::Drink &&
+              hands::kindOf(can) == Kind::Can && hands::kindOf(bread) == Kind::Food && hands::kindOf(mp3) == Kind::Music &&
+              hands::kindOf(rod) == Kind::Rod && hands::kindOf(hammer) == Kind::OwnControls && hands::kindOf(hoe) == Kind::OwnControls &&
+              hands::kindOf(stone) == Kind::Placeable && hands::kindOf(fish) == Kind::Other && hands::kindOf(none) == Kind::Nothing,
+              "every item has a kind: melee, two-handed, shield, spellbook, grapple, drink, can, food, music, rod, its own controls, placeable");
+        auto b = hands::resolve(sword, none);
+        check(b.right == Act::Heavy && b.shoulder == Act::Light && b.left == Act::Interact && b.mouseLeftSwings,
+              "a sword, left hand empty: RT heavy, RB light; LT interacts (the mouse's left click swings)");
+        b = hands::resolve(none, none);
+        check(b.left == Act::Interact && !b.mouseLeftSwings && b.right == Act::None, "nothing in either hand: the left button interacts (both on the pad and the mouse)");
+        b = hands::resolve(sword, shield);
+        check(b.left == Act::Guard && b.leftWithLeftHand && b.right == Act::Heavy && b.shoulder == Act::Light, "a sword and a shield: LT guards, the sword keeps RB / RT");
+        b = hands::resolve(sword, book);
+        check(b.left == Act::Use && b.leftWithLeftHand && b.right == Act::Heavy, "a sword and a spellbook: LT casts (the left hand first)");
+        b = hands::resolve(sword, beer);
+        check(b.left == Act::Use && b.leftWithLeftHand, "  a drink in the left hand: LT drinks it");
+        b = hands::resolve(beer, none);
+        check(b.right == Act::Use && b.left == Act::Interact && !b.mouseLeftSwings, "a drink in the right hand: RT drinks it; left click interacts");
+        b = hands::resolve(mp3, none);
+        check(b.right == Act::Use && hands::word(b.right, mp3) == "music", "the MP3 player in the right hand: right click");
+        b = hands::resolve(none, mp3);
+        check(b.left == Act::Use && b.leftWithLeftHand && hands::word(b.left, mp3) == "music", "  in the left hand: left click");
+        b = hands::resolve(can, bread);
+        check(b.right == Act::Use && hands::word(b.right, can) == "throw" && b.left == Act::Use && hands::word(b.left, bread) == "eat",
+              "a can in the right hand, food in the left: RT throws, LT eats");
+        b = hands::resolve(rod, none);
+        check(b.right == Act::Fish && b.shoulder == Act::Light && b.left == Act::Interact, "the rod: RT casts and reels, RB swings");
+        b = hands::resolve(rod, none, true);
+        check(b.takenOver && b.shoulder == Act::None, "  its line out: the rod has its buttons (no swing to break a catch)");
+        b = hands::resolve(hammer, shield);
+        check(b.takenOver && b.left == Act::Tool && !b.leftWithLeftHand, "the hammer takes over both buttons, even over the left hand");
+        b = hands::resolve(stone, none);
+        check(b.takenOver && b.left == Act::Tool && b.right == Act::Tool, "a block: left click places, right click breaks, as before");
+        b = hands::resolve(fish, none);
+        check(!b.takenOver && b.left == Act::Interact && b.right == Act::None, "a fish in hand: the left button interacts, right click as before");
+        check(gItems.get(gItems.find("fishing_rod")).moveset == "rod" && !rod.canFight(), "the rod swings out of combat but isn't a weapon (no weapon slot)");
+        using A = InputAction;
+        pad::State st; st.connected = true; st.down[pad::RB] = true;
+        std::array<bool, (int)A::COUNT> held{};
+        pad::apply(st, pad::Layer::Explore, held);
+        check(held[(int)A::LightAttack] && !held[(int)A::UseLeft], "the pad's RB out of combat: the swing");
     }
 
     std::printf("rebinding the pad\n");
@@ -304,6 +357,27 @@ int main() {
         w.sim.setIntent(q.uuid, qi);
         w.sim.step(DT);
         check(!q.attack.active(), "a player without the spell can't cast it");
+    }
+
+    std::printf("out of combat, in the world (game/Hands.h)\n");
+    {
+        // (last: a world made before the Windburst check changes what it rolls)
+        World w;
+        Player& p = w.player(glm::vec3(100.5f, (float)GROUND, 100.5f));
+        const uint16_t SWORD = gItems.find("iron_sword"), BEER = gItems.find("beer");
+        p.inventory.slots[3] = ItemStack{ SWORD, 1 }; p.inventory.select(3);
+        p.inventory.slots[0] = ItemStack{ BEER, 6 }; p.inventory.offhand = 0;
+        w.run(0.3f);
+        HumanIntent sw; sw.attackLight = true;
+        w.sim.setIntent(p.uuid, sw);
+        w.run(0.1f);
+        check(!p.combatStance && p.attack.active() && p.attack.kind == AttackKind::Light, "a sword in hand out of combat stance swings");
+        w.run(1.5f);
+        p.stamina = 10.0f;
+        HumanIntent dr; dr.useItem = BEER;
+        w.sim.setIntent(p.uuid, dr);
+        w.run(1.2f);
+        check(p.inventory.count(BEER) == 5 && p.stamina > p.maxStamina - 2.0f, "  and the beer in the left hand is drunk");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

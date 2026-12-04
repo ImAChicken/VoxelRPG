@@ -1,6 +1,7 @@
 #pragma once
 #include "Player.h"
 #include "../input/InputManager.h"
+#include "../game/Hands.h"
 #include "../render/Camera.h"
 #include "../physics/IPhysics.h"
 #include <algorithm>
@@ -83,6 +84,7 @@ public:
     // intent's throw, then clears this. Held: intent.grappleHeld
     bool grappleWanted = false;
     bool kitGrappleHeld = false;
+    bool rodOut = false;                 // the fishing rod's line is in the water (main.cpp sets it): the rod has its buttons
 
     // Set by the game while a prompt is using the number
     // keys (the copy tool's "corner 1 or 2?")
@@ -383,20 +385,13 @@ private:
         const bool kitQuick = now.hasBody && player.mode == GameMode::Survival &&
                               gInput.isHeld(InputAction::QuickLayer);
         if (kitQuick && !now.combatActions) quickButtons(player);   // so the slotted spells don't need combat mode
-        // Out of combat (and in Test Play, which has no kit), a grapple
-        // held from the hotbar is thrown with use; in combat it's the
-        // kit's slot (useKitItem)
-        if (now.hasBody && !player.combatStance && player.activeInventory().heldDef().grappleRange > 0.0f) {
-            if (gInput.isPressed(InputAction::UseLeft)) grappleWanted = true;
-            if (gInput.isHeld(InputAction::UseLeft)) kitGrappleHeld = true;
-        }
-        // A drink or an Empty Can held from the hotbar (game/Drinks.h): use
-        // drinks it, or throws the can (their cast). In combat they're the
-        // kit's X / Y / B
-        if (now.hasBody && !player.combatStance && !kitQuick && gInput.isPressed(InputAction::UseLeft)) {
-            const ItemDef& held = player.activeInventory().heldDef();
-            if (held.drink() || held.cast == "throw_can") { intent.useItem = held.id; note(PlayerAction::UseItem); }
-        }
+        // ── Out of combat: what's in each hand (game/Hands.h) ──
+        // The right hand's item on RT / right click (a weapon: heavy; RB
+        // swings its light chain, or the mouse's left click while the left
+        // hand is empty), the left hand's on LT / left click (first, when
+        // both want it). Food is eaten and the MP3 player opened elsewhere
+        // (PlayerInteraction, main.cpp); in combat it's the kit's layout
+        if (now.hasBody && !player.combatStance && !kitQuick && !player.riding) handButtons(player);
         if (now.combatActions) {
             if (gInput.isPressed(InputAction::UseLeft)) {
                 note(PlayerAction::Attack);
@@ -437,6 +432,42 @@ private:
             if (gInput.isPressed(InputAction::ToolbarPrev) && !wheelBlocked)
                 inv.selectPrev();
         }
+    }
+
+    // The buttons out of combat, by what's in hand (game/Hands.h)
+    void handButtons(Player& player) {
+        Inventory& inv = player.activeInventory();
+        const ItemDef& R = inv.heldDef();
+        const ItemDef& L = gItems.get(inv.offhandItem().itemID);
+        const hands::Buttons hb = hands::resolve(R, L, rodOut);
+        if (hb.takenOver) return;
+        // a hand's own use: a grapple thrown (held: swung), a spellbook cast,
+        // a drink drunk, a can thrown (their casts, like the kit's slots)
+        auto use = [&](const ItemDef& d, InputAction button) {
+            const hands::Kind k = hands::kindOf(d);
+            if (k == hands::Kind::Grapple) {
+                if (gInput.isPressed(button)) grappleWanted = true;
+                if (gInput.isHeld(button)) kitGrappleHeld = true;
+            } else if (k == hands::Kind::Spellbook || k == hands::Kind::Drink || k == hands::Kind::Can) {
+                if (gInput.isPressed(button)) useKitItem(d.id);
+            }
+        };
+        // the right hand
+        if (hb.right == hands::Act::Heavy) {
+            if (gInput.isPressed(InputAction::UseRight)) { note(PlayerAction::HeavyAttack); intent.attackHeavy = true; }
+            intent.heavyHeld = gInput.isHeld(InputAction::UseRight);
+        } else if (hb.right == hands::Act::Use) use(R, InputAction::UseRight);
+        if (hb.shoulder == hands::Act::Light &&
+            (gInput.isPressed(InputAction::LightAttack) || (hb.mouseLeftSwings && !gInput.padLastUsed() && gInput.isPressed(InputAction::UseLeft)))) {
+            note(PlayerAction::Attack);
+            intent.attackLight = true;
+        }
+        // the left hand
+        if (!hb.leftWithLeftHand) return;
+        if (hb.left == hands::Act::Guard) {
+            if (gInput.isPressed(InputAction::UseLeft)) note(PlayerAction::Guard);
+            guarding = guarding || gInput.isHeld(InputAction::UseLeft);
+        } else if (hb.left == hands::Act::Use) use(L, InputAction::UseLeft);
     }
 
     // ── The combat layout (game/CombatKit.h) ──────────────

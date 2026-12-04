@@ -32,7 +32,9 @@ int main() {
         check(blocks, "every stage is a sprite block you walk through");
         check(gRegistry.getIDByName("farmland_wet") != 0, "wet farmland exists");
         check(gItems.get(gItems.find("watering_can")).waterCan > 0, "the watering can holds water");
-        check(gItems.get(gItems.find("bread")).food() && gItems.get(gItems.find("berry_pie")).foodBuff == "vigor", "bread is food; berry pie gives vigor");
+        check(gItems.get(gItems.find("bread")).meal() && gItems.get(gItems.find("berry_pie")).meal() && gItems.get(gItems.find("carrot_soup")).meal() &&
+              gItems.get(gItems.find("bread")).foodHealth < gItems.get(gItems.find("roasted_sardine")).foodHealth,
+              "bread, pie and the village soups are weak meals (Eddie, 2026-12-04: less than a roasted sardine)");
     }
 
     std::printf("a farm\n");
@@ -136,13 +138,17 @@ int main() {
     std::printf("food\n");
     {
         Human hm; hm.health = 40;
-        const ItemDef& pie = gItems.get(gItems.find("berry_pie"));
-        foodEffects(hm, pie);
-        check(hm.has(spell::Status::Regen) && hm.has(spell::Status::Vigor), "a berry pie heals over time and gives vigor");
+        const ItemDef& carrot = gItems.get(gItems.find("carrot"));
+        foodEffects(hm, carrot);
+        check(hm.has(spell::Status::Regen), "a raw carrot heals over time (a snack)");
         for (int i = 0; i < 60; i++) {
             for (Human::StatusOn& x : hm.statuses) { x.left -= 0.1f; if (x.kind == spell::Status::Regen) hm.health = std::min(Human::MAX_HEALTH, hm.health + x.amount * 0.1f); }
         }
-        check(hm.health >= 40 + pie.foodHeal - 1, "and the health comes back (" + std::to_string((int)hm.health) + ")");
+        check(hm.health >= 40 + carrot.foodHeal - 1, "and the health comes back (" + std::to_string((int)hm.health) + ")");
+        Human h2;
+        const ItemDef& pie = gItems.get(gItems.find("berry_pie"));
+        foodEffects(h2, pie);
+        check(h2.maxHealth > Human::MAX_HEALTH, "a berry pie takes a food slot: more max health while it lasts");
     }
 
     std::printf("the cooking pot (game/Cooking.h, recipes.toml)\n");

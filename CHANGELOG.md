@@ -5,6 +5,49 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Items, menus and hands (2026-12-04, Claude; Eddie: "flesh out our items a bit and maybe do something with our menus",
+  "swords should be usable out of combat as normal. Anything else in the right hand should be interacted with using
+  right click or right trigger ... With nothing in the left hand, left click or trigger can simply work as an interact
+  key", "the left handed item should have priority", "the fishing rod could have access to some of the sword light
+  attacks with the right shoulder"; legacy soups "can become weak foods for now"; "keep e"; "blocks can remain the
+  same").
+  - **Descriptions** for all 128 items in items.toml (`description`; blocks and decorations get a line from code):
+    what it's for and where it comes from (a fish says which waters it's caught in, read from fish.toml).
+  - **Prices** for the 68 items that had none (tools, weapons, armour, spellbooks, seeds, crops, baked goods), so traders
+    can deal in them; the fish market still refuses tools and spellbooks; dev tools stay unpriced.
+  - **The item card** (ui/ItemCard.h, game/ItemInfo.h): on hover in the inventory and every list menu: the icon, name,
+    what kind of thing it is and where it goes, the description, and the numbers for its kind: a meal's health, stamina,
+    regen and how long; a snack's heal; a drink's restore; damage and weight; a shield's guard; a worn piece's slot;
+    stack size; the sell price.
+  - **Icons for everything**: any item with a held model is drawn from it (the drinks' cans too); fish, roasted fish,
+    meals, bread, crops, seeds, flour, junk and coins are painted (tools/gen_item_icons.py → data/textures/
+    item_icons.png + item_icons.toml, copied into the icon sheet at load). The letter squares only for what's left.
+  - **One list layout** (ui/ItemList.h) for the Roast, Cook, Market, Trade and Bank menus: each row the item's icon,
+    its name and a line or two, its buttons on the right; the list scrolls (the wheel; the pad off its ends) with a bar
+    down its side instead of pages; hovering a row's name shows its card. Roasting keeps its own quick menu (the cheap
+    way to food on the go, dungeons included); the cooking pot is apart from it.
+  - **Weak meals:** bread, berry pie, baked potato, Vegetable Stew and Carrot Soup take a food slot now, weaker than a
+    roasted sardine (10-14 health, 6-10 stamina, 7-9 min). Raw carrots, cabbage and berries stay quick-heal snacks.
+  - **What's in hand, out of combat** (game/Hands.h, one table by item type):
+    - right hand: RT / right click uses it (a spellbook casts, a grapple throws, a drink is drunk, a can thrown, food
+      eaten, the MP3 player opens); a weapon swings: RT heavy, RB (the right shoulder) its light chain; with the mouse,
+      left click swings while the left hand is empty;
+    - left hand: LT / left click uses it (a shield or weapon guards, a spellbook casts, a drink is drunk …), first
+      when both hands want the button;
+    - nothing in the left hand: LT / left click interacts, as E does (E stays);
+    - the hammer, dev tools, hoe, axe, digging tools, watering can and blast wand keep their own buttons, blocks and
+      decorations keep left click to place and right click to break, and the fishing rod has its buttons while its
+      line is out. Combat stance is as it was.
+    - New action **Swing out of combat** (Controls; the pad's RB out of combat). The HUD's control hints show what each
+      button does with what's in each hand. A shield in the left hand guards out of combat too.
+  - **Swords out of combat stance:** a weapon in hand from the hotbar attacks as in combat, no need to draw with R.
+  - **The fishing rod's swings** (movesets.toml `rod`: the sword's first two lights, the rod's damage 4) on RB; it
+    isn't a weapon (no weapon slot).
+  - Script command `mouse <x> <y>` (the pointer there: hover shots).
+  - Tests: controls_test (every kind; the hands table: a sword alone, sword and shield, sword and spellbook, drinks in
+    either hand, the MP3 player in either hand, can and food, the rod and its line out, the hammer over a shield, a
+    block, a fish; RB is the swing; a sword swings out of stance; a drink in the left hand drunk), farm_test (the weak
+    meals; a raw carrot still a snack).
 - Cooking pot, meals and drinks (2026-12-03, Claude; Eddie: "add a cooking pot and make sure one spawns on the main
   island", "the most basic thing to create would probably be broth", "we should be able to drink one in combat to
   recover", "a 6 pack of all drinks should be equiped in the X slots", cans "throwable" and "picked back up").

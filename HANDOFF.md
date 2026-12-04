@@ -36,6 +36,10 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-04): items, menus and hands** done (CHANGELOG "Items, menus and hands"). Open: the inventory
+  screen's own grid still shows its old info line beside the new card (fine, or trim it); a tooltip for controller
+  users who don't hover (the card follows the pad's pointer); the empty charm / ring slots and placeholder stations are
+  left alone on purpose (Eddie).
 - **Claude (2026-12-03 afternoon): food** done (CHANGELOG "Cooking pot, meals and drinks"). Open: where vegetables
   and seeds come from without breaking blocks (Eddie to decide: trader, foraging); Vegetable Stew / Carrot Soup / bread
   are still quick-heal snacks; empty cans in more recipes; NPCs drinking.

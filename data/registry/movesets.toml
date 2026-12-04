@@ -134,6 +134,15 @@ charge = [0.55, 1.0]       # held: the wind-up waits here, up to that many s
 cancel_from = 1.0
 armor_from = 0.30
 
+# The fishing rod, out of combat (game/Hands.h: RB, the right shoulder): the
+# sword's light chain, rod-sized (its damage is small: items.toml). No heavy:
+# RT casts and reels; while the line is out the rod has its buttons
+# (Eddie, 2026-12-03). (Claude, 2026-12-04)
+[[moveset]]
+id = "rod"
+ref_weight = 0.8
+light = ["sword_light1", "sword_light2"]
+
 [[moveset]]
 id = "sword"
 ref_weight = 1.5
