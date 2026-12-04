@@ -723,9 +723,11 @@ public:
     // 2026-12-03: "the close grass blades probably need to be drawn 3x or 4x further. And
     // the lower res panels probably need to go twice as far as that"
     // (Eddie, after seeing it: "maybe 2.5x was better than 3.5x")
-    static float grassReach(int style) { return style == 2 ? 115.0f : 80.0f; }
-    // placed grass and flowers drawn by the grass shader out to here (inside the near map's rings)
-    static float plantReach(int style) { return style == 2 ? 66.0f : 48.0f; }
+    // (and on the plants' reach, a chunk is 128 voxels: "maybe just 1 or .5 chunks then. It needs to extend further")
+    static float grassReach(int style) { return style == 2 ? 176.0f : 96.0f; }
+    // placed grass and flowers drawn by the grass shader out to here (a chunk at Full, half at Short;
+    // past the near map the mid map carries them)
+    static float plantReach(int style) { return style == 2 ? 128.0f : 64.0f; }
     static int nearBladeHalf(int style) { return style == 2 ? 72 : 52; }
     static float grassCardReach(int style) { return 2.0f * grassReach(style); }
 
@@ -737,7 +739,7 @@ public:
         sendField(nearF, grassTex);
         sendField(midF, grassMidTex);
         const bool full = style == 2;
-        const float dens = full ? 12.0f : 7.0f, d0 = full ? 24.0f : 16.0f, densMin = full ? 0.6f : 0.45f;
+        const float dens = full ? 12.0f : 7.0f, d0 = full ? 32.0f : 24.0f, densMin = full ? 0.6f : 0.45f;
         const float reach = grassReach(style);
         const int nearHalf = std::min(nearBladeHalf(style), nearF.size / 2 - 2);   // voxels (the near map's cells)
         const GLuint p = grassShader.id;
@@ -757,7 +759,7 @@ public:
         // the most blades a cell of a ring can have: at its nearest point (placed grass: all of them)
         auto perCell = [&](float dNear, int st) {
             const float dn = std::max(dNear, 1.0f);
-            const float de = std::max(dens * std::min(1.0f, d0 * d0 / (dn * dn)), densMin);
+            const float de = std::max(dens * std::min(1.0f, std::pow(d0 / dn, 1.5f)), densMin);   // (grass.vert's falloff)
             int per = std::clamp((int)std::ceil(de * (float)(st * st)) + 1, 1, 24);
             return per;
         };

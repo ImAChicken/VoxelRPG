@@ -122,8 +122,8 @@ vec4 paintedPlant(int pc, vec2 spriteUV, vec3 info, vec3 w) {
     float t = 1.0 - uvn.y;                                          // 0 the root .. 1 the top
     vec3 ground = uGroundPaint == 1 ? paintGrass(w) : vec3(0.36, 0.55, 0.2);
     float tone = step(0.5, fract(info.z * 7.13));
-    vec3 root = ground * mix(0.62, 0.72, tone), tip = uGroundPaint == 1 ? paintTip(w, tone) : ground * vec3(1.25, 1.2, 0.85);
-    vec3 col = mix(root, tip, smoothstep(0.05, 1.0, t)) * mix(0.78, 1.03, tex.r);
+    vec3 root = ground * mix(0.68, 0.78, tone), tip = uGroundPaint == 1 ? paintTip(w, tone) : ground * vec3(1.25, 1.2, 0.85);
+    vec3 col = mix(root, tip, smoothstep(0.02, 0.95, t)) * mix(0.84, 1.03, tex.r);   // (lighter than the cards: a sprite is lit darker at its base)
     float a = tex.a;
     if (pc >= 8) {
         // three heads up top, on the clump's tallest
@@ -197,7 +197,7 @@ void main() {
         int ti = int(vTile.y) * uAtlasCols + int(vTile.x);
         int pc = ti >= 0 && ti < 256 ? uPaintClass[ti] : 0;
         if (pc == 6 || pc >= 7) {
-            float back = smoothstep(uPlantReach * 0.8, uPlantReach, vDist);
+            float back = smoothstep(uPlantReach * 0.8, uPlantReach, length(vWorld.xz - uCamPos.xz));   // (across the ground, as the grass shader counts it)
             if (color.a < mix(1.01, 0.1, back)) discard;
         }
     }

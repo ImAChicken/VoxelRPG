@@ -34,6 +34,31 @@ the roadmap.
   - Tests: farm_test (the recipes, the cheapest fish first, broth from seaweed, the stews, the can back from hearty
     stew; the drinks' numbers, the six-packs in X; drinking in a fight, hit out of the gulp, the can thrown, landing
     and picked back up); sky_test (the starter kit).
+- Grass: Short the default everywhere, tall plants up close, looking straight down (2026-12-03, Claude; Eddie: "the
+  short grass setting looks better, should be the default, but the tall structures in the far render do not draw up
+  close", "grass does not render looking straight down in third person").
+  - Settings > Graphics: the Real-time light preset now sets Grass: Short too (Full stays a choice).
+  - Placed grass drawn by the grass shader as tall as its sprite: the grass map keeps each placed plant's height (its
+    stack of voxels: flags + 256 x height; GrassField `read`, `plantsAround`), a tuft's blades up to that tall
+    (tallest in the middle), spread over about 3 voxels like the sprite (sprite_width 3), broader the taller;
+    flower heads on their stems' height.
+  - Third person looking down: the grass maps read their columns from the player's height (main.cpp `grassAt`), not
+    the camera's (a camera high over the player was past the scan's 48 voxels below it: no grass round the player).
+    The sprites' hiding near now counts the distance across the ground, as the grass shader does (not straight to a
+    camera overhead). Seen from steeply above, blades lie over face up and the cards tip back (upright ones are
+    edge-on from straight above).
+  - Test: smooth_test "grass blades" (a placed plant's height from its stack; the presets).
+- Plants up close to a chunk (2026-12-03, Claude; Eddie: "Very rough billboard popin", "maybe just 1 or .5 chunks
+  then. It needs to extend further than it is now"). Placed grass and flowers drawn by the grass shader out to 128
+  voxels at Full (a chunk; was 66), 64 at Short (half a chunk; was 48); the blades to 176 / 96 (were 115 / 80), the
+  cards 352 / 192. Past the near map the mid map carries the plants: each of its cells (2 x 2 columns) keeps a placed
+  plant on any of its columns (GrassField `plantsAround`), drawn there with that cell's blades (two flower heads, the
+  tufts' taller blades). The mid and far maps 192 wide. Not yet tuned on a real GPU.
+  - Eddie: "The terrain a few feet ahead looks completely different." Every blade now out to 32 voxels at Full, 24
+    at Short (were 24 / 16), then fewer as the distance to the power 1.5 (was the square), at most 3 times as wide
+    (was 4): the field ahead reads like the one underfoot. Placed grass near drawn as a tight clump round its voxel's
+    middle (the far sprite's tuft), not spread across it; the far grass sprites a little lighter (a sprite is lit
+    darker at its base than the blades).
 - Plants painted further, grass back to 2.5 times (2026-12-03, Claude; Eddie, on a screenshot: "the billboards on the
   near plants are drawing way too close", "maybe 2.5x was better than 3.5x", "We also need new plant billboards that
   more closely match the shader plants").

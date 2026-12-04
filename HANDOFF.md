@@ -39,6 +39,10 @@ notes are in docs/handoff-history.md.
 - **Claude (2026-12-03 afternoon): food** done (CHANGELOG "Cooking pot, meals and drinks"). Open: where vegetables
   and seeds come from without breaking blocks (Eddie to decide: trader, foraging); Vegetable Stew / Carrot Soup / bread
   are still quick-heal snacks; empty cans in more recipes; NPCs drinking.
+- **Claude (2026-12-03): grass Short by default, tall tufts, top-down** done (CHANGELOG). The grass maps scan from the
+  player's height (`grassAt` in main.cpp).
+- **Claude (2026-12-03): plants up close to a chunk** (CHANGELOG): reaches in OpenGLRenderer `grassReach` /
+  `plantReach`; to be tuned on Eddie's 5060 (pop-in, frame time: F3's "grass" timer).
 - **Claude (2026-12-03): plants painted further** done (CHANGELOG "Plants painted further, grass back to 2.5 times"):
   reaches in OpenGLRenderer `grassReach` / `plantReach` / `nearBladeHalf`; the far sprites' look chunk.frag
   `paintedPlant`. Paint classes for sprite tiles: 6 grass, 8 + c flowers.

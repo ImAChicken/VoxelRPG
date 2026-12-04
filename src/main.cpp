@@ -2839,14 +2839,19 @@ int main() {
                 if (!b.opaque) return 0;
                 return id == grassId ? 1 : 2;
             };
-            gGrass.update(glr->viewPosition(), kindAt);         // (the eye the frame is drawn from)
-            gGrassMid.update(glr->viewPosition(), kindAt);
+            // round the eye the frame is drawn from, but read the columns from the body's height:
+            // a third-person camera high over the player looking down is past the scan's reach
+            // below it (Eddie: "grass does not render looking straight down in third person")
+            const glm::vec3 eye = glr->viewPosition();
+            const glm::vec3 grassAt(eye.x, std::min(eye.y, player.position.y + 6.0f), eye.z);   // (player.position: the feet)
+            gGrass.update(grassAt, kindAt);
+            gGrassMid.update(grassAt, kindAt);
             const BlockRenderInfo& gi = T.get(grassId);
             const glm::u8vec3 gc = glr->tileAverage(gi.tileX[FACE_TOP], gi.tileY[FACE_TOP]);
             glr->drawGrass(gGrass, gGrassMid, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
             // the ring of grass cards past the blades (Settings > Grass far), from a coarser map
             if (gSettings.grassCards == 1) {
-                gGrassFar.update(glr->viewPosition(), kindAt);
+                gGrassFar.update(grassAt, kindAt);
                 glr->drawGrassCards(gGrassFar, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
             }
         }

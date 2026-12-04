@@ -797,7 +797,7 @@ int main() {
         g.applyGraphics(0); const int cpu = g.grassStyle;
         g.applyGraphics(1); const int rec = g.grassStyle;
         g.applyGraphics(2); const int rt = g.grassStyle;
-        check(cpu == 0 && rec == 1 && rt == 2, "presets: CPU (low) none, Recommended short, Real-time light full");
+        check(cpu == 0 && rec == 1 && rt == 1, "presets: CPU (low) none, Recommended and Real-time light short");
         // a field over grass at y 40 (top 41), with short grass at x 2, a flower (colour 1) at x 3, tall grass at x 4,
         // leaves over x 5, water at x 7, a path at x 9
         auto kind = [](int x, int y, int z) -> int {
@@ -815,9 +815,9 @@ int main() {
         field->update(glm::vec3(0.5f, 44.0f, 0.5f), kind);
         auto col = [&](int x) { return field->at(x, 0); };
         check(col(0).top == 41.0f && col(0).flags == 1.0f, "grass with air over it: blades, rooted on the block's top");
-        check(col(2).flags == 1.0f + 4.0f * 1.0f, "  under short grass: blades, and the plant kind (drawn by the blades near)");
-        check(col(4).flags == 1.0f + 4.0f * 2.0f, "  under tall grass: its own kind");
-        check(col(3).flags == 1.0f + 4.0f * (3.0f + 1.0f) && col(3).top == 41.0f, "  under a flower: its colour in the kind");
+        check(col(2).flags == 1.0f + 4.0f * 1.0f + 256.0f, "  under short grass: blades, and the plant kind (drawn by the blades near)");
+        check(col(4).flags == 1.0f + 4.0f * 2.0f + 256.0f, "  under tall grass: its own kind");
+        check(col(3).flags == 1.0f + 4.0f * (3.0f + 1.0f) + 256.0f && col(3).top == 41.0f, "  under a flower: its colour in the kind");
         check(col(5).flags == 3.0f && col(5).top == 41.0f, "  shaded under leaves");
         check(col(7).flags == 0.0f, "  none under water");
         check(col(9).flags == 0.0f && col(9).top == 41.0f, "  none on a path (its height kept, for the blades beside it)");
@@ -826,13 +826,22 @@ int main() {
             GrassField far(2, 176);
             far.update(glm::vec3(0.5f, 44.0f, 0.5f), kind);
             check(far.centre == glm::ivec2(0, 0) && far.at(0, 0).flags == 1.0f && far.at(1, 0).top == 41.0f
-                  && far.at(1, 0).wx == 1.0f && far.at(1, 0).flags == 1.0f + 4.0f * (3.0f + 1.0f) && far.at(2, 0).flags == 3.0f,
+                  && far.at(1, 0).wx == 1.0f && far.at(1, 0).flags == 1.0f + 4.0f * (3.0f + 1.0f) + 256.0f && far.at(2, 0).top == 41.0f,
                   "  the coarser maps: a cell every 2 voxels, its middle column read (cell 1: x 3, the flower; cell 2: x 5, leaves)");
             int readCells = 0;
             for (const auto& cc : far.cols) readCells += cc.wx != 1e9f;
             check(readCells <= far.budget + far.size * far.refreshRows && readCells > 0,
                   "  a big map reads a budget of cells a frame, the rows nearest first (" + std::to_string(readCells) + ")");
             check(far.at(0, 0).wx == 0.0f && far.at(0, 80).wx != 0.0f, "  (the camera's row read, a far one not yet)");
+            // cell 1 (x 2-3): its middle column (x 3) the flower; the short grass at x 2 is in the same cell.
+            // Cell 2 (x 4-5): its middle column x 5 under leaves, the tall grass at x 4 found beside it
+            check(far.at(2, 0).flags == 3.0f + 4.0f * 2.0f + 256.0f, "  a coarse cell keeps a plant on any of its columns (x 4's tall grass in cell 2)");
+        }
+        {
+            auto tall3 = [&](int x, int y, int z) -> int { if (x == 4 && y >= 41 && y <= 43) return 6; return kind(x, y, z); };
+            GrassField f3;
+            f3.update(glm::vec3(0.5f, 44.0f, 0.5f), tall3);
+            check(f3.at(4, 0).flags == 1.0f + 4.0f * 2.0f + 256.0f * 3.0f, "  a placed plant's height: its stack (3 voxels of tall grass)");
         }
         // moving a voxel east reads only the new column's row of the square (plus the rows refreshed each frame)
         int reads = 0;

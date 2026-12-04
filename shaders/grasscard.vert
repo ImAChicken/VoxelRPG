@@ -64,7 +64,7 @@ void main() {
     ivec2 cc = uCardCentre + ivec2(cell % side, cell / side) - uCardCells;
     vec4 c = cellAt(cc);
     if (mod(c.y, 2.0) < 0.5) { nothing(); return; }            // (no grass here)
-    int plant = int(floor(c.y / 4.0 + 0.01));
+    int plant = int(floor(mod(c.y, 256.0) / 4.0 + 0.01));
     if (plant == 1 || plant == 2) { nothing(); return; }        // (placed grass: its own sprite or blades)
     float st = float(uCardStep);
     vec2 ck = vec2(cc) + vec2(float(k) * 1.618, float(k) * 2.414);
@@ -102,6 +102,9 @@ void main() {
     float flutter = 0.7 + 0.3 * sin(uTime * (2.4 + uWind.z * 2.0) + r1 * 6.2832);
     float push = clamp(uWind.z * (0.3 + 0.7 * gust) * flutter * 0.3, 0.0, 0.7);
     vec2 sway = (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push * H * 0.5 * uv.y;
+    // looking down on it: tipped back away from the eye, so it isn't edge-on from above
+    float steep = smoothstep(0.45, 0.92, normalize(uCamPos - vec3(p.x, ground, p.y)).y);
+    sway -= toCam * H * 0.75 * steep * uv.y;
     vec3 pos = vec3(p.x + right.x * (uv.x - 0.5) * W + sway.x,
                     ground - 0.5 + uv.y * (H + 0.5) - length(sway) * 0.3 * uv.y,
                     p.y + right.y * (uv.x - 0.5) * W + sway.y);

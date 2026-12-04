@@ -32,9 +32,10 @@
 // drawn 3x or 4x further. And the lower res panels probably need to go twice
 // as far as that"):
 //   gGrass      a cell a voxel, 160 wide: the near blades (and the plants up close)
-//   gGrassMid   a cell every 2 voxels, 128 wide: the blades further out, fewer
-//               and wider (OpenGLRenderer::drawGrass, its rings)
-//   gGrassFar   a cell every 4 voxels, 128 wide: the grass cards past the blades
+//   gGrassMid   a cell every 2 voxels, 192 wide: the blades further out, fewer
+//               and wider (OpenGLRenderer::drawGrass, its rings), and the
+//               plants up close past the near map (a plant on any of a cell's columns)
+//   gGrassFar   a cell every 4 voxels, 192 wide: the grass cards past the blades
 // Each cell reads the voxel column in its middle. The big ones fill in a
 // budget of cells a frame, the rows nearest the camera first (no hitch when a
 // world loads: a cell not read yet has no grass), and say which rows changed
@@ -90,6 +91,7 @@ struct GrassField {
                 if (!stale && !refresh) continue;
                 if (stale && !refresh && left <= 0) continue;
                 read(c, wx, wz, wx * step + step / 2, wz * step + step / 2, camY, scanUp, scanDown, kindAt);
+                if (step > 1) plantsAround(c, wx * step, wz * step, kindAt);
                 if (stale) left--;
                 rowDirty[(size_t)row] = 1;
                 dirty = true;
@@ -106,22 +108,44 @@ struct GrassField {
         c.top = 0.0f; c.flags = 0.0f;
         bool shade = false;
         int above = 0;                                  // the kind just over the one being looked at
+        int stack = 0;                                  // how many plant voxels in a row just over it (a plant's height)
         for (int y = camY + up; y >= camY - down; y--) {
             const int k = kindAt(wx, y, wz);
-            if (k == 5) { shade = true; above = k; continue; }
-            if (k == 0) { above = k; continue; }
-            if (k == 4 || k == 6 || k >= 8) { above = k; continue; }
+            if (k == 5) { shade = true; above = k; stack = 0; continue; }
+            if (k == 0) { above = k; stack = 0; continue; }
+            if (k == 4 || k == 6 || k >= 8) { stack = above == k ? stack + 1 : 1; above = k; continue; }
             if (k == 3) return;                         // (water: no blades)
             // the ground: blades only on grass with open air (or a plant) over it
             if (k == 1 && (above == 0 || above == 4 || above == 6 || above >= 8)) {
                 const int plant = above == 4 ? 1 : above == 6 ? 2 : above >= 8 ? 3 + std::min(above - 8, 7) : 0;
                 c.top = (float)(y + 1);
-                c.flags = 1.0f + (shade ? 2.0f : 0.0f) + 4.0f * (float)plant;   // 1 blades, 2 under leaves, 4 x the plant
+                // 1 blades, 2 under leaves, 4 x the plant, 256 x its height (voxels: a sprite is as tall as its stack)
+                c.flags = 1.0f + (shade ? 2.0f : 0.0f) + 4.0f * (float)plant + 256.0f * (float)(plant ? std::min(stack, 15) : 0);
             } else {
                 c.top = (float)(y + 1);                 // (its height still: the blades next to it blend to it)
                 c.flags = 0.0f;
             }
             return;
+        }
+    }
+
+    // A coarse cell: a placed plant on any of its columns (not only the middle
+    // one), at the middle one's height: the grass shader draws the plants up
+    // close out past the near map from it (Settings > Plants up close)
+    template <class KindFn>
+    void plantsAround(Col& c, int x0, int z0, const KindFn& kindAt) const {
+        if (std::fmod(c.flags, 2.0f) < 0.5f || c.flags >= 4.0f) return;      // (no grass, or a plant already)
+        const int y = (int)c.top;
+        for (int dz = 0; dz < step; dz++)
+        for (int dx = 0; dx < step; dx++) {
+            const int k = kindAt(x0 + dx, y, z0 + dz);
+            if (k == 4 || k == 6 || k >= 8) {
+                const int plant = k == 4 ? 1 : k == 6 ? 2 : 3 + std::min(k - 8, 7);
+                int h = 1;
+                while (h < 15 && kindAt(x0 + dx, y + h, z0 + dz) == k) h++;
+                c.flags += 4.0f * (float)plant + 256.0f * (float)h;
+                return;
+            }
         }
     }
 
@@ -131,5 +155,5 @@ struct GrassField {
 };
 
 inline GrassField gGrass(1, 160);
-inline GrassField gGrassMid(2, 128);         // the further blades' map: a cell every 2 voxels, 128 round
-inline GrassField gGrassFar(4, 128);         // the grass cards' map: a cell every 4 voxels, 256 round
+inline GrassField gGrassMid(2, 192);         // the further blades' map: a cell every 2 voxels, 192 round
+inline GrassField gGrassFar(4, 192);         // the grass cards' map: a cell every 4 voxels, 384 round

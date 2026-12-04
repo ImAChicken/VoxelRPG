@@ -72,18 +72,22 @@ void main() {
     // (each wider: the same cover on screen), a floor, thinning out at the reach;
     // thicker on the sunny swells of the ground's masses, thinner in the troughs
     float massHere = uGroundPaint == 1 ? paintMass(cellMid) : 0.6;
-    float dens = max(uGrassDens * min(1.0, (uGrassD0 * uGrassD0) / max(d * d, 1.0)), uGrassDensMin);
-    float widen = clamp(sqrt(uGrassDens / dens), 1.0, 4.0);
+    // (as the distance to the power 1.5, past uGrassD0: gentler than the square, so the
+    // field a few steps ahead looks like the one underfoot; Eddie: "The terrain a few feet
+    // ahead looks completely different")
+    float dens = max(uGrassDens * min(1.0, pow(uGrassD0 / max(d, 1.0), 1.5)), uGrassDensMin);
+    float widen = clamp(sqrt(uGrassDens / dens), 1.0, 3.0);
     float keep = dens * st * st * (1.0 - smoothstep(uGrassReach * 0.8, uGrassReach, d)) * mix(0.7, 1.0, massHere);
     vec4 c = colAt(w);
     if (mod(c.y, 2.0) < 0.5) { nothing(); return; }
     // a placed plant in the column (render/GrassField.h): grass drawn as more,
     // taller blades; a flower as three petal blobs over the blades; thinning out
-    // across the last fifth of the reach as its sprite comes back (the near map only)
-    int plant = int(floor(c.y / 4.0 + 0.01));
-    float pf = uPlantReach > 0.0 && uGrassStep == 1 ? 1.0 - smoothstep(uPlantReach * 0.8, uPlantReach, d) : 0.0;
+    // across the last fifth of the reach as its sprite comes back (the mid map: a plant on any of its cell's columns)
+    int plant = int(floor(mod(c.y, 256.0) / 4.0 + 0.01));
+    float plantH = floor(c.y / 256.0 + 0.01);                 // the placed plant's height (voxels: its sprite's stack)
+    float pf = uPlantReach > 0.0 ? 1.0 - smoothstep(uPlantReach * 0.8, uPlantReach, d) : 0.0;
     if ((plant == 1 || plant == 2) && pf <= 0.0) { nothing(); return; }   // (its sprite draws it: no blades under placed grass)
-    bool flower = plant >= 3 && pf > 0.0 && k < 3;
+    bool flower = plant >= 3 && pf > 0.0 && k < (uGrassStep == 1 ? 3 : 2);
     if (plant == 1 || plant == 2 || flower) keep = float(uGrassPer);       // (every blade a placed tuft has)
     vec2 wk = vec2(w) * st + vec2(float(k) * 1.618, float(k) * 2.414);
     if (float(k) >= floor(keep) + step(hash12(vec2(w) + 91.7), fract(keep))) { nothing(); return; }
@@ -91,6 +95,12 @@ void main() {
     // blended (the drawn ground's skin runs smooth between them), a
     // neighbour that's a ledge away not counted
     vec2 p = (vec2(w) + 0.06 + 0.88 * vec2(hash12(wk), hash12(wk + 7.31))) * st;
+    // placed grass: a tight clump round the voxel's middle (the far sprite's tuft), not spread over it
+    // (the sprites are 3 voxels wide: a clump about that wide, thicker in the middle)
+    if ((plant == 1 || plant == 2) && uGrassStep == 1) {
+        vec2 o = vec2(hash12(wk), hash12(wk + 7.31)) - 0.5;
+        p = vec2(w) + 0.5 + o * (0.6 + 1.8 * hash12(wk + 41.3));
+    }
     vec2 q = p / st - 0.5;
     ivec2 b = ivec2(floor(q));
     vec2 f = q - vec2(b);
@@ -105,8 +115,11 @@ void main() {
     float r1 = hash12(wk + 3.7), r2 = hash12(wk + 11.9), r3 = hash12(wk + 5.3);
     float H = uGrassHeight * mix(0.45, 1.0, r1) * mix(1.0, 0.75, smoothstep(uGrassReach * 0.5, uGrassReach, d))
             * mix(0.8, 1.15, massHere);
-    if (plant == 1) H *= mix(1.0, 1.6, pf);
-    if (plant == 2) H *= mix(1.0, 2.4, pf);
+    // placed grass as tall as its sprite (its stack of voxels), the middle blades the tallest
+    if (plant == 1 || plant == 2) {
+        float tuftH = max(plantH, plant == 2 ? 3.0 : 1.5) * mix(0.55, 1.05, r1) * (1.0 - 0.35 * length(p - (vec2(w) + 0.5) * st));
+        H = mix(H, max(tuftH, H), pf);
+    }
     float yaw = r2 * 6.2832;
     vec2 across = vec2(cos(yaw), sin(yaw));
     vec2 lean = vec2(cos(yaw + 1.5708), sin(yaw + 1.5708)) * (r3 - 0.5) * 0.5;
@@ -121,7 +134,7 @@ void main() {
         // a petal blob on its stem's height, facing the camera, swaying with the blades
         int v = gl_VertexID;
         vec2 cq = v == 0 ? vec2(-1, -1) : v == 1 ? vec2(1, -1) : v == 2 ? vec2(-1, 1) : vec2(1, 1);
-        float hgt = uGrassHeight * mix(1.0, 1.35, r1) * (k == 0 ? 1.0 : 0.85);
+        float hgt = max(uGrassHeight * mix(1.0, 1.35, r1), plantH * mix(0.8, 1.0, r1)) * (k == 0 ? 1.0 : 0.85);
         vec3 head = vec3(p.x, ground - 0.04 + hgt, p.y);
         head.xz += (lean + (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push) * hgt * 0.35;
         vec3 toCam = normalize(uCamPos - head);
@@ -133,7 +146,7 @@ void main() {
         vec3 fc = PAINT_FLOWER[min(plant - 3, 7)];
         vRoot = fc; vTip = fc;
         vWorld = pos; vNormal = normalize(vec3(0.0, 1.0, 0.0) + toCam * 0.4); vT = 1.0;
-        vShade = c.y > 2.5 && mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.5 : 1.0;
+        vShade = mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.5 : 1.0;
         vDist = length(pos - uCamPos); vTone = 0.5; vPush = 0.0;
         gl_Position = uProjection * uView * vec4(pos, 1.0);
         return;
@@ -142,10 +155,15 @@ void main() {
     int v = gl_VertexID;
     float t = v < 2 ? 0.0 : v < 4 ? 0.55 : 1.0;
     float s = v == 4 ? 0.0 : ((v & 1) == 0 ? -1.0 : 1.0);
-    float width = 0.17 * widen * (1.0 - t * 0.85);
+    float width = 0.17 * widen * (plant == 1 || plant == 2 ? 1.0 + 0.12 * min(plantH, 5.0) * pf : 1.0) * (1.0 - t * 0.85);   // (a tall tuft's blades broader)
     // bent as an arc, its length kept: the lean and the wind tip it over by
     // an angle (at most about 60 degrees), more toward the tip
     vec2 tilt = lean + (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push;
+    // looking down on it: an upright blade is edge-on (gone, from straight above), so the steeper
+    // the look the more it lies over, face up (Eddie: "grass does not render looking straight down")
+    vec3 toEye = normalize(uCamPos - vec3(p.x, ground, p.y));
+    float steep = smoothstep(0.45, 0.92, toEye.y);
+    tilt += vec2(-across.y, across.x) * (r3 > 0.5 ? 1.0 : -1.0) * steep * 0.95;
     float ang = min(length(tilt), 1.05) * t;
     vec2 way = length(tilt) > 1e-4 ? normalize(tilt) : vec2(1.0, 0.0);
     vec2 bend = way * sin(ang) * t * H;
