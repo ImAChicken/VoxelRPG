@@ -8,6 +8,7 @@
 #include "TestWorld.h"
 #include "sim/Atv.h"
 #include "world/StreamOrder.h"
+#include "worldgen/AtvPark.h"
 #include <cstdlib>
 #include <deque>
 #include <map>
@@ -120,7 +121,81 @@ static StreamRun streamDrive(bool old, int workers, float loadMs, float meshMs, 
     return r;
 }
 
+// ── The ATV park's jumps (worldgen/AtvPark.h, data/registry/atv_park.toml) ──
+// Each jump alone on the flat, as the generator floors it into columns: the
+// ATV run up to the jump's design speed, then coasting up the ramp (the planner
+// counts the climb and nothing else), flown by the real physics. It must land
+// on its wheels unhurt, and near where the planner (tools/atv_park.html) said
+struct ParkJump { bool flew = false, landed = false, hurt = false, thrown = false; float dist = 0, planned = 0, lipSpeed = 0; };
+static ParkJump parkJump(const atvpark::Feature& f0, float pct) {
+    atvpark::Layout L; L.w = 4000; L.d = 400;
+    atvpark::Feature f = f0; f.x = 600; f.z = 200; f.rot = 0;
+    L.features.push_back(f);
+    Bench b; b.height = [L](int x, int z) { return 40 + (int)std::floor(atvpark::at(L, (float)x + 0.5f, (float)z + 0.5f).h); };
+    const float target = Atv::TOP_SPEED * pct / 100.0f, lipX = f.x + atvpark::kickLen(f);
+    Atv a; a.place({ f.x - target * target / (2.0f * Atv::ACCEL) * 1.5f - 60.0f, 44, f.z + 0.5f }, 0.0f);
+    ParkJump r;
+    r.planned = atvpark::fly(L, f, target).dist;
+    Atv::World w = b.world();
+    bool air = false;
+    for (int i = 0; i < 60 * 12; i++) {
+        AtvInput in; in.gas = a.pos.x < f.x - 4.0f && a.speed() < target;
+        const float hp = a.health;
+        a.step(in, 1.0f / 60.0f, w);
+        r.hurt = r.hurt || a.health < hp; r.thrown = r.thrown || a.throwRider || a.bailed;
+        if (!air && a.pos.x > lipX - 2.0f && a.airTime > 0.25f) { air = true; r.flew = true; r.lipSpeed = glm::length(a.vel); }
+        if (air && a.grounded) { r.landed = true; r.dist = a.pos.x - lipX; break; }
+    }
+    return r;
+}
+
+// PARK_CAL=1: real takeoffs over a grid of kickers and speeds (for the planner's fit)
+static void parkCalibrate() {
+  for (int deck = 0; deck < 2; deck++)   // a kicker (a drop behind its lip), then a tabletop (a long deck behind it)
+    for (float h : { 4.0f, 6.0f, 8.0f, 10.0f, 12.0f, 16.0f, 20.0f })
+        for (float ang : { 18.0f, 24.0f, 30.0f })
+            for (float pct : { 40.0f, 60.0f, 80.0f, 100.0f }) {
+                atvpark::Layout L; L.w = 4000; L.d = 400;
+                atvpark::Feature f; f.kind = deck ? "tabletop" : "kicker"; f.x = 600; f.z = 200; f.h = h; f.angle = ang; f.width = 28; f.deck = 600; f.land = 80;
+                L.features.push_back(f);
+                Bench b; b.height = [L](int x, int z) { return 40 + (int)std::floor(atvpark::at(L, (float)x + 0.5f, (float)z + 0.5f).h); };
+                const float target = Atv::TOP_SPEED * pct / 100.0f, lipX = f.x + atvpark::kickLen(f);
+                Atv a; a.place({ f.x - target * target / (2.0f * Atv::ACCEL) * 1.5f - 60.0f, 44, f.z + 0.5f }, 0.0f);
+                Atv::World w = b.world();
+                float vx = 0, vy = 0, y0 = 0, peak = -1e9f, dist = -1; bool air = false;
+                for (int i = 0; i < 60 * 12; i++) {
+                    AtvInput in; in.gas = a.pos.x < f.x - 4.0f && a.speed() < target;
+                    a.step(in, 1.0f / 60.0f, w);
+                    if (!air && a.pos.x > f.x && !a.grounded) { air = true; vx = a.vel.x; vy = a.vel.y; y0 = a.pos.y; }
+                    if (air) peak = std::max(peak, a.pos.y);
+                    if (air && a.grounded && a.pos.x > lipX) { dist = a.pos.x - lipX; break; }
+                    if (air && a.grounded) air = false;
+                }
+                const float vl = std::sqrt(std::max(0.0f, target * target - 2 * atvpark::GRAVITY * h));
+                std::printf("CAL%s h %.0f ang %.0f L %.1f pct %.0f vlip %.1f | vx %.1f vy %.1f eff %.1f deg speed %.1f | rise %.1f dist %.1f plan %.1f\n", deck ? "D" : "K",
+                    h, ang, atvpark::kickLen(f), pct, vl, vx, vy, std::atan2(vy, vx) * 57.3f, std::hypot(vx, vy), peak - y0, dist, atvpark::fly(L, f, target).dist);
+            }
+}
+
 int main() {
+    if (std::getenv("PARK_CAL")) { parkCalibrate(); return 0; }
+    std::printf("the ATV park's jumps, flown for real\n");
+    {
+        const atvpark::Layout P = atvpark::load();
+        int n = 0;
+        for (const atvpark::Feature& f : P.features) {
+            if (!f.jump()) continue;
+            n++;
+            const ParkJump r = parkJump(f, f.speed);
+            const float off = r.planned > 0 ? std::fabs(r.dist - r.planned) / r.planned : 1.0f;
+            check(r.flew && r.landed && !r.hurt && !r.thrown && off < 0.2f,
+                  "  " + f.kind + " at " + f1(f.x) + " " + f1(f.z) + ", " + f1(f.speed) + "% (" + f1(Atv::TOP_SPEED * f.speed / 100.0f) +
+                  " vox/s): landed " + f1(r.dist) + " past the lip, planned " + f1(r.planned) + (r.hurt ? ", hurt" : "") + (r.thrown ? ", thrown" : "") +
+                  (!r.flew ? ", never left the ground" : ""));
+        }
+        check(n >= 5, "  every jump in atv_park.toml flown (" + std::to_string(n) + ")");
+    }
+
     std::printf("at rest\n");
     {
         Bench b; Atv a; a.place({ 0, 40, 0 }, 0.0f);

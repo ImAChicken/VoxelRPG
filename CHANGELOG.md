@@ -32,6 +32,33 @@ the roadmap.
   - smooth_test: the real Slice and valley trees round, no piece twisted (a leaning trunk too); the bark is in the smooth mesh with no log cube faces, a leafless log wall stays cubes, every bark
     vertex within 1.2 voxels of a log, a tree over a section border drawn once in two halves, the ground under it.
 
+- The ATV park (2026-12-04, Claude; Eddie: "the ATV track is effectively supposed to be an in game toy ... a play
+  area", "a uniform lot is best", "You think you can draw a test track for me in the browser?", "Your default layout is
+  probably fine for first test", "Yeah why don't you build this").
+  - **In the Vertical Slice, by landmark 1** (the first by road, now the ATV park's place, no post): a fenced 640 x 448
+    voxel dirt lot (5 x 3.5 chunks) with a gate facing the road and a driveway to it: three kickers, a big gap jump, a
+    tabletop, three banked berms, whoops, a bowl, a hill climb, a pond, a mud pit and hay bales. worldgen/AtvPark.h
+    (the shapes, the fence and bales), placed by worldgen/SliceChart.h (`park`: a clear rectangle within 24 samples of
+    landmark 1, its gate within 8 of a road, no road, water, shore, mountain or Hollow in it or round it; the shack and
+    bonfires kept out of it) and built by worldgen/SliceGenerator.h (the lot levelled at the ground's average, the
+    pieces shaped into the columns, its edges graded like a pad's, the driveway, the fence and bales stamped with the
+    chunks: `carveSection` / `partsTop`; no trees, bushes or plants on it). A new slice world picks it up.
+  - **The layout is data:** data/registry/atv_park.toml, written by **tools/atv_park.html** (the "ATV park planner"
+    artifact): drag the pieces on a plan, see them in 3D, every jump flown at its design speed and 10% either side
+    (smooth / firm / hard / short / no air), "Fit" sizes a gap or a tabletop's deck to land a third of the way down its
+    landing; Copy TOML into the file. Block names (`ground`, `mud`, `post`, `rail`, `bale`) in its `[lot]`.
+  - **The jumps match the real ATV:** first flights showed the planner's point-mass sums were far off (a 4-high kicker is
+    soaked up by the springs: no air at any speed; the chassis leaves at about four fifths of the lip's angle; nothing
+    flies under about 55% speed; a tabletop's deck pushes it on further than a kicker's drop). So the planner and
+    AtvPark.h fly each jump from a table of measured takeoffs (atvpark `CAL_K` kickers and gaps, `CAL_D` tabletops; lip
+    heights 4-20, angles 18-30, speeds 40-100%), each fitted to where the real ATV landed. The sample's kickers are now
+    6-7 high at 60%, the gap 12 high at 80%, the tabletop 10 high at 65%.
+  - Tests: atv_test flies every jump in atv_park.toml with sim/Atv.h at its design speed (lands unhurt, on its wheels,
+    within 20% of the planner: now 1-7%; `PARK_CAL=1 atv_test` re-measures the takeoff tables); valley_test (the park on
+    eight seeds, clear and facing a road; on seed 7 the lot level, each piece shaped into the ground, the pond holding
+    water, a dry stepless driveway onto the road, no trees in it).
+  - Existing slice worlds keep their land; make a new one to see the park (the places' order in sky.dat changed: landmark
+    1's post is gone).
 - Loading, round two, and the far view (2026-12-04, Claude; Eddie: "Do the rest of the loading work we discussed then
   go ahead and do 2 and 3").
   - **The light bake only as high as anything is built** (world/LightBake.h): the cells above the highest section with

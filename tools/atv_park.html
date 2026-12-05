@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATV park planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working tool for a game designer: plain, exact, quick to read.
+   IDEA: a dirt park's site plan, the kind pinned up in a track builder's shed.
+   PICTURE: the lot itself, top-down plan beside a 3D model, jump arcs drawn on both.
+   COLOUR and TYPE: packed-dirt browns, hi-vis orange for the ATV and the selected piece; Barlow Condensed signage, Barlow text.
+   LAYOUT: plan and 3D side by side up top, the editor and the jump checks below; stacked on a phone. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#16120f);--panel:light-dark(#f1ebe2,#211a15);--line:light-dark(#d9cfc1,#3a2f26);--ink:light-dark(#2a2018,#efe6da);--mute:light-dark(#76665a,#a8998b);--dirt:#8a5f3c;--hi:#ff6a13;--ok:#3f9a3a;--warn:#d99a1a;--bad:#d9412b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+button,select,input{font:inherit;color:inherit}
+button{min-height:40px;padding:6px 14px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--dirt)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+button.go{background:var(--hi);border-color:var(--hi);color:#1a0d04;font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;padding:20px max(3vw,16px) 12px}
+.top h1{font-size:clamp(32px,4vw,44px)}
+.top p{margin:4px 0 0;color:var(--mute);max-width:70ch;font-size:15px}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<header class="top">
+  <div>
+    <h1>ATV park planner</h1>
+    <p>A 640 × 448 voxel lot (5 × 3.5 chunks) for the slice's arena. Drag pieces on the plan; every jump is flown the way the game's ATV really takes off (measured in <code>tests/atv_test.cpp</code>), then falls at its gravity of 46; a landing over 70 into the ground hurts.</p>
+  </div>
+  <div class="tools">
+    <button id="undo" title="Ctrl+Z">Undo</button>
+    <button id="reset">Sample layout</button>
+    <button id="fitAll" class="go">Fit all jumps</button>
+  </div>
+</header>
+
+<style>
+.views{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:0 max(3vw,16px)}
+.view{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;aspect-ratio:704/512}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.view .tag{position:absolute;left:10px;top:8px;font:600 13px Barlow,sans-serif;color:#fff;background:#0008;padding:2px 8px;border-radius:6px;pointer-events:none}
+#plan{cursor:grab;touch-action:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px max(3vw,16px) 0;font-size:14px;color:var(--mute)}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+@media(max-width:860px){.views{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="views">
+  <div class="view"><canvas id="plan" aria-label="Top-down plan of the lot"></canvas><span class="tag">Plan · drag to move · wheel or [ ] to turn</span></div>
+  <div class="view"><canvas id="three" aria-label="3D view of the lot"></canvas><span class="tag">3D · drag to orbit · wheel to zoom</span></div>
+</section>
+<div class="legend">
+  <span><i style="background:var(--ok)"></i>lands smooth</span>
+  <span><i style="background:var(--warn)"></i>firm (45–70 into the ground)</span>
+  <span><i style="background:var(--bad)"></i>hard (over 70: hurts) or short</span>
+  <span><i style="background:#999"></i>leaves the lot, or no air</span>
+  <span>Arcs at the design speed; thin ones at ±10%.</span>
+</div>
+
+<style>
+.edit{display:grid;grid-template-columns:minmax(0,0.8fr) minmax(0,1fr) minmax(0,1.4fr);gap:12px;padding:16px max(3vw,16px)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card h2{font-size:22px;margin-bottom:10px}
+.list{list-style:none;margin:0;padding:0;max-height:440px;overflow:auto}
+.list li button{width:100%;text-align:left;border:0;background:none;min-height:36px;padding:4px 8px;border-radius:6px;display:flex;gap:10px}
+.list li button[aria-current=true]{background:var(--hi);color:#1a0d04;font-weight:600}
+.list b{width:2ch;text-align:right;font-variant-numeric:tabular-nums}
+.add{display:flex;gap:8px;margin-top:10px}.add select{flex:1;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;font-size:16px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:8px;align-items:center;margin:4px 0;font-size:15px}
+.row input[type=range]{width:100%;accent-color:var(--hi)}
+.row output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.empty{color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chip{display:inline-block;padding:0 7px;border-radius:999px;font-size:13px;font-weight:600;color:#fff;white-space:nowrap}
+.smooth{background:var(--ok)}.firm{background:var(--warn);color:#1a1205}.hard,.short{background:var(--bad)}.out,.stall{background:#888}
+.note{color:var(--mute);font-size:14px;margin:10px 0 0}
+@media(max-width:1100px){.edit{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.edit .jumps{grid-column:1/-1}}
+@media(max-width:600px){.edit{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:6.5em minmax(0,1fr) 4em}}
+</style>
+<section class="edit">
+  <div class="card">
+    <h2>Pieces</h2>
+    <ul class="list" id="list"></ul>
+    <div class="add"><select id="kind" aria-label="Piece to add"></select><button id="addBtn">Add</button></div>
+  </div>
+  <div class="card">
+    <h2 id="selTitle">Selected</h2>
+    <div id="params"><p class="empty">Pick a piece on the plan or in the list.</p></div>
+    <div class="btns" id="selBtns" hidden>
+      <button id="rotL">Turn −15°</button><button id="rotR">Turn +15°</button>
+      <button id="fitOne" class="go">Fit to its speed</button>
+      <button id="dup">Duplicate</button><button id="del">Delete</button>
+    </div>
+  </div>
+  <div class="card jumps">
+    <h2>Jumps</h2>
+    <div class="scroll"><table id="jt"></table></div>
+    <p class="note">Speed is the approach as a share of top speed (140 voxels/s, about 32 mph). Takeoffs come from the real ATV, measured: a lip under about 6 high is soaked up by its springs (no air), it leaves at about four fifths of the lip's angle once the lip is 8 or more, and nothing much flies under 55%. Run-up is the flat distance from a standstill to reach it. "Fit" sets a gap jump's gap, or a tabletop's deck, so it lands a third of the way down the landing at its design speed, and lengthens the landing to take 10% more.</p>
+  </div>
+</section>
+
+<style>
+.export{padding:0 max(3vw,16px) 32px}
+.export textarea{width:100%;min-height:180px;font:14px/1.45 ui-monospace,Consolas,monospace;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px}
+.export .btns{margin:0 0 8px;align-items:center}
+</style>
+<section class="export">
+  <div class="btns"><h2 style="font-size:22px;margin-right:auto">Layout for the game</h2><button id="copy">Copy TOML</button><button id="load">Load from the box</button></div>
+  <textarea id="toml" spellcheck="false" aria-label="The layout as TOML"></textarea>
+  <p class="note">Proposed format for <code>data/registry/atv_park.toml</code>: one <code>[[feature]]</code> per piece, the same names and units as here (voxels, degrees; rot 0 heads +x, 90 heads +z). Paste an edited copy into the box and press Load to bring it back.</p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+// CORE-BEGIN
+// The ATV park as one height function: a flat lot, each feature adding to it
+// (ramps, mounds) or cutting into it (bowl, pond, mud). The numbers are the
+// game's: voxels (4 inches), the ATV's own physics (src/sim/Atv.h).
+const ATV = { GRAVITY: 46, TOP: 140, ACCEL: 75, LAND_HURT: 70, LENGTH: 18, WIDTH: 12 };
+const LOT = { w: 640, d: 448, gate: 48 };
+const KINDS = {
+  kicker:   { label: 'Kicker',   jump: true,  p: { speed: [40, 20, 100, 1], h: [4, 1, 20, 0.5], angle: [20, 8, 40, 1], width: [22, 10, 60, 1] } },
+  tabletop: { label: 'Tabletop', jump: true,  p: { speed: [55, 20, 100, 1], h: [8, 2, 24, 0.5], angle: [26, 10, 40, 1], deck: [30, 6, 260, 1], land: [40, 12, 200, 1], width: [26, 12, 60, 1] } },
+  gap:      { label: 'Gap jump', jump: true,  p: { speed: [75, 20, 100, 1], h: [12, 3, 30, 0.5], angle: [24, 10, 40, 1], gap: [105, 10, 400, 1], landH: [11, 3, 30, 0.5], land: [70, 20, 240, 1], width: [26, 12, 60, 1] } },
+  berm:     { label: 'Berm',     jump: false, p: { r: [34, 10, 90, 1], wid: [18, 8, 40, 1], h: [10, 3, 24, 0.5], sweep: [90, 30, 270, 5] } },
+  whoops:   { label: 'Whoops',   jump: false, p: { len: [110, 20, 260, 1], width: [24, 10, 60, 1], h: [2.5, 0.5, 8, 0.5], period: [12, 6, 40, 1] } },
+  bowl:     { label: 'Bowl',     jump: false, p: { r: [45, 15, 100, 1], depth: [12, 3, 30, 0.5], rim: [4, 0, 12, 0.5] } },
+  hill:     { label: 'Hill climb', jump: false, p: { len: [60, 20, 160, 1], h: [30, 6, 60, 1], top: [16, 4, 60, 1], back: [50, 20, 160, 1], width: [40, 16, 100, 1] } },
+  pond:     { label: 'Pond',     jump: false, p: { r: [28, 8, 80, 1], depth: [5, 2, 14, 0.5] } },
+  mud:      { label: 'Mud pit',  jump: false, p: { len: [60, 12, 160, 1], width: [30, 10, 100, 1], depth: [1.5, 0.5, 4, 0.5] } },
+  bales:    { label: 'Hay bales', jump: false, p: { n: [6, 1, 20, 1] } },
+};
+const SAMPLE = [
+  { k: 'kicker', x: 56, z: 432, rot: 270, speed: 60, h: 6, angle: 28, width: 24 },
+  { k: 'kicker', x: 56, z: 328, rot: 270, speed: 60, h: 7, angle: 28, width: 24 },
+  { k: 'kicker', x: 56, z: 212, rot: 270, speed: 60, h: 7, angle: 28, width: 24 },
+  { k: 'berm', x: 150, z: 140, rot: 180, r: 40, wid: 20, h: 11, sweep: 90 },
+  { k: 'gap', x: 150, z: 58, rot: 0, speed: 80, h: 12, angle: 26, gap: 105, landH: 11, land: 70, width: 30 },
+  { k: 'berm', x: 520, z: 130, rot: 270, r: 40, wid: 20, h: 11, sweep: 90 },
+  { k: 'whoops', x: 590, z: 190, rot: 90, len: 130, width: 26, h: 2.5, period: 12 },
+  { k: 'berm', x: 520, z: 376, rot: 0, r: 40, wid: 20, h: 11, sweep: 90 },
+  { k: 'tabletop', x: 236, z: 350, rot: 0, speed: 65, h: 10, angle: 26, deck: 30, land: 40, width: 30 },
+  { k: 'bowl', x: 250, z: 230, r: 50, depth: 13, rim: 4 },
+  { k: 'hill', x: 420, z: 300, rot: 270, len: 64, h: 30, top: 18, back: 56, width: 44 },
+  { k: 'pond', x: 160, z: 400, r: 30, depth: 5 },
+  { k: 'mud', x: 330, z: 140, rot: 0, len: 70, width: 34, depth: 1.5 },
+  { k: 'bales', x: 500, z: 250, rot: 0, n: 6 },
+  { k: 'bales', x: 236, z: 425, rot: 0, n: 4 },
+];
+const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+const rad = d => d * Math.PI / 180;
+// world to the feature's frame: u along its heading, v to its side
+function local(f, x, z) {
+  const c = Math.cos(rad(f.rot || 0)), s = Math.sin(rad(f.rot || 0)), dx = x - f.x, dz = z - f.z;
+  return [dx * c + dz * s, -dx * s + dz * c];
+}
+// a run's sides: full height across its width, sloping off at 1:1 beyond it
+function side(v, w, h) { const o = Math.abs(v) - w / 2; return o <= 0 ? 1 : Math.max(0, 1 - o / Math.max(h, 1)); }
+const kickLen = f => 2 * f.h / Math.tan(rad(f.angle));      // a curved ramp (h·(u/L)²) whose lip is at the angle
+function kickH(f, u) { const L = kickLen(f); return u < 0 || u > L ? 0 : f.h * (u / L) * (u / L); }
+// each feature: [add, cut] at a point (add ≥ 0 raises, cut ≤ 0 digs), and its material
+function feat(f, x, z) {
+  const [u, v] = local(f, x, z);
+  switch (f.k) {
+    case 'kicker': { const L = kickLen(f); if (u < 0 || u > L + f.h) return null;
+      const h = u <= L ? kickH(f, u) : f.h * (1 - (u - L) / f.h);   // (its back: 1:1 down)
+      return { add: h * side(v, f.width, h) }; }
+    case 'tabletop': { const L = kickLen(f), e = L + f.deck + f.land; if (u < 0 || u > e) return null;
+      const h = u <= L ? kickH(f, u) : u <= L + f.deck ? f.h : f.h * (1 - smooth((u - L - f.deck) / f.land));
+      return { add: h * side(v, f.width, h) }; }
+    case 'gap': { const L = kickLen(f), s0 = L + f.gap, wall = f.landH, flat = 8;
+      if (u < 0 || u > s0 + flat + f.land) return null;
+      let h = 0;
+      if (u <= L) h = kickH(f, u); else if (u <= L + f.h) h = f.h * (1 - (u - L) / f.h);
+      if (u >= s0 - wall) { const g = u < s0 ? f.landH * (u - (s0 - wall)) / wall : u < s0 + flat ? f.landH : f.landH * (1 - smooth((u - s0 - flat) / f.land)); h = Math.max(h, g); }
+      return { add: h * side(v, f.width, h) }; }
+    case 'berm': { const dx = x - f.x, dz = z - f.z, d = Math.hypot(dx, dz);
+      let a = Math.atan2(dz, dx) * 180 / Math.PI - (f.rot || 0); a = ((a % 360) + 360) % 360;
+      const off = a <= f.sweep ? 0 : Math.min(a - f.sweep, 360 - a);       // degrees past either end
+      const end = 1 - off / 25; if (end <= 0) return null;
+      const r0 = f.r, r1 = f.r + f.wid;
+      let h = d < r0 ? 0 : d <= r1 ? f.h * Math.pow((d - r0) / f.wid, 1.5) : Math.max(0, f.h - (d - r1));
+      return { add: h * Math.max(0, Math.min(1, end)) }; }
+    case 'whoops': { if (u < 0 || u > f.len) return null;
+      const h = f.h * 0.5 * (1 - Math.cos(2 * Math.PI * u / f.period));
+      return { add: h * side(v, f.width, f.h) }; }
+    case 'bowl': { const d = Math.hypot(x - f.x, z - f.z); if (d > f.r + 12) return null;
+      const cut = d < f.r ? -f.depth * (1 - (d / f.r) * (d / f.r)) : 0;
+      const rim = f.rim * Math.max(0, 1 - Math.abs(d - f.r) / 8);
+      return { add: rim, cut }; }
+    case 'hill': { const e = f.len + f.top + f.back; if (u < 0 || u > e) return null;
+      const h = u <= f.len ? f.h * u / f.len : u <= f.len + f.top ? f.h : f.h * (1 - smooth((u - f.len - f.top) / f.back));
+      return { add: h * side(v, f.width, h) }; }
+    case 'pond': { const d = Math.hypot(x - f.x, z - f.z); if (d > f.r) return null;
+      return { cut: -f.depth * smooth(1 - d / f.r) * 1.0 - 0.01, mat: 2 }; }
+    case 'mud': { if (u < 0 || u > f.len || Math.abs(v) > f.width / 2) return null;
+      const t = Math.min(u, f.len - u, f.width / 2 - Math.abs(v));
+      return { cut: -f.depth * smooth(t / 4), mat: 3 }; }
+  }
+  return null;
+}
+// the lot: its height and material at a point (0 dirt, 1 outside the lot, 2 water, 3 mud)
+function sample(fs, x, z) {
+  if (x < 0 || z < 0 || x > LOT.w || z > LOT.d) return { h: 0, m: 1 };
+  let add = 0, cut = 0, m = 0;
+  for (const f of fs) { const r = feat(f, x, z); if (!r) continue;
+    if (r.add > add) add = r.add; if (r.cut !== undefined && r.cut < cut) { cut = r.cut; if (r.mat) m = r.mat; } }
+  return { h: add + cut, m };
+}
+const heightAt = (fs, x, z) => sample(fs, x, z).h;
+// The real ATV's takeoffs (tests/atv_test.cpp PARK_CAL=1, 2026-12-04), measured over lip
+// heights H, lip angles A and approach speeds P (% of top speed), off a kicker or gap (K: a
+// drop behind the lip) and off a tabletop (D: a deck behind it, which pushes it on up a
+// little). Each is the launch that, flown as a point from the lip, lands where the real
+// ATV landed: its angle as it left, its speed fitted to that distance (the wheels hang
+// below the chassis; it touches down before a point would). A small kicker is soaked up by
+// the springs (no air: up under 0); it leaves at about four fifths of the lip's angle once
+// the lip is 8 or more high; a run-up never quite reaches top speed. Interpolated
+const CAL = {"H": [4, 6, 8, 10, 12, 16, 20], "A": [18, 24, 30], "P": [40, 60, 80, 100], "K": [[[[42.1, -10.0], [65.4, -10.0], [88.2, -10.0], [111.0, -10.0]], [[42.1, -10.0], [65.4, -10.0], [88.2, -10.0], [111.0, -10.0]], [[42.1, -10.0], [65.4, -10.0], [88.2, -10.0], [111.0, -10.0]]], [[[40.6, -10.0], [65.8, 8.6], [84.7, 13.8], [91.5, 15.1]], [[40.6, -10.0], [59.2, 9.7], [78.5, 14.3], [88.8, 15.9]], [[36.7, 3.2], [59.9, 12.9], [82.4, 16.6], [94.2, 18.0]]], [[[39.2, -10.0], [72.2, 13.7], [97.3, 23.4], [106.9, 26.1]], [[39.2, -10.0], [72.5, 18.7], [95.1, 26.9], [105.3, 28.8]], [[42.5, 5.5], [71.7, 21.9], [95.9, 28.3], [105.2, 30.7]]], [[[37.7, -10.0], [69.7, 10.5], [96.4, 24.0], [106.9, 28.1]], [[37.7, -10.0], [71.8, 21.9], [97.9, 34.2], [106.9, 38.4]], [[41.8, 4.2], [73.7, 28.4], [98.4, 38.7], [108.1, 40.4]]], [[[36.1, -10.0], [65.0, 8.1], [93.8, 20.1], [104.6, 24.4]], [[36.1, -10.0], [69.2, 18.7], [95.5, 34.1], [106.9, 39.2]], [[36.1, -10.0], [69.8, 30.7], [97.7, 46.0], [107.8, 47.1]]], [[[32.6, -10.0], [55.9, 6.3], [86.9, 20.9], [97.8, 24.5]], [[32.6, -10.0], [62.8, 15.9], [91.5, 29.9], [102.4, 35.0]], [[32.6, -10.0], [65.2, 25.9], [92.9, 44.4], [103.9, 51.5]]], [[[28.8, -10.0], [57.8, -10.0], [81.0, 16.5], [93.7, 21.5]], [[28.8, -10.0], [55.4, 12.3], [86.7, 29.8], [98.8, 34.5]], [[28.8, -10.0], [59.4, 22.4], [89.4, 39.7], [100.7, 46.2]]]], "D": [[[[42.1, -10.0], [65.4, -10.0], [88.2, -10.0], [111.0, -10.0]], [[42.1, -10.0], [65.4, -10.0], [88.2, -10.0], [111.0, -10.0]], [[42.1, -10.0], [65.4, -10.0], [88.2, -10.0], [111.0, -10.0]]], [[[40.6, -10.0], [90.6, 9.4], [104.1, 17.0], [114.1, 19.1]], [[40.6, -10.0], [64.5, -10.0], [125.3, 13.0], [122.2, 17.6]], [[40.6, -10.0], [64.5, -10.0], [122.3, 15.8], [131.0, 18.0]]], [[[39.2, -10.0], [92.8, 12.3], [104.2, 25.3], [112.8, 28.9]], [[39.2, -10.0], [80.6, 21.7], [100.1, 31.9], [109.9, 34.9]], [[39.2, -10.0], [75.3, 25.7], [99.2, 33.6], [109.3, 34.8]]], [[[37.7, -10.0], [62.6, -10.0], [105.4, 21.6], [113.6, 26.6]], [[37.7, -10.0], [76.9, 22.0], [100.8, 36.6], [109.7, 41.1]], [[37.7, -10.0], [75.4, 30.8], [99.9, 42.6], [109.8, 43.7]]], [[[36.1, -10.0], [61.7, -10.0], [104.9, 18.3], [113.8, 23.1]], [[36.1, -10.0], [77.0, 18.0], [98.0, 34.2], [108.7, 40.1]], [[36.1, -10.0], [71.4, 30.3], [98.8, 48.2], [108.8, 49.3]]], [[[32.6, -10.0], [59.8, -10.0], [95.6, 20.6], [104.1, 24.9]], [[32.6, -10.0], [74.5, 14.8], [94.9, 30.1], [105.2, 35.5]], [[32.6, -10.0], [66.6, 28.4], [93.9, 47.0], [104.4, 54.0]]], [[[28.8, -10.0], [57.8, -10.0], [96.6, 15.1], [102.8, 20.7]], [[28.8, -10.0], [86.6, 8.5], [89.6, 29.6], [101.0, 35.0]], [[28.8, -10.0], [61.3, 25.6], [90.6, 42.0], [101.6, 48.1]]]]};
+function lerpIdx(arr, x) { let i = 0; while (i < arr.length - 2 && x > arr[i + 1]) i++; const t = Math.max(0, Math.min(1, (x - arr[i]) / (arr[i + 1] - arr[i]))); return [i, t]; }
+function takeoff(kind, h, angle, pct) {
+  const V = kind === 'tabletop' ? CAL.D : CAL.K;
+  const [hi, ht] = lerpIdx(CAL.H, h), [ai, at] = lerpIdx(CAL.A, angle), [pi, pt] = lerpIdx(CAL.P, pct), out = [0, 0];
+  for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let c = 0; c < 2; c++) {
+    const w = (a ? ht : 1 - ht) * (b ? at : 1 - at) * (c ? pt : 1 - pt), v = V[hi + a][ai + b][pi + c];
+    out[0] += w * v[0]; out[1] += w * v[1];
+  }
+  return out;
+}
+// A jump: off its lip with the real ATV's takeoff (above), falling at its gravity until
+// it meets the ground
+function jump(fs, f, vIn) {
+  const L = kickLen(f), lip = f.h, c = Math.cos(rad(f.rot || 0)), s = Math.sin(rad(f.rot || 0));
+  const [tu, ty] = takeoff(f.k, f.h, f.angle, vIn / ATV.TOP * 100);
+  if (ty < 3) return { stall: true };                                       // (soaked up: it rolls over the lip)
+  const v = Math.hypot(tu, ty);
+  let u = L, y = lip + 0.01, vu = tu, vy = ty, t = 0, peak = lip;
+  const pts = [[f.x + c * u, y, f.z + s * u]], dt = 1 / 240;
+  while (t < 8) {
+    u += vu * dt; y += vy * dt; vy -= ATV.GRAVITY * dt; t += dt; peak = Math.max(peak, y);
+    const x = f.x + c * u, z = f.z + s * u;
+    if (Math.round(t / dt) % 6 === 0) pts.push([x, y, z]);
+    const g = heightAt(fs, x, z);
+    if (u > L + 2 && y <= g) {
+      pts.push([x, g, z]);
+      const g2 = heightAt(fs, x + c, z + s), slope = g2 - g;            // the ground's rise a voxel on
+      const n = [-slope, 1], nl = Math.hypot(n[0], n[1]);
+      const impact = Math.abs(vu * n[0] + vy * n[1]) / nl;               // speed into the ground
+      const out = x < 0 || z < 0 || x > LOT.w || z > LOT.d;
+      let landsOn = 'flat';
+      if (f.k === 'gap') { const s0 = L + f.gap; landsOn = u < s0 - f.landH ? 'short' : u < s0 + 8 ? 'deck' : u <= s0 + 8 + f.land ? 'ramp' : 'long'; }
+      else if (f.k === 'tabletop') landsOn = u < L + f.deck ? 'deck' : u <= L + f.deck + f.land ? 'ramp' : 'long';
+      const verdict = out ? 'out' : landsOn === 'short' ? 'short' : impact > ATV.LAND_HURT ? 'hard' : impact > 45 ? 'firm' : 'smooth';
+      return { dist: u - L, air: t, peak: peak - lip, impact, lipSpeed: v, landsOn, verdict, pts };
+    }
+  }
+  return { dist: u - L, air: t, peak: peak - lip, impact: 0, lipSpeed: v, landsOn: 'none', verdict: 'out', pts };
+}
+const runUp = v => v * v / (2 * ATV.ACCEL);                                 // voxels from a standstill
+// Fit a jump to its design speed: the gap (or the deck) set so the ATV comes down a
+// third of the way down its landing, the landing long enough for 10% more speed
+function fit(fs, f) {
+  if (f.k !== 'gap' && f.k !== 'tabletop') return;
+  const key = f.k === 'gap' ? 'gap' : 'deck';
+  const at = s => { const r = jump(fs, f, ATV.TOP * s / 100); return r.stall ? 0 : r.dist; };
+  for (let i = 0; i < 12; i++) {                       // (the landing moves with the gap: settle it)
+    const d = at(f.speed), L = kickLen(f);
+    const flat = f.k === 'gap' ? 8 : 0, rampStart = f.k === 'gap' ? f.gap + flat : f.deck;
+    const want = rampStart + f.land / 3;
+    f[key] = Math.max(f.k === 'gap' ? 10 : 6, Math.round(f[key] + (d - want)));
+    const d2 = at(Math.min(100, f.speed + 10)), end = (f.k === 'gap' ? f.gap + flat : f.deck) + f.land;
+    if (d2 > end - 6) f.land = Math.min(240, Math.round(f.land + (d2 - end) + 10));
+  }
+}
+// CORE-END
+
+// ── The page ──
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+const hasRot = f => f.k !== 'bowl' && f.k !== 'pond';
+const fitAll = fs => { for (const f of fs) if (f.k === 'gap' || f.k === 'tabletop') fit(fs, f); };
+function stored() { try { const s = localStorage.getItem('atvpark.v2'); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function store() { try { localStorage.setItem('atvpark.v2', JSON.stringify(feats)); } catch (e) {} }
+let feats = stored();
+if (!Array.isArray(feats) || !feats.length) { feats = clone(SAMPLE); fitAll(feats); }
+let sel = -1;
+const hist = [];
+const remember = () => { hist.push(JSON.stringify(feats)); if (hist.length > 100) hist.shift(); };
+
+// the height grid round the lot (a margin of grass outside the fence)
+const STEP = 2, MARGIN = 32, GX = (LOT.w + 2 * MARGIN) / STEP + 1, GZ = (LOT.d + 2 * MARGIN) / STEP + 1;
+const H = new Float32Array(GX * GZ), M = new Uint8Array(GX * GZ);
+function rebuildGrid() {
+  for (let j = 0; j < GZ; j++) for (let i = 0; i < GX; i++) {
+    const r = sample(feats, -MARGIN + i * STEP, -MARGIN + j * STEP), k = j * GX + i;
+    H[k] = r.h; M[k] = r.m;
+  }
+}
+let jumps = [];
+function computeJumps() {
+  jumps = [];
+  feats.forEach((f, idx) => {
+    if (!KINDS[f.k].jump) return;
+    const runs = [-10, 0, 10].map(d => { const pc = Math.max(15, Math.min(100, f.speed + d)); return { pc, r: jump(feats, f, ATV.TOP * pc / 100) }; });
+    jumps.push({ idx, f, runs });
+  });
+}
+const VCOL = { smooth: '#3f9a3a', firm: '#d99a1a', hard: '#d9412b', short: '#d9412b', out: '#8a8a8a', stall: '#8a8a8a' };
+const verdictOf = r => r.stall ? 'stall' : r.verdict;
+
+// ── The plan ──
+const plan = $('plan'), pctx = plan.getContext('2d');
+const img = document.createElement('canvas'); img.width = GX; img.height = GZ;
+const ictx = img.getContext('2d'), idata = ictx.createImageData(GX, GZ);
+const mix = (a, b, t) => a + (b - a) * t;
+function groundRGB(k, i, j) {
+  const h = H[k], m = M[k];
+  const dx = (H[k + (i < GX - 1 ? 1 : 0)] - H[k - (i > 0 ? 1 : 0)]) / (2 * STEP), dz = (H[k + (j < GZ - 1 ? GX : 0)] - H[k - (j > 0 ? GX : 0)]) / (2 * STEP);
+  const shade = Math.max(0.45, Math.min(1.25, 1 + (-dx * 0.7 - dz * 0.7) * 0.9));
+  let c;
+  if (m === 2 && h < -0.8) c = [26, 128, 168];
+  else if (m === 3) c = [92, 64, 42];
+  else if (m === 1) c = [111, 143, 58];
+  else { const t = Math.max(0, Math.min(1, (h + 4) / 30)); c = [mix(138, 186, t), mix(95, 140, t), mix(60, 92, t)]; }
+  const contour = m !== 1 && Math.floor(h / 4) !== Math.floor(H[k + (i < GX - 1 ? 1 : 0)] / 4) || m !== 1 && Math.floor(h / 4) !== Math.floor(H[k + (j < GZ - 1 ? GX : 0)] / 4);
+  const s = shade * (contour ? 0.8 : 1);
+  return [c[0] * s, c[1] * s, c[2] * s];
+}
+let pw = 0, ph = 0, ps = 1;
+const toPx = (x, z) => [(x + MARGIN) * ps, (z + MARGIN) * ps];
+function drawPlan() {
+  const d = idata.data;
+  for (let j = 0; j < GZ; j++) for (let i = 0; i < GX; i++) {
+    const k = j * GX + i, c = groundRGB(k, i, j), o = k * 4;
+    d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+  }
+  ictx.putImageData(idata, 0, 0);
+  const dpr = window.devicePixelRatio || 1;
+  pw = plan.clientWidth; ph = plan.clientHeight;
+  if (plan.width !== Math.round(pw * dpr)) { plan.width = Math.round(pw * dpr); plan.height = Math.round(ph * dpr); }
+  pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ps = pw / (LOT.w + 2 * MARGIN);
+  pctx.imageSmoothingEnabled = true;
+  pctx.drawImage(img, 0, 0, pw, ph);
+  // the fence, its gate in the middle of the south side
+  pctx.strokeStyle = '#3b2a1c'; pctx.lineWidth = 2.5;
+  const [x0, z0] = toPx(0, 0), [x1, z1] = toPx(LOT.w, LOT.d), [g0] = toPx(LOT.w / 2 - LOT.gate / 2, 0), [g1] = toPx(LOT.w / 2 + LOT.gate / 2, 0);
+  pctx.beginPath(); pctx.moveTo(g0, z1); pctx.lineTo(x0, z1); pctx.lineTo(x0, z0); pctx.lineTo(x1, z0); pctx.lineTo(x1, z1); pctx.lineTo(g1, z1); pctx.stroke();
+  // the ATV to scale, at the gate
+  const [ax, az] = toPx(LOT.w / 2 - ATV.WIDTH / 2, LOT.d - 30);
+  pctx.fillStyle = '#ff6a13'; pctx.fillRect(ax, az - ATV.LENGTH * ps, ATV.WIDTH * ps, ATV.LENGTH * ps);
+  // the jumps' arcs, seen from above
+  for (const J of jumps) J.runs.forEach((run, n) => {
+    if (run.r.stall || !run.r.pts) return;
+    pctx.strokeStyle = VCOL[verdictOf(run.r)]; pctx.lineWidth = n === 1 ? 3 : 1.2; pctx.globalAlpha = n === 1 ? 1 : 0.7;
+    pctx.beginPath(); run.r.pts.forEach((p, i) => { const [px, pz] = toPx(p[0], p[2]); i ? pctx.lineTo(px, pz) : pctx.moveTo(px, pz); });
+    pctx.stroke(); const e = run.r.pts[run.r.pts.length - 1], [ex, ez] = toPx(e[0], e[2]);
+    pctx.beginPath(); pctx.arc(ex, ez, n === 1 ? 4 : 2.5, 0, 7); pctx.fillStyle = pctx.strokeStyle; pctx.fill();
+  });
+  pctx.globalAlpha = 1;
+  // hay bales (props: no height of their own)
+  for (const f of feats) if (f.k === 'bales') {
+    const a = (f.rot || 0) * Math.PI / 180, n = Math.min(f.n, 4);
+    for (let i = 0; i < n; i++) { const u = 14 + i * 6.5, [bx, bz] = toPx(f.x + Math.cos(a) * u, f.z + Math.sin(a) * u);
+      pctx.save(); pctx.translate(bx, bz); pctx.rotate(a); pctx.fillStyle = '#d8b25a'; pctx.strokeStyle = '#7a5a1e'; pctx.lineWidth = 1;
+      pctx.fillRect(-3 * ps, -2 * ps, 6 * ps, 4 * ps); pctx.strokeRect(-3 * ps, -2 * ps, 6 * ps, 4 * ps); pctx.restore(); }
+  }
+  // the pieces' handles
+  feats.forEach((f, i) => {
+    const [px, pz] = toPx(f.x, f.z), on = i === sel;
+    if (hasRot(f)) { const a = (f.rot || 0) * Math.PI / 180; pctx.strokeStyle = on ? '#ff6a13' : '#fff'; pctx.lineWidth = 2.5;
+      pctx.beginPath(); pctx.moveTo(px, pz); pctx.lineTo(px + Math.cos(a) * 22, pz + Math.sin(a) * 22); pctx.stroke(); }
+    pctx.beginPath(); pctx.arc(px, pz, 11, 0, 7); pctx.fillStyle = on ? '#ff6a13' : '#1e1611'; pctx.fill();
+    pctx.lineWidth = 2; pctx.strokeStyle = '#fff'; pctx.stroke();
+    pctx.fillStyle = on ? '#1a0d04' : '#fff'; pctx.font = '600 12px Barlow, sans-serif'; pctx.textAlign = 'center'; pctx.textBaseline = 'middle';
+    pctx.fillText(String(i + 1), px, pz + 0.5);
+  });
+}
+let drag = null;
+function pick(ev) {
+  const r = plan.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  let best = -1, bd = 18;
+  feats.forEach((f, i) => { const [px, pz] = toPx(f.x, f.z), d = Math.hypot(px - mx, pz - my); if (d < bd) { bd = d; best = i; } });
+  return { best, mx, my };
+}
+plan.addEventListener('pointerdown', ev => {
+  const { best, mx, my } = pick(ev);
+  if (best < 0) return;
+  select(best); remember();
+  const [px, pz] = toPx(feats[best].x, feats[best].z);
+  drag = { dx: mx - px, dz: my - pz }; plan.setPointerCapture(ev.pointerId); plan.style.cursor = 'grabbing';
+});
+plan.addEventListener('pointermove', ev => {
+  if (!drag || sel < 0) return;
+  const r = plan.getBoundingClientRect(), f = feats[sel];
+  const x = (ev.clientX - r.left - drag.dx) / ps - MARGIN, z = (ev.clientY - r.top - drag.dz) / ps - MARGIN;
+  f.x = Math.max(0, Math.min(LOT.w, Math.round(x / 2) * 2)); f.z = Math.max(0, Math.min(LOT.d, Math.round(z / 2) * 2));
+  changed(); syncParams();
+});
+const endDrag = () => { if (drag) { drag = null; plan.style.cursor = ''; store(); } };
+plan.addEventListener('pointerup', endDrag); plan.addEventListener('pointercancel', endDrag);
+plan.addEventListener('wheel', ev => { if (sel < 0 || !hasRot(feats[sel])) return; ev.preventDefault(); turn(ev.deltaY > 0 ? 15 : -15); }, { passive: false });
+function turn(by) { if (sel < 0 || !hasRot(feats[sel])) return; remember(); const f = feats[sel]; f.rot = (((f.rot || 0) + by) % 360 + 360) % 360; changed(); syncParams(); store(); }
+
+// ── The 3D view ──
+const three = $('three');
+let R = null, scene, cam, ctl, groundGeo, dyn;
+function init3D() {
+  if (!window.THREE) { three.parentElement.querySelector('.tag').textContent = '3D view: three.js did not load'; return; }
+  R = new THREE.WebGLRenderer({ canvas: three, antialias: true });
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0xbfd7e6); scene.fog = new THREE.Fog(0xbfd7e6, 900, 2200);
+  cam = new THREE.PerspectiveCamera(45, 1, 2, 5000);
+  cam.position.set(LOT.w * 0.5 - 120, 330, LOT.d + 330);
+  ctl = new THREE.OrbitControls(cam, three); ctl.target.set(LOT.w / 2, 0, LOT.d / 2); ctl.maxPolarAngle = 1.45; ctl.update();
+  scene.add(new THREE.HemisphereLight(0xdfeefa, 0x6b5233, 0.75));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 0.75); sun.position.set(-300, 500, -200); scene.add(sun);
+  groundGeo = new THREE.BufferGeometry();
+  const pos = new Float32Array(GX * GZ * 3), col = new Float32Array(GX * GZ * 3), idx = [];
+  for (let j = 0; j < GZ - 1; j++) for (let i = 0; i < GX - 1; i++) { const a = j * GX + i, b = a + 1, c = a + GX, d = c + 1; idx.push(a, c, b, b, c, d); }
+  groundGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  groundGeo.setIndex(idx);
+  scene.add(new THREE.Mesh(groundGeo, new THREE.MeshLambertMaterial({ vertexColors: true })));
+  // the fence: posts, and a rail, open at the gate
+  const postGeo = new THREE.BoxGeometry(2, 10, 2), wood = new THREE.MeshLambertMaterial({ color: 0x5a3d26 });
+  const posts = [];
+  for (let x = 0; x <= LOT.w; x += 16) { posts.push([x, 0]); if (Math.abs(x - LOT.w / 2) > LOT.gate / 2) posts.push([x, LOT.d]); }
+  for (let z = 16; z < LOT.d; z += 16) { posts.push([0, z]); posts.push([LOT.w, z]); }
+  const inst = new THREE.InstancedMesh(postGeo, wood, posts.length), m4 = new THREE.Matrix4();
+  posts.forEach((p, i) => { m4.makeTranslation(p[0], 5, p[1]); inst.setMatrixAt(i, m4); }); scene.add(inst);
+  const rail = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), g = new THREE.BoxGeometry(len, 1.2, 1.2), m = new THREE.Mesh(g, wood);
+    m.position.set((x0 + x1) / 2, 8, (z0 + z1) / 2); m.rotation.y = -Math.atan2(z1 - z0, x1 - x0); scene.add(m); };
+  rail(0, 0, LOT.w, 0); rail(0, 0, 0, LOT.d); rail(LOT.w, 0, LOT.w, LOT.d);
+  rail(0, LOT.d, LOT.w / 2 - LOT.gate / 2, LOT.d); rail(LOT.w / 2 + LOT.gate / 2, LOT.d, LOT.w, LOT.d);
+  // the ATV to scale, at the gate
+  const atv = new THREE.Mesh(new THREE.BoxGeometry(ATV.WIDTH, 9, ATV.LENGTH), new THREE.MeshLambertMaterial({ color: 0xff6a13 }));
+  atv.position.set(LOT.w / 2, 4.5, LOT.d - 30 - ATV.LENGTH / 2); scene.add(atv);
+  dyn = new THREE.Group(); scene.add(dyn);
+  new ResizeObserver(size3D).observe(three); size3D();
+  const loop = () => { requestAnimationFrame(loop); ctl.update(); R.render(scene, cam); }; loop();
+}
+function size3D() { if (!R) return; const w = three.clientWidth, h = three.clientHeight; R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); R.setSize(w, h, false); cam.aspect = w / Math.max(h, 1); cam.updateProjectionMatrix(); }
+function build3D() {
+  if (!R) return;
+  const pos = groundGeo.attributes.position.array, col = groundGeo.attributes.color.array;
+  for (let j = 0; j < GZ; j++) for (let i = 0; i < GX; i++) {
+    const k = j * GX + i, o = k * 3, water = M[k] === 2 && H[k] < -0.8;
+    pos[o] = -MARGIN + i * STEP; pos[o + 1] = water ? -0.8 : H[k]; pos[o + 2] = -MARGIN + j * STEP;
+    let c = water ? [26, 128, 168] : M[k] === 3 ? [92, 64, 42] : M[k] === 1 ? [111, 143, 58] : [mix(150, 186, Math.max(0, Math.min(1, (H[k] + 4) / 30))), mix(104, 140, Math.max(0, Math.min(1, (H[k] + 4) / 30))), 66];
+    col[o] = c[0] / 255; col[o + 1] = c[1] / 255; col[o + 2] = c[2] / 255;
+  }
+  groundGeo.attributes.position.needsUpdate = true; groundGeo.attributes.color.needsUpdate = true;
+  groundGeo.computeVertexNormals(); groundGeo.computeBoundingSphere();
+  while (dyn.children.length) { const c = dyn.children.pop(); c.geometry && c.geometry.dispose(); }
+  for (const J of jumps) J.runs.forEach((run, n) => {
+    if (run.r.stall || !run.r.pts) return;
+    const g = new THREE.BufferGeometry().setFromPoints(run.r.pts.map(p => new THREE.Vector3(p[0], p[1] + 4, p[2])));
+    dyn.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: VCOL[verdictOf(run.r)], transparent: n !== 1, opacity: n === 1 ? 1 : 0.55 })));
+  });
+  const bale = new THREE.BoxGeometry(6, 4, 4), straw = new THREE.MeshLambertMaterial({ color: 0xd8b25a });
+  for (const f of feats) if (f.k === 'bales') {
+    const a = (f.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    let n = 0;
+    for (let row = 0; n < f.n; row++) for (let i = 0; i < 4 - row && n < f.n; i++, n++) {
+      const u = 14 + (i + row / 2) * 6.5, y = sample(feats, f.x + c * u, f.z + s * u).h + 2 + row * 4;
+      const m = new THREE.Mesh(bale, straw); m.position.set(f.x + c * u, y, f.z + s * u); m.rotation.y = -a; dyn.add(m);
+    }
+  }
+}
+
+// ── The editor ──
+function select(i) { sel = i; renderList(); renderParams(); drawPlan(); }
+function renderList() {
+  $('list').innerHTML = feats.map((f, i) => `<li><button data-i="${i}" aria-current="${i === sel}"><b>${i + 1}</b>${KINDS[f.k].label}</button></li>`).join('');
+}
+$('list').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) select(+b.dataset.i); });
+$('kind').innerHTML = Object.keys(KINDS).map(k => `<option value="${k}">${KINDS[k].label}</option>`).join('');
+$('addBtn').addEventListener('click', () => {
+  remember(); const k = $('kind').value, f = { k, x: LOT.w / 2, z: LOT.d / 2 };
+  if (k !== 'bowl' && k !== 'pond') f.rot = 0;
+  for (const [p, d] of Object.entries(KINDS[k].p)) f[p] = d[0];
+  feats.push(f); if (k === 'gap' || k === 'tabletop') fit(feats, f); changed(); select(feats.length - 1); store();
+});
+function paramDefs(f) {
+  const defs = [['x', [f.x, 0, LOT.w, 2]], ['z', [f.z, 0, LOT.d, 2]]];
+  if (hasRot(f)) defs.push(['rot', [f.rot || 0, 0, 345, 15]]);
+  return defs.concat(Object.entries(KINDS[f.k].p));
+}
+const NICE = { x: 'x', z: 'z', rot: 'heading °', speed: 'design speed %', h: 'height', angle: 'lip angle °', width: 'width', deck: 'deck', land: 'landing', gap: 'gap', landH: 'landing height', r: 'radius', wid: 'bank width', sweep: 'turn °', len: 'length', period: 'bump spacing', depth: 'depth', rim: 'rim', top: 'top', back: 'back slope', n: 'bales' };
+function renderParams() {
+  const f = feats[sel];
+  $('selBtns').hidden = !f;
+  if (!f) { $('selTitle').textContent = 'Selected'; $('params').innerHTML = '<p class="empty">Pick a piece on the plan or in the list.</p>'; return; }
+  $('selTitle').textContent = `${sel + 1}. ${KINDS[f.k].label}`;
+  $('fitOne').hidden = !(f.k === 'gap' || f.k === 'tabletop');
+  $('rotL').hidden = $('rotR').hidden = !hasRot(f);
+  $('params').innerHTML = paramDefs(f).map(([p, d]) => `<label class="row"><span>${NICE[p] || p}</span><input type="range" data-p="${p}" min="${d[1]}" max="${d[2]}" step="${d[3]}" value="${f[p] ?? d[0]}"><output data-o="${p}">${+(f[p] ?? d[0]).toFixed(1)}</output></label>`).join('');
+}
+function syncParams() {
+  const f = feats[sel]; if (!f) return;
+  for (const inp of $('params').querySelectorAll('input')) { const p = inp.dataset.p; if (document.activeElement !== inp) inp.value = f[p]; }
+  for (const o of $('params').querySelectorAll('output')) o.textContent = +(+f[o.dataset.o]).toFixed(1);
+}
+$('params').addEventListener('pointerdown', ev => { if (ev.target.matches('input')) remember(); });
+$('params').addEventListener('keydown', ev => { if (ev.target.matches('input') && ev.key.startsWith('Arrow')) remember(); });
+$('params').addEventListener('input', ev => { const inp = ev.target; if (!inp.matches('input') || sel < 0) return; feats[sel][inp.dataset.p] = +inp.value; changed(); syncParams(); });
+$('params').addEventListener('change', store);
+$('rotL').addEventListener('click', () => turn(-15)); $('rotR').addEventListener('click', () => turn(15));
+$('fitOne').addEventListener('click', () => { if (sel < 0) return; remember(); fit(feats, feats[sel]); changed(); syncParams(); store(); });
+$('dup').addEventListener('click', () => { if (sel < 0) return; remember(); const f = clone(feats[sel]); f.x = Math.min(LOT.w, f.x + 30); f.z = Math.min(LOT.d, f.z + 30); feats.push(f); changed(); select(feats.length - 1); store(); });
+$('del').addEventListener('click', delSel);
+function delSel() { if (sel < 0) return; remember(); feats.splice(sel, 1); sel = -1; changed(); select(-1); store(); }
+function undo() { if (!hist.length) return; feats = JSON.parse(hist.pop()); if (sel >= feats.length) sel = -1; changed(); renderParams(); store(); }
+$('undo').addEventListener('click', undo);
+$('reset').addEventListener('click', () => { remember(); feats = clone(SAMPLE); fitAll(feats); sel = -1; changed(); renderParams(); store(); });
+$('fitAll').addEventListener('click', () => { remember(); fitAll(feats); changed(); syncParams(); store(); });
+document.addEventListener('keydown', ev => {
+  if (ev.target.matches('textarea, select')) return;
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); undo(); }
+  else if (ev.key === '[') turn(-15); else if (ev.key === ']') turn(15);
+  else if ((ev.key === 'Delete' || ev.key === 'Backspace') && !ev.target.matches('input')) delSel();
+});
+const VWORD = { smooth: 'smooth', firm: 'firm', hard: 'hard', short: 'short', out: 'leaves lot', stall: 'no air' };
+function renderJumps() {
+  if (!jumps.length) { $('jt').innerHTML = '<tr><td class="empty">No jumps in the layout.</td></tr>'; return; }
+  $('jt').innerHTML = '<thead><tr><th>Jump</th><th>Speed</th><th class="n">Run-up</th><th class="n">Distance</th><th class="n">Air</th><th class="n">Into ground</th><th>Lands</th></tr></thead><tbody>' +
+    jumps.map(J => J.runs.map((run, n) => {
+      const r = run.r, v = verdictOf(r), name = n === 0 ? `<td rowspan="3"><b>${J.idx + 1}</b> ${KINDS[J.f.k].label}</td>` : '';
+      const where = r.stall ? '' : r.landsOn === 'flat' ? '' : ` on the ${r.landsOn === 'deck' ? 'deck' : r.landsOn === 'ramp' ? 'landing' : r.landsOn === 'long' ? 'flat, past it' : r.landsOn}`;
+      return `<tr>${name}<td class="n">${run.pc}%${n === 1 ? ' ★' : ''}</td><td class="n">${Math.round(runUp(ATV.TOP * run.pc / 100))}</td>` +
+        (r.stall ? '<td class="n">—</td><td class="n">—</td><td class="n">—</td>' : `<td class="n">${Math.round(r.dist)}</td><td class="n">${r.air.toFixed(1)} s</td><td class="n">${Math.round(r.impact)}</td>`) +
+        `<td><span class="chip ${v}">${VWORD[v]}</span>${where}</td></tr>`;
+    }).join('')).join('') + '</tbody>';
+}
+
+// ── The layout as TOML, and back ──
+function toToml() {
+  const lines = ['# ATV park layout (tools/atv_park.html). Voxels and degrees; rot 0 heads +x, 90 heads +z.', '[lot]', `width = ${LOT.w}`, `depth = ${LOT.d}`, `gate = ${LOT.gate}`];
+  for (const f of feats) {
+    lines.push('', '[[feature]]', `kind = "${f.k}"`);
+    for (const [p, v] of Object.entries(f)) if (p !== 'k') lines.push(`${p} = ${+(+v).toFixed(2)}`);
+  }
+  return lines.join('\n');
+}
+function fromToml(text) {
+  const out = []; let cur = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/#.*/, '').trim(); if (!line) continue;
+    if (line === '[[feature]]') { cur = {}; out.push(cur); continue; }
+    if (line.startsWith('[')) { cur = null; continue; }
+    const m = line.match(/^(\w+)\s*=\s*"?([^"]*)"?$/); if (!m || !cur) continue;
+    if (m[1] === 'kind') cur.k = m[2]; else if (!isNaN(+m[2])) cur[m[1]] = +m[2];
+  }
+  return out.filter(f => KINDS[f.k]);
+}
+$('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('toml').value); $('copy').textContent = 'Copied'; } catch (e) { $('toml').select(); $('copy').textContent = 'Select and copy'; } setTimeout(() => $('copy').textContent = 'Copy TOML', 1500); });
+$('load').addEventListener('click', () => { const fs = fromToml($('toml').value); if (!fs.length) { $('load').textContent = 'Nothing to load'; setTimeout(() => $('load').textContent = 'Load from the box', 1500); return; } remember(); feats = fs; sel = -1; changed(); renderParams(); store(); });
+
+// ── Keeping it all in step ──
+let dirty = false, lastFull = 0;
+function changed() { if (!dirty) { dirty = true; requestAnimationFrame(update); } }
+function update() {
+  dirty = false;
+  rebuildGrid(); computeJumps(); drawPlan();
+  const now = performance.now();
+  if (!drag || now - lastFull > 120) { build3D(); renderJumps(); lastFull = now; }
+  if (!drag) { renderList(); $('toml').value = toToml(); }
+  else setTimeoutOnce();
+}
+let pend = 0;
+function setTimeoutOnce() { clearTimeout(pend); pend = setTimeout(() => { build3D(); renderJumps(); renderList(); $('toml').value = toToml(); }, 160); }
+new ResizeObserver(() => drawPlan()).observe(plan);
+init3D();
+changed(); renderList(); renderParams();
+}
+</script>
+</body>
+</html>

@@ -45,6 +45,11 @@
 //              you arrive on from the starter lake
 //   numbers    Lakes 1-3 and landmarks 1-4 numbered by distance from the
 //              starter lake along the roads (not by air)
+//   ATV park   landmark 1 (the first by road) is the ATV park's: a clear
+//              rectangle of its size (worldgen/AtvPark.h, Params park) within 24
+//              samples of it, turned so its gate faces a road within 8 samples: no
+//              road, water, shore, mountain or Hollow in it or a sample round
+//              it. Nothing after it (the shack, the bonfires) goes in it
 // (Claude, 2026-12-04)
 #include "ValleyChart.h"            // (valley::Noise, valley::Rng)
 #include <glm/glm.hpp>
@@ -73,6 +78,7 @@ struct Params {
     int   bigLake = 7;              // the big lake's sections
     float ring = 64.0f;             // voxels from a lake's shore to its ring road (0: none)
     float pull = 0.55f;             // how hard the forest closes in (0..1)
+    int   parkW = 640, parkD = 448; // the ATV park's lot (voxels; 0: none), its gate on the side at +d
 };
 
 struct Lake {
@@ -90,6 +96,30 @@ struct Road {
     float length() const { float l = 0; for (size_t i = 1; i < pts.size(); i++) l += glm::length(pts[i] - pts[i - 1]); return l * SAMPLE; }
 };
 struct Landmark { int k = -1; int road = -1; int q = 0; bool ring = false; float roadDist = 0; };
+// The ATV park's lot: its middle (voxels), its turn in quarters (0: its gate side
+// faces +z; 1: -x; 2: -z; 3: +x), its size; and the road its gate faces (voxels)
+struct Park {
+    bool on = false;
+    glm::vec2 centre{ 0.0f };
+    int q = 0, w = 0, d = 0;
+    glm::vec2 gate{ 0.0f }, road{ 0.0f };           // the gate's middle; the road sample it faces
+    glm::vec2 out() const { static const glm::vec2 O[4] = { { 0, 1 }, { -1, 0 }, { 0, -1 }, { 1, 0 } }; return O[q & 3]; }
+    // world (voxels) to lot coordinates (0..w, 0..d) and back
+    glm::vec2 toLot(glm::vec2 p) const {
+        const glm::vec2 r = p - centre;
+        const glm::vec2 l = q == 0 ? r : q == 1 ? glm::vec2(r.y, -r.x) : q == 2 ? -r : glm::vec2(-r.y, r.x);
+        return l + glm::vec2((float)w, (float)d) * 0.5f;
+    }
+    glm::vec2 toWorld(glm::vec2 l) const {
+        const glm::vec2 a = l - glm::vec2((float)w, (float)d) * 0.5f;
+        const glm::vec2 r = q == 0 ? a : q == 1 ? glm::vec2(-a.y, a.x) : q == 2 ? -a : glm::vec2(a.y, -a.x);
+        return centre + r;
+    }
+    // its footprint in the world, as a box (voxels)
+    glm::vec2 lo() const { const glm::vec2 h = (q & 1) ? glm::vec2((float)d, (float)w) * 0.5f : glm::vec2((float)w, (float)d) * 0.5f; return centre - h; }
+    glm::vec2 hi() const { const glm::vec2 h = (q & 1) ? glm::vec2((float)d, (float)w) * 0.5f : glm::vec2((float)w, (float)d) * 0.5f; return centre + h; }
+    bool contains(glm::vec2 p, float margin = 0.0f) const { const glm::vec2 a = lo() - margin, b = hi() + margin; return p.x >= a.x && p.y >= a.y && p.x < b.x && p.y < b.y; }
+};
 
 struct Chart {
     Params P;
@@ -110,6 +140,7 @@ struct Chart {
     int start = -1, portal = -1, shack = -1;        // samples
     std::vector<int> fires;                         // samples: the starter lake's first
     std::vector<Landmark> landmarks;                // 1..5 in order
+    Park park;                                      // the ATV park, by landmark 1
     static constexpr int MYST = 2;                  // the mystery lake's index
 
     int sampleOf(int wx, int wz) const {
@@ -560,6 +591,50 @@ inline Chart build(const Params& P) {
         }
         std::sort(C.landmarks.begin(), C.landmarks.end(), [](const Landmark& p, const Landmark& q) { return p.roadDist < q.roadDist; });
     }
+    // ── the ATV park: by landmark 1, a clear rectangle with its gate facing the road ──
+    if (P.parkW > 0 && P.parkD > 0 && !C.landmarks.empty()) {
+        const int k0 = C.landmarks[0].k, x0 = k0 % G, y0 = k0 / G;
+        auto bad = [&](int k) {
+            return C.road[(size_t)k] || C.water[(size_t)k] || C.shore[(size_t)k] || isMountain(k) || C.mystic[(size_t)C.cellOf[(size_t)k]] ||
+                   C.kindAt(k) == MOUNTAIN || C.kindAt(k) == HOLLOW;
+        };
+        float best = 1e18f;
+        for (int q = 0; q < 4; q++) {
+            const int hw = (int)std::ceil(((q & 1) ? P.parkD : P.parkW) / 2.0f / SAMPLE), hd = (int)std::ceil(((q & 1) ? P.parkW : P.parkD) / 2.0f / SAMPLE);
+            static const int OX[4] = { 0, -1, 0, 1 }, OY[4] = { 1, 0, -1, 0 };
+            const int half = (q & 1) ? hw : hd;                  // samples from the middle to the gate side
+            for (int b = -24; b <= 24; b++) for (int a = -24; a <= 24; a++) {
+                const int cx = x0 + a, cy = y0 + b;
+                if (cx - hw - 2 < 2 || cy - hd - 2 < 2 || cx + hw + 2 >= G - 2 || cy + hd + 2 >= G - 2) continue;
+                // the gate must face a road within eight samples
+                int roadK = -1, steps = 0;
+                for (int t = half + 1; t <= half + 8 && roadK < 0; t++) {
+                    const int k = (cy + OY[q] * t) * G + (cx + OX[q] * t);
+                    if (C.road[(size_t)k]) { roadK = k; steps = t - half; }
+                }
+                if (roadK < 0) continue;
+                const float score = (float)(steps * steps) * 40.0f + (float)(a * a + b * b);
+                if (score >= best) continue;
+                bool clear = true;
+                for (int y = cy - hd - 1; y <= cy + hd && clear; y++)
+                    for (int x = cx - hw - 1; x <= cx + hw && clear; x++) clear = !bad(y * G + x);
+                if (C.portal >= 0) { const int px = C.portal % G, py = C.portal / G; if (std::abs(px - cx) <= hw + 4 && std::abs(py - cy) <= hd + 4) clear = false; }
+                if (C.start >= 0) { const int sx = C.start % G, sy = C.start / G; if (std::abs(sx - cx) <= hw + 2 && std::abs(sy - cy) <= hd + 2) clear = false; }
+                for (size_t li = 1; li < C.landmarks.size() && clear; li++) {
+                    const int lx = C.landmarks[li].k % G, ly = C.landmarks[li].k / G;
+                    if (std::abs(lx - cx) <= hw + 2 && std::abs(ly - cy) <= hd + 2) clear = false;
+                }
+                if (!clear) continue;
+                best = score;
+                Park& pk = C.park;
+                pk.on = true; pk.q = q; pk.w = P.parkW; pk.d = P.parkD;
+                pk.centre = glm::vec2((float)cx * SAMPLE, (float)cy * SAMPLE);   // (a sample's corner: the lot sits on whole samples)
+                pk.gate = pk.toWorld(glm::vec2(P.parkW * 0.5f, (float)P.parkD));
+                pk.road = Chart::world(roadK);
+            }
+        }
+        if (C.park.on) C.landmarks[0].k = C.sampleOf((int)C.park.centre.x, (int)C.park.centre.y);
+    }
     // the roads' sample points that join a ring (to keep things away from the junctions)
     std::vector<glm::vec2> joins;
     for (const Road& r : C.roads) if (!r.ring) for (size_t q = 0; q < r.pts.size(); q += 3) joins.push_back(r.pts[q]);
@@ -597,6 +672,7 @@ inline Chart build(const Params& P) {
                 for (float o : { 1.2f, 1.6f, 2.0f }) {
                     const int X = (int)std::lround(p.x + u.x / ul * o), Y = (int)std::lround(p.y + u.y / ul * o), k = Y * G + X;
                     if (C.road[(size_t)k] || C.water[(size_t)k] || (C.portal >= 0 && C.cellOf[(size_t)k] == C.cellOf[(size_t)C.portal])) continue;
+                    if (C.park.on && C.park.contains(Chart::world(k), 48.0f)) continue;
                     const float sc = farFrom(away, (float)X, (float)Y);
                     if (sc > bs) { bs = sc; C.shack = k; }
                     break;
@@ -622,6 +698,7 @@ inline Chart build(const Params& P) {
                 if (C.road[(size_t)k] || C.water[(size_t)k] || isMountain(k) ||
                     std::find(taken.begin(), taken.end(), C.cellOf[(size_t)k]) != taken.end()) continue;
                 if (C.road[(size_t)k - 1] || C.road[(size_t)k + 1] || C.road[(size_t)(k - G)] || C.road[(size_t)(k + G)]) continue;
+                if (C.park.on && C.park.contains(Chart::world(k), 48.0f)) continue;
                 const int d = a * a + b * b;
                 if (d < 4) continue;
                 if (d < bd) { bd = d; best = k; }

@@ -837,6 +837,24 @@ int main() {
                 if (a.key == "lake" + std::to_string(i) && b.key == "lake" + std::to_string(i + 1)) inOrder = inOrder && a.roadDist <= b.roadDist;
         check(inOrder, sd + "lakes 1-3 numbered by road from the starter lake");
         check(ms < 1500.0f, sd + "planned in " + std::to_string((int)ms) + " ms");
+        // the ATV park by landmark 1 (SliceChart park): placed, clear, its gate facing a road
+        {
+            const slice::Park& pk = C.park;
+            bool clear = pk.on;
+            int roadIn = 0, wetIn = 0, firesIn = 0;
+            for (int k = 0; k < slice::G * slice::G && pk.on; k++) {
+                if (!pk.contains(slice::Chart::world(k))) continue;
+                roadIn += C.road[(size_t)k]; wetIn += C.water[(size_t)k] || C.shore[(size_t)k];
+                clear = clear && C.kindAt(k) != slice::MOUNTAIN && C.kindAt(k) != slice::HOLLOW;
+            }
+            for (int f : C.fires) firesIn += pk.on && pk.contains(slice::Chart::world(f), 32.0f);
+            if (C.shack >= 0) firesIn += pk.on && pk.contains(slice::Chart::world(C.shack), 32.0f);
+            const float toRoad = glm::length(pk.road - pk.gate);
+            check(clear && roadIn == 0 && wetIn == 0 && firesIn == 0 && toRoad < 9.0f * slice::SAMPLE,
+                  sd + "the ATV park beside landmark 1: clear of roads, water, mountains and the Hollow, its gate " +
+                  std::to_string((int)toRoad) + " voxels from the road (" + std::to_string(roadIn) + " road, " + std::to_string(wetIn) + " wet, " +
+                  std::to_string(firesIn) + " places in it)");
+        }
     }
     {
         decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");   // (its maples, snags and birches)
@@ -891,7 +909,58 @@ int main() {
             lo = std::min(lo, c.ground); hi = std::max(hi, c.ground);
         }
         check(level && hi - lo <= 1 && gate.y == hi, "  the portal stands on a level, dry pad (" + std::to_string(hi - lo) + " voxels from low to high)");
-        check(g.placeSites().size() == C.fires.size() + 1 + C.landmarks.size(), "  a place for every bonfire, the shack and each landmark");
+        check(g.placeSites().size() == C.fires.size() + 1 + C.landmarks.size() - (C.park.on ? 1 : 0),
+              "  a place for every bonfire, the shack and each landmark (landmark 1 is the ATV park: no post)");
+        {   // the ATV park built (worldgen/AtvPark.h, data/registry/atv_park.toml)
+            const slice::Park& pk = C.park;
+            const atvpark::Layout& L = g.parkLayout();
+            check(L.features.size() == 15 && L.w == 640 && L.d == 448, "  atv_park.toml: the planner's sample layout (" + std::to_string(L.features.size()) + " pieces)");
+            // the lot level where nothing stands (a corner inside the fence), each piece's shape in the ground
+            int flatBad = 0, n = 0;
+            for (int z = 4; z < 24; z += 4) for (int x = 300; x < 340; x += 4) {
+                const glm::vec2 w = pk.toWorld(glm::vec2((float)x, (float)z + 0.0f));
+                if (atvpark::at(L, (float)x, (float)z).h != 0.0f) continue;
+                n++; flatBad += g.column((int)w.x, (int)w.y).ground != g.parkLevel();
+            }
+            int shapeBad = 0, shapes = 0;
+            for (const atvpark::Feature& f : L.features) {
+                if (f.kind == "bales" || f.kind == "pond") continue;
+                const float probe = f.kind == "kicker" || f.kind == "tabletop" || f.kind == "gap" ? atvpark::kickLen(f) - 1.0f : f.kind == "hill" ? f.len + 4.0f : f.kind == "whoops" ? f.period / 2.0f : 0.0f;
+                glm::vec2 l(f.x + std::cos(atvpark::radians(f.rot)) * probe, f.z + std::sin(atvpark::radians(f.rot)) * probe);
+                if (f.kind == "berm") l = glm::vec2(f.x, f.z) + glm::vec2(std::cos(atvpark::radians(f.rot + f.sweep / 2)), std::sin(atvpark::radians(f.rot + f.sweep / 2))) * (f.r + f.wid - 1.0f);
+                const float want = atvpark::at(L, l.x + 0.5f, l.y + 0.5f).h;
+                const glm::vec2 w = pk.toWorld(l + 0.5f);
+                const int got = g.column((int)std::floor(w.x), (int)std::floor(w.y)).ground - g.parkLevel();
+                shapes++; shapeBad += std::abs((float)got - want) > 1.5f;
+            }
+            const atvpark::Feature* pond = nullptr;
+            for (const atvpark::Feature& f : L.features) if (f.kind == "pond") pond = &f;
+            const glm::vec2 pw = pond ? pk.toWorld(glm::vec2(pond->x, pond->z)) : glm::vec2(0.0f);
+            const TerrainColumn pc = g.column((int)pw.x, (int)pw.y);
+            float ry = 0.0f;
+            const glm::vec2 out = pk.gate + pk.out() * 20.0f;
+            const TerrainColumn gc = g.column((int)out.x, (int)out.y);
+            check(pk.on && n > 10 && flatBad == 0 && shapeBad == 0 && pond && pc.waterLevel > pc.ground,
+                  "  the ATV park's lot level (" + std::to_string(n - flatBad) + "/" + std::to_string(n) + "), its pieces shaped in (" +
+                  std::to_string(shapes - shapeBad) + "/" + std::to_string(shapes) + "), its pond holding water");
+            // out of the gate: dry, no step over a voxel, until it's on the road
+            bool reached = false, dry = gc.waterLevel <= gc.ground; int steep = 0, prev = g.column((int)pk.gate.x, (int)pk.gate.y).ground, t = 1;
+            for (; t < 8 * slice::SAMPLE && !reached; t++) {
+                const glm::vec2 p = pk.gate + pk.out() * (float)t;
+                const TerrainColumn c = g.column((int)std::floor(p.x), (int)std::floor(p.y));
+                dry = dry && c.waterLevel <= c.ground; steep += std::abs(c.ground - prev) > 1; prev = c.ground;
+                reached = g.roadAt(p.x, p.y, ry) < slice::ROAD_HALF * 0.5f;
+            }
+            check(reached && dry && steep == 0, "  a dry driveway out of its gate onto the road (" + std::to_string(t) + " voxels, " + std::to_string(steep) + " steps)");
+            int inTrees = 0;
+            for (int cz = 0; cz < slice::WORLD / TerrainGenerator::TREE_CELL; cz++)
+                for (int cx = 0; cx < slice::WORLD / TerrainGenerator::TREE_CELL; cx++) {
+                    const glm::vec2 c((cx + 0.5f) * TerrainGenerator::TREE_CELL, (cz + 0.5f) * TerrainGenerator::TREE_CELL);
+                    if (!pk.contains(c, -8.0f)) continue;
+                    int wx, wz, type; inTrees += g.treeInCell(cx, cz, wx, wz, type);
+                }
+            check(inTrees == 0, "  no trees in the park (" + std::to_string(inTrees) + ")");
+        }
         {   // the far view's trees (TerrainGenerator::farTree; render/FarTerrain.h): the maple forest's, with maple leaves
             int trees = 0, leafy = 0, maple = 0; double hs = 0, rs = 0;
             auto isMaple = [](uint16_t id) { return id && gRegistry.get(id).name.find("maple") != std::string::npos; };

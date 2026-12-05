@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-04 18:46:27, network version 12)
+Starting VoxelRPG... (2026-12-04 19:54:16, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -45,50 +45,28 @@ Loading world: fsh 6
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-welcome back
+back through the gate
 Game mode: Survival
 World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 You'll come back by this portal.
 The gate opens onto the Vertical Slice. Walk through. (240:00)
 VoxelPhysics initialized
-opened fsh 6/instances/vertical_slice-000007
+opened fsh 6/instances/vertical_slice-000007-2
 Shaders loaded OK
-through to fsh 6/instances/vertical_slice-000007
+through to fsh 6/instances/vertical_slice-000007-2
 Vertical Slice: the bonfire 0 at 2904 200 13482
-Vertical Slice: the stone_pillar 1 at 6000 202 13968
 Thrown off!
-Vertical Slice: the bonfire 4 at 8720 198 14224
-Saved 4 chunks
-Save committed: saves/fsh 6/instances/vertical_slice-000007
+Saved 2 chunks
+Save committed: saves/fsh 6/instances/vertical_slice-000007-2
 Saved 2 chunks
 Save committed: saves/fsh 6
 world saved
-Vertical Slice: the fish_market 0 at 2096 200 14288
-Vertical Slice: the stone_pillar 2 at 4464 200 10448
-Vertical Slice: the bonfire 3 at 6160 199 7920
 Thrown off!
-Saved 3 chunks
-Save committed: saves/fsh 6/instances/vertical_slice-000007
-Save committed: saves/fsh 6
-world saved
-Vertical Slice: the bonfire 2 at 3536 192 3024
-Saved 1 chunks
-Save committed: saves/fsh 6/instances/vertical_slice-000007
-Save committed: saves/fsh 6
-world saved
-Thrown off!
-spawned 1 mushroom_king
-Vertical Slice: the stone_pillar 4 at 9488 196 5360
-Saved 1 chunks
-Save committed: saves/fsh 6/instances/vertical_slice-000007
-Save committed: saves/fsh 6
-world saved
-Vertical Slice: the bonfire 1 at 12624 199 3600
 Thrown off!
 Your ATV is wrecked. Cast Spectral ATV for a new one.
 Thrown off!
-Saved 1 chunks
-Save committed: saves/fsh 6/instances/vertical_slice-000007
+Thrown off!
+Save committed: saves/fsh 6/instances/vertical_slice-000007-2
 Save committed: saves/fsh 6
 world saved

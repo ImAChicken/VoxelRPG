@@ -2,6 +2,7 @@
 #include "../chunk/TerrainGenerator.h"
 #include "SliceChart.h"
 #include "IslandChart.h"
+#include "AtvPark.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -36,6 +37,12 @@
 //              each landmark (placeholders); the portal home is its gate
 //              (gateSite: Portals tripGate)
 //   fishing    lakeKeyAt: which lake (fish.toml `lakes`)
+//   ATV park   landmark 1's place (SliceChart park): the lot levelled at the
+//              ground's average, its jumps, berms, bowl, pond and mud shaped in
+//              (worldgen/AtvPark.h from data/registry/atv_park.toml), its edges
+//              graded out like a pad's, a driveway from its gate to the road; the
+//              fence and the hay bales stamped in with the chunks (carveSection).
+//              No trees, bushes or plants on it; no post at landmark 1
 // No roaming spawns (WorldSaveManager: off for this type). (Claude, 2026-12-04)
 class SliceGenerator : public TerrainGenerator {
 public:
@@ -54,6 +61,8 @@ public:
         slice::Params P;
         P.seed = (uint32_t)(seed % 1000000007ull);
         if (!P.seed) P.seed = slice::DEFAULT_SEED;
+        park = atvpark::load();
+        P.parkW = park.w; P.parkD = park.d;
         chart = slice::build(P);
         fields();
         roadsIn();
@@ -61,6 +70,8 @@ public:
         landmarkScale = 0.0f;                           // (its landmarks are its own)
     }
     const slice::Chart& map() const { return chart; }
+    const atvpark::Layout& parkLayout() const { return park; }
+    int parkLevel() const { return parkY; }
 
     // ── For fishing (game/Fishing.h Spot::lake): which lake's water this is ("" none) ──
     std::string lakeKeyAt(float wx, float wz) const {
@@ -117,6 +128,34 @@ public:
                 onRoad = rd < slice::ROAD_HALF - 0.5f + fine.n2(wx / 7.0f, wz / 7.0f) * 1.5f;
             }
         }
+        // the ATV park: its lot shaped (atvpark::at), graded out round it; its driveway to the road
+        int parkMat = -1;
+        if (!wet && chart.park.on) {
+            const glm::vec2 wp((float)wx + 0.5f, (float)wz + 0.5f);
+            const slice::Park& pk = chart.park;
+            if (pk.contains(wp, PARK_BANK)) {
+                const glm::vec2 lp = pk.toLot(wp);
+                if (lp.x >= 0 && lp.y >= 0 && lp.x <= (float)pk.w && lp.y <= (float)pk.d) {
+                    const atvpark::Sample S = atvpark::at(park, lp.x, lp.y);
+                    ground = (float)parkY + S.h;
+                    parkMat = S.mat;
+                    onRoad = false;
+                } else {
+                    const glm::vec2 lo = pk.lo(), hi = pk.hi();
+                    const float out = std::max(std::max(lo.x - wp.x, wp.x - hi.x), std::max(lo.y - wp.y, wp.y - hi.y));
+                    ground = (float)parkY + std::clamp(ground - (float)parkY, -out, out);
+                }
+            }
+            if (drive) {
+                const glm::vec2 ab = driveB - driveA;
+                const float L2 = glm::dot(ab, ab), t = L2 > 0 ? std::clamp(glm::dot(wp - driveA, ab) / L2, 0.0f, 1.0f) : 0.0f;
+                const float d = glm::length(wp - (driveA + ab * t)), y = driveYa + (driveYb - driveYa) * t;
+                if (d < slice::ROAD_HALF + ROAD_BANK && parkMat < 0) {
+                    ground = y + std::clamp(ground - y, -std::max(0.0f, d - slice::ROAD_HALF), std::max(0.0f, d - slice::ROAD_HALF));
+                    onRoad = onRoad || d < slice::ROAD_HALF - 0.5f + fine.n2(wx / 7.0f, wz / 7.0f) * 1.5f;
+                }
+            }
+        }
         c.ground = (int)std::floor(ground);
         if (wet && c.waterLevel <= c.ground) c.waterLevel = c.ground + 1;
         // what grows: the section's biome
@@ -156,11 +195,20 @@ public:
             c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
             c.eco = decor::ECO_NONE;
         }
+        if (parkMat >= 0) {                                 // the lot: packed dirt, mud, a pond's water
+            c.top = parkMat == atvpark::MUD ? parkMud : parkGround;
+            c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
+            c.eco = decor::ECO_NONE;
+            if (parkMat == atvpark::WATER) { c.top = BLOCK_MUD; c.waterLevel = std::max(c.ground + 1, parkY); }
+        }
         return c;
     }
     int getSurfaceY(int wx, int wz) const override { return column(wx, wz).ground; }
 
-    float forestCover(int wx, int wz) const override { return treeShare(kindAt(chart.sampleOf(wx, wz))); }
+    float forestCover(int wx, int wz) const override {
+        if (chart.park.on && chart.park.contains(glm::vec2((float)wx, (float)wz), 8.0f)) return 0.0f;
+        return treeShare(kindAt(chart.sampleOf(wx, wz)));
+    }
 
     glm::ivec3 spawnPoint(int, int) const override {
         const glm::ivec2 p = spawnXZ();
@@ -246,6 +294,16 @@ private:
     std::vector<int> lakeNear;                                       // per sample: the lake whose water this is or is by (-1)
     std::vector<Site> siteList;
     int portalY = 0;
+    // the ATV park (worldgen/AtvPark.h): its layout, the lot's height, its driveway, its props
+    atvpark::Layout park;
+    int parkY = 0;
+    bool drive = false;
+    glm::vec2 driveA{ 0.0f }, driveB{ 0.0f };
+    float driveYa = 0, driveYb = 0;
+    uint16_t parkGround = BLOCK_DIRT, parkMud = BLOCK_MUD;
+    struct Prop { int wx, wz, up; uint16_t id; };
+    std::vector<Prop> parkProps;
+    static constexpr float PARK_BANK = 24.0f;           // voxels past the lot's edge its grading reaches
     static constexpr float ROAD_BANK = 22.0f;           // voxels past a road's edge its grading reaches
 
     // a sample's section kind; the mystery lake's own sections are the Hollow's (its shores, its trees)
@@ -445,7 +503,11 @@ private:
         }
         for (size_t i = 1; i < chart.fires.size(); i++) add(Site::Bonfire, (int)i, slice::Chart::world(chart.fires[i]), 5);
         if (chart.shack >= 0) add(Site::Shack, 0, slice::Chart::world(chart.shack), 10);
-        for (size_t i = 0; i < chart.landmarks.size(); i++) add(Site::Landmark, (int)i + 1, slice::Chart::world(chart.landmarks[i].k), 4);
+        for (size_t i = 0; i < chart.landmarks.size(); i++) {
+            if (i == 0 && chart.park.on) continue;          // (landmark 1 is the ATV park)
+            add(Site::Landmark, (int)i + 1, slice::Chart::world(chart.landmarks[i].k), 4);
+        }
+        if (chart.park.on) parkIn();
         if (chart.portal >= 0) {   // (the portal's pad: levelled, nothing placed on it; its gate is Portals')
             const glm::vec2 p = slice::Chart::world(chart.portal);
             portalY = (int)std::floor(padAt(p, 10));
@@ -456,12 +518,73 @@ private:
         for (const Site& s : siteList) if (s.index >= 0) placeable.push_back(s);
     }
     std::vector<Site> placeable;
-    // trees and decorations keep off the roads, the pads and the portal
+    // The ATV park: the lot's level (the ground's average over it, never under a
+    // lake's water), its driveway (from the gate straight out to the road), its props
+    void parkIn() {
+        const slice::Park& pk = chart.park;
+        float sum = 0; int n = 0;
+        for (int z = 16; z < pk.d; z += 32) for (int x = 16; x < pk.w; x += 32) {
+            const glm::vec2 p = pk.toWorld(glm::vec2((float)x, (float)z));
+            sum += bedAt(p.x, p.y); n++;
+        }
+        parkY = n ? (int)std::floor(sum / (float)n) : Y0;
+        auto id = [](const std::string& name, uint16_t def) { const uint16_t i = gRegistry.getIDByName(name); return i ? i : def; };
+        parkGround = id(park.ground, BLOCK_DIRT); parkMud = id(park.mud, BLOCK_MUD);
+        const uint16_t post = id(park.post, BLOCK_LOG_Y), rail = id(park.rail, BLOCK_PLANKS), bale = id(park.bale, BLOCK_PLANKS);
+        // the driveway: out of the gate until it's on the road
+        const glm::vec2 out = pk.out();
+        float ry = 0.0f;
+        for (int t = 0; t < 8 * slice::SAMPLE; t++) {
+            const glm::vec2 p = pk.gate + out * (float)t;
+            if (roadAt(p.x, p.y, ry) < slice::ROAD_HALF * 0.5f) {
+                drive = true; driveA = pk.gate - out * 8.0f; driveB = p; driveYa = (float)parkY; driveYb = ry;
+                break;
+            }
+        }
+        parkProps.clear();
+        atvpark::props(park, [&](int x, int z, int up, int what) {
+            const glm::vec2 p = pk.toWorld(glm::vec2((float)x + 0.5f, (float)z + 0.5f));
+            parkProps.push_back({ (int)std::floor(p.x), (int)std::floor(p.y), up, what == 0 ? post : what == 1 ? rail : bale });
+        });
+    }
+    // trees and decorations keep off the roads, the pads, the portal and the ATV park
     bool keptClear(int wx, int wz, float margin) const {
+        if (chart.park.on && chart.park.contains(glm::vec2((float)wx, (float)wz), margin + 4.0f)) return true;
+        if (drive) {
+            const glm::vec2 p((float)wx, (float)wz), ab = driveB - driveA;
+            const float L2 = glm::dot(ab, ab), t = L2 > 0 ? std::clamp(glm::dot(p - driveA, ab) / L2, 0.0f, 1.0f) : 0.0f;
+            if (glm::length(p - (driveA + ab * t)) < slice::ROAD_HALF + margin) return true;
+        }
         for (const Site& s : siteList)
             if (glm::length(glm::vec2((float)(wx - s.at.x), (float)(wz - s.at.z))) < (float)s.r + margin) return true;
         float y;
         return roadAt((float)wx + 0.5f, (float)wz + 0.5f, y) < slice::ROAD_HALF + margin;
+    }
+protected:
+    // The ATV park's fence and hay bales, stamped in with the chunks (into air: a
+    // column's own ground under each, so they follow the lot's shapes)
+    void carveSection(uint16_t* vox, int x0, int z0, int y0, const std::vector<TerrainColumn>& cols) const override {
+        if (parkProps.empty()) return;
+        const int D = VOXEL_DIM;
+        const glm::vec2 lo = chart.park.lo() - 2.0f, hi = chart.park.hi() + 2.0f;
+        if (hi.x < (float)x0 || lo.x >= (float)(x0 + D) || hi.y < (float)z0 || lo.y >= (float)(z0 + D)) return;
+        for (const Prop& p : parkProps) {
+            const int lx = p.wx - x0, lz = p.wz - z0;
+            if (lx < 0 || lz < 0 || lx >= D || lz >= D) continue;
+            const int ly = cols[(size_t)lx * D + lz].ground + p.up - y0;
+            if (ly < 0 || ly >= D) continue;
+            uint16_t& v = vox[((size_t)ly * D + lx) * D + lz];
+            if (v == BLOCK_AIR) v = p.id;
+        }
+    }
+    int partsTop(int cx, int cz) const override {
+        if (parkProps.empty()) return 0;
+        const int D = VOXEL_DIM;
+        const glm::vec2 lo = chart.park.lo() - 2.0f, hi = chart.park.hi() + 2.0f;
+        if (hi.x < (float)(cx * D) || lo.x >= (float)(cx * D + D) || hi.y < (float)(cz * D) || lo.y >= (float)(cz * D + D)) return 0;
+        float top = 0.0f;
+        for (const atvpark::Feature& f : park.features) top = std::max(top, f.h + f.rim);
+        return parkY + (int)std::ceil(top) + 20;            // (the tallest shape, a fence or a bale stack on it)
     }
 public:
     // The places to put a structure on (GameSession::tickSlice): bonfires, the shack, the landmarks' posts

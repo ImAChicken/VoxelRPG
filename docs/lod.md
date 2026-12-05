@@ -1,0 +1,74 @@
+# Level of detail: every distance in one place
+
+What is drawn how, by distance from the camera, with the code that sets each
+number. Keep this up to date: when you change a reach, a fade or a ring, change
+its row here in the same commit (AGENTS.md says so).
+
+Units: distances are in voxels unless noted. A voxel is 4 inches, so 3 voxels
+is about a foot. A chunk is 128 voxels (about 43 ft). "Short" and "Full" are
+Settings > Grass. Short is the default and what every graphics preset uses.
+
+Checked against the code on 2026-12-04 (origin 0e7ff66).
+
+## The ground and the world
+
+| What | Near detail | Then | Then | Set in |
+|---|---|---|---|---|
+| Voxel chunks (meshed) | out to Settings > Chunk distance (2-16 chunks; default 6 = 768 voxels; data/settings.toml now 12 = 1536) | the far terrain | | `MESH_DISTANCE` (chunk/ChunkManager.h), `chunk_distance` |
+| Voxel data (not drawn, for physics) | 2 rings of chunks past the meshed ones, ahead of your heading first (2.5 s of travel) | | | world/StreamOrder.h `DATA_RINGS`, `LOOKAHEAD` |
+| Far terrain ground spacing | 4 voxels to 1200 | 8 to 2600, 16 to 5500 | 32 to 11000, 64 beyond | render/FarTerrain.h `stepFor` (3D distance: flying high coarsens what's below) |
+| Far terrain reach | Settings > Render distance (16-160 chunks; 160 = the whole world) | | | `render_distance` |
+| Haze at the chunk / far terrain seam | from max(0.6 x edge, edge - 300) to edge - 16, where edge = chunk distance in voxels | eases to 55% from 200 to 1400 past the seam | | main.cpp (`seamStart`, `seamEnd`), far.frag |
+| Fog | density 2.6 / render distance in voxels (at least 3e-5) | | | main.cpp `fogDensity` |
+| Occluded sections | sections hidden behind others not drawn (Settings > Occlusion) | | | OpenGLRenderer |
+| Textures | mipmaps far off (Settings > Textures: smooth far) | | | `textures` |
+
+## Trees
+
+| What | Near | Then | Then | Set in |
+|---|---|---|---|---|
+| Leaf cards (Settings > Leaves: cards) | all cards to 48 | thinning to a third at the card reach (Settings > Card density) | card reach 150 / 220 / 300 (Settings > Card reach; default 300); fade over its last 20% | OpenGLRenderer `cardRange`, `cardShare`; leaves.frag |
+| Leaf cubes under the cards | skipped where the cards are (Settings > Near leaf cubes) | | | `near_leaf_cubes` |
+| Trees past the cards, inside the chunks | the crowns' blobs (Settings > Far trees: Blobs, default) or their leaf blocks | coarse blobs (Settings > Crown detail) | | `far_tree_look`, `crown_detail` |
+| Trees in the far terrain | every tree as a six-sided double cone where the step is 4-16 (to 5500) | every other one, 1.35x bigger, at step 32 (to 11000) | none at step 64: the canopy's colour | FarTerrain `trees` (Settings > Far forest) |
+| Trees in the shadows | the crowns' blobs (Settings > Shadow trees) | | | `shadow_trees` |
+
+## Grass and plants (Short / Full)
+
+| What | Near | Then | Then | Set in |
+|---|---|---|---|---|
+| Blades, full density | every blade (7 / 12 a voxel) to 24 / 32 | fewer as distance^1.5, each wider (at most 3x), never under 0.45 / 0.6 a voxel | thinning out over the last 20% of the reach: 96 / 176 | OpenGLRenderer `drawGrass` (`dens`, `d0`, `densMin`), `grassReach`; grass.vert |
+| Blade rings (draw calls) | near map, a cell a voxel: 0-d0, d0-2/3 half, to 52 / 72 | mid map, a cell every 2 voxels: two rings to the reach | | `nearBladeHalf`; render/GrassField.h (`gGrass` 160 wide, `gGrassMid` 192) |
+| Placed grass and flowers drawn by the grass shader | to 64 / 128 (half a chunk / a chunk); sprites hidden there, fading back over the last 20% | past it the sprites, in the grass shader's look (Settings > Plants up close: Painted) | | `plantReach`; chunk.frag `paintedPlant` |
+| Grass cards (Kenney clumps) | fading in over 70-95% of the blade reach | full | to 192 / 352 (2x the blade reach), thinning out over the last 30% | `grassCardReach`; grasscard.vert; `gGrassFar` (a cell every 4 voxels, 192 wide) |
+| Ground colour past the grass | the ground's paint | blends to the grass's far colour from 70% of the card reach to its end (Settings > Grass far off) | the far terrain uses the same colour | OpenGLRenderer `uGrassFar`; smooth.frag; paint.glsl `paintGrassFar` |
+| Grass maps refresh | near: 2 rows a frame; mid / far: 1 row; new cells 12000 / 6000 a frame, nearest rows first | | | GrassField `refreshRows`, `budget` |
+
+## Shadows and light
+
+| What | Near | Then | Set in |
+|---|---|---|---|
+| Sun shadows, low (Settings > Shadows) | one map, 96 round, centred 40 ahead of the camera | the hills' shadows (terrain light) | OpenGLRenderer (shadows), render/Shadows.h |
+| Sun shadows, high | 48 round, 20 ahead | a far map 200 round, redrawn every few frames (Settings > Shadow far) | same |
+| Terrain light (hill shading and shadows) | the whole map, cells of 8 voxels or more (at most 1024 a side) | | render/TerrainLight.h |
+
+## Water
+
+No distance LOD yet: the waves, the web, foam and reflections are drawn the
+same at every distance (the lines are kept from shimmering by screen-space
+antialiasing, and the web is drawn nearer at a low look). Waterfalls: Settings
+> Water falls.
+
+## Characters, creatures and simulation
+
+No distance LOD yet: every character is drawn and animated in full at any
+distance, and ragdolls query the ground every substep. A candidate for work.
+
+## Gaps and things to line up
+
+- Water and characters have no LOD (above).
+- The far shadow map (200) and the grass card reach (192 on Short) are close: fine.
+- Leaf cards (300 by default) reach past the grass cards (192 on Short), so a
+  forest edge stays detailed after the meadow in front of it has gone to cards.
+- data/settings.toml has chunk distance 12, double the default of 6. Grass,
+  cards and plant reach don't depend on it, but the seam haze does.

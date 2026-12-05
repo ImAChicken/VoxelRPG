@@ -294,6 +294,8 @@ Next, in order:
 5-7. (done: mounted combat and ramming, the trick button, the MP3 player while riding and ATV speakers)
 8. Multiplayer: the ATV through the server; others hear its internet station by streaming it themselves.
 Open: an ATV item / shop, fuel (no), damage numbers, flipping it back over without the spell.
+The ATV park (built 2026-12-04: CHANGELOG "The ATV park"): a play area in the Vertical Slice by landmark 1. Later: soft
+goals (Eddie: "leave out soft goals for short term"), more layouts, the park on the New World preview.
 
 ## Eddie's list (2026-11-28 / 29): animations, combos, fishing, tools, the build HUD
 Talked through with Claude on 2026-11-28 and 29. In order of priority (Eddie, 2026-11-29:

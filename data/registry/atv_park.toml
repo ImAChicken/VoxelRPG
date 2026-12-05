@@ -1,0 +1,157 @@
+# ATV park layout: written by tools/atv_park.html (the "ATV park planner" artifact): edit it there and paste
+# its "Layout for the game" here (the [lot] block names below are kept if you leave them). Read by
+# worldgen/AtvPark.h for the Vertical Slice's ATV park (a new world picks it up). Voxels and degrees; rot 0
+# heads +x, 90 heads +z; the gate is in the middle of the side at z = depth. atv_test flies every jump for real.
+[lot]
+width = 640
+depth = 448
+gate = 48
+ground = "dirt"   # the lot's top
+mud = "mud"
+post = "timber_post"   # the fence
+rail = "planks"
+bale = "thatch"   # hay bales
+
+[[feature]]
+kind = "kicker"
+x = 56
+z = 432
+rot = 270
+speed = 60
+h = 6
+angle = 28
+width = 24
+
+[[feature]]
+kind = "kicker"
+x = 56
+z = 328
+rot = 270
+speed = 60
+h = 7
+angle = 28
+width = 24
+
+[[feature]]
+kind = "kicker"
+x = 56
+z = 212
+rot = 270
+speed = 60
+h = 7
+angle = 28
+width = 24
+
+[[feature]]
+kind = "berm"
+x = 150
+z = 140
+rot = 180
+r = 40
+wid = 20
+h = 11
+sweep = 90
+
+[[feature]]
+kind = "gap"
+x = 150
+z = 58
+rot = 0
+speed = 80
+h = 12
+angle = 26
+gap = 136
+landH = 11
+land = 74
+width = 30
+
+[[feature]]
+kind = "berm"
+x = 520
+z = 130
+rot = 270
+r = 40
+wid = 20
+h = 11
+sweep = 90
+
+[[feature]]
+kind = "whoops"
+x = 590
+z = 190
+rot = 90
+len = 130
+width = 26
+h = 2.5
+period = 12
+
+[[feature]]
+kind = "berm"
+x = 520
+z = 376
+rot = 0
+r = 40
+wid = 20
+h = 11
+sweep = 90
+
+[[feature]]
+kind = "tabletop"
+x = 236
+z = 350
+rot = 0
+speed = 65
+h = 10
+angle = 26
+deck = 75
+land = 104
+width = 30
+
+[[feature]]
+kind = "bowl"
+x = 250
+z = 230
+r = 50
+depth = 13
+rim = 4
+
+[[feature]]
+kind = "hill"
+x = 420
+z = 300
+rot = 270
+len = 64
+h = 30
+top = 18
+back = 56
+width = 44
+
+[[feature]]
+kind = "pond"
+x = 160
+z = 400
+r = 30
+depth = 5
+
+[[feature]]
+kind = "mud"
+x = 330
+z = 140
+rot = 0
+len = 70
+width = 34
+depth = 1.5
+
+[[feature]]
+kind = "bales"
+x = 500
+z = 250
+rot = 0
+n = 6
+
+[[feature]]
+kind = "bales"
+x = 236
+z = 425
+rot = 0
+n = 4

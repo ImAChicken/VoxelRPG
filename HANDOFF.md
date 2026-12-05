@@ -36,6 +36,19 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-04): the ATV park** done (CHANGELOG "The ATV park"): worldgen/AtvPark.h, data/registry/atv_park.toml,
+  tools/atv_park.html (planner), SliceChart `park`, SliceGenerator park shaping / `carveSection`. If sim/Atv.h's
+  constants change, re-measure the takeoffs (`PARK_CAL=1 atv_test`) and update both tables (AtvPark.h `CAL_K` / `CAL_D`
+  and the planner's `CAL`). Open: the park on the New World preview map; a start line / signs; soft goals (Eddie: later).
+- **To do (shader agent): one facing billboard for far placed grass** (Eddie, 2026-12-04: "the placed grass uses 2
+  billboards in a cross at a far distance. They should just be a single billboard facing the camera like the kenny
+  sprites. Need a setting to toggle between this and the old mode"; "reeds and ferns should also follow this rule").
+  Past the plants' reach (docs/lod.md), every plant sprite (placed grass and flowers, paint class 6 and 8 + c, and
+  reeds, ferns and the other cross-quad plants) as one quad turned to the camera about the up axis, the other quad
+  of the cross collapsed (chunk.vert); about half the fragment work and no "X" from above. Inside the reach, reeds
+  and ferns keep their cross (the grass shader draws only grass and flowers there). Settings >
+  Far grass sprites: Facing (default) / Crossed (as before). Later, with the loading agent: the mesher writing only
+  one quad when it's on (saves the vertices too; a toggle then remeshes).
 - **Claude (2026-12-04): loading and the far view** done (CHANGELOG "Streaming ahead of the ATV", "A quicker mesher",
   "Loading, round two, and the far view"): world/StreamOrder.h, the buried / bitmask mesher, the light bake's open-sky
   skip, far trees (FarTerrain trees, Settings > Far forest), the grass's far colour (paint.glsl paintGrassFar, far.frag,
