@@ -68,6 +68,7 @@ public:
         addChoice("Sky", &gSettings.skyStyle, { "Gradient", "Painted" });
         addChoice("Glow", &gSettings.glowStyle, { "Off", "Bloom" });
         addChoice("Leaves", &gSettings.leafStyle, { "Plain", "Soft", "Cards" });
+        addChoice("Trunks", &gSettings.trunkStyle, { "Cubes", "Round" });
         addChoice("Ground look", &gSettings.groundPaint, { "Textured", "Painted" });
         addChoice("Grass", &gSettings.grassStyle, { "Off", "Short", "Full" });
         addChoice("Grass far", &gSettings.grassCards, { "Off", "Cards" });

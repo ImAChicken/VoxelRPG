@@ -530,7 +530,7 @@ private:
                     in.origin = glm::ivec3(job.cx * VOXEL_DIM, sy * VOXEL_DIM, job.cz * VOXEL_DIM);
                     in.cuts   = job.cuts;
                     // the smooth ground reads 3 voxels into all 26 neighbours
-                    if (job.table && (job.table->anySmooth || job.table->leafCards)) {     // (and the crowns' blobs: render/CrownMesher.h)
+                    if (job.table && (job.table->anySmooth || job.table->leafCards || job.table->anyTube)) {     // (and the crowns' blobs: render/CrownMesher.h; the round trunks: render/TubeMesher.h)
                         auto around = std::make_shared<smooth::Around>();
                         const ColumnSnap* cols[3][3] = { { &job.sw, &job.west, &job.nw },        // [dx + 1][dz + 1]
                                                          { &job.south, &job.center, &job.north },

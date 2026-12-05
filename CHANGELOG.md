@@ -5,6 +5,33 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Round trunks (2026-12-04, Claude; Eddie: "we discussed creating tube structures to render the tree trunks in a less
+  blocky way" / "Lets do it"). Settings > Trunks: Round (new, the default) / Cubes (as before); settings.toml `trunks`.
+  - **The trees' logs traced into tubes** (render/TubeMesher.h): each layer's trunk logs (a log over or under them) in a
+    compact cluster (1 x 1 up to 8 x 8) are one node as thick as their area; a branch's logs a node each; nodes joined
+    where their voxels touch, the stair steps smoothed out of the chains, then a tapered tube along each joint (6-16
+    sides by thickness), the rings turned along the chain so the pieces meet, a small cone at a branch's tip and the
+    trunk's foot sunk into the ground. Logs stay voxels: chopping, collision and light are unchanged; a chop remeshes.
+  - **Drawn as the smooth ground is**: into the section's smooth mesh as a bark slot (lit, shadowed, occluded the same).
+    With Ground look: Painted the bark is painted in two tones of its log's colour, soft streaks running up the trunk
+    (smooth.frag `paintedBark`; Eddie: "use 2 tones for the tree trunks like with the rest of the terrain");
+    Textured, its tile as the cubes have it. The smooth ground runs on under a trunk (a round log
+    counts as open to it) and the neighbours' faces show against it.
+  - **Trees only**: the logs of the 27 sections round a section are grouped where they touch; a group with a leaf block
+    against it goes round, anything else (a log wall, a stack of logs) stays cubes (ChunkMesher::traceLogs, each log
+    block's cube twin). A tree without leaves (a dead or burnt one) stays cubes too. A tree across a section border is
+    drawn once: each piece by the section its lower end is in.
+  - Fixed the same day (Eddie's shot: "Doesn't exactly look like the skin is pasted cleanly"): a big tree's trunk
+    (5 or 6 voxels across) was past the one-node size, so it was drawn as a lattice of thin tubes, one a voxel (now up
+    to 8 x 8 is one node, 12 or 16 sides); a knob on the bark joined the trunk's layer and made it bulge (now only a
+    voxel that goes on up or down, straight or one over, counts as trunk, and the thickness is smoothed along it like
+    the line); three logs touching at a branch's step made three tubes over each other (now the longest join goes); a
+    piece's two rings could start a quarter turn apart where the trunk's lean crossed a threshold (twisted pieces,
+    crossed shading; now each tree's ring start is carried from node to node, and a tree's rings all have as many
+    sides). The Slice column measured went from 112k bark triangles to 5k.
+  - smooth_test: the real Slice and valley trees round, no piece twisted (a leaning trunk too); the bark is in the smooth mesh with no log cube faces, a leafless log wall stays cubes, every bark
+    vertex within 1.2 voxels of a log, a tree over a section border drawn once in two halves, the ground under it.
+
 - Loading, round two, and the far view (2026-12-04, Claude; Eddie: "Do the rest of the loading work we discussed then
   go ahead and do 2 and 3").
   - **The light bake only as high as anything is built** (world/LightBake.h): the cells above the highest section with

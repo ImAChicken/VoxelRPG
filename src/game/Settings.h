@@ -70,6 +70,8 @@ struct GameSettings {
     int crownDetail   = 1;   // the crowns' blobs: 0 fine (on every voxel), 1 coarse (every other voxel: a quarter of the triangles)
     int farTrees      = 1;   // trees past the cards' reach: 1 the crowns' blobs (solid, cheaper; a thin crown has none), 0 their leaf
                              // blocks (Eddie, 2026-12-04: drawn as voxels only with this set, "but generally not")
+    int trunkStyle    = 1;   // tree trunks and branches: 0 cubes, 1 round (tubes traced through the logs: render/TubeMesher.h;
+                             // Eddie, 2026-12-04: "tube structures to render the tree trunks in a less blocky way")
     int farForest     = 1;   // the far view's forests (render/FarTerrain.h): 0 flat (the canopy's colour), 1 trees (a crown each)
     int grassFarLook  = 1;   // the grass seen far off: 0 its ground's paint, 1 the grass's colour (blades and all; the near ground
                              // takes it on as the grass cards thin out, so the far land matches: shaders/paint.glsl paintGrassFar)
@@ -125,7 +127,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; groundPaint = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; groundPaint = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -167,6 +169,7 @@ struct GameSettings {
         cardReach     = std::clamp(cardReach, 0, 2);
         farTrees      = std::clamp(farTrees, 0, 1);
         farForest     = std::clamp(farForest, 0, 1);
+        trunkStyle    = std::clamp(trunkStyle, 0, 1);
         grassFarLook  = std::clamp(grassFarLook, 0, 1);
         crownDetail   = std::clamp(crownDetail, 0, 1);
         drawOrder     = std::clamp(drawOrder, 0, 1);
@@ -255,6 +258,7 @@ struct GameSettings {
             cardReach     = (int)t["world"]["card_reach"].value_or((int64_t)cardReach);
             farTrees      = (int)t["world"]["far_tree_look"].value_or((int64_t)farTrees);   // (renamed from far_trees, 2026-12-04: the blobs the default for everyone)
             farForest     = (int)t["world"]["far_forest"].value_or((int64_t)farForest);
+            trunkStyle    = (int)t["world"]["trunks"].value_or((int64_t)trunkStyle);
             grassFarLook  = (int)t["world"]["grass_far_look"].value_or((int64_t)grassFarLook);
             crownDetail   = (int)t["world"]["crown_detail"].value_or((int64_t)crownDetail);
             drawOrder     = (int)t["world"]["draw_order"].value_or((int64_t)drawOrder);
@@ -339,6 +343,7 @@ struct GameSettings {
           << "card_density = " << cardDensity << "   # leaf cards: 0 all, 1 fewer far off (faster)\n"
           << "card_reach = " << cardReach << "   # leaf cards drawn within: 0 150 voxels, 1 220, 2 300\n"
           << "far_tree_look = " << farTrees << "   # trees past the cards: 1 the crowns' blobs, 0 their leaf blocks (voxels)\n"
+          << "trunks = " << trunkStyle << "   # tree trunks and branches: 0 cubes, 1 round\n"
           << "far_forest = " << farForest << "   # the far view's forests: 0 flat (the canopy's colour), 1 trees (a crown each)\n"
           << "grass_far_look = " << grassFarLook << "   # grass far off: 0 its ground's paint, 1 the grass's colour (matches the near grass)\n"
           << "draw_order = " << drawOrder << "   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)\n"

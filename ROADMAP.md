@@ -245,7 +245,9 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    block; card density as a setting) (Eddie: "the leaves are a bunch of bigger textures with altered normals and sway with our wind"):
    leaves as larger textured cards round the canopy with normals bent outward from its middle (soft, round
    shading), swaying with the wind; and the wind's shake in the far view too (the far terrain's trees move).
-   Next (Eddie, 2026-12-02: "we might want a [shading] or netting trick on trees ... render the trunk different as
+   (Round trunks built 2026-12-04: CHANGELOG "Round trunks". Left: thickness by what a piece carries (the pipe rule),
+   roots flaring into the ground, bark texture wrapped along the tube instead of triplanar; leafless trees stay cubes.)
+   The plan was (Eddie, 2026-12-02: "we might want a [shading] or netting trick on trees ... render the trunk different as
    well"): round trunks and branches, Settings > Trunks: Cubes / Round. Not surface nets (a one-voxel branch comes out
    lumpy, diagonal steps pinch); a skeleton instead: the tree's log voxels traced into a graph (root at the ground,
    26 neighbours), each piece's thickness from what it carries (the pipe rule: thicker toward the root; a 2 x 2 or 3 x 3

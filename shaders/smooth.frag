@@ -22,6 +22,9 @@ uniform vec2       uTileUV;          // size of one tile in atlas UVs
 uniform float      uVoxelsPerTile;   // voxels one tile stretches over
 uniform vec3       uCamPos;
 uniform ivec4      uSlots[8];        // the section's ground materials: top tile x, y; under tile x, y
+                                     // (under y + 128: a round trunk's bark, render/TubeMesher.h: paintedBark)
+ivec4 slotTiles(int s) { ivec4 t = uSlots[s]; t.w &= 127; return t; }
+bool  slotBark(int s)  { return uSlots[s].w >= 128; }
 uniform usampler2D uCanopy;
 uniform sampler3D  uLight;           // the section's baked light (66³ cells, RGB block light, A sky)
 uniform sampler3D  uTint;
@@ -79,7 +82,7 @@ vec3 tileAverage(ivec2 t) { return textureLod(uTiles, vec3(0.5, 0.5, float(t.y *
 // as seen from afar, so it meets the far land's (far.frag) the same. x < 0: off
 uniform vec2 uGrassFar;
 vec3 paintedMaterial(int s, vec3 wp, vec3 n) {
-    ivec4 t = uSlots[s];
+    ivec4 t = slotTiles(s);
     float flatness = smoothstep(0.45, 0.8, n.y);
     vec3 top = paintColor(paintOf(t.xy), wp, tileAverage(t.xy));
     if (uGrassFar.x >= 0.0 && paintOf(t.xy) == 1) top = mix(top, paintGrassFar(wp), smoothstep(uGrassFar.x, uGrassFar.y, length(wp.xz - uCamPos.xz)));
@@ -88,8 +91,19 @@ vec3 paintedMaterial(int s, vec3 wp, vec3 n) {
     if (n.y < 0.35) c = mix(c, paintColor(4, wp, c), smoothstep(0.35, 0.1, n.y) * 0.6);
     return c;
 }
+// a round trunk's bark, painted (Ground look: Painted; Eddie, 2026-12-04: "use
+// 2 tones for the tree trunks like with the rest of the terrain"): the bark
+// tile's colour in a light and a dark tone, in soft streaks running up the
+// trunk (broad round it, long up it: big masses, as the ground's), no
+// texture. Textured: the tile, as the log cubes have it
+vec3 paintedBark(int s, vec3 wp) {
+    vec3 avg = tileAverage(slotTiles(s).xy);
+    vec3 light = avg * 1.10, dark = avg * 0.74;
+    float k = pnFbm(vec2((wp.x + wp.z) * 0.32 + (wp.x - wp.z) * 0.13, wp.y * 0.05));
+    return mix(dark, light, smoothstep(0.36, 0.64, k));
+}
 vec3 material(int s, vec3 p, vec3 bw, float up) {
-    ivec4 t = uSlots[s];
+    ivec4 t = slotTiles(s);
     vec3 c = vec3(0.0);
     if (bw.y > 0.0) c += bw.y * (up > 0.0 ? tile(vec2(t.xy), p.xz).rgb : tile(vec2(t.zw), p.xz).rgb);
     if (bw.x > 0.0) c += bw.x * tile(vec2(t.zw), vec2(p.z, -p.y)).rgb;
@@ -112,7 +126,8 @@ void main() {
     vec3 rgb = vec3(0.0); float sum = 0.0;
     for (int s = 0; s < 8; s++) {
         if (w[s] < 0.02) continue;
-        rgb += w[s] * (uGroundPaint == 1 ? paintedMaterial(s, vWorld, n) : material(s, vLocal, bw, n.y));
+        // (a round trunk's bark keeps its texture, as the log cubes do: render/TubeMesher.h)
+        rgb += w[s] * (uGroundPaint != 1 ? material(s, vLocal, bw, n.y) : slotBark(s) ? paintedBark(s, vWorld) : paintedMaterial(s, vWorld, n));
         sum += w[s];
     }
     rgb /= max(sum, 0.001);

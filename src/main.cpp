@@ -375,7 +375,7 @@ int main() {
     // What the mesher needs to know about each block:
     // which atlas tiles it uses and whether it is see-through
     std::shared_ptr<const BlockRenderTable> blockTable =
-        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1);
+        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1);
 
     // ── Characters ────────────────────────────────────────
     // The player's body (drawn in third person) and the one
@@ -2841,7 +2841,7 @@ int main() {
                     if (id < plantCode.size()) return plantCode[id];
                     return 0;
                 }
-                if (!b.opaque) return 0;
+                if (!b.opaque && !b.tube) return 0;        // (a round trunk: still in the way)
                 return id == grassId ? 1 : 2;
             };
             // round the eye the frame is drawn from, but read the columns from the body's height:
@@ -3394,10 +3394,11 @@ int main() {
         } else if (w == "journallog") {            // journallog <item> <inches> <water>: log a catch as if landed (testing)
             std::string item, water = "lake"; float in = 0.0f; ls >> item >> in >> water;
             for (const fishing::Catch& c : fishing::gFish.all) if (c.item == item) { player.journal.log(c, in, water); break; }
-        } else if (w == "set") {                  // set <far_forest|grass_far_look> <n>: a look setting (before / after shots)
+        } else if (w == "set") {                  // set <far_forest|grass_far_look|trunks> <n>: a look setting (before / after shots)
             std::string k; int v = 0; ls >> k >> v;
             if (k == "far_forest") gSettings.farForest = v;
             else if (k == "grass_far_look") gSettings.grassFarLook = v;
+            else if (k == "trunks") gSettings.trunkStyle = v;
             else std::cout << "script: set what? " << k << "\n";
             gSettings.clamp();
         } else if (w == "settings") {             // settings <page> [scroll]: the Settings screen open on a tab (looking at it)
@@ -3608,11 +3609,11 @@ int main() {
         Ragdoll::hitPhysics = (Ragdoll::HitPhysics)gSettings.hitPhysics;   // Settings > Hit physics
         // Settings → Glass changed: glass is meshed differently (panes or cubes)
         {
-            static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle, wavesWas = gSettings.waterStyle == 2, cardsWas = gSettings.leafStyle == 2, crownWas = gSettings.crownDetail;
+            static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle, wavesWas = gSettings.waterStyle == 2, cardsWas = gSettings.leafStyle == 2, crownWas = gSettings.crownDetail, trunkWas = gSettings.trunkStyle;
             if (gSettings.glassStyle != glassWas || gSettings.groundStyle != groundWas || (gSettings.waterStyle == 2) != wavesWas || (gSettings.leafStyle == 2) != cardsWas
-                || gSettings.crownDetail != crownWas) {    // (and Ground, Water: Waves, Leaves: Cards, Crown blobs)
-                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2; crownWas = gSettings.crownDetail;
-                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1);
+                || gSettings.crownDetail != crownWas || gSettings.trunkStyle != trunkWas) {    // (and Ground, Water: Waves, Leaves: Cards, Crown blobs, Trunks)
+                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2; crownWas = gSettings.crownDetail; trunkWas = gSettings.trunkStyle;
+                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1);
                 if (streamer) streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
                 dropWoodMeshes();
@@ -3883,7 +3884,7 @@ int main() {
                 gStructures.load("data/registry/structures.toml"); gStructures.addDecorTrees(*decor::current()); gBlueprints.load(); gBuildPalettes.load();
                 buildItemIcons();   // tools, weapons and gear drawn from their models (ui/ItemIcon.h)
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
@@ -3902,7 +3903,7 @@ int main() {
                 // Blocks may use different tiles now —
                 // rebuild every mesh in the background
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
