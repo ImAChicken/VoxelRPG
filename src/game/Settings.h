@@ -72,7 +72,7 @@ struct GameSettings {
                              // blocks (Eddie, 2026-12-04: drawn as voxels only with this set, "but generally not")
     int trunkStyle    = 1;   // tree trunks and branches: 0 cubes, 1 round (tubes traced through the logs: render/TubeMesher.h;
                              // Eddie, 2026-12-04: "tube structures to render the tree trunks in a less blocky way")
-    int farForest     = 1;   // the far view's forests (render/FarTerrain.h): 0 flat (the canopy's colour), 1 trees (a crown each)
+    int farForest     = 2;   // the far view's forests (render/FarTerrain.h): 0 flat (the canopy's colour), 1 trees (a crown each), 2 pictures (render/TreeImpostors.h; crowns where none are baked)
     int grassFarLook  = 1;   // the grass seen far off: 0 its ground's paint, 1 the grass's colour (blades and all; the near ground
                              // takes it on as the grass cards thin out, so the far land matches: shaders/paint.glsl paintGrassFar)
     int grassCards    = 1;   // grass cards past the blades (Kenney's clumps): 0 off, 1 on (render/GrassField.h gGrassFar, shaders/grasscard.*)
@@ -168,7 +168,7 @@ struct GameSettings {
         cardDensity   = std::clamp(cardDensity, 0, 1);
         cardReach     = std::clamp(cardReach, 0, 2);
         farTrees      = std::clamp(farTrees, 0, 1);
-        farForest     = std::clamp(farForest, 0, 1);
+        farForest     = std::clamp(farForest, 0, 2);
         trunkStyle    = std::clamp(trunkStyle, 0, 1);
         grassFarLook  = std::clamp(grassFarLook, 0, 1);
         crownDetail   = std::clamp(crownDetail, 0, 1);
@@ -204,7 +204,7 @@ struct GameSettings {
     template <class F> void forGraphics(F&& f) {
         f(shadowStyle,   0, 0, 2);  f(shadowFar,     1, 1, 0);  f(shadowTrees, 1, 1, 0);
         f(nearLeafCubes, 1, 1, 1);  f(cardDensity,   1, 1, 0);  f(cardReach,   0, 2, 2);
-        f(crownDetail,   1, 1, 0);  f(farTrees,      1, 1, 1);  f(farForest,   0, 1, 1);
+        f(crownDetail,   1, 1, 0);  f(farTrees,      1, 1, 1);  f(farForest,   0, 2, 2);
         f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);
         f(glowStyle,     0, 1, 1);  f(aoStyle,       0, 1, 1);  f(cloudShadows, 0, 0, 1);
         f(skyFarView,    1, 2, 2);  f(particles,     1, 2, 2);  f(grassStyle,  0, 1, 1);   // (Short in both: Eddie, "the short grass setting looks better, should be the default")
@@ -344,7 +344,7 @@ struct GameSettings {
           << "card_reach = " << cardReach << "   # leaf cards drawn within: 0 150 voxels, 1 220, 2 300\n"
           << "far_tree_look = " << farTrees << "   # trees past the cards: 1 the crowns' blobs, 0 their leaf blocks (voxels)\n"
           << "trunks = " << trunkStyle << "   # tree trunks and branches: 0 cubes, 1 round\n"
-          << "far_forest = " << farForest << "   # the far view's forests: 0 flat (the canopy's colour), 1 trees (a crown each)\n"
+          << "far_forest = " << farForest << "   # the far view's forests: 0 flat (the canopy's colour), 1 trees (a crown each), 2 pictures (each tree's baked pictures: tools tree_impostors)\n"
           << "grass_far_look = " << grassFarLook << "   # grass far off: 0 its ground's paint, 1 the grass's colour (matches the near grass)\n"
           << "draw_order = " << drawOrder << "   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)\n"
           << "crown_detail = " << crownDetail << "   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)\n"

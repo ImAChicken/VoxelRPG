@@ -200,6 +200,17 @@ public:
         return true;
     }
     static constexpr int treeCell() { return TREE_CELL; }
+    // ── The tree kinds, for their far pictures (tests/tree_impostors.cpp) ──
+    // Every kind the generator grows: the built-in four, then each variant of
+    // each decorations.toml tree (<name>_<variant>); FarTree::kind indexes them
+    int treeKindCount() const { return (int)trees.size(); }
+    const std::string& treeKindName(int k) const { return treeNames[(size_t)k]; }
+    std::shared_ptr<const ::trees::Skeleton> treeKindSkeleton(int k) const { return trees[(size_t)k].skeleton; }
+    // its voxels from its base: x, y, z and the block
+    void treeKindVoxels(int k, std::vector<glm::ivec4>& out) const {
+        for (const TreeVoxel& v : trees[(size_t)k].voxels) out.push_back(glm::ivec4(v.dx, v.dy, v.dz, v.id));
+    }
+    static bool woodBlock(uint16_t id) { return isWood(id); }
     // The trees grown near a box of world columns [x0, x1] x [z0, z1], with
     // their recipes' rods (round trunks, world/TreeSkeleton.h; a built-in
     // tree has none and is left out). Thread-safe, as generating is
@@ -496,13 +507,13 @@ public:
     // tall it is and how far its crown reaches, and its leaves' block
     // (the shape's commonest block that isn't wood; 0: no leaves, a
     // snag). Thread-safe, as treeInCell is
-    struct FarTree { glm::ivec3 at{ 0 }; int height = 0, radius = 0; uint16_t leaf = 0; };
+    struct FarTree { glm::ivec3 at{ 0 }; int height = 0, radius = 0; uint16_t leaf = 0; int kind = 0; };
     bool farTree(int cellX, int cellZ, FarTree& t) const {
         int wx = 0, wz = 0, type = 0;
         if (!treeInCell(cellX, cellZ, wx, wz, type) || type < 0 || type >= (int)trees.size()) return false;
         const TreeShape& s = trees[(size_t)type];
         t.at = glm::ivec3(wx, getSurfaceY(wx, wz), wz);
-        t.height = s.height; t.radius = s.radius;
+        t.height = s.height; t.radius = s.radius; t.kind = type;
         uint16_t ids[8] = {}; int counts[8] = {}; int kinds = 0;
         for (const TreeVoxel& v : s.voxels) {
             if (v.wood || isWood(v.id)) continue;

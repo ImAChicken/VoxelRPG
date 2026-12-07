@@ -21,6 +21,8 @@
 #include "TerrainLight.h"
 #include "../world/LightBake.h"
 #include "../world/Decorations.h"
+#include "TreeImpostors.h"
+#include "ResourcePack.h"
 #include <array>
 #include <unordered_map>
 
@@ -103,7 +105,7 @@ public:
         }
         wake.notify_all();
         for (auto& t : workers) t.join();
-        for (auto& r : regions) r.gpu.release();
+        for (auto& r : regions) { r.gpu.release(); r.cards.release(); }
         ocean.release();
         if (maskTex) glDeleteTextures(1, &maskTex);
     }
@@ -132,6 +134,16 @@ public:
         glBindTexture(GL_TEXTURE_2D, 0);
 
         buildOcean();
+        // the far trees' pictures (Settings > Far forest: Pictures; tests/tree_impostors.cpp
+        // bakes them): without them, Pictures draws the crowns
+        pictures = std::make_unique<TreeImpostors>();
+        if (pictures->load([](const std::string& n) { return gResourcePacks.textureFile(n).string(); }, gen,
+                           [this](uint16_t id) { return glm::vec3(colorOf(id)) / 255.0f; })) {
+            reach.assign((size_t)gen.treeKindCount(), glm::vec4(0.0f));
+            for (int k = 0; k < gen.treeKindCount(); k++) reach[(size_t)k] = pictures->reachOf(k);
+            picturesReady = true;
+            for (Region& g : regions) g.dirty = true;
+        } else pictures.reset();
         return true;
     }
 
@@ -170,6 +182,7 @@ public:
             inFlight--;
             if (r.step != reg.wanted && !reg.dirty) continue;      // camera moved on
             reg.gpu.upload(r.verts, r.indices);
+            if (pictures) pictures->upload(reg.cards, r.cards);
             reg.step = r.step;
             reg.minY = r.minY;
             reg.maxY = r.maxY;
@@ -185,7 +198,7 @@ public:
             float d = distanceTo(rx, rz, cam);
             if (maxDistance > 0.0f && d > maxDistance) {      // past the render distance
                 reg.wanted = 0;
-                if (reg.step && !reg.building) { reg.gpu.release(); reg.step = 0; }
+                if (reg.step && !reg.building) { reg.gpu.release(); reg.cards.release(); reg.step = 0; }
                 continue;
             }
             int want = stepFor(d);
@@ -251,9 +264,50 @@ public:
         glUniform3f(locCamPos, cam.x, cam.y, cam.z);
         glUniform2i(locWorld, chunksX, chunksZ);
         (void)fogColor; (void)fogDensity;
+        frameUniforms(shader.id);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, maskTex);
+        glUniform1i(locMask, 1);
+
+        drawn = 0;
+        for (int rz = 0; rz < regionsZ; rz++)
+        for (int rx = 0; rx < regionsX; rx++) {
+            const Region& reg = regions[(size_t)(rz * regionsX + rx)];
+            if (!reg.gpu.count) continue;
+            if (maxDistance > 0.0f && distanceTo(rx, rz, cam) > maxDistance) continue;
+            glm::vec3 lo((float)(rx * REGION), reg.minY, (float)(rz * REGION));
+            glm::vec3 hi(lo.x + REGION, reg.maxY, lo.z + REGION);
+            if (!boxInFrustum(lo, hi)) continue;
+            reg.gpu.draw();
+            drawn++;
+        }
+        if (ocean.count) ocean.draw();
+        // the far trees' picture cards (Settings > Far forest: Pictures), a batch a region
+        if (pictures && gSettings.farForest == 2) {
+            pictures->begin(vp, cam, [](GLuint p) { frameUniforms(p); });
+            glUniform2i(glGetUniformLocation(pictures->program(), "uWorldChunks"), chunksX, chunksZ);
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, maskTex);
+            for (int rz = 0; rz < regionsZ; rz++)
+            for (int rx = 0; rx < regionsX; rx++) {
+                const Region& reg = regions[(size_t)(rz * regionsX + rx)];
+                if (!reg.cards.count) continue;
+                if (maxDistance > 0.0f && distanceTo(rx, rz, cam) > maxDistance) continue;
+                glm::vec3 lo((float)(rx * REGION), reg.minY, (float)(rz * REGION));
+                glm::vec3 hi(lo.x + REGION, reg.maxY, lo.z + REGION);
+                if (!boxInFrustum(lo, hi)) continue;
+                pictures->draw(reg.cards);
+            }
+        }
+
+        glBindVertexArray(0);
+        glActiveTexture(GL_TEXTURE0);
+    }
+
+    // the frame's light, fog and paint, for the far terrain's program and the far trees' cards
+    static void frameUniforms(GLuint p) {
         {
             const FrameLight& fl = gFrameLight;
-            GLuint p = shader.id;
             auto v3 = [&](const char* n, glm::vec3 v) { glUniform3f(glGetUniformLocation(p, n), v.x, v.y, v.z); };
             auto f1 = [&](const char* n, float v) { glUniform1f(glGetUniformLocation(p, n), v); };
             // the wind in the forests far off (shaders/far.vert; Settings > Leaves: Soft)
@@ -284,26 +338,6 @@ public:
             }
             terrainlight::bindFrame(p);
         }
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, maskTex);
-        glUniform1i(locMask, 1);
-
-        drawn = 0;
-        for (int rz = 0; rz < regionsZ; rz++)
-        for (int rx = 0; rx < regionsX; rx++) {
-            const Region& reg = regions[(size_t)(rz * regionsX + rx)];
-            if (!reg.gpu.count) continue;
-            if (maxDistance > 0.0f && distanceTo(rx, rz, cam) > maxDistance) continue;
-            glm::vec3 lo((float)(rx * REGION), reg.minY, (float)(rz * REGION));
-            glm::vec3 hi(lo.x + REGION, reg.maxY, lo.z + REGION);
-            if (!boxInFrustum(lo, hi)) continue;
-            reg.gpu.draw();
-            drawn++;
-        }
-        if (ocean.count) ocean.draw();
-
-        glBindVertexArray(0);
-        glActiveTexture(GL_TEXTURE0);
     }
 
     int regionsDrawn() const { return drawn; }
@@ -313,6 +347,9 @@ public:
 private:
     static constexpr int MAX_IN_FLIGHT = 4;
     int farForestWas = -1;
+    std::unique_ptr<TreeImpostors> pictures;        // the far trees' pictures (null: none baked, or they failed)
+    std::vector<glm::vec4> reach;                   // per tree kind: its pictures' middle from its base, their reach (0: none)
+    std::atomic<bool> picturesReady{ false };       // (set once, before the regions are built again: the workers read reach)
     std::shared_ptr<const Summaries> summaries;
     float maxDistance = 0.0f;
 
@@ -360,6 +397,7 @@ private:
 
     struct Region {
         GpuMesh gpu;
+        TreeImpostors::Batch cards;     // its far trees' picture cards (Settings > Far forest: Pictures)
         int   step = 0;         // detail on screen (0 = nothing yet)
         bool  dirty = false;    // its chunks' real ground changed
         int   wanted = 0;
@@ -372,6 +410,7 @@ private:
         int index = 0, step = 0;
         std::vector<Vertex>   verts;
         std::vector<uint32_t> indices;
+        std::vector<TreeImpostors::Instance> cards;
         float minY = 0, maxY = 0;
     };
 
@@ -544,7 +583,7 @@ private:
                     // canopy: darker leaf colour, raised
                     glm::vec3 lc = (L && L->hasLeaf) ? L->leaf : glm::vec3(leaf);
                     rgb = glm::mix(rgb, lc * 0.85f, std::min(1.0f, cover * 1.1f));
-                    y  += cover * (gSettings.farForest == 1 ? 12.0f : 40.0f);   // (with crowns of their own: the canopy's colour lower, under them)
+                    y  += cover * (gSettings.farForest >= 1 ? 12.0f : 40.0f);   // (with crowns of their own: the canopy's colour lower, under them)
                     forest[(size_t)j * G + i] = (uint8_t)std::lround(std::min(1.0f, cover) * 120.0f);
                 }
             }
@@ -624,7 +663,7 @@ private:
         skirt(0, 0, 0, 1, true);    // west edge, faces -X
         skirt(N, 0, 0, 1, false);   // east edge, faces +X
         out.minY -= drop;
-        if (gSettings.farForest == 1) trees(rx, rz, step, out);
+        if (gSettings.farForest >= 1) trees(rx, rz, step, out);
     }
 
     // ── The forest's trees far off (Settings > Far forest: Trees) ──
@@ -647,8 +686,17 @@ private:
             for (int cx = x0 / TC; cx < (x0 + REGION) / TC; cx++) {
                 if (step >= 32 && ((cx ^ cz) & 1)) continue;
                 TerrainGenerator::FarTree t;
-                if (!gen.farTree(cx, cz, t) || !t.leaf || t.height < 6) continue;
+                if (!gen.farTree(cx, cz, t) || t.height < 6) continue;
                 if (t.at.x < x0 || t.at.z < z0 || t.at.x >= x0 + REGION || t.at.z >= z0 + REGION) continue;
+                // its pictures, where it has them (Settings > Far forest: Pictures)
+                if (gSettings.farForest == 2 && picturesReady && t.kind >= 0 && t.kind < (int)reach.size() && reach[(size_t)t.kind].w > 0.0f) {
+                    const glm::vec4 rc = reach[(size_t)t.kind];
+                    out.cards.push_back({ (float)t.at.x, (float)t.at.y, (float)t.at.z, (float)t.kind, scale });
+                    out.minY = std::min(out.minY, (float)t.at.y + (rc.y - rc.w) * scale);
+                    out.maxY = std::max(out.maxY, (float)t.at.y + (rc.y + rc.w) * scale);
+                    continue;
+                }
+                if (!t.leaf) continue;                                                     // (a snag: no crown)
                 const uint32_t hsh = (uint32_t)(cx * 73856093) ^ (uint32_t)(cz * 19349663);
                 const float jit = 0.92f + 0.16f * (float)(hsh & 255) / 255.0f, turn = (float)((hsh >> 8) & 255) / 255.0f * 1.047f;
                 // a rounded crown: a cap, two rings (the upper one narrower, turned half a

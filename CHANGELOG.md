@@ -5,6 +5,29 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Far trees as pictures (2026-12-07, Claude; Eddie: "a tool to generate low res sprites at multiple angles from our
+  rendered tree models with textures ... separately with the leaves" / "It can be one card, but two images. The low res
+  trunk under the low res leaves").
+  - **A baking tool** (tests/tree_impostors.cpp, render/ImpostorBake.h): every tree kind the generator grows (40 now: the
+    built-in four and each variant of each decorations.toml [[tree]]) drawn on the CPU from a 6 x 6 dome of views, from
+    the side round to straight down. Each view is two pictures: the trunk (32 px, the round tubes with their bark
+    pattern, or a built-in tree's logs) and the leaves (64 px, the game's own leaf cards over a dark core). A pixel keeps
+    whether it's drawn, its tone (bark 0-3, leaves dark / light), its leaf block, its depth and its normal, not a colour.
+    Writes data/textures/tree_impostors_leaves.png, tree_impostors_trunks.png (about 6 MB) and tree_impostors.toml.
+    Re-run it after changing trees, bark or leaf clusters (about 6 s); `--pack <name>` bakes a resource pack's own from
+    its bark.png / leaf_cards.png, and the game takes a pack's pictures first (ResourcePackManager::textureFile);
+    `--only <kind>` writes previews.
+  - **One card a tree** (render/TreeImpostors.h, shaders/impostor.*): turned to the camera, the three nearest views
+    blended, the leaves drawn over the trunk (the trunk only where it's clearly in front), so a tree seen from above is
+    leaves, not a bare trunk. Lit live: the tones of the tree's bark colour (decorations.toml) and of its leaf block's
+    colour, facing the sun from each pixel's normal, the same light, shade, fog and seam haze as the far ground.
+  - **Settings > Far forest: Pictures** (new default) / Crowns (the double cones, as before) / Flat. FarTerrain `trees`
+    asks for a card per tree, every other one past step 16 as before; hidden where the chunk is drawn from voxels. A
+    kind without pictures (a new tree not baked yet) draws its crown; a dead snag now shows its trunk far off.
+  - impostor_test: the dome's views map both ways; every kind seen from every view; from above the leaves cover more
+    than the trunk; a snag has no leaves; the pictures in data/textures match the trees as they are now (else "run
+    tree_impostors"); the island and the vertical slice grow no kind without pictures.
+
 - Bark textures (2026-12-06, Claude; Eddie: "Textures are needed for trees now. We should use 2 or 4 tone textures and
   set colors like with the leaves").
   - **Five grey bark patterns** (tools/gen_bark_textures.py → data/textures/bark.png, 128 px a tile, wrapping both

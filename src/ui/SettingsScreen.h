@@ -89,7 +89,7 @@ public:
         addChoice("Card density", &gSettings.cardDensity, { "All", "Fewer far" });
         addChoice("Card reach", &gSettings.cardReach, { "150", "220", "300" });
         addChoice("Far trees", &gSettings.farTrees, { "Leaf voxels", "Blobs" });
-        addChoice("Far forest", &gSettings.farForest, { "Flat", "Trees" });
+        addChoice("Far forest", &gSettings.farForest, { "Flat", "Crowns", "Pictures" });
         addChoice("Grass far off", &gSettings.grassFarLook, { "Ground", "Grass" });
         addChoice("Crown blobs", &gSettings.crownDetail, { "Fine", "Coarse" });
         addChoice("Draw order", &gSettings.drawOrder, { "By section", "By kind" });

@@ -233,6 +233,17 @@ public:
         return root / "default" / rel;
     }
 
+    // A shared texture (data/textures/<name>: bark.png, leaf_cards.png, the
+    // trees' far pictures), unless the active pack has its own in its
+    // textures/ folder (tests/tree_impostors.cpp --pack bakes a pack's own pictures)
+    std::filesystem::path textureFile(const std::string& name) const {
+        if (hasActivePack) {
+            auto p = root / activePackName / "textures" / name;
+            if (std::filesystem::exists(p)) return p;
+        }
+        return root.parent_path() / "textures" / name;
+    }
+
     std::filesystem::path getAtlasPath() const {
         if (hasActivePack) {
             auto p = root / activePackName / "atlas.png";

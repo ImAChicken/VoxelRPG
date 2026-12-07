@@ -1,0 +1,286 @@
+# The trees' far pictures: written by tests/tree_impostors.cpp (re-run it; don't edit).
+# Each kind's views are a square in tree_impostors_{leaves,trunks}.png, the kinds stacked down
+# (render/ImpostorBake.h says what the pixels hold).
+views = 6
+leaf_px = 64
+trunk_px = 32
+
+[[kind]]
+name = "oak_tree"
+layer = 0
+center = [1.5, 37.5, 1]
+radius = 38.216
+leaves = ["leaves"]
+
+[[kind]]
+name = "pine_tree"
+layer = 1
+center = [1.5, 40, 1.5]
+radius = 40.7306
+leaves = ["leaves"]
+
+[[kind]]
+name = "dead_tree"
+layer = 2
+center = [0.5, 21.5, 2]
+radius = 24.0903
+leaves = []
+
+[[kind]]
+name = "ancient_oak"
+layer = 3
+center = [1, 46, 0.5]
+radius = 46.806
+leaves = ["leaves"]
+
+[[kind]]
+name = "oak_0"
+layer = 4
+center = [-3, 28.5, 0]
+radius = 52.1435
+leaves = ["leaves"]
+
+[[kind]]
+name = "oak_1"
+layer = 5
+center = [1.5, 34, -2]
+radius = 61.6519
+leaves = ["leaves"]
+
+[[kind]]
+name = "oak_2"
+layer = 6
+center = [3.5, 29.5, 11]
+radius = 59.708
+leaves = ["leaves"]
+
+[[kind]]
+name = "golden_birch_0"
+layer = 7
+center = [0, 31.5, -0.5]
+radius = 36.1441
+leaves = ["birch_leaves"]
+
+[[kind]]
+name = "golden_birch_1"
+layer = 8
+center = [2, 26.5, 4.5]
+radius = 32.2085
+leaves = ["birch_leaves"]
+
+[[kind]]
+name = "golden_birch_2"
+layer = 9
+center = [3.5, 27.5, -0.5]
+radius = 34.0682
+leaves = ["birch_leaves"]
+
+[[kind]]
+name = "aspen_0"
+layer = 10
+center = [0, 25, 1]
+radius = 29.5861
+leaves = ["birch_leaves", "aspen_leaves"]
+
+[[kind]]
+name = "aspen_1"
+layer = 11
+center = [3, 25, -1]
+radius = 29.8428
+leaves = ["aspen_leaves", "birch_leaves"]
+
+[[kind]]
+name = "aspen_2"
+layer = 12
+center = [0, 26, 4.5]
+radius = 31.0164
+leaves = ["aspen_leaves", "birch_leaves"]
+
+[[kind]]
+name = "juniper_0"
+layer = 13
+center = [2.5, 13.5, 5.5]
+radius = 20.767
+leaves = ["leaves"]
+
+[[kind]]
+name = "juniper_1"
+layer = 14
+center = [1.5, 12, 3]
+radius = 24.2811
+leaves = ["leaves"]
+
+[[kind]]
+name = "juniper_2"
+layer = 15
+center = [-0.5, 11.5, 3.5]
+radius = 23.5342
+leaves = ["leaves"]
+
+[[kind]]
+name = "charred_snag_0"
+layer = 16
+center = [-4.5, 7, -1]
+radius = 15.5416
+leaves = []
+
+[[kind]]
+name = "charred_snag_1"
+layer = 17
+center = [0, 7.5, -1]
+radius = 15.8704
+leaves = []
+
+[[kind]]
+name = "charred_snag_2"
+layer = 18
+center = [1, 8.5, 4.5]
+radius = 16.4217
+leaves = []
+
+[[kind]]
+name = "twisted_red_oak_0"
+layer = 19
+center = [-2.5, 25, -12]
+radius = 49.987
+leaves = ["red_oak_leaves"]
+
+[[kind]]
+name = "twisted_red_oak_1"
+layer = 20
+center = [-18, 26.5, 5.5]
+radius = 47.9679
+leaves = ["red_oak_leaves"]
+
+[[kind]]
+name = "twisted_red_oak_2"
+layer = 21
+center = [10, 27.5, -5]
+radius = 55.3903
+leaves = ["red_oak_leaves"]
+
+[[kind]]
+name = "sugar_maple_0"
+layer = 22
+center = [3, 42, 2.5]
+radius = 51.0221
+leaves = ["maple_leaves", "maple_leaves_yellow"]
+
+[[kind]]
+name = "sugar_maple_1"
+layer = 23
+center = [2, 40, 3]
+radius = 49.4925
+leaves = ["maple_leaves", "maple_leaves_yellow"]
+
+[[kind]]
+name = "sugar_maple_2"
+layer = 24
+center = [2, 37, -1]
+radius = 47.0945
+leaves = ["maple_leaves_yellow", "maple_leaves"]
+
+[[kind]]
+name = "red_maple_0"
+layer = 25
+center = [2, 41, 0]
+radius = 49.6325
+leaves = ["maple_leaves_red", "maple_leaves"]
+
+[[kind]]
+name = "red_maple_1"
+layer = 26
+center = [1, 40, 0]
+radius = 48.6542
+leaves = ["maple_leaves", "maple_leaves_red"]
+
+[[kind]]
+name = "red_maple_2"
+layer = 27
+center = [-0.5, 41, 1]
+radius = 49.6045
+leaves = ["maple_leaves", "maple_leaves_red"]
+
+[[kind]]
+name = "willow_0"
+layer = 28
+center = [0.5, 24, 0.5]
+radius = 29.5411
+leaves = ["willow_leaves"]
+
+[[kind]]
+name = "willow_1"
+layer = 29
+center = [1, 25.5, 1.5]
+radius = 29.8302
+leaves = ["willow_leaves"]
+
+[[kind]]
+name = "willow_2"
+layer = 30
+center = [1, 25, 1]
+radius = 31.2964
+leaves = ["willow_leaves"]
+
+[[kind]]
+name = "bald_cypress_0"
+layer = 31
+center = [0, 40, 0]
+radius = 54.4351
+leaves = ["leaves", "hanging_moss"]
+
+[[kind]]
+name = "bald_cypress_1"
+layer = 32
+center = [1, 34.5, -1]
+radius = 51.0989
+leaves = ["leaves", "hanging_moss"]
+
+[[kind]]
+name = "bald_cypress_2"
+layer = 33
+center = [2.5, 44.5, 2.5]
+radius = 59.7516
+leaves = ["leaves", "hanging_moss"]
+
+[[kind]]
+name = "mangrove_0"
+layer = 34
+center = [-1, 30.5, -2]
+radius = 45.8888
+leaves = ["leaves", "hanging_moss"]
+
+[[kind]]
+name = "mangrove_1"
+layer = 35
+center = [-2.5, 27.5, -2.5]
+radius = 42.8367
+leaves = ["leaves", "hanging_moss"]
+
+[[kind]]
+name = "mangrove_2"
+layer = 36
+center = [-0.5, 30.5, 3]
+radius = 43.7493
+leaves = ["leaves", "hanging_moss"]
+
+[[kind]]
+name = "mossy_swamp_oak_0"
+layer = 37
+center = [1.5, 29, -11]
+radius = 54.432
+leaves = ["leaves", "hanging_moss"]
+
+[[kind]]
+name = "mossy_swamp_oak_1"
+layer = 38
+center = [-2, 28, 13.5]
+radius = 52.1734
+leaves = ["leaves", "hanging_moss"]
+
+[[kind]]
+name = "mossy_swamp_oak_2"
+layer = 39
+center = [7, 24, -5]
+radius = 50.5482
+leaves = ["leaves", "hanging_moss"]

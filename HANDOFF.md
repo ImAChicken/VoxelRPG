@@ -36,6 +36,11 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-07): far trees as pictures** done (CHANGELOG "Far trees as pictures"): render/ImpostorBake.h (GL-free
+  baker), tests/tree_impostors.cpp (the tool) + ImpostorBakeRun.h, render/TreeImpostors.h, shaders/impostor.*, FarTerrain
+  `trees` (Settings > Far forest: Pictures). Shader agent: impostor.frag lights the cards like far.frag (paintShade,
+  sunLight); keep them in step. Anyone changing trees: re-run `tree_impostors` (impostor_test tells you). Open: the
+  cards don't sway in the wind yet; a resource pack's pictures need `tree_impostors --pack <name>` run by hand.
 - **Claude (2026-12-04): the ATV park** done (CHANGELOG "The ATV park"): worldgen/AtvPark.h, data/registry/atv_park.toml,
   tools/atv_park.html (planner), SliceChart `park`, SliceGenerator park shaping / `carveSection`. If sim/Atv.h's
   constants change, re-measure the takeoffs (`PARK_CAL=1 atv_test`) and update both tables (AtvPark.h `CAL_K` / `CAL_D`

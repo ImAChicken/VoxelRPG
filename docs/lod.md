@@ -30,7 +30,7 @@ Checked against the code on 2026-12-04 (origin 0e7ff66).
 | Leaf cards (Settings > Leaves: cards) | all cards to 48 | thinning to a third at the card reach (Settings > Card density) | card reach 150 / 220 / 300 (Settings > Card reach; default 300); fade over its last 20% | OpenGLRenderer `cardRange`, `cardShare`; leaves.frag |
 | Leaf cubes under the cards | skipped where the cards are (Settings > Near leaf cubes) | | | `near_leaf_cubes` |
 | Trees past the cards, inside the chunks | the crowns' blobs (Settings > Far trees: Blobs, default) or their leaf blocks | coarse blobs (Settings > Crown detail) | | `far_tree_look`, `crown_detail` |
-| Trees in the far terrain | every tree as a six-sided double cone where the step is 4-16 (to 5500) | every other one, 1.35x bigger, at step 32 (to 11000) | none at step 64: the canopy's colour | FarTerrain `trees` (Settings > Far forest) |
+| Trees in the far terrain | every tree as one picture card (its baked views, trunk under leaves; Far forest: Pictures) or a six-sided double cone (Crowns) where the step is 4-16 (to 5500) | every other one, 1.35x bigger, at step 32 (to 11000) | none at step 64: the canopy's colour | FarTerrain `trees`, render/TreeImpostors.h (Settings > Far forest) |
 | Trees in the shadows | the crowns' blobs (Settings > Shadow trees) | | | `shadow_trees` |
 
 ## Grass and plants (Short / Full)

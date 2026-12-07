@@ -1080,8 +1080,8 @@ true to player edits.
   added to the registry gets far models automatically. Replaces the
   far terrain's fake raised canopy. Chunks with stored data don't
   need this; their trees are already in the low-res copy.
-- **Sprite impostors (optional).** Camera-facing quads for the
-  farthest generator-only trees, if the low-poly tier costs too much.
+- **Sprite impostors** built 2026-12-07 (CHANGELOG "Far trees as pictures": every far tree a card from its baked
+  views). Left: sway them with the far wind; picture cards for decorations' large shapes (fallen logs, landmarks).
 - **Distance tiers.** Full voxels (≤ MESH_DISTANCE) → low-res chunk
   copies / generator terrain with tree models → canopy colour or
   sprites at the far end.
