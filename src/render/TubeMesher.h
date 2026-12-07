@@ -14,8 +14,9 @@
 // voxels. ChunkMesher::treeTrunks works out which of a tree's rods are whole
 // in the world; this draws the pieces of the whole ones that start in the
 // section, into its smooth mesh: each vertex carries the bark's tile
-// (SmoothVertex::pad2) and its place round and along the trunk for the bark
-// pattern (the normal does the rest), wound counter-clockwise seen from
+// (SmoothVertex::pad2, for Ground look: Textured) and, in the weights the
+// ground uses for its slots, its place round and along the trunk, the tint
+// and the pattern (shaders/smooth.frag `paintedBark`), wound counter-clockwise seen from
 // outside (the smooth pass culls back faces). A piece's rings come from the
 // skeleton alone, so two sections draw the same ring where their pieces
 // meet: no seams. Where a rod next to a whole one is gone (chopped), the
@@ -29,6 +30,15 @@ struct Stats { int pieces = 0, tris = 0; };
 template <class BarkF>
 inline Stats draw(const trees::Skeleton& sk, glm::vec3 off, int D, const std::vector<uint8_t>& whole, BarkF bark, SmoothMesh& out) {
     Stats st;
+    // the bark on each vertex, in the weights the ground uses for its slots
+    // (a tube has none): w0-1 its place round the trunk (tiles x 4096), w2-3
+    // along it (tiles x 256), w4-6 the tint, w7 the pattern (bit 7: 2 tones)
+    const trees::Bark& bk = sk.bark;
+    const uint8_t tint[3] = { (uint8_t)std::lround(glm::clamp(bk.color.r, 0.0f, 1.0f) * 255.0f),
+                              (uint8_t)std::lround(glm::clamp(bk.color.g, 0.0f, 1.0f) * 255.0f),
+                              (uint8_t)std::lround(glm::clamp(bk.color.b, 0.0f, 1.0f) * 255.0f) };
+    const uint8_t style = (uint8_t)((bk.style & 0x7F) | (bk.tones == 2 ? 0x80 : 0));
+    float curU = 0.0f, curV = 0.0f;                        // (set before each vertex)
     auto vert = [&](glm::vec3 p, glm::vec3 nrm, int code) {
         SmoothVertex v;
         const glm::vec3 q = glm::clamp((p + smooth::POS_BIAS) * smooth::POS_SCALE, glm::vec3(0.0f), glm::vec3(65535.0f));
@@ -36,17 +46,23 @@ inline Stats draw(const trees::Skeleton& sk, glm::vec3 off, int D, const std::ve
         nrm = glm::length(nrm) > 1e-5f ? glm::normalize(nrm) : glm::vec3(0, 1, 0);
         v.nx = (int8_t)std::lround(nrm.x * 127.0f); v.ny = (int8_t)std::lround(nrm.y * 127.0f); v.nz = (int8_t)std::lround(nrm.z * 127.0f);
         v.ao = 225;
-        for (auto& w : v.w) w = 0;
+        const uint32_t u = (uint32_t)std::lround(std::max(0.0f, curU) * 4096.0f) & 0xFFFFu;
+        const uint32_t vv = (uint32_t)std::lround(std::max(0.0f, curV) * 256.0f) & 0xFFFFu;
+        v.w[0] = (uint8_t)(u & 255); v.w[1] = (uint8_t)(u >> 8); v.w[2] = (uint8_t)(vv & 255); v.w[3] = (uint8_t)(vv >> 8);
+        v.w[4] = tint[0]; v.w[5] = tint[1]; v.w[6] = tint[2]; v.w[7] = style;
         v.pad2[0] = (uint8_t)(code & 255); v.pad2[1] = (uint8_t)(code >> 8);
         out.verts.push_back(v);
         return (uint32_t)out.verts.size() - 1;
     };
-    auto ring = [&](const trees::Ring& R, int K, int code) {
+    // K + 1 vertices: the last again on the first, with the bark's u run on round (no seam squeezed back)
+    auto ring = [&](const trees::Ring& R, int K, int around, int code) {
         const uint32_t first = (uint32_t)out.verts.size();
         const glm::vec3 b = glm::cross(R.t, R.n);
-        for (int k = 0; k < K; k++) {
+        curV = R.s / trees::BARK_TILE;
+        for (int k = 0; k <= K; k++) {
             const float a = (float)k / (float)K * 6.2831853f;
             const glm::vec3 radial = R.n * std::cos(a) + b * std::sin(a);
+            curU = (float)k / (float)K * (float)around;
             vert(R.c + off + radial * R.r, radial, code);
         }
         return first;
@@ -62,9 +78,9 @@ inline Stats draw(const trees::Skeleton& sk, glm::vec3 off, int D, const std::ve
             if (!whole[(size_t)A.limb] || !whole[(size_t)limb]) continue;
             if (!inside(glm::floor(A.c + off))) continue;           // (drawn by the section its first ring is in)
             const int code = bark(sk.limbs[(size_t)limb].id);
-            const uint32_t r0 = ring(A, K, code), r1 = ring(B, K, code);
+            const uint32_t r0 = ring(A, K, line.around, code), r1 = ring(B, K, line.around, code);
             for (int k = 0; k < K; k++) {
-                const uint32_t k0 = (uint32_t)k, k1 = (uint32_t)((k + 1) % K);
+                const uint32_t k0 = (uint32_t)k, k1 = (uint32_t)(k + 1);
                 out.idx.insert(out.idx.end(), { r0 + k0, r1 + k1, r1 + k0, r0 + k0, r0 + k1, r1 + k1 });
             }
             st.pieces++; st.tris += 2 * K;
@@ -79,9 +95,10 @@ inline Stats draw(const trees::Skeleton& sk, glm::vec3 off, int D, const std::ve
                 const uint32_t rr = e == 0 ? r0 : r1;
                 const glm::vec3 outDir = e == 0 ? -R.t : R.t;
                 const bool cut = e == 0 ? cutBefore : cutAfter;
+                curU = 0.0f; curV = R.s / trees::BARK_TILE;
                 const uint32_t tip = vert(R.c + off + outDir * (cut ? 0.0f : R.r * 0.6f), outDir, code);
                 for (int k = 0; k < K; k++) {
-                    const uint32_t k0 = rr + (uint32_t)k, k1 = rr + (uint32_t)((k + 1) % K);
+                    const uint32_t k0 = rr + (uint32_t)k, k1 = rr + (uint32_t)(k + 1);
                     if (e == 1) out.idx.insert(out.idx.end(), { k0, k1, tip });
                     else        out.idx.insert(out.idx.end(), { k0, tip, k1 });
                 }

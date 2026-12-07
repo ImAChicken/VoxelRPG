@@ -245,9 +245,8 @@ setting that puts back today's simple rendering (for testing: scripts and tests 
    block; card density as a setting) (Eddie: "the leaves are a bunch of bigger textures with altered normals and sway with our wind"):
    leaves as larger textured cards round the canopy with normals bent outward from its middle (soft, round
    shading), swaying with the wind; and the wind's shake in the far view too (the far terrain's trees move).
-   Next for the trunks (Eddie, 2026-12-06: "we may want to make a higher res texture to put on the trees though. Might
-   want to keep to 2 or 4 tones"): a bark texture wrapped along the tubes (round and along, from the skeleton's rings),
-   painted in 2 or 4 tones. Also worth doing: light under crowns (trunks there are near black, cubes too).
+   Bark textures built 2026-12-06 (CHANGELOG "Bark textures"). Next for the trunks: light under crowns (trunks there
+   are near black, cubes too); a branch blending into the trunk (a collar) if the joins look wrong.
    (Round trunks built 2026-12-04: CHANGELOG "Round trunks". Left: thickness by what a piece carries (the pipe rule),
    roots flaring into the ground, bark texture wrapped along the tube instead of triplanar; leafless trees stay cubes.)
    The plan was (Eddie, 2026-12-02: "we might want a [shading] or netting trick on trees ... render the trunk different as

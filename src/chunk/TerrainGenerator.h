@@ -145,7 +145,7 @@ public:
                         t.height = std::max(t.height, q.dy + 1);
                         t.radius = std::max({ t.radius, std::abs((int)q.dx), std::abs((int)q.dz) });
                     }
-                    t.skeleton = ::trees::build(d.variants[v]);
+                    t.skeleton = ::trees::build(d.variants[v], barkOf(d, d.variants[v]));
                     trees.push_back(std::move(t));
                     treeNames.push_back(d.name + "_" + std::to_string(v));
                 }
@@ -165,7 +165,7 @@ public:
             for (const decor::Def& d : decorSet->defs) {
                 if (d.layer == decor::Layer::Tree) continue;
                 for (const decor::Shape& sh : d.variants)
-                    if (!sh.limbs.empty()) decorSkeletons[&sh] = ::trees::build(sh);
+                    if (!sh.limbs.empty()) decorSkeletons[&sh] = ::trees::build(sh, barkOf(d, sh));
             }
         maxTreeRadius = 0;
         for (const TreeShape& t : trees)
@@ -853,6 +853,18 @@ protected:
     std::vector<std::unordered_set<uint32_t>> woodAt;
 
     // Logs, or any block the registry calls wood (safe before it loads)
+    // A tree's bark on the round trunks: decorations.toml's (bark, bark_color,
+    // bark_tones), else its wood block's (blocks.toml bark, color)
+    static ::trees::Bark barkOf(const decor::Def& d, const decor::Shape& sh) {
+        ::trees::Bark b;
+        const uint16_t wood = sh.limbs.empty() ? (uint16_t)BLOCK_LOG_Y : sh.limbs[0].id;
+        const VoxelTypeDef& w = gRegistry.get(wood);
+        b.style = ::trees::barkStyleOf(d.bark);
+        if (b.style < 0) b.style = w.bark >= 0 ? w.bark : 0;
+        b.color = d.barkColor[0] >= 0.0f ? glm::vec3(d.barkColor[0], d.barkColor[1], d.barkColor[2]) : glm::vec3(w.color[0], w.color[1], w.color[2]);
+        b.tones = d.barkTones == 2 || d.barkTones == 4 ? d.barkTones : (b.style == 1 ? 2 : 4);
+        return b;
+    }
     static bool isWood(uint16_t id) {
         if (id == BLOCK_LOG_Y || id == BLOCK_LOG_X || id == BLOCK_LOG_Z) return true;
         return id < gRegistry.size() && gRegistry.get(id).material == "wood";

@@ -5,6 +5,25 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Bark textures (2026-12-06, Claude; Eddie: "Textures are needed for trees now. We should use 2 or 4 tone textures and
+  set colors like with the leaves").
+  - **Five grey bark patterns** (tools/gen_bark_textures.py → data/textures/bark.png, 128 px a tile, wrapping both
+    ways): furrowed (oak, maple, willow), birch (pale with dark dashes), smooth (aspen, red maple), plated (cypress,
+    pine), charred (the burnt snag). world/TreeSkeleton.h `BARK_STYLES` keeps their order.
+  - **Cut into 2 or 4 flat tones and tinted** (shaders/smooth.frag `paintedBark`, `barkTone`): the grey picks the tone,
+    crisp at any distance (each step one pixel wide), and the tone scales the tree's bark colour, as the leaf cards
+    are tinted with their leaves'. With Ground look: Painted; Textured keeps the log's atlas tile.
+  - **Set per tree, like the leaves** (decorations.toml `bark`, `bark_color`, `bark_tones`; every [[tree]] has one
+    now), else the log block's (blocks.toml `bark`, `color`). Birch defaults to 2 tones, the rest 4.
+  - **Wrapped round and along the tube** (render/TubeMesher.h): one tile every 8 voxels (`BARK_TILE`) along the trunk
+    and a whole number of tiles round it (no seam); a ring has a repeated last vertex so the pattern runs on round.
+    Each vertex brings its place, tint and pattern in the slot weights the ground uses (a tube has none). The
+    patterns are on texture unit 12 during the world's solids (the water's reflection takes it later).
+  - Under a crown the leaves tint the sky's light green (meant for the ground in their shade): on bark it's mostly
+    greyed so the bark keeps its colour, and a trunk takes at least a little sky light (not black in deep shade).
+  - smooth_test: each bark vertex carries its tile, pattern, tones and tint; the sugar maple's bark as
+    decorations.toml sets it.
+
 - Round trunks from the trees' recipes (2026-12-06, Claude; Eddie: "Doesn't really look good is there a particular method
   or shader that may give a better result" / "New tube method then"). The tubes are no longer guessed back out of the
   log voxels (a jittery copy of the tree: knobs, pinches, flat facets); they're built from the rods every recipe draws its

@@ -86,6 +86,13 @@ public:
             sLocOrigin = uniformLoc(smoothShader.id, "uChunkOrigin");
             sLocSlots  = uniformLoc(smoothShader.id, "uSlots");
             sLocProjection = uniformLoc(smoothShader.id, "uProjection");
+            // the round trunks' bark patterns (tools/gen_bark_textures.py), wrapping round and along
+            if (loadCardTexture("data/textures/bark.png", barkTex) > 0) {
+                glBindTexture(GL_TEXTURE_2D_ARRAY, barkTex);
+                glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+            }
         }
 
         // Look the uniforms up once instead of every draw call
@@ -196,6 +203,7 @@ public:
         atlas.bind(0);
         atlas.bindTiles(5);
         glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex); glActiveTexture(GL_TEXTURE0);
+        glActiveTexture(GL_TEXTURE12); glBindTexture(GL_TEXTURE_2D_ARRAY, barkTex); glActiveTexture(GL_TEXTURE0);
 
         extractFrustum(projMatrix * viewMatrix);
     }
@@ -238,6 +246,7 @@ public:
                 glUniform4f(uniformLoc(p, "uWaterTiles"), (float)wf.topX, (float)wf.topY, (float)wf.sideX, (float)wf.sideY);
             }
             glUniform1i(uniformLoc(p, "uTiles"), 5);
+            glUniform1i(uniformLoc(p, "uBark"), 12);     // (unit 12 is the water's reflection later in the frame; the world's solids come first)
             // the painted ground (shaders/paint.glsl; Settings > Ground look)
             glUniform1i(uniformLoc(p, "uGroundPaint"), gSettings.groundPaint);
             glUniform1iv(uniformLoc(p, "uPaintClass"), 256, paintClass);
@@ -637,6 +646,7 @@ public:
         if (crownShader.id) { crownShader.use(); frameUniforms(crownShader.id); }
         shader.use();
         frameUniforms(shader.id);
+        glActiveTexture(GL_TEXTURE12); glBindTexture(GL_TEXTURE_2D_ARRAY, barkTex); glActiveTexture(GL_TEXTURE0);   // (frameUniforms put the sky's reflection there)
         extractFrustum(projMatrix * viewMatrix);
     }
 
@@ -1188,6 +1198,7 @@ private:
     GLint       dLocOrigin = -1;
     GLint       kLocOrigin = -1, kLocProjection = -1;
     GLuint      cardTex = 0;                  // the leaf clusters, a layer a variant (data/textures/leaf_cards.png)
+    GLuint      barkTex = 0;                  // the bark patterns, a layer each (data/textures/bark.png; unit 12 during the world's solids)
     // a strip of square pictures as a texture array, a layer each (the leaf clusters, the grass clumps); its layer count
     int loadCardTexture(const char* path, GLuint& tex) {
         int w = 0, h = 0, n = 0;

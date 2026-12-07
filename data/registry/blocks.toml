@@ -84,6 +84,7 @@ color = [0.50, 0.32, 0.15]
 [[block]]
 id = 7
 name = "log_y"
+bark = "furrowed"     # its bark on the round trunks (world/TreeSkeleton.h; a tree can choose its own)
 material = "wood"
 hardness = 4
 opacity = "full"
@@ -94,6 +95,7 @@ color = [0.40, 0.25, 0.10]
 [[block]]
 id = 8
 name = "log_x"
+bark = "furrowed"     # its bark on the round trunks (world/TreeSkeleton.h; a tree can choose its own)
 material = "wood"
 hardness = 4
 opacity = "full"
@@ -104,6 +106,7 @@ color = [0.40, 0.25, 0.10]
 [[block]]
 id = 9
 name = "log_z"
+bark = "furrowed"     # its bark on the round trunks (world/TreeSkeleton.h; a tree can choose its own)
 material = "wood"
 hardness = 4
 opacity = "full"
@@ -1010,6 +1013,7 @@ color = [0.48, 0.54, 0.38]
 [[block]]
 id = 90
 name = "dark_log"
+bark = "plated"     # its bark on the round trunks (world/TreeSkeleton.h; a tree can choose its own)
 material = "wood"
 hardness = 4
 opacity = "full"
@@ -1110,6 +1114,7 @@ color = [0.72, 0.70, 0.66]
 [[block]]
 id = 99
 name = "birch_log"
+bark = "birch"     # its bark on the round trunks (world/TreeSkeleton.h; a tree can choose its own)
 material = "wood"
 hardness = 4
 opacity = "full"
@@ -1142,6 +1147,7 @@ color = [0.95, 0.58, 0.12]
 [[block]]
 id = 102
 name = "charred_log"
+bark = "charred"     # its bark on the round trunks (world/TreeSkeleton.h; a tree can choose its own)
 material = "wood"
 hardness = 3
 opacity = "full"

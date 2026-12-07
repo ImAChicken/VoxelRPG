@@ -1017,7 +1017,10 @@ int main() {
         const decor::Def* maple = nullptr;
         for (const decor::Def& d : decor::current()->defs) if (d.name == "sugar_maple") maple = &d;
         check(maple && !maple->variants.empty() && !maple->variants[0].limbs.empty(), "the sugar maple's recipe gives its rods");
-        auto sk = trees::build(maple->variants[0]);
+        trees::Bark mb;
+        mb.style = trees::barkStyleOf(maple->bark); mb.color = glm::vec3(maple->barkColor[0], maple->barkColor[1], maple->barkColor[2]);
+        mb.tones = maple->barkTones ? maple->barkTones : 4;
+        auto sk = trees::build(maple->variants[0], mb);
         const uint16_t LOG = maple->blocks[0];
         auto roundT = BlockRenderTable::build(gRegistry, packs, true, true, false, false, 1, true);
         // a world: ground under y 40, the maple at (tx, 40, tz), a log wall at x 20..30, z 20
@@ -1075,15 +1078,22 @@ int main() {
         const ChunkMeshData nt = meshT(0, world(60, 60, none), nullptr, &chNone);
         check(barkTris(nt) == 0 && chNone.first == 0 && chNone.second == ch.first + ch.second, "  no trees known: every log a cube");
         check(inward(r) == 0, "  every bark triangle faces out (" + std::to_string(inward(r)) + " inside out)");
-        {   // the bark's tile on its vertices, not one of the ground's slots
+        {   // the bark on its vertices (tile; pattern, tones and tint in the slot weights), no ground slot taken
             const BlockRenderInfo& lb = roundT->get(LOG);
+            const trees::Bark& bk = sk->bark;
             int wrong = 0;
             for (const SmoothVertex& v : r.smooth.verts) {
                 if (!v.pad2[1]) continue;
-                int wsum = 0; for (uint8_t w : v.w) wsum += w;
-                wrong += (wsum != 0 || v.pad2[0] != lb.tileX[FACE_NORTH] || v.pad2[1] != lb.tileY[FACE_NORTH] + 1) ? 1 : 0;
+                const bool tile = v.pad2[0] == lb.tileX[FACE_NORTH] && v.pad2[1] == lb.tileY[FACE_NORTH] + 1;
+                const bool look = (v.w[7] & 127) == bk.style && ((v.w[7] & 128) != 0) == (bk.tones == 2) &&
+                                  std::abs(v.w[4] - (int)std::lround(bk.color.r * 255.0f)) <= 1;
+                wrong += (!tile || !look) ? 1 : 0;
             }
-            check(wrong == 0, "  the bark's tile is on its vertices, no ground slot taken");
+            bool slotTaken = false;
+            for (int k = 0; k < 8; k++) slotTaken = slotTaken || r.smooth.slotBlock[k] == LOG;
+            check(wrong == 0 && !slotTaken, "  each bark vertex carries its tile, pattern, tones and tint; no ground slot taken");
+            check(bk.style == trees::barkStyleOf("furrowed") && bk.tones == 4 && std::fabs(bk.color.r - maple->barkColor[0]) < 1e-4f,
+                  "  the sugar maple's bark as decorations.toml sets it (furrowed, 4 tones, its bark_color)");
         }
         {   // every bark vertex near the tree's wood
             float worst = 0.0f;

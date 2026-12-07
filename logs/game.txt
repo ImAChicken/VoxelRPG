@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-06 23:31:52, network version 12)
+Starting VoxelRPG... (2026-12-07 00:41:54, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -52,17 +52,14 @@ Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 You'll come back by this portal.
 The gate opens onto the Vertical Slice. Walk through. (240:00)
 VoxelPhysics initialized
-opened fsh 6/instances/vertical_slice-000007-8
+opened fsh 6/instances/vertical_slice-000007-9
 Shaders loaded OK
-through to fsh 6/instances/vertical_slice-000007-8
-Vertical Slice: the stone_pillar 2 at 4464 200 10448
-Thrown off!
-Your ATV is wrecked. Cast Spectral ATV for a new one.
-Saved 2 chunks
-Save committed: saves/fsh 6/instances/vertical_slice-000007-8
+through to fsh 6/instances/vertical_slice-000007-9
+Saved 1 chunks
+Save committed: saves/fsh 6/instances/vertical_slice-000007-9
 Saved 2 chunks
 Save committed: saves/fsh 6
 world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-8
+Save committed: saves/fsh 6/instances/vertical_slice-000007-9
 Save committed: saves/fsh 6
 world saved

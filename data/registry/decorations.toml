@@ -52,6 +52,11 @@
 #            twist = how crooked a twisted_oak is (0 straight … 1);
 #            replaces = "oak_tree" grows wherever that built-in tree
 #            would. Chop them like any tree.
+#            bark = "furrowed" | "birch" | "smooth" | "plated" | "charred"
+#            and bark_color = [r, g, b]: its bark on the round trunks
+#            (tools/gen_bark_textures.py patterns, tinted like the leaf
+#            cards); bark_tones = 2 or 4 (default 4, birch 2). Unset: the
+#            log block's (blocks.toml bark, color)
 # [[landmark]] one per 256 × 256 voxels at most: willow (trunk,
 #            leaves), standing_stones, stone_circle, cairn.
 #            spawn = true: always grows beside the world spawn.
@@ -439,6 +444,8 @@ biomes = { low_mountain = 0.20, mid_mountain = 0.25, high_mountain = 0.12, sea_c
 
 [[tree]]
 name = "oak"
+bark = "furrowed"
+bark_color = [0.36, 0.27, 0.19]
 display = "Oak"
 recipe = "twisted_oak"
 blocks = ["log_y", "leaves"]
@@ -449,6 +456,8 @@ replaces = "oak_tree"
 
 [[tree]]
 name = "golden_birch"
+bark = "birch"
+bark_color = [0.92, 0.90, 0.84]
 recipe = "birch"
 blocks = ["birch_log", "birch_leaves"]
 size = 3
@@ -456,6 +465,8 @@ scale = 1.4
 biomes = { autumn_uplands = 0.45, karst = 0.20, forest = 0.04, canyon_mesa = 0.35, hollow = 0.15 }
 [[tree]]
 name = "aspen"
+bark = "smooth"
+bark_color = [0.78, 0.80, 0.70]
 recipe = "birch"
 blocks = ["birch_log", "aspen_leaves", "birch_leaves"]
 size = 3
@@ -463,6 +474,8 @@ scale = 1.3
 biomes = { autumn_uplands = 0.30, hollow = 0.10 }
 [[tree]]
 name = "juniper"
+bark = "furrowed"
+bark_color = [0.46, 0.30, 0.22]
 recipe = "twisted_oak"
 blocks = ["log_y", "leaves"]
 size = 2
@@ -471,6 +484,8 @@ biomes = { canyons = 0.85 }
 
 [[tree]]
 name = "charred_snag"
+bark = "charred"
+bark_color = [0.16, 0.13, 0.12]
 recipe = "snag"
 blocks = ["charred_log"]
 size = 2
@@ -479,6 +494,8 @@ twist = 0.6
 biomes = { ashlands = 1.0, hollow = 0.40 }
 [[tree]]
 name = "twisted_red_oak"
+bark = "furrowed"
+bark_color = [0.33, 0.25, 0.18]
 display = "Twisted Red Oak"
 recipe = "twisted_oak"
 blocks = ["log_y", "red_oak_leaves"]
@@ -488,6 +505,8 @@ biomes = { forest = 0.18, dense_forest = 0.12, shrubland = 0.30, grassland = 0.3
 
 [[tree]]
 name = "sugar_maple"
+bark = "furrowed"
+bark_color = [0.44, 0.39, 0.33]
 recipe = "maple"
 blocks = ["log_y", "maple_leaves", "maple_leaves_yellow"]
 size = 4
@@ -495,6 +514,8 @@ scale = 1.4
 biomes = { forest = 0.15, dense_forest = 0.20, foothills = 0.12, grassland = 0.15, plains = 0.10, riparian = 0.10, autumn_uplands = 0.15, canyon_mesa = 0.2, maple_forest = 0.55, hollow = 0.05 }
 [[tree]]
 name = "red_maple"
+bark = "smooth"
+bark_color = [0.52, 0.50, 0.47]
 recipe = "maple"
 blocks = ["log_y", "maple_leaves_red", "maple_leaves"]
 size = 4
@@ -502,6 +523,8 @@ scale = 1.4
 biomes = { forest = 0.10, dense_forest = 0.15, riparian = 0.15, shrubland = 0.10, autumn_uplands = 0.1, maple_forest = 0.45 }
 [[tree]]
 name = "willow"
+bark = "furrowed"
+bark_color = [0.40, 0.34, 0.26]
 recipe = "willow"
 blocks = ["log_y", "willow_leaves"]
 size = 2
@@ -510,6 +533,8 @@ biomes = { riparian = 0.35, marsh = 0.20, swamp = 0.10, plains = 0.03 }
 
 [[tree]]
 name = "bald_cypress"
+bark = "furrowed"
+bark_color = [0.50, 0.36, 0.27]
 recipe = "cypress"
 blocks = ["dark_log", "leaves", "hanging_moss"]
 size = 3
@@ -519,6 +544,8 @@ biomes = { swamp = 0.35, marsh = 0.35 }
 
 [[tree]]
 name = "mangrove"
+bark = "smooth"
+bark_color = [0.42, 0.35, 0.28]
 recipe = "mangrove"
 blocks = ["dark_log", "leaves", "hanging_moss"]
 size = 3
@@ -528,6 +555,8 @@ biomes = { swamp = 0.20, marsh = 0.10 }
 
 [[tree]]
 name = "mossy_swamp_oak"
+bark = "furrowed"
+bark_color = [0.31, 0.31, 0.22]
 display = "Mossy Swamp Oak"
 recipe = "twisted_oak"
 blocks = ["dark_log", "leaves", "hanging_moss"]

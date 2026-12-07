@@ -73,6 +73,9 @@ struct VoxelTypeDef {
     // leaf_card = "broad" (render/LeafCards.h VARIANTS): with Settings >
     // Leaves: Cards its crowns are drawn as cards of that leaf cluster
     int8_t  leafCard    = -1;
+    // bark = "furrowed" (world/TreeSkeleton.h BARK_STYLES): a log's bark
+    // pattern on the round trunks, unless the tree (decorations.toml) says
+    int8_t  bark        = -1;
     // fish_tag: fishing near it (a few voxels round the bobber) takes
     // the fish.toml entries with this tag (game/Fishing.h Spot)
     std::string fishTag;
@@ -178,6 +181,10 @@ public:
                 if (auto lc = (*tbl2)["leaf_card"].value<std::string>()) {
                     static const char* V[] = { "broad", "oak", "maple", "needle", "small", "radial", "radial2", "sprig" };
                     for (int k = 0; k < 8; k++) if (*lc == V[k]) def.leafCard = (int8_t)k;
+                }
+                if (auto bk = (*tbl2)["bark"].value<std::string>()) {
+                    static const char* B[] = { "furrowed", "birch", "smooth", "plated", "charred" };
+                    for (int k = 0; k < 5; k++) if (*bk == B[k]) def.bark = (int8_t)k;
                 }
                 if (auto* f = (*tbl2)["filter"].as_array())
                     for (int k = 0; k < 3 && k < (int)f->size(); k++)

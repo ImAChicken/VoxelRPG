@@ -90,23 +90,29 @@ vec3 paintedMaterial(int s, vec3 wp, vec3 n) {
     if (n.y < 0.35) c = mix(c, paintColor(4, wp, c), smoothstep(0.35, 0.1, n.y) * 0.6);
     return c;
 }
-// a round trunk's bark, painted (Ground look: Painted; Eddie, 2026-12-04: "use
-// 2 tones for the tree trunks like with the rest of the terrain"): the bark
-// tile's colour in a light and a dark tone, in soft streaks running up the
-// trunk (broad round it, long up it: big masses, as the ground's), no
-// texture. Textured: the tile, as the log cubes have it
-vec3 paintedBark(ivec2 t, vec3 wp) {
-    // the bark tile's own tones, smeared into streaks: sampled 4 x 4 (a low
-    // mip), stretched long up the trunk and wavered round it, then split into
-    // its light and dark tone (the tile's flat average alone read as a
-    // silhouette, near black in a crown's shade)
-    float layer = float(t.y * uAtlasCols + t.x);
-    vec3 avg = tileAverage(t);
-    float around = (wp.x + wp.z) * 0.30 + (wp.x - wp.z) * 0.11 + pnNoise(wp.xz * 0.2 + wp.y * 0.03) * 0.6;
-    vec3 c = textureLod(uTiles, vec3(around, wp.y * 0.045, layer), 2.0).rgb;
-    float lum = dot(c - avg, vec3(0.299, 0.587, 0.114));
-    vec3 light = avg * 1.30 + 0.015, dark = avg * 0.78;
-    return mix(dark, light, smoothstep(-0.012, 0.012, lum));
+// a round trunk's bark, painted (Ground look: Painted; Eddie, 2026-12-06:
+// "We should use 2 or 4 tone textures and set colors like with the leaves"):
+// the tree's bark pattern (data/textures/bark.png, tools/gen_bark_textures.py)
+// wrapped round and along the tube, its grey cut into 2 or 4 flat tones (crisp
+// at any distance: each step a pixel wide) and tinted with the tree's bark
+// colour (decorations.toml bark_color), as the leaf cards are tinted. The
+// vertex brings it all in the ground's slot weights (render/TubeMesher.h):
+// round (tiles x 4096) and along (x 256) in vW0, the tint and the pattern in vW1
+uniform sampler2DArray uBark;
+float barkTone(float g, float n) {
+    float lv = clamp(g, 0.0, 0.999) * n;
+    float w = max(fwidth(lv), 1e-3);
+    float base = floor(lv);
+    float step = clamp((fract(lv) - 1.0) / w + 1.0, 0.0, 1.0);   // (the last pixel of a band blends into the next)
+    return min(base + step, n - 1.0) / (n - 1.0);
+}
+vec3 paintedBark() {
+    float u = (vW0.y * 255.0 * 256.0 + vW0.x * 255.0) / 4096.0;
+    float v = (vW0.w * 255.0 * 256.0 + vW0.z * 255.0) / 256.0;
+    int code = int(vW1.w * 255.0 + 0.5);
+    float n = (code & 128) != 0 ? 2.0 : 4.0;
+    float g = texture(uBark, vec3(u, v, float(code & 127))).r;
+    return vW1.rgb * (0.5 + 0.75 * barkTone(g, n));
 }
 vec3 texturedBark(ivec2 t, vec3 p, vec3 bw) {
     return bw.y * tile(vec2(t), p.xz).rgb + bw.x * tile(vec2(t), vec2(p.z, -p.y)).rgb + bw.z * tile(vec2(t), vec2(p.x, -p.y)).rgb;
@@ -136,7 +142,7 @@ void main() {
     if (vBark.y > 0u) {
         // a round trunk: its own bark tile (render/TubeMesher.h), painted or textured
         ivec2 bt = ivec2(int(vBark.x), int(vBark.y) - 1);
-        rgb = uGroundPaint == 1 ? paintedBark(bt, vWorld) : texturedBark(bt, vLocal, bw);
+        rgb = uGroundPaint == 1 ? paintedBark() : texturedBark(bt, vLocal, bw);
     } else {
         for (int s = 0; s < 8; s++) {
             if (w[s] < 0.02) continue;
@@ -160,6 +166,14 @@ void main() {
         skyTint = mix(vec3(1.0), vec3(0.30, 0.50, 0.24), clamp(above / 5.0, 0.0, 1.0));
     }
     skyTint *= texture(uTint, tc / 66.0).rgb;
+    if (vBark.y > 0u) {
+        // a trunk stands under its own crown: the leaves' green on the sky's light
+        // (meant for the ground in their shade) mostly greyed, so the bark keeps
+        // its own colour; and a little light comes in from round about, so a
+        // trunk in deep shade isn't black
+        skyTint = mix(skyTint, vec3(dot(skyTint, vec3(0.3, 0.55, 0.15))), 0.8);
+        sky = max(sky, 0.3);
+    }
     vec3 block = blockCurve(L.rgb);
     float sunVis = sunLight(vWorld + n * 0.5);
     float facing = 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(n, uLightDir), 0.0) * sunVis;

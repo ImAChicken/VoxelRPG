@@ -32,20 +32,39 @@
 // Each piece knows its rod, so the mesher can tell. (Claude, 2026-12-06)
 namespace trees {
 
+// The bark (tools/gen_bark_textures.py makes data/textures/bark.png in this
+// order; Eddie, 2026-12-06: "2 or 4 tone textures and set colors like with
+// the leaves"): a grey pattern cut into 2 or 4 tones and tinted
+inline const char* const BARK_STYLES[] = { "furrowed", "birch", "smooth", "plated", "charred" };
+constexpr int BARK_STYLE_COUNT = 5;
+constexpr float BARK_TILE = 8.0f;        // voxels the pattern spans, round the trunk and along it
+inline int barkStyleOf(const std::string& name) {
+    for (int i = 0; i < BARK_STYLE_COUNT; i++) if (name == BARK_STYLES[i]) return i;
+    return -1;
+}
+struct Bark {
+    int style = 0;                       // BARK_STYLES
+    glm::vec3 color{ 0.4f, 0.3f, 0.2f }; // the tint
+    int tones = 4;                       // 2 or 4
+};
+
 struct Ring {
     glm::vec3 c, t, n;      // centre, along the line, the ring's first vertex way (from the base, voxels)
     float r;
+    float s = 0.0f;         // how far along the line (voxels): the bark's v
     int limb;               // the rod it lies on
 };
 struct Line {
     std::vector<Ring> rings;
     int K = 8;              // sides
+    int around = 1;         // the bark's tiles round it (whole: it meets itself)
     bool capStart = false, capEnd = false;
 };
 struct Skeleton {
     std::vector<decor::Limb> limbs;      // (vox relative to the base)
     std::vector<Line> lines;
     glm::ivec3 lo{ 0 }, hi{ 0 };         // the wood's box, from the base (voxels, inclusive)
+    Bark bark;
 };
 
 // A tree standing in the world
@@ -57,10 +76,11 @@ using Places = std::vector<Place>;
 
 inline int sidesFor(float r) { return r < 0.6f ? 6 : r < 1.2f ? 8 : r < 2.5f ? 12 : 16; }
 
-inline std::shared_ptr<const Skeleton> build(const decor::Shape& sh) {
+inline std::shared_ptr<const Skeleton> build(const decor::Shape& sh, const Bark& bark = Bark()) {
     if (sh.limbs.empty()) return nullptr;
     auto sk = std::make_shared<Skeleton>();
     sk->limbs = sh.limbs;
+    sk->bark = bark;
     sk->lo = glm::ivec3(1 << 20); sk->hi = glm::ivec3(-(1 << 20));
     for (const decor::Limb& l : sk->limbs)
         for (const decor::Vox& v : l.vox) {
@@ -132,9 +152,13 @@ inline std::shared_ptr<const Skeleton> build(const decor::Shape& sh) {
             R.c = glm::mix(pts[seg].p, pts[seg + 1].p, u);
             R.r = std::max(0.4f, pts[seg].r + (pts[seg + 1].r - pts[seg].r) * u);
             R.limb = u < 0.5f ? pts[seg].limb : pts[seg + 1].limb;
+            R.s = s;
             line.rings.push_back(R);
             maxR = std::max(maxR, R.r);
         }
+        float sumR = 0.0f;
+        for (const Ring& R : line.rings) sumR += R.r;
+        line.around = std::max(1, (int)std::round(6.2831853f * sumR / (float)line.rings.size() / BARK_TILE));
         // the way along, and the rings turned without twisting
         const size_t n = line.rings.size();
         for (size_t i = 0; i < n; i++) {

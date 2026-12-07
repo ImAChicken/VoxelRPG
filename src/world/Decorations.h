@@ -94,6 +94,12 @@ struct Def {
     float scale = 1.0f;                      // trees and landmarks: overall size
     float twist = 1.0f;                      // twisted_oak: how crooked (0 straight … 1 gnarled)
     std::string replaces;                    // trees: grows wherever this built-in tree would (e.g. oak_tree)
+    // trees (and wooden decorations): the bark on the round trunks (world/TreeSkeleton.h):
+    // its pattern (bark = "furrowed"; "": the log block's), its colour (bark_color; unset: the
+    // log block's color), its tones (bark_tones = 2 or 4; 0: the pattern's own)
+    std::string bark;
+    float barkColor[3] = { -1.0f, -1.0f, -1.0f };
+    int   barkTones = 0;
     float meadow = 0.0f;                     // landmarks: radius of flowers around it
     std::vector<int> meadowPlants;
     float color[3] = { 0.5f, 0.5f, 0.5f };   // menu swatch
@@ -984,6 +990,10 @@ private:
             d.scale     = (float)(*t)["scale"].value_or(1.0);
             d.twist     = (float)(*t)["twist"].value_or(1.0);
             d.replaces  = (*t)["replaces"].value_or(std::string());
+            d.bark      = (*t)["bark"].value_or(std::string());
+            d.barkTones = (int)(*t)["bark_tones"].value_or((int64_t)0);
+            if (auto* bc = (*t)["bark_color"].as_array())
+                for (int k = 0; k < 3 && k < (int)bc->size(); k++) d.barkColor[k] = (float)(*bc)[k].value_or(0.5);
             d.meadow    = (float)(*t)["meadow"].value_or(0.0);
             std::string w = (*t)["water"].value_or(std::string("dry"));
             d.water = w == "shore" ? Water::Shore : w == "shallow" ? Water::Shallow : w == "surface" ? Water::Surface : Water::Dry;
