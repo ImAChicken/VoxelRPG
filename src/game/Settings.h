@@ -65,7 +65,7 @@ struct GameSettings {
     int shadowTrees   = 1;   // trees in the shadow maps: 0 every leaf block, 1 the crowns' blobs for the leaf cubes under cards (no plants or cards in the far map)
     int nearLeafCubes = 1;   // leaf cubes under cards, within the cards' reach: 0 drawn (the shader throws them away), 1 skipped
     int cardDensity   = 1;   // leaf cards: 0 all of them, 1 thinning to a third toward the cards' reach
-    int cardReach     = 2;   // how near the leaf cards are drawn: 0 150 voxels, 1 220, 2 300
+    int cardReach     = 3;   // how near the leaf cards are drawn: 0 150 voxels, 1 220, 2 300, 3 all the voxel chunks (thinning with distance; past them the far trees' pictures)
     int drawOrder     = 1;   // the world pass: 0 section by section (each switching programs four or five times), 1 by kind (each program once)
     int crownDetail   = 1;   // the crowns' blobs: 0 fine (on every voxel), 1 coarse (every other voxel: a quarter of the triangles)
     int farTrees      = 1;   // trees past the cards' reach: 1 the crowns' blobs (solid, cheaper; a thin crown has none), 0 their leaf
@@ -127,7 +127,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; groundPaint = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 2; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; groundPaint = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -166,7 +166,7 @@ struct GameSettings {
         shadowTrees   = std::clamp(shadowTrees, 0, 1);
         nearLeafCubes = std::clamp(nearLeafCubes, 0, 1);
         cardDensity   = std::clamp(cardDensity, 0, 1);
-        cardReach     = std::clamp(cardReach, 0, 2);
+        cardReach     = std::clamp(cardReach, 0, 3);
         farTrees      = std::clamp(farTrees, 0, 1);
         farForest     = std::clamp(farForest, 0, 2);
         trunkStyle    = std::clamp(trunkStyle, 0, 1);
@@ -203,7 +203,7 @@ struct GameSettings {
     // Each row a preset sets, with its value in CPU / Recommended / Real-time light
     template <class F> void forGraphics(F&& f) {
         f(shadowStyle,   0, 0, 2);  f(shadowFar,     1, 1, 0);  f(shadowTrees, 1, 1, 0);
-        f(nearLeafCubes, 1, 1, 1);  f(cardDensity,   1, 1, 0);  f(cardReach,   0, 2, 2);
+        f(nearLeafCubes, 1, 1, 1);  f(cardDensity,   1, 1, 0);  f(cardReach,   0, 3, 3);
         f(crownDetail,   1, 1, 0);  f(farTrees,      1, 1, 1);  f(farForest,   0, 2, 2);
         f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);
         f(glowStyle,     0, 1, 1);  f(aoStyle,       0, 1, 1);  f(cloudShadows, 0, 0, 1);
@@ -341,7 +341,7 @@ struct GameSettings {
           << "shadow_trees = " << shadowTrees << "   # trees in the shadows: 0 every leaf block, 1 the crowns' blobs (faster)\n"
           << "near_leaf_cubes = " << nearLeafCubes << "   # leaf cubes under the cards near you: 0 drawn, 1 skipped (faster, same look)\n"
           << "card_density = " << cardDensity << "   # leaf cards: 0 all, 1 fewer far off (faster)\n"
-          << "card_reach = " << cardReach << "   # leaf cards drawn within: 0 150 voxels, 1 220, 2 300\n"
+          << "card_reach = " << cardReach << "   # leaf cards drawn within: 0 150 voxels, 1 220, 2 300, 3 all the voxel chunks (thinning far off)\n"
           << "far_tree_look = " << farTrees << "   # trees past the cards: 1 the crowns' blobs, 0 their leaf blocks (voxels)\n"
           << "trunks = " << trunkStyle << "   # tree trunks and branches: 0 cubes, 1 round\n"
           << "far_forest = " << farForest << "   # the far view's forests: 0 flat (the canopy's colour), 1 trees (a crown each), 2 pictures (each tree's baked pictures: tools tree_impostors)\n"

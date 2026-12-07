@@ -3306,7 +3306,7 @@ int main() {
         } else if (w == "speed") {                 // speed 0|1: the speed settings all old (0) or all new (1: the defaults), for comparing (F3 / dbg)
             int g = 1; ls >> g; g = std::clamp(g, 0, 1);
             gSettings.shadowFar = g; gSettings.shadowTrees = g; gSettings.nearLeafCubes = g; gSettings.cardDensity = g;
-            gSettings.cardReach = 2; gSettings.farTrees = 1; gSettings.crownDetail = g; gSettings.drawOrder = g;
+            gSettings.cardReach = 3; gSettings.farTrees = 1; gSettings.crownDetail = g; gSettings.drawOrder = g;
         } else if (w == "waterlook") {             // waterlook 0|1|2: Settings > Water look (plain, toon, toon with the older blots)
             int g = 1; ls >> g; gSettings.waterLook = std::clamp(g, 0, 2);
         } else if (w == "mouse") {                 // mouse <x> <y>: the pointer there (a menu's hover: the item card, ui/ItemCard.h)
@@ -3319,7 +3319,7 @@ int main() {
         } else if (w == "fartrees") {              // fartrees 0|1: Settings > Far trees
             int g = 0; ls >> g; gSettings.farTrees = std::clamp(g, 0, 1);
         } else if (w == "cardreach") {             // cardreach 0|1|2: Settings > Card reach
-            int g = 2; ls >> g; gSettings.cardReach = std::clamp(g, 0, 2);
+            int g = 3; ls >> g; gSettings.cardReach = std::clamp(g, 0, 3);
         } else if (w == "grasscards") {           // grasscards 0|1: Settings > Grass far (off, cards), for comparing shots
             int g = 1; ls >> g; gSettings.grassCards = std::clamp(g, 0, 1);
         } else if (w == "plants") {                // plants 0|1: Settings > Plants up close (sprites, painted), for comparing shots

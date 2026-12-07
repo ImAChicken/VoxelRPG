@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-07 00:41:54, network version 12)
+Starting VoxelRPG... (2026-12-07 01:57:25, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -41,25 +41,35 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh 6
-Starter Island world, 8 x 8 chunks
+Loading world: test11111
+Island world, 96 x 96 chunks
+Canyon mesa: 174 cells around 5312 8128, village placed
+River banks: 363 dips became ponds, 154 built up
+Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 210 ms (guided rivers, from the saved bake)
 VoxelPhysics initialized
 Shaders loaded OK
-back through the gate
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+welcome back
 Game mode: Survival
 World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-You'll come back by this portal.
-The gate opens onto the Vertical Slice. Walk through. (240:00)
-VoxelPhysics initialized
-opened fsh 6/instances/vertical_slice-000007-9
-Shaders loaded OK
-through to fsh 6/instances/vertical_slice-000007-9
-Saved 1 chunks
-Save committed: saves/fsh 6/instances/vertical_slice-000007-9
-Saved 2 chunks
-Save committed: saves/fsh 6
+Game mode: Spectator
+shot: screenshots/VoxelRPG-20261207-015826.png
+Save committed: saves/test11111
 world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-9
-Save committed: saves/fsh 6
+Loading world: test11111
+Island world, 96 x 96 chunks
+Canyon mesa: 174 cells around 5312 8128, village placed
+River banks: 363 dips became ponds, 154 built up
+Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 207 ms (guided rivers, from the saved bake)
+VoxelPhysics initialized
+2 NPCs loaded
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+welcome back
+Game mode: Spectator
+World streaming on 8 worker thread(s)
+Save committed: saves/test11111
 world saved

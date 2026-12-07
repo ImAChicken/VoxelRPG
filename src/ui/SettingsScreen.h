@@ -87,7 +87,7 @@ public:
         addChoice("Shadow trees", &gSettings.shadowTrees, { "Leaf blocks", "Blobs" });
         addChoice("Leaf cubes near", &gSettings.nearLeafCubes, { "Drawn", "Skipped" });
         addChoice("Card density", &gSettings.cardDensity, { "All", "Fewer far" });
-        addChoice("Card reach", &gSettings.cardReach, { "150", "220", "300" });
+        addChoice("Card reach", &gSettings.cardReach, { "150", "220", "300", "All" });
         addChoice("Far trees", &gSettings.farTrees, { "Leaf voxels", "Blobs" });
         addChoice("Far forest", &gSettings.farForest, { "Flat", "Crowns", "Pictures" });
         addChoice("Grass far off", &gSettings.grassFarLook, { "Ground", "Grass" });

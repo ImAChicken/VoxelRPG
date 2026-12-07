@@ -24,6 +24,13 @@ the roadmap.
   - **Settings > Far forest: Pictures** (new default) / Crowns (the double cones, as before) / Flat. FarTerrain `trees`
     asks for a card per tree, every other one past step 16 as before; hidden where the chunk is drawn from voxels. A
     kind without pictures (a new tree not baked yet) draws its crown; a dead snag now shows its trunk far off.
+  - **Leaf cards out to the far trees** (Eddie: "for these medium distance ones, we see the blobs, but they look bad
+    without the cards ontop"): Settings > Card reach gains **All** (new default; 150 / 220 / 300 as before), every
+    voxel chunk out to where the pictures take over (OpenGLRenderer `cardRange`). Past 300 the cards keep thinning as
+    the trees shrink on screen (half at 300 → a quarter at 600, never under 15%: `cardShare`), only the crown's outer,
+    lit cards are drawn there and each card's leaves a little fuller (shaders/leaves.frag), so the blob under them is
+    covered by the bright leaves. The colours are unchanged: the blob keeps its leaf block's colour, the cards' tint.
+    The sun's maps keep cards to 300 (`shadowCardRange`).
   - impostor_test: the dome's views map both ways; every kind seen from every view; from above the leaves cover more
     than the trunk; a snag has no leaves; the pictures in data/textures match the trees as they are now (else "run
     tree_impostors"); the island and the vertical slice grow no kind without pictures.

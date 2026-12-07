@@ -549,13 +549,25 @@ public:
     }
     static constexpr float CARD_RANGE = 300.0f;   // the farthest leaf cards reach (voxels; Settings > Card reach); past it, the leaf blocks
     // Settings > Card reach: how near the leaf cards (and the crowns' blobs) are drawn
-    static float cardRange() { return gSettings.cardReach == 0 ? 150.0f : gSettings.cardReach == 1 ? 220.0f : CARD_RANGE; }
+    // (All: every voxel chunk, out to where the far trees' pictures take over: Eddie, 2026-12-07,
+    // "for these medium distance ones, we see the blobs, but they look bad without the cards ontop")
+    static float cardRange() {
+        if (gSettings.cardReach == 3) return std::max(CARD_RANGE, gSettings.chunkDistance * (float)VOXEL_DIM * 1.5f);
+        return gSettings.cardReach == 0 ? 150.0f : gSettings.cardReach == 1 ? 220.0f : CARD_RANGE;
+    }
+    // the sun's maps keep the cards to 300 at most (past it the leaf cubes cast, as before)
+    static float shadowCardRange() { return std::min(cardRange(), CARD_RANGE); }
     // Settings > Card density: the share of a section's cards drawn at this
     // distance (all near, thinning to a third at the reach; the cards are in a
     // shuffled order in each group, so any share of them is spread evenly)
     static float cardShare(float dist) {
         if (gSettings.cardDensity == 0) return 1.0f;
-        const float t = std::clamp((dist - 48.0f) / std::max(cardRange() - 48.0f, 1.0f), 0.0f, 1.0f);
+        const float reach = std::min(cardRange(), CARD_RANGE);
+        const float t = std::clamp((dist - 48.0f) / std::max(reach - 48.0f, 1.0f), 0.0f, 1.0f);
+        // past 300 (Card reach: All) still fewer, as a tree gets smaller on screen: half at
+        // 300, a quarter at 600, never under 15% (the blob under them fills in, and
+        // shaders/leaves.frag draws each card's leaves fuller far off)
+        if (dist > reach) return std::max(0.15f, 0.33f * reach / dist * (1.0f + 0.5f * std::clamp((dist - reach) / 200.0f, 0.0f, 1.0f)));   // (half again by 500: leaves.frag drops the deep ones there)
         return 1.0f - 0.67f * t;
     }
     static float nearestTo(glm::vec3 origin, glm::vec3 p) {     // a section's nearest point to p
@@ -586,7 +598,7 @@ public:
     // near map, the cards)
     void drawShadow(const ChunkMesh& mesh, glm::vec3 origin) {
         const float near = nearestTo(origin, cameraPos);
-        const bool cardsHere = mesh.hasCards() && near < cardRange();
+        const bool cardsHere = mesh.hasCards() && near < shadowCardRange();
         const bool blobs = gSettings.shadowTrees == 1;
         const bool farMap = shadowLayer == 1;
         int v = 0;

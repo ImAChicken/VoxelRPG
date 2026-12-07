@@ -61,6 +61,12 @@ void main() {
         float fade = max(smoothstep(0.78, 0.97, face) * 0.8, 1.0 - smoothstep(0.08, 0.24, face));
         fade = max(fade, smoothstep(uCardRange * 0.8, uCardRange, vDist));   // (the cards' reach: past it the leaf blocks)
         thr = mix(0.5, 1.02, fade);
+        // far off (Card reach: All, where fewer cards are drawn) each card's leaves fuller,
+        // so a thinned crown still reads as leaves over its blob
+        thr = mix(thr, min(thr, 0.25), smoothstep(300.0, 700.0, vDist));
+        // and only the crown's outer, lit cards (Eddie: "make sure they are covered by some of the
+        // brighter leaf cards"): the deep, darker ones are dropped there, the blob is the inside
+        if (vDepth > mix(1.01, 0.4, smoothstep(300.0, 500.0, vDist))) discard;
     }
     // crisp edges at any distance: the alpha sharpened by how fast it changes here
     float a = (tex.a - thr) / max(fwidth(tex.a), 1e-3) + 0.5;
