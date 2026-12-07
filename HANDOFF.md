@@ -36,6 +36,10 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-07): taking over the grass and shader agent's area** (Eddie: "Takeover the other agents work").
+  Grass (render/GrassField.h, shaders/grass.*, grasscard.*), the painted ground (shaders/paint.glsl, smooth.frag,
+  far.frag) and their settings are mine now; the open "to do (shader agent)" items below are mine too. First:
+  **biome grass colours** done (CHANGELOG "Biomes' grass colours"). Next: nighttime colour (Eddie: "more likely we tackle nightime color soon").
 - **Claude (2026-12-07): far trees as pictures** done (CHANGELOG "Far trees as pictures"): render/ImpostorBake.h (GL-free
   baker), tests/tree_impostors.cpp (the tool) + ImpostorBakeRun.h, render/TreeImpostors.h, shaders/impostor.*, FarTerrain
   `trees` (Settings > Far forest: Pictures). Shader agent: impostor.frag lights the cards like far.frag (paintShade,

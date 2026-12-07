@@ -26,35 +26,41 @@ float pnFbm(vec2 p) { return pnNoise(p) * 0.55 + pnNoise(p * 2.07 + 5.3) * 0.3 +
 
 // the grass's light-and-shade masses: 0 a trough .. 1 a sunny swell (slow)
 float paintMass(vec2 xz) { return smoothstep(0.25, 0.8, pnFbm(xz * 0.045)); }
-// the cool second tone's drifts: 0 warm .. 1 cool
+// the drifts between a biome's two grass pairs: 0 its A .. 1 its B (slow)
 float paintCool(vec2 xz) { return smoothstep(0.45, 0.75, pnFbm(xz * 0.022 + 31.7)); }
-// the blue-green areas: broad, soft edged, now and then (worlds sit at
-// different heights, so not by height yet: shader only, Eddie 2026-12-03)
-float paintBlue(vec3 w) {
-    float b = pnFbm(w.xz * 0.0055 + 71.3);
-    return smoothstep(0.66, 0.8, b);
+
+// ── The biomes' grass (data/registry/biomes.toml, render/BiomeColors.h) ──
+// Each biome two pairs, A and B, a base (the ground, the blades' roots) and a
+// tip. The world's map (terrainlight::Map: a cell a biome, softened across the
+// borders) holds them as 4 layers: base A, tip A, base B, tip B. No map (a
+// world without one, or before it's ready; Settings > Grass colours: One
+// palette): the [default] pairs everywhere. (Claude, 2026-12-07; Eddie: "give
+// biomes 2 sets of 2 colors for the grass", "The blue green drifts should be a
+// biomes pair": they were a layer of their own here, everywhere)
+uniform sampler2DArray uBiomeGrass;
+uniform vec4 uBiomeMap;          // 1 / the world's width, 1 / its depth, a cell (voxels), 1 on
+uniform vec3 uGrassPal[4];       // the default's base A, tip A, base B, tip B
+vec3 biomeGrass(vec2 xz, int k) {
+    if (uBiomeMap.w < 0.5) return uGrassPal[k];
+    // the borders wander a little (not the cells' straight edges)
+    vec2 warp = vec2(pnNoise(xz * 0.013), pnNoise(xz * 0.013 + 17.3)) - 0.5;
+    vec2 uv = (xz + warp * uBiomeMap.z * 3.0) * uBiomeMap.xy;
+    return texture(uBiomeGrass, vec3(uv, float(k))).rgb;
 }
 
-const vec3 GRASS_LIGHT = vec3(0.553, 0.722, 0.259);   // #8DB842
-const vec3 GRASS_MID   = vec3(0.369, 0.604, 0.204);   // #5E9A34
-const vec3 GRASS_COOL  = vec3(0.306, 0.549, 0.290);   // #4E8C4A
-const vec3 GRASS_BLUE  = vec3(0.310, 0.561, 0.525);   // #4F8F86
-const vec3 TIP_WARM    = vec3(0.784, 0.847, 0.416);   // #C8D86A
-const vec3 TIP_COOL    = vec3(0.612, 0.761, 0.478);   // #9CC27A
-const vec3 TIP_BLUE    = vec3(0.651, 0.812, 0.753);   // #A6CFC0
-
-// the grass's own colour at a point (the ground under the blades and their roots)
+// the grass's own colour at a point (the ground under the blades and their roots):
+// its biome's base, drifting from A to B; lighter toward the tip on the sunny swells
 vec3 paintGrass(vec3 w) {
     float m = paintMass(w.xz);
-    vec3 c = mix(GRASS_MID, GRASS_LIGHT, m * 0.75);
-    c = mix(c, mix(GRASS_COOL, GRASS_MID, m * 0.5), paintCool(w.xz) * 0.55);
-    c = mix(c, mix(GRASS_BLUE, GRASS_BLUE * 1.18, m), paintBlue(w));
-    return c;
+    float d = paintCool(w.xz);
+    vec3 base = mix(biomeGrass(w.xz, 0), biomeGrass(w.xz, 2), d);
+    vec3 tip = mix(biomeGrass(w.xz, 1), biomeGrass(w.xz, 3), d);
+    return mix(base, tip, 0.34 * m);
 }
-// a blade's tip colour there (tone: 0 warm .. 1 cool)
+// a blade's tip colour there (tone: 0 warm .. 1 cool: a blade of A or of B, more of B in its drifts)
 vec3 paintTip(vec3 w, float tone) {
-    vec3 t = mix(TIP_WARM, TIP_COOL, tone);
-    return mix(t, TIP_BLUE, paintBlue(w));
+    float d = clamp(paintCool(w.xz) + (tone - 0.5) * 0.5, 0.0, 1.0);
+    return mix(biomeGrass(w.xz, 1), biomeGrass(w.xz, 3), d);
 }
 
 // The grass seen from far off: its ground with the blades over it, as they come

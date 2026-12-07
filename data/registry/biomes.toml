@@ -1,0 +1,169 @@
+# ══════════════════════════════════════════════════════════
+# Biomes' grass colours (render/BiomeColors.h, shaders/paint.glsl)
+# ══════════════════════════════════════════════════════════
+# Each biome has two pairs of grass colours, A and B: a base (the painted
+# ground and the blades' roots) and a tip (the colour the blades reach up to).
+# Slow noise drifts between A and B across the land (paint.glsl paintCool);
+# the sunny swells lean toward the tip. The blades, the ground, the grass
+# cards and the far terrain all take their colours from here, so the far land
+# matches the near grass. (Claude, 2026-12-07; Eddie: "give biomes 2 sets of 2
+# colors for the grass. The base color and the tip color", "The blue green
+# drifts should be a biomes pair".)
+#
+#   [default]   for every biome not listed, worlds without biomes, and
+#               Settings > Grass colours: One palette
+#   [[biome]]   name: the biome's key, as decorations.toml spells it
+#               (worldgen/IslandChart.h names, lower case, _ for spaces)
+#   grass_a / grass_b = ["#base", "#tip"]   either may be left out: the default's
+#
+# A new biome or a new colour needs no re-bake: the game reads this when it
+# starts and colours a world's map as it loads.
+
+[default]
+grass_a = ["#5E9A34", "#C8D86A"]   # warm green, a yellow-green tip
+grass_b = ["#4E8C4A", "#9CC27A"]   # the cool drift
+
+# ── Open land ──
+[[biome]]
+name = "plains"
+grass_a = ["#5E9A34", "#C8D86A"]
+grass_b = ["#4F8F86", "#A6CFC0"]   # the blue-green drifts (Eddie's reference: two tones of grass and blue-green areas)
+
+[[biome]]
+name = "grassland"
+grass_a = ["#5A9432", "#BFD060"]
+grass_b = ["#4E8C4A", "#9CC27A"]
+
+[[biome]]
+name = "shrubland"
+grass_a = ["#6A8F36", "#BFC768"]   # drier
+grass_b = ["#587E3E", "#A3B871"]
+
+[[biome]]
+name = "roadside"
+grass_a = ["#62953A", "#C4CE6E"]
+grass_b = ["#55894A", "#A6BE7C"]
+
+[[biome]]
+name = "plains_village"
+grass_a = ["#62953A", "#C4CE6E"]
+grass_b = ["#55894A", "#A6BE7C"]
+
+[[biome]]
+name = "clifftop_village"
+grass_a = ["#62953A", "#C4CE6E"]
+grass_b = ["#55894A", "#A6BE7C"]
+
+# ── Woods ──
+[[biome]]
+name = "forest"
+grass_a = ["#4C8A34", "#9EC35E"]
+grass_b = ["#3F7A44", "#88B377"]
+
+[[biome]]
+name = "dense_forest"
+grass_a = ["#3F7A30", "#86AE56"]
+grass_b = ["#356B3E", "#75A06A"]
+
+[[biome]]
+name = "autumn_uplands"
+grass_a = ["#7A9436", "#D8C860"]   # golden
+grass_b = ["#6A8A3E", "#C4B65E"]
+
+[[biome]]
+name = "maple_forest"
+grass_a = ["#6E8A34", "#D0B85A"]
+grass_b = ["#5E7E3A", "#B8A458"]
+
+[[biome]]
+name = "hollow"
+grass_a = ["#5A7A4E", "#A0B08C"]   # muted
+grass_b = ["#4E6E66", "#94AEA6"]   # grey-blue
+
+# ── Wet land: the blue-green pair ──
+[[biome]]
+name = "swamp"
+grass_a = ["#4E7A3A", "#9AAE62"]
+grass_b = ["#4F8F86", "#A6CFC0"]
+
+[[biome]]
+name = "marsh"
+grass_a = ["#6B8F3F", "#C3C873"]
+grass_b = ["#4F8F86", "#A6CFC0"]
+
+[[biome]]
+name = "riparian"
+grass_a = ["#4E9A3C", "#AED66C"]
+grass_b = ["#4F8F86", "#A6CFC0"]
+
+[[biome]]
+name = "delta"
+grass_a = ["#4E9A3C", "#AED66C"]
+grass_b = ["#4F8F86", "#A6CFC0"]
+
+[[biome]]
+name = "swamp_beach"
+grass_a = ["#4E7A3A", "#9AAE62"]
+grass_b = ["#4F8F86", "#A6CFC0"]
+
+[[biome]]
+name = "marsh_beach"
+grass_a = ["#6B8F3F", "#C3C873"]
+grass_b = ["#4F8F86", "#A6CFC0"]
+
+# ── Uplands and mountains ──
+[[biome]]
+name = "foothills"
+grass_a = ["#6E9238", "#C4C96A"]
+grass_b = ["#5E8644", "#A9BC76"]
+
+[[biome]]
+name = "low_mountain"
+grass_a = ["#64863C", "#B2BC6E"]
+grass_b = ["#557A4C", "#9DB283"]
+
+[[biome]]
+name = "mid_mountain"
+grass_a = ["#5C7C44", "#A2AE78"]
+grass_b = ["#50725A", "#93A88E"]
+
+[[biome]]
+name = "high_mountain"
+grass_a = ["#6E7E52", "#B0B48A"]
+grass_b = ["#5E7068", "#A0B0A4"]
+
+[[biome]]
+name = "plateau"
+grass_a = ["#6E7E52", "#B0B48A"]
+grass_b = ["#5E7068", "#A0B0A4"]
+
+[[biome]]
+name = "mountain_pass"
+grass_a = ["#64863C", "#B2BC6E"]
+grass_b = ["#557A4C", "#9DB283"]
+
+[[biome]]
+name = "highland_moor"
+grass_a = ["#7A7A3E", "#C0B46E"]   # heathy
+grass_b = ["#6A6A50", "#A8A07E"]
+
+# ── Dry and volcanic ──
+[[biome]]
+name = "canyon_mesa"
+grass_a = ["#8A9A44", "#D4CC78"]
+grass_b = ["#7A8A4A", "#C2BA7E"]
+
+[[biome]]
+name = "karst"
+grass_a = ["#6A9040", "#BCC878"]
+grass_b = ["#5C8450", "#A4BA88"]
+
+[[biome]]
+name = "ashlands"
+grass_a = ["#5E6A3E", "#9AA06A"]
+grass_b = ["#545E48", "#8A9278"]
+
+[[biome]]
+name = "hot_spring"
+grass_a = ["#5A9440", "#B8D070"]
+grass_b = ["#4F8F86", "#A6CFC0"]

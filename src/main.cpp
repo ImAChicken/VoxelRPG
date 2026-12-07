@@ -339,6 +339,7 @@ int main() {
     gOutlineFx.load("data/registry/outline.toml");
     gParticles.load("data/registry/particles.toml");
     decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
+    biomecolors::table().load("data/registry/biomes.toml");   // the biomes' grass colours (render/BiomeColors.h; terrainlight::Map colours the world from them)
     gItems.addDecor(*decor::current());
 
     // Multi-block structures: building pieces, doors, trees
@@ -3322,6 +3323,8 @@ int main() {
             int g = 3; ls >> g; gSettings.cardReach = std::clamp(g, 0, 3);
         } else if (w == "grasscards") {           // grasscards 0|1: Settings > Grass far (off, cards), for comparing shots
             int g = 1; ls >> g; gSettings.grassCards = std::clamp(g, 0, 1);
+        } else if (w == "grassbiomes") {          // grassbiomes 0|1: Settings > Grass colours (one palette, biomes), for comparing shots
+            int g = 1; ls >> g; gSettings.grassBiomes = std::clamp(g, 0, 1);
         } else if (w == "plants") {                // plants 0|1: Settings > Plants up close (sprites, painted), for comparing shots
             int g = 1; ls >> g; gSettings.plantPaint = std::clamp(g, 0, 1);
         } else if (w == "groundlook") {            // groundlook 0|1: Settings > Ground look (textured, painted), for comparing shots
@@ -3885,6 +3888,7 @@ int main() {
                 gOutlineFx.load("data/registry/outline.toml");
                 gParticles.load("data/registry/particles.toml");
                 decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
+                biomecolors::table().load("data/registry/biomes.toml");   // the biomes' grass colours (render/BiomeColors.h; terrainlight::Map colours the world from them)
                 gItems.addDecor(*decor::current());
                 gStructures.load("data/registry/structures.toml"); gStructures.addDecorTrees(*decor::current()); gBlueprints.load(); gBuildPalettes.load();
                 buildItemIcons();   // tools, weapons and gear drawn from their models (ui/ItemIcon.h)

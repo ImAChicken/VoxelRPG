@@ -106,6 +106,8 @@ struct Baked {
     std::vector<uint16_t> leafBlocks;   // the leaf blocks, by their index in R bits 2-3
     std::vector<uint8_t> leaves, trunk; // VIEWS x VIEWS views each, RGBA: rows of views
     bool hasLeaves = false;
+    // (bake's probe: one more view, from any way, for impostor_test to check the views against)
+    std::vector<uint8_t> probeLeaves, probeTrunk;
 };
 
 // ── The rasteriser: one view's picture ──
@@ -182,7 +184,7 @@ inline float barkToneOf(float g, int tones) {
 }
 
 // Bake a kind: its trunk and leaf pictures, from every view
-inline Baked bake(const Kind& k, const Grey& bark, const Grey& cards) {
+inline Baked bake(const Kind& k, const Grey& bark, const Grey& cards, const glm::vec3* probe = nullptr) {
     Baked out;
     // ── what it's made of ──
     auto key = [](int x, int y, int z) { return ((int64_t)(y + 1024) << 32) | ((int64_t)(x + 1024) << 16) | (int64_t)(z + 1024); };
@@ -268,9 +270,10 @@ inline Baked bake(const Kind& k, const Grey& bark, const Grey& cards) {
                       dst.begin() + (((size_t)(j * px + y) * W) + (size_t)i * px) * 4);
     };
     Canvas cv;
-    for (int j = 0; j < VIEWS; j++)
-        for (int i = 0; i < VIEWS; i++) {
-            const glm::vec3 dir = viewDir(i, j);
+    for (int view = 0; view < VIEWS * VIEWS + (probe ? 1 : 0); view++) {
+            const int i = view % VIEWS, j = view / VIEWS;
+            const bool isProbe = view == VIEWS * VIEWS;
+            const glm::vec3 dir = isProbe ? glm::normalize(*probe) : viewDir(i, j);
             // ── the trunk ──
             cv.begin(TRUNK_PX, C, out.radius, dir);
             if (k.skeleton) {
@@ -302,7 +305,7 @@ inline Baked bake(const Kind& k, const Grey& bark, const Grey& cards) {
                     });
                 }
             }
-            blit(out.trunk, TRUNK_PX, i, j, cv);
+            if (isProbe) out.probeTrunk = cv.rgba; else blit(out.trunk, TRUNK_PX, i, j, cv);
             // ── the leaves: a dark core of their voxels, the cards over it ──
             cv.begin(LEAF_PX, C, out.radius, dir);
             for (auto& [q, id] : leaf) {
@@ -337,8 +340,8 @@ inline Baked bake(const Kind& k, const Grey& bark, const Grey& cards) {
                     });
                 }
             }
-            blit(out.leaves, LEAF_PX, i, j, cv);
-        }
+            if (isProbe) out.probeLeaves = cv.rgba; else blit(out.leaves, LEAF_PX, i, j, cv);
+    }
     return out;
 }
 

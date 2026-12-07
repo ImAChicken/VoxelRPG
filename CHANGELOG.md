@@ -5,6 +5,30 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Biomes' grass colours (2026-12-07, Claude; Eddie: "give biomes 2 sets of 2 colors for the grass. The base color and the
+  tip color that the grass extends to. If we have a global noise map determine this color, we can potentially generate
+  very far grass cheaply" / "The blue green drifts should be a biomes pair").
+  - **data/registry/biomes.toml**: each biome two pairs, A and B, of a base (the painted ground, the blades' roots) and a
+    tip; a [default] for every biome not listed and worlds without biomes (today's warm and cool greens). 30 biomes
+    coloured: golden autumn uplands, warm maple forest, muted grey-blue Hollow, drier shrubland and moor, darker deep
+    woods, greyer mountains; the blue-green pair on the plains (as before there) and the wet land (swamp, marsh,
+    riparian, delta, the swampy beaches, hot springs).
+  - **The blue-green drifts are a biome's B pair now**, not a layer of their own over every world; the slow noise that
+    drifted warm to cool drifts A to B (shaders/paint.glsl `paintCool`), the sunny swells lean toward the tip.
+  - **The world's grass map** (render/TerrainLight.h, render/BiomeColors.h): the biome of every cell of the light map
+    (the generator's TerrainColumn eco, read with the heights, no extra pass), coloured from biomes.toml and softened
+    across the borders (a box over 5 cells, and the borders wander a little in the shader), 4 layers on texture unit 16.
+    The blades, the near ground, the grass cards, the painted plants and the far terrain all read the same two
+    functions (`paintGrass`, `paintTip`), so the far land matches the near grass in every biome, for no more than four
+    texture reads.
+  - **Settings > Grass colours: Biomes** (default) / **One palette** (the [default]'s everywhere). Editing
+    biomes.toml needs no re-bake: the registries' reload re-colours the map.
+  - The other agent's area (the grass, the painted ground and their shaders) is Claude's now (Eddie: "Takeover the
+    other agents work"; HANDOFF).
+  - biome_colors_test: the file reads; every biome it names exists; tips lighter than bases; the wet biomes' and the
+    plains' B pair is the blue-green; the Vertical Slice, the Island and the Valley each have biomes of their own
+    colours over their land; One palette is the default everywhere; a border fades over several cells.
+
 - Far trees as pictures (2026-12-07, Claude; Eddie: "a tool to generate low res sprites at multiple angles from our
   rendered tree models with textures ... separately with the leaves" / "It can be one card, but two images. The low res
   trunk under the low res leaves").
@@ -34,6 +58,11 @@ the roadmap.
   - impostor_test: the dome's views map both ways; every kind seen from every view; from above the leaves cover more
     than the trunk; a snag has no leaves; the pictures in data/textures match the trees as they are now (else "run
     tree_impostors"); the island and the vertical slice grow no kind without pictures.
+    And the cards turn the right way (Eddie: "I am not sure they are being rotated the right way"): five trees that
+    lean or spread one way, each drawn straight from four ways between the baked views (`bake`'s probe), against the
+    views blended as shaders/impostor.frag does: the true way overlaps best every time (0.76-0.95), better than the
+    shader's picture mirrored or seen from the other side. Trees are never turned when planted (each variant is its
+    own kind, stamped as it is), so there's no rotation to record.
 
 - Bark textures (2026-12-06, Claude; Eddie: "Textures are needed for trees now. We should use 2 or 4 tone textures and
   set colors like with the leaves").

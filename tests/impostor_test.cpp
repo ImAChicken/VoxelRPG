@@ -21,6 +21,34 @@ static glm::vec3 normalDecode(uint8_t b, uint8_t a) {
     return glm::normalize(n);
 }
 
+// shaders/impostor.frag, on the CPU: is the card for a tree seen from 'toCam' drawn at the
+// point q of the card (from the pictures' middle)? the three nearest views blended, each
+// view's picture looked up where q falls in it
+static bool shaderCovers(const impostor::Baked& b, glm::vec3 toCam, glm::vec3 q) {
+    using namespace impostor;
+    const glm::vec2 g = domeEncode(toCam) * (float)(VIEWS - 1);
+    const glm::ivec2 i0 = glm::ivec2(glm::clamp(glm::floor(g), glm::vec2(0.0f), glm::vec2((float)(VIEWS - 2))));
+    const glm::vec2 t = glm::clamp(g - glm::vec2(i0), 0.0f, 1.0f);
+    glm::ivec2 v[3]; float w[3];
+    if (t.x + t.y < 1.0f) { v[0] = i0; v[1] = i0 + glm::ivec2(1, 0); v[2] = i0 + glm::ivec2(0, 1); w[0] = 1 - t.x - t.y; w[1] = t.x; w[2] = t.y; }
+    else { v[0] = i0 + glm::ivec2(1, 1); v[1] = i0 + glm::ivec2(0, 1); v[2] = i0 + glm::ivec2(1, 0); w[0] = t.x + t.y - 1; w[1] = 1 - t.x; w[2] = 1 - t.y; }
+    float cover = 0.0f;
+    for (int k = 0; k < 3; k++) {
+        if (w[k] <= 0.001f) continue;
+        glm::vec3 right, up;
+        viewBasis(domeDecode(glm::vec2(v[k]) / (float)(VIEWS - 1)), right, up);
+        const glm::vec2 uv(glm::dot(q, right) / b.radius, glm::dot(q, up) / b.radius);
+        const glm::vec2 f(uv.x * 0.5f + 0.5f, 0.5f - uv.y * 0.5f);
+        if (f.x < 0 || f.y < 0 || f.x >= 1 || f.y >= 1) continue;
+        auto on = [&](const std::vector<uint8_t>& img, int px) {
+            const int x = v[k].x * px + (int)(f.x * px), y = v[k].y * px + (int)(f.y * px);
+            return (img[((size_t)y * VIEWS * px + x) * 4] & 128) != 0;
+        };
+        if (on(b.leaves, LEAF_PX) || on(b.trunk, TRUNK_PX)) cover += w[k];
+    }
+    return cover >= 0.5f;
+}
+
 // pixels drawn in one view's picture
 static int drawnIn(const std::vector<uint8_t>& img, int px, int i, int j) {
     const int W = impostor::VIEWS * px;
@@ -94,6 +122,51 @@ int main() {
         for (const auto& [name, b] : all)
             if (name.find("snag") != std::string::npos) { snag = true; snagBare = snagBare && !b.hasLeaves; }
         check(snag && snagBare, "a dead snag has no leaves in its pictures");
+    }
+
+    std::printf("the cards turn the right way (the views blended as the shader does, against the tree drawn straight from that way)\n");
+    {
+        // trees that lean or spread one way, so a picture turned or mirrored would show
+        const char* names[] = { "twisted_red_oak_0", "willow_0", "mangrove_0", "sugar_maple_1", "oak_2" };
+        const glm::vec3 ways[] = { { 0.83f, 0.35f, 0.43f }, { -0.6f, 0.15f, 0.79f }, { -0.2f, 0.9f, -0.39f }, { 0.31f, 0.55f, -0.77f } };
+        int tried = 0, right = 0;
+        float worst = 1.0f;
+        std::string worstName;
+        for (const char* nm : names) {
+            int k = -1;
+            for (int q = 0; q < run.gen->treeKindCount(); q++) if (run.gen->treeKindName(q) == nm) k = q;
+            if (k < 0) continue;
+            for (const glm::vec3& w0 : ways) {
+                const glm::vec3 w = glm::normalize(w0);
+                const Baked b = bake(run.kind(k), run.bark, run.cards, &w);
+                glm::vec3 rt, up;
+                viewBasis(w, rt, up);
+                // the overlap of the true picture with the shader's, and with the shader's mirrored and turned half round
+                int both = 0, either = 0, bothM = 0, eitherM = 0, bothT = 0, eitherT = 0;
+                for (int y = 0; y < LEAF_PX; y++)
+                    for (int x = 0; x < LEAF_PX; x++) {
+                        const bool truth = (b.probeLeaves[((size_t)y * LEAF_PX + x) * 4] & 128) ||
+                                           (b.probeTrunk[((size_t)(y * TRUNK_PX / LEAF_PX) * TRUNK_PX + x * TRUNK_PX / LEAF_PX) * 4] & 128);
+                        const float u = ((x + 0.5f) / LEAF_PX - 0.5f) * 2.0f, v = (0.5f - (y + 0.5f) / LEAF_PX) * 2.0f;
+                        const bool s0 = shaderCovers(b, w, (rt * u + up * v) * b.radius);
+                        const bool sM = shaderCovers(b, w, (-rt * u + up * v) * b.radius);
+                        const glm::vec3 wT(-w.x, w.y, -w.z);          // (seen from the opposite side)
+                        glm::vec3 rT, uT; viewBasis(wT, rT, uT);
+                        const bool sT = shaderCovers(b, wT, (rT * u + uT * v) * b.radius);
+                        both += truth && s0; either += truth || s0;
+                        bothM += truth && sM; eitherM += truth || sM;
+                        bothT += truth && sT; eitherT += truth || sT;
+                    }
+                const float iou = either ? (float)both / either : 0.0f;
+                const float iouM = eitherM ? (float)bothM / eitherM : 0.0f, iouT = eitherT ? (float)bothT / eitherT : 0.0f;
+                tried++;
+                if (iou > 0.6f && iou > iouM && iou > iouT) right++;           // (a near-round willow mirrors almost the same: the true way only has to win)
+                if (iou < worst) { worst = iou; worstName = std::string(nm); }
+                std::printf("    %-18s from (%5.2f %5.2f %5.2f): overlap %.2f (mirrored %.2f, other side %.2f)\n", nm, w.x, w.y, w.z, iou, iouM, iouT);
+            }
+        }
+        check(tried >= 12 && right == tried, "from ways between the views the card shows the tree as it stands, not mirrored or turned (" +
+              std::to_string(right) + " of " + std::to_string(tried) + "; worst overlap " + std::to_string(worst) + ", " + worstName + ")");
     }
 
     std::printf("the pictures in data/textures are up to date\n");

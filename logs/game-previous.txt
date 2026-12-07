@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-07 01:57:25, network version 12)
+Starting VoxelRPG... (2026-12-07 08:07:40, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -10,7 +10,7 @@ Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 40 from data/models/held
 Factions: 7 from data/registry/factions.toml
-Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
+Sound: Headphones (Realtek(R) Audio) at 48000 Hz
 Loot tables: 13
 NPC types: 13, looks: 7
 Dungeons: 3 from data/registry/portals.toml
@@ -41,35 +41,32 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: test11111
-Island world, 96 x 96 chunks
-Canyon mesa: 174 cells around 5312 8128, village placed
-River banks: 363 dips became ponds, 154 built up
-Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 210 ms (guided rivers, from the saved bake)
+Loading world: fsh4
+Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-Shaders loaded OK
-Tree impostors: 40 kinds' pictures (6 x 6 views)
-welcome back
+back through the gate
 Game mode: Survival
-World streaming on 8 worker thread(s)
+World streaming on 7 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-Game mode: Spectator
-shot: screenshots/VoxelRPG-20261207-015826.png
-Save committed: saves/test11111
-world saved
-Loading world: test11111
-Island world, 96 x 96 chunks
-Canyon mesa: 174 cells around 5312 8128, village placed
-River banks: 363 dips became ponds, 154 built up
-Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 207 ms (guided rivers, from the saved bake)
+You'll come back by this portal.
+The gate opens onto the Vertical Slice. Walk through. (240:00)
 VoxelPhysics initialized
-2 NPCs loaded
+opened fsh4/instances/vertical_slice-000007-6
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
-welcome back
+through to fsh4/instances/vertical_slice-000007-6
+Vertical Slice: the bonfire 0 at 2904 200 13482
 Game mode: Spectator
-World streaming on 8 worker thread(s)
-Save committed: saves/test11111
+Game mode: Test Play
+Game mode: Survival
+Game mode: Spectator
+debug overlay on (console: debug)
+debug overlay off
+Game mode: Test Play
+Saved 2 chunks
+Save committed: saves/fsh4/instances/vertical_slice-000007-6
+Saved 2 chunks
+Save committed: saves/fsh4
 world saved

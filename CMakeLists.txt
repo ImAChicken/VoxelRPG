@@ -191,7 +191,7 @@ endif()
 # ── Tests ─────────────────────────────────────────────────
 # Headless test programs (no window, no OpenGL). Off by default:
 #   cmake -B build -DVOXELRPG_TESTS=ON
-#   cmake --build build --config Release --target atv_test smooth_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test portal_test worlds_test seamless_test server_test net_test sound_test tile_test dungeon_test impostor_test tree_impostors
+#   cmake --build build --config Release --target atv_test smooth_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test portal_test worlds_test seamless_test server_test net_test sound_test tile_test dungeon_test impostor_test tree_impostors biome_colors_test
 #   build/bin/Release/ragdoll_test      (build/bin/ragdoll_test elsewhere)
 #   build/bin/Release/woodcut_test      (from the repo root: it reads data/)
 #   build/bin/Release/combat_test
@@ -235,6 +235,7 @@ if(VOXELRPG_TESTS)
     # checks them and that they match the trees as they are now
     add_executable(tree_impostors tests/tree_impostors.cpp src/vendor/stb_image.cpp)
     add_executable(impostor_test tests/impostor_test.cpp src/vendor/stb_image.cpp)
+    add_executable(biome_colors_test tests/biome_colors_test.cpp)
     add_executable(blueprint_test tests/blueprint_test.cpp)
     add_executable(villager_test tests/villager_test.cpp)
     add_executable(tile_test tests/tile_test.cpp)
@@ -284,7 +285,7 @@ if(VOXELRPG_TESTS)
         target_link_libraries(sound_test PRIVATE ${CMAKE_DL_LIBS} m)
     endif()
     voxelrpg_link_net(sound_test)
-    foreach(t atv_test smooth_test tree_impostors impostor_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test portal_test worlds_test seamless_test server_test net_test net_bot sound_test)
+    foreach(t atv_test smooth_test tree_impostors impostor_test biome_colors_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test portal_test worlds_test seamless_test server_test net_test net_bot sound_test)
         target_link_libraries(${t} PRIVATE voxelrpg_core)
         if(MSVC)
             target_compile_options(${t} PRIVATE /utf-8)

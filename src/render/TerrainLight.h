@@ -15,6 +15,7 @@
 #include "Sky.h"
 #include "Wind.h"
 #include "../game/Settings.h"
+#include "BiomeColors.h"
 
 // ══════════════════════════════════════════════════════════
 // TerrainLight — sun and shade from the shape of the land
@@ -39,6 +40,12 @@
 //                    thread) when the light has turned RETURN_DEG.
 //                    Long shadows into the valleys at dawn and dusk.
 //   cloud shadows    drifting patches (shader only, with the wind).
+//   grass colours    each cell's biome (the generator's TerrainColumn eco,
+//                    read with the heights), its grass palette from
+//                    data/registry/biomes.toml (render/BiomeColors.h),
+//                    softened across the borders: 4 layers (base A, tip
+//                    A, base B, tip B) for shaders/paint.glsl, unit 16
+//                    (Settings > Grass colours: One palette, the default's).
 //
 // Coarse by design: mountains and ridges shade valleys; a house
 // doesn't cast one (player builds and edits aren't in the map).
@@ -70,6 +77,7 @@ public:
         if (worker.joinable()) worker.join();
         if (texH) glDeleteTextures(1, &texH);
         if (texS) glDeleteTextures(1, &texS);
+        if (texB) glDeleteTextures(1, &texB);
     }
     Map(const Map&) = delete;
     Map& operator=(const Map&) = delete;
@@ -85,6 +93,22 @@ public:
             sShown = h;
         }
         if (!heightsDone) return;
+        // the grass colours: when the thread has coloured them, or again when the setting
+        // or biomes.toml changed
+        if (bDone) {
+            bDone = false;
+            if (!texB) glGenTextures(1, &texB);
+            glBindTexture(GL_TEXTURE_2D_ARRAY, texB);
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, nx, nz, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, bNew.data());
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+            bNew.clear(); bNew.shrink_to_fit();
+        }
+        const int want = gSettings.grassBiomes * 1000000 + biomecolors::table().version();
+        if (!bAsked && want != bFor) { bFor = want; bAsked = true; wake.notify_all(); }
         if (sDone) {
             sDone = false;
             glBindTexture(GL_TEXTURE_2D, texS);
@@ -103,6 +127,7 @@ public:
     bool ready() const { return texH != 0; }
     GLuint heightTexture() const { return texH; }
     GLuint shadowTexture() const { return texS; }
+    GLuint grassTexture() const { return texB; }      // (0 until coloured)
     int cellSize() const { return cell; }
     glm::vec2 worldSize() const { return glm::vec2((float)(nx * cell), (float)(nz * cell)); }
 
@@ -122,7 +147,11 @@ private:
     std::vector<float> h;          // ground (or water) height per cell
     std::vector<float> sNew;       // the thread's latest shadows (waiting to upload)
     std::vector<float> sShown;     // the ones on the GPU
-    GLuint texH = 0, texS = 0;
+    GLuint texH = 0, texS = 0, texB = 0;
+    std::vector<uint8_t> eco;      // each cell's biome (TerrainColumn eco)
+    std::vector<uint8_t> bNew;     // the thread's grass colours (waiting to upload)
+    bool bDone = false, bAsked = false;
+    int bFor = -1;                 // what they were coloured for (the setting, the table's version)
     bool heightsDone = false, sDone = false, asked = false, stopping = false, haveShadows = false;
     glm::vec3 forDir{ 0.0f, -1.0f, 0.0f };   // (an impossible light: the first update asks)
     std::mutex m;
@@ -155,26 +184,40 @@ private:
     void run() {
         // the heights (cell centres)
         std::vector<float> hh((size_t)nx * nz);
+        std::vector<uint8_t> ee((size_t)nx * nz, decor::ECO_NONE);
         for (int j = 0; j < nz; j++) {
             for (int i = 0; i < nx; i++) {
                 TerrainColumn c = gen.column(i * cell + cell / 2, j * cell + cell / 2);
                 hh[(size_t)j * nx + i] = (float)std::max(c.ground, c.waterLevel);
+                ee[(size_t)j * nx + i] = c.eco;
             }
             if (j % 64 == 0) { std::lock_guard<std::mutex> l(m); if (stopping) return; }
         }
         {
             std::lock_guard<std::mutex> l(m);
             h = std::move(hh);
+            eco = std::move(ee);
             heightsDone = true;
         }
         for (;;) {
             glm::vec3 dir;
+            bool doShadows = false, doGrass = false, perBiome = true;
             {
                 std::unique_lock<std::mutex> l(m);
-                wake.wait(l, [&] { return stopping || asked; });
+                wake.wait(l, [&] { return stopping || asked || bAsked; });
                 if (stopping) return;
                 dir = forDir;
+                doShadows = asked; doGrass = bAsked;
+                perBiome = bFor / 1000000 == 1;
             }
+            if (doGrass) {
+                std::vector<uint8_t> b = biomecolors::layers(biomecolors::table(), eco, nx, nz, perBiome);
+                std::lock_guard<std::mutex> l(m);
+                bNew = std::move(b);
+                bDone = true;
+                bAsked = false;
+            }
+            if (!doShadows) continue;
             std::vector<float> s = shadows(dir);
             std::lock_guard<std::mutex> l(m);
             sNew = std::move(s);
@@ -236,6 +279,14 @@ inline void bindUniforms(GLuint prog, const Map* map, int sunShading, int terrai
     glUniform1i(uniformLoc(prog, "uTerrainShadows"), on ? terrainShadows : 0);
     glUniform1i(uniformLoc(prog, "uCloudShadows"), cloudShadows);
     glUniform3f(uniformLoc(prog, "uClouds"), wind.x, wind.y, time);
+    // the grass's colours (shaders/paint.glsl): the map's, else the default palette's everywhere
+    const bool grass = on && map->grassTexture();
+    if (grass) { glActiveTexture(GL_TEXTURE16); glBindTexture(GL_TEXTURE_2D_ARRAY, map->grassTexture()); glActiveTexture(GL_TEXTURE0); }
+    glUniform1i(uniformLoc(prog, "uBiomeGrass"), 16);
+    glUniform4f(uniformLoc(prog, "uBiomeMap"), 1.0f / size.x, 1.0f / size.y, on ? (float)map->cellSize() : 8.0f, grass ? 1.0f : 0.0f);
+    const biomecolors::Palette& d = biomecolors::table().defaults();
+    const float pal[12] = { d.baseA.x, d.baseA.y, d.baseA.z, d.tipA.x, d.tipA.y, d.tipA.z, d.baseB.x, d.baseB.y, d.baseB.z, d.tipB.x, d.tipB.y, d.tipB.z };
+    glUniform3fv(uniformLoc(prog, "uGrassPal"), 4, pal);
 }
 
 // The same for the frame (gFrameLight.terrain, the settings)
