@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-07 12:20:16, network version 12)
+Starting VoxelRPG... (2026-12-07 16:03:02, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 171 block types from data/registry/blocks.toml
@@ -10,7 +10,7 @@ Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 40 from data/models/held
 Factions: 7 from data/registry/factions.toml
-Sound: Headphones (Realtek(R) Audio) at 48000 Hz
+Sound: Speakers (Realtek(R) Audio) at 48000 Hz
 Loot tables: 13
 NPC types: 13, looks: 7
 Dungeons: 3 from data/registry/portals.toml
@@ -53,54 +53,42 @@ Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 You'll come back by this portal.
 The gate opens onto the Vertical Slice. Walk through. (240:00)
 VoxelPhysics initialized
-opened fsh4/instances/vertical_slice-000007-11
+opened fsh4/instances/vertical_slice-000007-13
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
-through to fsh4/instances/vertical_slice-000007-11
+through to fsh4/instances/vertical_slice-000007-13
 Vertical Slice: the bonfire 0 at 2904 200 13482
-Vertical Slice: the fish_market 0 at 2096 200 14288
-Vertical Slice: the stone_pillar 2 at 4464 200 10448
-Saved 4 chunks
-Save committed: saves/fsh4/instances/vertical_slice-000007-11
+Thrown off!
+Thrown off!
+Thrown off!
+Your ATV is wrecked. Cast Spectral ATV for a new one.
+Thrown off!
+Thrown off!
+Saved 2 chunks
+Save committed: saves/fsh4/instances/vertical_slice-000007-13
 Saved 2 chunks
 Save committed: saves/fsh4
 world saved
-Vertical Slice: the bonfire 3 at 6160 199 7920
+Vertical Slice: the bonfire 4 at 8720 198 14224
+Vertical Slice: the bonfire 5 at 13872 196 12944
 Thrown off!
-Saved 1 chunks
-Save committed: saves/fsh4/instances/vertical_slice-000007-11
+Saved 2 chunks
+Save committed: saves/fsh4/instances/vertical_slice-000007-13
 Save committed: saves/fsh4
 world saved
-Loading world: isle 42
+Creating world: island77777 seed=42
 Island world, 96 x 96 chunks
 Canyon mesa: 174 cells around 5312 8128, village placed
 River banks: 363 dips became ponds, 154 built up
-Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 624 ms (guided rivers, from the saved bake)
+Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 3570 ms (guided rivers)
 VoxelPhysics initialized
-6 NPCs loaded
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
-welcome back
-Game mode: Spectator
+Game mode: Survival
 World streaming on 7 worker thread(s)
-Game mode: Test Play
-Game mode: Survival
-VoxelPhysics initialized
-village built at 2624 200 5312: Plains hamlet: 8 buildings, 6 villagers, 2 guards (8 lots, 4 roads)
-a village: Plains hamlet: 8 buildings, 6 villagers, 2 guards
-Saved 5 chunks
-Save committed: saves/isle 42
-world saved
 Game mode: Spectator
-time 21:07 (day 20 min)
-Saved 3 chunks
-Save committed: saves/isle 42
-world saved
-Game mode: Test Play
-Game mode: Survival
-Save committed: saves/isle 42
-world saved
-Save committed: saves/isle 42
+Saved 1 chunks
+Save committed: saves/island77777
 world saved

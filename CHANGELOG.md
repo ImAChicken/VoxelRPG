@@ -5,6 +5,12 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Grass under the far trees (2026-12-07, Claude; Eddie: the far grass is "not rendering under the trees ... only in
+  the furthest lod chunks"). The far terrain still drew a forest as a stand-in canopy: its ground raised 12 voxels
+  and coloured toward its leaves, from before the far trees had crowns and pictures of their own. The distant grass
+  sat under that. Now, where the far trees are drawn (Far forest: Crowns or Pictures, regions to step 32), the ground
+  under them is the ground, shaded 12% at full cover; past them (step 64) and with Far forest off, the raised
+  canopy as before (FarTerrain::buildRegion).
 - Grass in the maple forest (2026-12-07, Claude; Eddie: "in the maple forest, I am not seeing any grass being
   drawn"). The forest floor is mostly grass (78% of it round the slice's middle) and had blades, but under leaves the
   blades and cards were drawn at half light on top of the shadow, darker than the ground they stand on, so they melted

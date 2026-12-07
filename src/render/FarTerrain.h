@@ -46,7 +46,9 @@
 //             meets a coarse one never show the sky.
 //   colour    the top block's average atlas colour, tinted
 //             toward leaves where there is forest (and raised
-//             by the canopy), shaded by slope so steep ground
+//             by the canopy) past the regions with trees of
+//             their own (under those, the ground, a little
+//             shaded), shaded by slope so steep ground
 //             reads like the voxels' darker side faces. Each
 //             biome's plants and trees (data/registry/
 //             decorations.toml) colour it too: the grass takes
@@ -584,11 +586,19 @@ private:
                 const Look* L = c.eco < decor::BIOMES ? &looks[c.eco] : nullptr;
                 if (L && L->plantMix > 0.0f && (L->on.empty() || std::find(L->on.begin(), L->on.end(), c.top) != L->on.end())) rgb = glm::mix(rgb, L->plant, L->plantMix);
                 float cover = gen.forestCover(wx, wz);
-                if (cover > 0.0f) {
-                    // canopy: darker leaf colour, raised
+                if (cover > 0.0f && gSettings.farForest >= 1 && step <= 32) {
+                    // the trees stand here as crowns or pictures of their own (trees()): the ground
+                    // under them is the ground, as in the voxel chunks (its grass, and the distant
+                    // grass on it), only a little shaded. Eddie, 2026-12-07: far grass "not
+                    // rendering under the trees ... only in the furthest lod chunks": it was under
+                    // the canopy's raised leaf colour
+                    rgb *= 1.0f - 0.12f * std::min(1.0f, cover);
+                } else if (cover > 0.0f) {
+                    // canopy: darker leaf colour, raised (no trees of their own here: Far forest off,
+                    // or past the regions that get them)
                     glm::vec3 lc = (L && L->hasLeaf) ? L->leaf : glm::vec3(leaf);
                     rgb = glm::mix(rgb, lc * 0.85f, std::min(1.0f, cover * 1.1f));
-                    y  += cover * (gSettings.farForest >= 1 ? 12.0f : 40.0f);   // (with crowns of their own: the canopy's colour lower, under them)
+                    y  += cover * (gSettings.farForest >= 1 ? 12.0f : 40.0f);   // (with crowns of their own further in: the canopy's colour lower)
                     forest[(size_t)j * G + i] = (uint8_t)std::lround(std::min(1.0f, cover) * 120.0f);
                 }
             }
@@ -674,8 +684,8 @@ private:
     // ── The forest's trees far off (Settings > Far forest: Trees) ──
     // Every tree the generator would plant (TerrainGenerator::farTree: the
     // same cells, the same trees) as a crown: a six-sided double cone in its
-    // leaves' colour, lit from above, standing a little over the canopy's
-    // raised colour. Near and middle regions get every tree; the far ones
+    // leaves' colour, lit from above, standing on the ground (shaded a little
+    // under them: buildRegion). Near and middle regions get every tree; the far ones
     // (step 32) every other, a little bigger; past that the canopy's colour
     // alone. Alpha 120 marks a crown (far.vert / far.frag: swaying, not
     // painted as ground). Sinks with the ground under voxel chunks (the near
