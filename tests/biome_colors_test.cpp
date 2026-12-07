@@ -37,8 +37,12 @@ int main() {
         auto key = [](const char* n) { for (int k = 0; k < decor::BIOMES; k++) if (decor::biomeKey(k) == n) return k; return -1; };
         const glm::vec3 blueBase = glm::vec3(0x4F, 0x8F, 0x86) / 255.0f;
         bool wet = true;
-        for (const char* n : { "swamp", "marsh", "riparian", "plains" }) wet = wet && key(n) >= 0 && glm::length(tb.of(key(n)).baseB - blueBase) < 0.01f;
-        check(wet, "the blue-green drifts are a biome's B pair now (swamp, marsh, riparian, the plains)");
+        for (const char* n : { "swamp", "marsh", "riparian" }) wet = wet && key(n) >= 0 && glm::length(tb.of(key(n)).baseB - blueBase) < 0.01f;
+        // the plains drift to a softer sage: bluer than their A, not the wet land's teal
+        const int pl = key("plains");
+        const glm::vec3 pa = pl >= 0 ? tb.of(pl).baseA : glm::vec3(0.0f), pb = pl >= 0 ? tb.of(pl).baseB : glm::vec3(0.0f);
+        const bool sage = pl >= 0 && pb.b - pb.g > pa.b - pa.g && pb.b < pb.g && glm::length(pb - blueBase) > 0.04f;
+        check(wet && sage, "the blue-green drifts are a biome's B pair now (swamp, marsh, riparian; the plains a softer sage)");
         check(key("maple_forest") >= 0 && glm::length(tb.of(key("maple_forest")).baseA - d.baseA) > 0.05f, "a listed biome has its own colours (the maple forest)");
         check(glm::length(tb.of(decor::ECO_NONE).baseA - d.baseA) < 1e-5f, "no biome (a world without them): the default's");
     }

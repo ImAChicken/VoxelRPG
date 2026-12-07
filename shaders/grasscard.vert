@@ -14,7 +14,7 @@ uniform mat4  uView, uProjection;
 uniform vec3  uCamPos;
 uniform float uTime;
 uniform vec3  uWind;              // way x, z, strength (render/Wind.h)
-uniform sampler2D uCardMap;       // per cell: top, flags (1 grass, 2 under leaves, 4 x plant), the cell's x, z
+uniform sampler2D uCardMap;       // per cell: top, flags (1 grass, 2 under leaves, 4 x plant, 128 sparse), the cell's x, z
 uniform int   uCardN;             // the map's width (cells)
 uniform ivec2 uCardCentre;        // the camera's cell
 uniform int   uCardStep;          // voxels a cell
@@ -64,7 +64,8 @@ void main() {
     ivec2 cc = uCardCentre + ivec2(cell % side, cell / side) - uCardCells;
     vec4 c = cellAt(cc);
     if (mod(c.y, 2.0) < 0.5) { nothing(); return; }            // (no grass here)
-    int plant = int(floor(mod(c.y, 256.0) / 4.0 + 0.01));
+    int plant = int(floor(mod(c.y, 128.0) / 4.0 + 0.01));
+    bool sparse = mod(c.y, 256.0) >= 128.0;                   // (leaf litter: a few poking through)
     if (plant == 1 || plant == 2) { nothing(); return; }        // (placed grass: its own sprite or blades)
     float st = float(uCardStep);
     vec2 ck = vec2(cc) + vec2(float(k) * 1.618, float(k) * 2.414);
@@ -73,7 +74,7 @@ void main() {
     // thinning in past the blades and out at the far edge: a card kept if its own number is under the fade
     float fade = smoothstep(uCardInner.x, uCardInner.y, d) * (1.0 - smoothstep(uCardOuter.x, uCardOuter.y, d));
     float r1 = hash12(ck + 3.7), r2 = hash12(ck + 11.9), r3 = hash12(ck + 5.3);
-    if (r1 * 0.9 + 0.05 >= fade) { nothing(); return; }
+    if (r1 * 0.9 + 0.05 >= fade * (sparse ? 0.35 : 1.0)) { nothing(); return; }
     // the ground: the cells round it blended (a neighbour a step away not counted)
     vec2 q = p / st - 0.5;
     ivec2 b = ivec2(floor(q));
@@ -114,14 +115,14 @@ void main() {
     vNormal = normalize(vec3(nx * 0.8, 1.0, nz * 0.8));
     vUV = vec2(uv.x, 1.0 - uv.y);                               // (the picture's top row at the card's top)
     vLayer = floor(hash12(ck + 19.7) * float(uCardLayers));
-    vShade = mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.5 : 1.0;
+    vShade = mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.85 : 1.0;   // (under leaves: the shadow already darkens it; much more and the blades vanish into the ground)
     vDist = length(pos - uCamPos);
     vTone = vnoise(p * 0.09 + 31.0) * 0.7 + vnoise(p * 0.6) * 0.3;
-    vec3 wroot = vec3(p.x, ground, p.y);
     if (uGroundPaint == 1) {
-        float tone = step(hash12(ck + 23.1), paintCool(p) * 0.7 + 0.15);
-        vRoot = paintGrass(wroot) * mix(0.86, 0.94, tone);       // (near the ground's own: a card's foot must not draw a line)
-        vTip = paintTip(wroot, tone);
+        Grass g = grassAt(p);                                     // (paint.glsl: the colours gathered once)
+        float tone = step(hash12(ck + 23.1), g.drift * 0.7 + 0.15);
+        vRoot = grassGround(g) * mix(0.86, 0.94, tone);           // (near the ground's own: a card's foot must not draw a line)
+        vTip = grassTip(g, tone);
     } else {
         vRoot = uGrassTint * 0.8;
         vTip = uGrassTint * vec3(1.25, 1.2, 0.85);

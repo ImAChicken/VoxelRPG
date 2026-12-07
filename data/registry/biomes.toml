@@ -27,7 +27,8 @@ grass_b = ["#4E8C4A", "#9CC27A"]   # the cool drift
 [[biome]]
 name = "plains"
 grass_a = ["#5E9A34", "#C8D86A"]
-grass_b = ["#4F8F86", "#A6CFC0"]   # the blue-green drifts (Eddie's reference: two tones of grass and blue-green areas)
+grass_b = ["#578F6C", "#ABCB9F"]   # a sage blue-green drift (Eddie's reference: two tones of grass and blue-green areas;
+                                   # the wet land's teal "#4F8F86" read near cyan over a third of the plains: Eddie, 2026-12-07)
 
 [[biome]]
 name = "grassland"

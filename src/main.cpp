@@ -1644,6 +1644,14 @@ int main() {
             // lights out beyond the voxel chunks, against the far terrain's depth
             glm::mat4 farProj = glm::perspective(glm::radians(Camera::FOV_DEG), aspect,
                                                  FarTerrain::NEAR_PLANE, FarTerrain::FAR_PLANE);
+            // the distant grass past the voxel chunks, in the far view's depth (its trees and hills in
+            // front of it; the half over the chunks is drawn with the world)
+            if (gSettings.grassDistant == 1 && gSettings.grassStyle > 0 && blockTable) {
+                static const uint16_t farGrassId = gRegistry.getIDByName("grass");
+                const BlockRenderInfo& gi = blockTable->get(farGrassId);
+                const glm::u8vec3 gcol = glr->tileAverage(gi.tileX[FACE_TOP], gi.tileY[FACE_TOP]);   // (the textured look's tint)
+                glr->drawGrassDistant(gSettings.grassStyle, glm::vec3(gcol) / 255.0f, 2, &farProj, farView->nearMaskTexture(), farView->worldChunks());
+            }
             distantLights.draw(memory, farProj * glr->getViewMatrix(), camera.position,
                                (MESH_DISTANCE - 0.5f) * VOXEL_DIM, gFrameLight.sky.night);
             glClear(GL_DEPTH_BUFFER_BIT);
@@ -2837,6 +2845,8 @@ int main() {
             static const ChunkManager* grassWorld = nullptr;
             if (grassWorld != here->world.get()) { gGrass.reset(); gGrassMid.reset(); gGrassFar.reset(); grassWorld = here->world.get(); }
             static const uint16_t grassId = gRegistry.getIDByName("grass");
+            static const uint16_t mossId = [] { const uint16_t i = gRegistry.getIDByName("moss"); return i ? i : (uint16_t)0xFFFF; }();
+            static const uint16_t litterId = [] { const uint16_t i = gRegistry.getIDByName("leaf_litter"); return i ? i : (uint16_t)0xFFFF; }();
             // plant blocks that are grass themselves (tall grass, tufts): no blades
             // under them; flowers and the rest: blades round them as anywhere
             // what each plant block is to the grass field (render/GrassField.h kindAt):
@@ -2864,7 +2874,10 @@ int main() {
                     return 0;
                 }
                 if (!b.opaque && !b.tube) return 0;        // (a round trunk: still in the way)
-                return id == grassId ? 1 : 2;
+                // moss is painted as grass (shaders/paint.glsl): blades over it as over grass; leaf
+                // litter a sparse few poking through (Eddie: "in the maple forest, I am not seeing
+                // any grass being drawn": the forest's ground patches, decorations.toml [[ground]])
+                return id == grassId || id == mossId ? 1 : id == litterId ? 7 : 2;
             };
             // round the eye the frame is drawn from, but read the columns from the body's height:
             // a third-person camera high over the player looking down is past the scan's reach
@@ -2880,6 +2893,11 @@ int main() {
             if (gSettings.grassCards == 1) {
                 gGrassFar.update(grassAt, kindAt);
                 glr->drawGrassCards(gGrassFar, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
+            }
+            // and past them, out over the land: low cards from the world's height map (Settings > Grass distant)
+            if (gSettings.grassDistant == 1) {
+                if (farView) glr->drawGrassDistant(gSettings.grassStyle, glm::vec3(gc) / 255.0f, 1, nullptr, farView->nearMaskTexture(), farView->worldChunks());
+                else glr->drawGrassDistant(gSettings.grassStyle, glm::vec3(gc) / 255.0f);
             }
         }
         gpuTimers.mark("grass");
@@ -3337,6 +3355,8 @@ int main() {
             int g = 0; ls >> g; gSettings.farTrees = std::clamp(g, 0, 1);
         } else if (w == "cardreach") {             // cardreach 0|1|2: Settings > Card reach
             int g = 3; ls >> g; gSettings.cardReach = std::clamp(g, 0, 3);
+        } else if (w == "grassdistant") {         // grassdistant 0|1: Settings > Grass distant, for comparing shots
+            int g = 1; ls >> g; gSettings.grassDistant = std::clamp(g, 0, 1);
         } else if (w == "grasscards") {           // grasscards 0|1: Settings > Grass far (off, cards), for comparing shots
             int g = 1; ls >> g; gSettings.grassCards = std::clamp(g, 0, 1);
         } else if (w == "grounddetail") {         // grounddetail 0|1: Settings > Ground detail (plain, patterns), for comparing shots

@@ -5,6 +5,46 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Grass in the maple forest (2026-12-07, Claude; Eddie: "in the maple forest, I am not seeing any grass being
+  drawn"). The forest floor is mostly grass (78% of it round the slice's middle) and had blades, but under leaves the
+  blades and cards were drawn at half light on top of the shadow, darker than the ground they stand on, so they melted
+  into it: now 0.85 under leaves (shaders/grass.vert, grasscard.vert vShade). Moss (painted as grass) grows blades as
+  grass does, and leaf litter a sparse few poking through (a third of the blades, a third of the cards): kindAt 7,
+  GrassField flags + 128 (render/GrassField.h; the plant number now read as flags mod 128 / 4).
+  - The far trees' pictures checked against the real trees (each picture drawn over its tree, from three
+    directions): they face the same way. Not changed; see HANDOFF.
+- Distant grass behind far trees (2026-12-07, Claude; Eddie: "Distance grass in ontop of distance trees. Distance trees
+  should be ontop of distant grass and cull grass behind them"). The distant grass was drawn with the world, after the
+  far view's depth was cleared, so it covered the far trees' pictures and the far hills. Now in two halves by the far
+  view's chunk mask (`FarTerrain::nearMaskTexture`, `worldChunks`): the cards past the voxel chunks are drawn inside
+  the far view's pass with its projection and depth (main.cpp, before `glClear(GL_DEPTH_BUFFER_BIT)`), the cards over
+  the voxel chunks with the world as before (`drawGrassDistant(style, tint, pass, projection, mask, chunks)`,
+  shaders/grassfar.vert `uPass`; mask on texture unit 18). Without a far view, all in one pass as before.
+- Distant grass, softer plains, cheaper grass colours (2026-12-07, Claude; Eddie: "we need to render grass in the far
+  chunks like with the trees with some low res cards in the distance. Since we have noise dictating placement and
+  color, it should be very easy and cheap", and on the review: do the plains' blue-green and the grass shader's cost first).
+  - **Distant grass** (Settings > Graphics > **Grass distant: Off / Cards**, default Cards, off in CPU (low); settings
+    `grass_distant`; script `grassdistant 0|1`): low cards (the grass cards' Kenney pictures, coloured by the biome
+    grass) over every cell of the land whose top is grass, from where the grass cards thin out to 8 times their reach
+    (1536 voxels on Short, 12 chunks; 2816 on Full). Nothing on the CPU: OpenGLRenderer `drawGrassDistant` draws rings
+    round the camera on a grid fixed in the world, each ring's spacing double the last, a band of distance each
+    (shaders/grassfar.vert). Each grid keeps a share of its cards so the number on screen falls smoothly as
+    1 / distance² (no step at a ring's edge); a card is as wide as that spacing, as tall as the grass, a little taller
+    far off. Where and how high: the world's height map (render/TerrainLight.h) now carries, beside the ground, whether
+    each cell's top is grass (its second channel; biomecolors::grassyTop: grass / meadow / lawn blocks, not paths,
+    not under water). About 115k instances on Short in a handful of draws; colours worked out only on the two corners a
+    card's triangles take them from.
+  - **The plains' B pair a softer sage** (biomes.toml `#578F6C`, `#ABCB9F`): the wet land's teal had spread over a
+    third of the plains since the drifts became a biome pair, near cyan beside the yellow-green. The wet biomes keep it.
+  - **The grass's colour gathered once** (paint.glsl `grassAt` → `grassGround`, `grassTip`): the biome map's four
+    layers read with one border warp, the drift and the swells worked out once. A blade vertex was about 37 noise
+    values and 10 map reads (each helper on its own, and the blades asked for the ground twice); now 8 and 4. The same
+    for the grass cards, the painted plant sprites, the far colour (paintGrassFar) and the distant grass; the near
+    ground mixes the far colour in only where it shows.
+  - docs/lod.md: the distant grass, and the leaf cards' reach as it is now (All by default).
+  - Tests: valley_test (the distant grass's map on the Vertical Slice: grass on the plains, none on roads or water),
+    biome_colors_test (the plains drift to a sage, bluer than their A, not the wet land's teal).
+
 - Dirt path roads (2026-12-07, Claude; Eddie: "create a dirt path block for our roads ... We need to create a new higher
   res texture for the ground. The paths currently look very flat" / "starting with scattered wear is fine. Brown dirt
   texture is fine as well").

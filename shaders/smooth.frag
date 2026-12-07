@@ -115,7 +115,10 @@ vec3 paintedMaterial(int s, vec3 wp, vec3 n, inout vec3 bump, float weight) {
     float flatness = smoothstep(0.45, 0.8, n.y);
     int look = groundLookOf(t.xy);
     vec3 top = look > 0 ? groundPattern(look, wp, bump, weight * flatness) : paintColor(paintOf(t.xy), wp, tileAverage(t.xy));
-    if (uGrassFar.x >= 0.0 && paintOf(t.xy) == 1) top = mix(top, paintGrassFar(wp), smoothstep(uGrassFar.x, uGrassFar.y, length(wp.xz - uCamPos.xz)));
+    if (uGrassFar.x >= 0.0 && paintOf(t.xy) == 1) {
+        float far = smoothstep(uGrassFar.x, uGrassFar.y, length(wp.xz - uCamPos.xz));
+        if (far > 0.0) top = mix(top, paintGrassFar(wp), far);           // (only where it shows: it's a second gather)
+    }
     vec3 under = paintColor(paintOf(t.zw), wp, tileAverage(t.zw));
     vec3 c = mix(under, top, flatness);
     if (n.y < 0.35) c = mix(c, paintColor(4, wp, c), smoothstep(0.35, 0.1, n.y) * 0.6);

@@ -83,11 +83,13 @@ void main() {
     // a placed plant in the column (render/GrassField.h): grass drawn as more,
     // taller blades; a flower as three petal blobs over the blades; thinning out
     // across the last fifth of the reach as its sprite comes back (the mid map: a plant on any of its cell's columns)
-    int plant = int(floor(mod(c.y, 256.0) / 4.0 + 0.01));
+    int plant = int(floor(mod(c.y, 128.0) / 4.0 + 0.01));
+    bool sparse = mod(c.y, 256.0) >= 128.0;                   // (leaf litter: a few poking through)
     float plantH = floor(c.y / 256.0 + 0.01);                 // the placed plant's height (voxels: its sprite's stack)
     float pf = uPlantReach > 0.0 ? 1.0 - smoothstep(uPlantReach * 0.8, uPlantReach, d) : 0.0;
     if ((plant == 1 || plant == 2) && pf <= 0.0) { nothing(); return; }   // (its sprite draws it: no blades under placed grass)
     bool flower = plant >= 3 && pf > 0.0 && k < (uGrassStep == 1 ? 3 : 2);
+    if (sparse) keep *= 0.3;
     if (plant == 1 || plant == 2 || flower) keep = float(uGrassPer);       // (every blade a placed tuft has)
     vec2 wk = vec2(w) * st + vec2(float(k) * 1.618, float(k) * 2.414);
     if (float(k) >= floor(keep) + step(hash12(vec2(w) + 91.7), fract(keep))) { nothing(); return; }
@@ -146,7 +148,7 @@ void main() {
         vec3 fc = PAINT_FLOWER[min(plant - 3, 7)];
         vRoot = fc; vTip = fc;
         vWorld = pos; vNormal = normalize(vec3(0.0, 1.0, 0.0) + toCam * 0.4); vT = 1.0;
-        vShade = mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.5 : 1.0;
+        vShade = mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.85 : 1.0;   // (under leaves: the shadow already darkens it; much more and the blades vanish into the ground)
         vDist = length(pos - uCamPos); vTone = 0.5; vPush = 0.0;
         gl_Position = uProjection * uView * vec4(pos, 1.0);
         return;
@@ -174,23 +176,26 @@ void main() {
     float nx = vnoise(p * 0.15) - 0.5, nz = vnoise(p * 0.15 + 17.0) - 0.5;
     vNormal = normalize(vec3(nx * 0.8 + bend.x * 0.6, 1.0, nz * 0.8 + bend.y * 0.6));
     vT = t;
-    vShade = mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.5 : 1.0;
+    vShade = mod(floor(c.y / 2.0), 2.0) > 0.5 ? 0.85 : 1.0;   // (under leaves: the shadow already darkens it; much more and the blades vanish into the ground)
     vDist = length(pos - uCamPos);
     vTone = vnoise(p * 0.09 + 31.0) * 0.7 + vnoise(p * 0.6) * 0.3;
     // its colours: the ground's at the root; at the tip one of two tones, the
     // cool one more likely in the cool drifts (paint.glsl), pale teal in the blue areas
-    vec3 wroot = vec3(p.x, ground, p.y);
+    // (the grass's colours gathered once: paint.glsl grassAt)
+    vec3 groundCol;
     if (uGroundPaint == 1) {
-        float tone = step(hash12(wk + 23.1), paintCool(p) * 0.7 + 0.15);
-        vRoot = paintGrass(wroot) * mix(0.62, 0.72, tone);
-        vTip = paintTip(wroot, tone);
+        Grass g = grassAt(p);
+        float tone = step(hash12(wk + 23.1), g.drift * 0.7 + 0.15);
+        groundCol = grassGround(g);
+        vRoot = groundCol * mix(0.62, 0.72, tone);
+        vTip = grassTip(g, tone);
     } else {
         vRoot = uGrassTint * 0.55;
         vTip = uGrassTint * vec3(1.25, 1.2, 0.85);
+        groundCol = uGrassTint * 0.8;
     }
     // further off, less root-to-tip contrast: the wide far blades would show mostly their pale tips
     float farOff = smoothstep(uGrassD0, uGrassReach * 0.7, d) * 0.6;
-    vec3 groundCol = uGroundPaint == 1 ? paintGrass(wroot) : uGrassTint * 0.8;
     vTip = mix(vTip, groundCol * 1.06, farOff);
     vRoot = mix(vRoot, groundCol * 0.82, farOff);
     vPush = push;

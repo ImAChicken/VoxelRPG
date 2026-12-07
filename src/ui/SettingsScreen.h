@@ -72,6 +72,7 @@ public:
         addChoice("Ground look", &gSettings.groundPaint, { "Textured", "Painted" });
         addChoice("Grass", &gSettings.grassStyle, { "Off", "Short", "Full" });
         addChoice("Grass far", &gSettings.grassCards, { "Off", "Cards" });
+        addChoice("Grass distant", &gSettings.grassDistant, { "Off", "Cards" });
         addChoice("Plants up close", &gSettings.plantPaint, { "Sprites", "Painted" });
         addChoice("Real-time shadows", &gSettings.shadowStyle, { "Off", "Low", "High" });
         addChoice("Water look", &gSettings.waterLook, { "Plain", "Toon", "Toon (blots)" });

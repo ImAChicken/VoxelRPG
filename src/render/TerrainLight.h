@@ -46,6 +46,9 @@
 //                    softened across the borders: 4 layers (base A, tip
 //                    A, base B, tip B) for shaders/paint.glsl, unit 16
 //                    (Settings > Grass colours: One palette, the default's).
+//   where grass is   each cell's top block grass or not (biomecolors::grassyTop), in the
+//                    height texture's second channel: the distant grass
+//                    cards stand on it (shaders/grassfar.vert)
 //
 // Coarse by design: mountains and ridges shade valleys; a house
 // doesn't cast one (player builds and edits aren't in the map).
@@ -87,7 +90,7 @@ public:
     void update(glm::vec3 lightDir) {
         std::lock_guard<std::mutex> l(m);
         if (heightsDone && !texH) {
-            texH = upload(h);
+            texH = upload(h, &grassy);
             // ground lit straight from above until the first shadows come
             texS = upload(h);
             sShown = h;
@@ -125,6 +128,7 @@ public:
     }
 
     bool ready() const { return texH != 0; }
+
     GLuint heightTexture() const { return texH; }
     GLuint shadowTexture() const { return texS; }
     GLuint grassTexture() const { return texB; }      // (0 until coloured)
@@ -149,6 +153,7 @@ private:
     std::vector<float> sShown;     // the ones on the GPU
     GLuint texH = 0, texS = 0, texB = 0;
     std::vector<uint8_t> eco;      // each cell's biome (TerrainColumn eco)
+    std::vector<float> grassy;     // each cell's top is grass (1) or not (0): the height texture's second channel
     std::vector<uint8_t> bNew;     // the thread's grass colours (waiting to upload)
     bool bDone = false, bAsked = false;
     int bFor = -1;                 // what they were coloured for (the setting, the table's version)
@@ -158,11 +163,17 @@ private:
     std::condition_variable wake;
     std::thread worker;
 
-    GLuint upload(const std::vector<float>& v) const {
+    // (with a second channel: the heights and whether each cell is grass, RG)
+    GLuint upload(const std::vector<float>& v, const std::vector<float>* second = nullptr) const {
         GLuint t = 0;
         glGenTextures(1, &t);
         glBindTexture(GL_TEXTURE_2D, t);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, nx, nz, 0, GL_RED, GL_FLOAT, v.data());
+        if (second && second->size() == v.size()) {
+            std::vector<float> rg(v.size() * 2);
+            for (size_t i = 0; i < v.size(); i++) { rg[2 * i] = v[i]; rg[2 * i + 1] = (*second)[i]; }
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, nx, nz, 0, GL_RG, GL_FLOAT, rg.data());
+        } else
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, nx, nz, 0, GL_RED, GL_FLOAT, v.data());
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -185,11 +196,13 @@ private:
         // the heights (cell centres)
         std::vector<float> hh((size_t)nx * nz);
         std::vector<uint8_t> ee((size_t)nx * nz, decor::ECO_NONE);
+        std::vector<float> gg((size_t)nx * nz, 0.0f);
         for (int j = 0; j < nz; j++) {
             for (int i = 0; i < nx; i++) {
                 TerrainColumn c = gen.column(i * cell + cell / 2, j * cell + cell / 2);
                 hh[(size_t)j * nx + i] = (float)std::max(c.ground, c.waterLevel);
                 ee[(size_t)j * nx + i] = c.eco;
+                gg[(size_t)j * nx + i] = biomecolors::grassyTop(c.top, c.ground, c.waterLevel) ? 1.0f : 0.0f;
             }
             if (j % 64 == 0) { std::lock_guard<std::mutex> l(m); if (stopping) return; }
         }
@@ -197,6 +210,7 @@ private:
             std::lock_guard<std::mutex> l(m);
             h = std::move(hh);
             eco = std::move(ee);
+            grassy = std::move(gg);
             heightsDone = true;
         }
         for (;;) {

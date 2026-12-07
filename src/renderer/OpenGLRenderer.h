@@ -72,6 +72,9 @@ public:
         if (!grassCardShader.load("shaders/grasscard.vert", "shaders/grasscard.frag"))
             std::cerr << "OpenGLRenderer: grass card shader failed (no grass cards)\n";
         else grassCardLayers = loadCardTexture("data/textures/grass_cards.png", grassCardTex);
+        // the distant grass: the same pictures, placed from the world's height map (shaders/grassfar.vert)
+        if (!grassFarShader.load("shaders/grassfar.vert", "shaders/grasscard.frag"))
+            std::cerr << "OpenGLRenderer: distant grass shader failed (no distant grass)\n";
         if (!crownShader.load("shaders/crown.vert", "shaders/crown.frag"))
             std::cerr << "OpenGLRenderer: crown shader failed (no blobs under the leaf cards)\n";
         else {
@@ -783,6 +786,8 @@ public:
     static float plantReach(int style) { return style == 2 ? 128.0f : 64.0f; }
     static int nearBladeHalf(int style) { return style == 2 ? 72 : 52; }
     static float grassCardReach(int style) { return 2.0f * grassReach(style); }
+    // the distant grass: from where the cards thin out to here (voxels); about 8 times the cards' reach
+    static float grassDistantReach(int style) { return 8.0f * grassCardReach(style); }
 
     // The blades in three rings: the near map (a cell a voxel, every blade) out to
     // 44 voxels (Short 32), then the mid map (a cell every 2) in two rings to the
@@ -846,6 +851,67 @@ public:
     // Grass cards: a ring of Kenney grass clumps past the blades, from the coarse
     // map (gGrassFar). Coming in where the blades thin out; Full out to 140
     // voxels, Short to 96 (Settings > Grass far: Cards)
+    // The distant grass (Settings > Grass distant): low cards over all the land past the grass
+    // cards, out to grassDistantReach, placed from the world's height map (its grass channel:
+    // render/TerrainLight.h). Rings round the camera on a world grid, each ring's spacing
+    // double the last; the shader keeps a share of each grid's cards so the number on screen
+    // falls smoothly with distance. No CPU work: a few instanced draws. (Eddie, 2026-12-07:
+    // "render grass in the far chunks like with the trees with some low res cards")
+    //
+    // In two halves when there's a far view (FarTerrain): pass 1, with the world, the cards over
+    // the voxel chunks; pass 2, inside the far view's own pass (its projection, its depth, before
+    // the depth is cleared for the world), the cards past them, so the far trees' pictures and
+    // the far hills stand in front of the grass behind them. Pass 0: all of it with the world.
+    // Which half a card is in: the far view's mask of the chunks drawn from voxels (uNearMask)
+    void drawGrassDistant(int style, glm::vec3 tint, int pass = 0, const glm::mat4* projection = nullptr,
+                          GLuint nearMask = 0, glm::ivec2 worldChunks = glm::ivec2(0)) {
+        if (style <= 0 || !grassFarShader.id || !grassCardTex || grassCardLayers <= 0) return;
+        if (!gFrameLight.terrain || !gFrameLight.terrain->ready()) return;
+        if (pass != 0 && !nearMask) pass = 0;
+        const float cardReach = grassCardReach(style), r0 = cardReach * 0.7f, reach = grassDistantReach(style);
+        const float step0 = 4.0f;                           // the first ring's grid (the cards' own)
+        const GLuint p = grassFarShader.id;
+        grassFarShader.use();
+        frameUniforms(p);
+        glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_2D_ARRAY, grassCardTex); glActiveTexture(GL_TEXTURE0);
+        glUniform1i(uniformLoc(p, "uCardTex"), 15);
+        glUniform1i(uniformLoc(p, "uCardsPer"), 2);
+        glUniform1i(uniformLoc(p, "uPass"), pass);
+        if (pass != 0) {
+            glActiveTexture(GL_TEXTURE18); glBindTexture(GL_TEXTURE_2D, nearMask); glActiveTexture(GL_TEXTURE0);
+            glUniform1i(uniformLoc(p, "uNearMask"), 18);
+            glUniform2i(uniformLoc(p, "uWorldChunks"), worldChunks.x, worldChunks.y);
+        }
+        if (projection) glUniformMatrix4fv(uniformLoc(p, "uProjection"), 1, GL_FALSE, glm::value_ptr(*projection));
+        glUniform2f(uniformLoc(p, "uFarSpacing"), step0, r0);           // (4 voxels apart at r0, wider in proportion further)
+        glUniform4f(uniformLoc(p, "uFarFade"), r0, cardReach * 0.95f, reach * 0.65f, reach);
+        glUniform1f(uniformLoc(p, "uGrassHeight"), style == 2 ? 2.2f : 1.8f);
+        glUniform1i(uniformLoc(p, "uCardLayers"), grassCardLayers);
+        glUniform3f(uniformLoc(p, "uGrassTint"), tint.x, tint.y, tint.z);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_CULL_FACE);
+        glBindVertexArray(grassVao);
+        float rIn = r0, st = step0;
+        while (rIn < reach) {
+            // a ring's own band of distance (each card drawn by the one ring whose band it's in), and
+            // the square of cells that holds it (from the square inside its inner circle to its outer)
+            const float rOut = std::min(rIn * 2.0f, reach);
+            const int in = std::max(0, (int)std::floor(rIn / 1.4143f / st) - 1), out = (int)std::ceil(rOut / st) + 1;
+            glUniform2f(uniformLoc(p, "uRingD"), rIn, rOut);
+            glUniform1f(uniformLoc(p, "uFarStep"), st);
+            glUniform1i(uniformLoc(p, "uRingIn"), in);
+            glUniform1i(uniformLoc(p, "uRingOut"), out);
+            const int cells = (2 * out) * (2 * out) - (2 * in) * (2 * in);
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, cells * 2);
+            stats.calls++;
+            rIn *= 2.0f; st *= 2.0f;
+        }
+        glBindVertexArray(0);
+        glEnable(GL_CULL_FACE);
+        shader.use();
+    }
+
     void drawGrassCards(GrassField& far, int style, glm::vec3 tint) {
         if (style <= 0 || !grassCardShader.id || !grassCardTex || grassCardLayers <= 0) return;
         sendField(far, grassFarTex);
@@ -1224,6 +1290,7 @@ private:
     Shader      grassShader;                  // grass blades round the camera (render/GrassField.h)
     GLuint      grassVao = 0;                 // (empty: the blades come from their numbers)
     Shader      grassCardShader;              // grass cards past the blades (shaders/grasscard.*)
+    Shader      grassFarShader;               // the distant grass (shaders/grassfar.vert + grasscard.frag)
     GLuint      grassCardTex = 0;             // the clumps, a layer each (data/textures/grass_cards.png)
     int         grassCardLayers = 0;
     GLuint      grassFarTex = 0;              // the cards' coarse map (gGrassFar), texture unit 13

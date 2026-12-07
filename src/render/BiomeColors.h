@@ -136,4 +136,20 @@ inline std::vector<uint8_t> layers(const Table& tb, const std::vector<uint8_t>& 
     return out;
 }
 
+
+// A column's top is grass, for the distant grass cards (render/TerrainLight.h's grass
+// channel, shaders/grassfar.vert): a block named grass, meadow or lawn (not a path or a
+// tall plant), with no water over it. Roads, sand, rock, snow, water: no
+inline bool grassyTop(uint16_t top, int ground, int waterLevel) {
+    if (waterLevel > ground) return false;
+    static std::vector<int8_t> known(65536, -1);           // per block id: -1 not looked at yet
+    int8_t& k = known[top];
+    if (k < 0) {
+        const std::string& n = gRegistry.get(top).name;
+        k = (n.find("grass") != std::string::npos || n.find("meadow") != std::string::npos || n.find("lawn") != std::string::npos) &&
+            n.find("path") == std::string::npos && n.find("tall") == std::string::npos ? 1 : 0;
+    }
+    return k == 1;
+}
+
 } // namespace biomecolors

@@ -66,7 +66,8 @@ struct GrassField {
     // Read the columns that changed: those now in the square round 'cam'
     // that weren't, and a few rows to catch edits. kindAt(x, y, z): 0 air or
     // see-through, 1 grass ground, 2 other solid ground, 3 water, 4 a short
-    // grass plant block (tufts), 5 leaves, 6 a tall grass plant, 8 + c a
+    // grass plant block (tufts), 5 leaves, 6 a tall grass plant, 7 ground with
+    // a little grass through it (leaf litter: flags + 128, sparse), 8 + c a
     // flower of colour c (0-7: shaders/grass.vert FLOWER). Plants are kept
     // in the column (flags / 4: 0 none, 1 short grass, 2 tall grass, 3 + c a
     // flower): Settings > Plants up close draws them with the blades (and
@@ -115,12 +116,12 @@ struct GrassField {
             if (k == 0) { above = k; stack = 0; continue; }
             if (k == 4 || k == 6 || k >= 8) { stack = above == k ? stack + 1 : 1; above = k; continue; }
             if (k == 3) return;                         // (water: no blades)
-            // the ground: blades only on grass with open air (or a plant) over it
-            if (k == 1 && (above == 0 || above == 4 || above == 6 || above >= 8)) {
+            // the ground: blades only on grass (or leaf litter, sparse) with open air (or a plant) over it
+            if ((k == 1 || k == 7) && (above == 0 || above == 4 || above == 6 || above >= 8)) {
                 const int plant = above == 4 ? 1 : above == 6 ? 2 : above >= 8 ? 3 + std::min(above - 8, 7) : 0;
                 c.top = (float)(y + 1);
                 // 1 blades, 2 under leaves, 4 x the plant, 256 x its height (voxels: a sprite is as tall as its stack)
-                c.flags = 1.0f + (shade ? 2.0f : 0.0f) + 4.0f * (float)plant + 256.0f * (float)(plant ? std::min(stack, 15) : 0);
+                c.flags = 1.0f + (shade ? 2.0f : 0.0f) + 4.0f * (float)plant + (k == 7 ? 128.0f : 0.0f) + 256.0f * (float)(plant ? std::min(stack, 15) : 0);
             } else {
                 c.top = (float)(y + 1);                 // (its height still: the blades next to it blend to it)
                 c.flags = 0.0f;
@@ -134,7 +135,7 @@ struct GrassField {
     // close out past the near map from it (Settings > Plants up close)
     template <class KindFn>
     void plantsAround(Col& c, int x0, int z0, const KindFn& kindAt) const {
-        if (std::fmod(c.flags, 2.0f) < 0.5f || c.flags >= 4.0f) return;      // (no grass, or a plant already)
+        if (std::fmod(c.flags, 2.0f) < 0.5f || std::fmod(c.flags, 128.0f) >= 4.0f) return;   // (no grass, or a plant already)
         const int y = (int)c.top;
         for (int dz = 0; dz < step; dz++)
         for (int dx = 0; dx < step; dx++) {

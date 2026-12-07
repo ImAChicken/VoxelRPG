@@ -36,6 +36,16 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-07): distant grass** done (CHANGELOG "Distant grass, softer plains, cheaper grass colours"): not yet
+  timed on a GPU (F3: the grass timer). Knobs: OpenGLRenderer `grassDistantReach` (8 x the card reach), `drawGrassDistant`
+  (first grid 4 voxels, 2 cards a cell). Still open from the review: Card reach All as the default (time it on the
+  laptop) and the 6 MB of baked tree pictures in git (LFS or bake on first run). Since: the distant grass hides
+  behind the far trees (drawn in the far view's pass), and grass in the maple forest (CHANGELOG). Eddie saw far tree
+  pictures "not rotated correctly as when they pop in": each picture drawn over its real tree (impostor.vert lifted
+  2 x its reach, the near mask off) faced the same way from three directions, so not found yet: needs a screenshot pair
+  of a tree just before and after it turns to voxels. Suspects: the 6 x 6 views (18 degrees apart round the horizon,
+  three blended), and a crown reaching into a voxel chunk before its trunk's chunk does (half a voxel crown beside
+  the picture).
 - **Claude (2026-12-07): dirt path roads** done (CHANGELOG "Dirt path roads"): blocks.toml dirt_path, ground patterns
   (data/textures/ground.png, tools/gen_ground_textures.py, smooth.frag `groundPattern`, unit 17). The atlas is full: the
   path's tile is 14, 15, one of the few no block or sprite spans (the tool refuses a taken one). Open: wheel ruts along

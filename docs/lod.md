@@ -8,7 +8,7 @@ Units: distances are in voxels unless noted. A voxel is 4 inches, so 3 voxels
 is about a foot. A chunk is 128 voxels (about 43 ft). "Short" and "Full" are
 Settings > Grass. Short is the default and what every graphics preset uses.
 
-Checked against the code on 2026-12-04 (origin 0e7ff66).
+Checked against the code on 2026-12-07 (origin efd9a70, plus the distant grass).
 
 ## The ground and the world
 
@@ -22,16 +22,19 @@ Checked against the code on 2026-12-04 (origin 0e7ff66).
 | Fog | density 2.6 / render distance in voxels (at least 3e-5) | | | main.cpp `fogDensity` |
 | Occluded sections | sections hidden behind others not drawn (Settings > Occlusion) | | | OpenGLRenderer |
 | Textures | mipmaps far off (Settings > Textures: smooth far) | | | `textures` |
+| Ground patterns (a dirt path's pebbles and wear) | the pattern (16 px a voxel) cut into 4 tones, lit by its own slopes; mipmapped, no other distance change | the worn patches are world noise at every distance | | smooth.frag `groundPattern`, data/textures/ground.png (Settings > Ground detail) |
 
 ## Trees
 
 | What | Near | Then | Then | Set in |
 |---|---|---|---|---|
-| Leaf cards (Settings > Leaves: cards) | all cards to 48 | thinning to a third at the card reach (Settings > Card density) | card reach 150 / 220 / 300 (Settings > Card reach; default 300); fade over its last 20% | OpenGLRenderer `cardRange`, `cardShare`; leaves.frag |
+| Leaf cards (Settings > Leaves: cards) | all cards to 48 | thinning to a third at 300 (Settings > Card density); past 300 a third falling as 300 / distance (about a quarter at 600), never under 15%, only a crown's outer lit cards, each a little fuller | Settings > Card reach: 150 / 220 / 300 / All (default All: 1.5 x the chunk distance, i.e. every voxel chunk; the far terrain's pictures take over past them); the sun's maps keep cards to 300 | OpenGLRenderer `cardRange`, `cardShare`, `shadowCardRange`; leaves.frag |
 | Leaf cubes under the cards | skipped where the cards are (Settings > Near leaf cubes) | | | `near_leaf_cubes` |
-| Trees past the cards, inside the chunks | the crowns' blobs (Settings > Far trees: Blobs, default) or their leaf blocks | coarse blobs (Settings > Crown detail) | | `far_tree_look`, `crown_detail` |
+| Trees' crowns under and past the cards, inside the chunks | the crowns' blobs (Settings > Far trees: Blobs, default) or their leaf blocks; with Card reach: All the cards cover every chunk, so the blobs show only between them | coarse blobs (Settings > Crown detail) | | `far_tree_look`, `crown_detail` |
 | Trees in the far terrain | every tree as one picture card (its baked views, trunk under leaves; Far forest: Pictures) or a six-sided double cone (Crowns) where the step is 4-16 (to 5500) | every other one, 1.35x bigger, at step 32 (to 11000) | none at step 64: the canopy's colour | FarTerrain `trees`, render/TreeImpostors.h (Settings > Far forest) |
 | Trees in the shadows | the crowns' blobs (Settings > Shadow trees) | | | `shadow_trees` |
+| Trunks and bark | round tubes from each tree's rods (Settings > Trunks: Round), 6-16 sides by thickness, the same at any distance in the voxel chunks; bark cut into 2 or 4 flat tones, crisp at any distance | past the voxel chunks: the trees' pictures (trunk under leaves) | | render/TubeMesher.h, world/TreeSkeleton.h; smooth.frag `paintedBark` |
+| Far tree pictures | baked from a 6 x 6 dome of views, the three nearest blended; trunk 32 px, leaves 64 px a view | | | render/TreeImpostors.h, render/ImpostorBake.h (tests/tree_impostors.cpp re-bakes) |
 
 ## Grass and plants (Short / Full)
 
@@ -41,6 +44,7 @@ Checked against the code on 2026-12-04 (origin 0e7ff66).
 | Blade rings (draw calls) | near map, a cell a voxel: 0-d0, d0-2/3 half, to 52 / 72 | mid map, a cell every 2 voxels: two rings to the reach | | `nearBladeHalf`; render/GrassField.h (`gGrass` 160 wide, `gGrassMid` 192) |
 | Placed grass and flowers drawn by the grass shader | to 64 / 128 (half a chunk / a chunk); sprites hidden there, fading back over the last 20% | past it the sprites, in the grass shader's look (Settings > Plants up close: Painted) | | `plantReach`; chunk.frag `paintedPlant` |
 | Grass cards (Kenney clumps) | fading in over 70-95% of the blade reach | full | to 192 / 352 (2x the blade reach), thinning out over the last 30% | `grassCardReach`; grasscard.vert; `gGrassFar` (a cell every 4 voxels, 192 wide) |
+| Distant grass (Settings > Grass distant) | fading in over 70-95% of the card reach, as the cards fade out | low cards (the grass cards' pictures) over every cell whose top is grass, as many on screen near or far: 2 per 4 x 4 voxels at the start, spacing growing with distance; rings on a world grid, each double the last | to 8x the card reach: 1536 / 2816 voxels (12 / 22 chunks), thinning out over the last 35%; a little taller far off | `drawGrassDistant`, `grassDistantReach`; shaders/grassfar.vert; render/TerrainLight.h (height map: r the ground, g grass). Past the voxel chunks drawn in the far view's pass (its depth: far trees and hills hide it), over them with the world |
 | Ground colour past the grass | the ground's paint | blends to the grass's far colour from 70% of the card reach to its end (Settings > Grass far off) | the far terrain uses the same colour | OpenGLRenderer `uGrassFar`; smooth.frag; paint.glsl `paintGrassFar` |
 | Grass maps refresh | near: 2 rows a frame; mid / far: 1 row; new cells 12000 / 6000 a frame, nearest rows first | | | GrassField `refreshRows`, `budget` |
 
@@ -66,9 +70,13 @@ distance, and ragdolls query the ground every substep. A candidate for work.
 
 ## Gaps and things to line up
 
-- Water and characters have no LOD (above).
+- Water and characters have no LOD (above). Neither do trunks, bark or the ground
+  patterns inside the voxel chunks (they're cheap per pixel; the chunks' own
+  reach is their limit).
 - The far shadow map (200) and the grass card reach (192 on Short) are close: fine.
-- Leaf cards (300 by default) reach past the grass cards (192 on Short), so a
-  forest edge stays detailed after the meadow in front of it has gone to cards.
+- Leaf cards (All by default) reach past the grass cards (192 on Short); the
+  distant grass carries the meadows on to 1536 (Short), so a forest edge and the
+  meadow in front of it now keep detail about as far.
+- Card reach All is the default: worth timing on a laptop (Settings > Card reach 300 is the old default).
 - data/settings.toml has chunk distance 12, double the default of 6. Grass,
   cards and plant reach don't depend on it, but the seam haze does.

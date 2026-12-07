@@ -120,9 +120,10 @@ vec4 paintedPlant(int pc, vec2 spriteUV, vec3 info, vec3 w) {
     float layer = floor(info.z * float(max(uGrassCardLayers, 1)));
     vec4 tex = texture(uGrassCards, vec3(uvn.x, uvn.y * 0.95 + 0.05, layer));   // (a little of the card's top left off: the clump fills the sprite)
     float t = 1.0 - uvn.y;                                          // 0 the root .. 1 the top
-    vec3 ground = uGroundPaint == 1 ? paintGrass(w) : vec3(0.36, 0.55, 0.2);
     float tone = step(0.5, fract(info.z * 7.13));
-    vec3 root = ground * mix(0.68, 0.78, tone), tip = uGroundPaint == 1 ? paintTip(w, tone) : ground * vec3(1.25, 1.2, 0.85);
+    vec3 ground = vec3(0.36, 0.55, 0.2), tip = ground * vec3(1.25, 1.2, 0.85);
+    if (uGroundPaint == 1) { Grass g = grassAt(w.xz); ground = grassGround(g); tip = grassTip(g, tone); }   // (gathered once)
+    vec3 root = ground * mix(0.68, 0.78, tone);
     vec3 col = mix(root, tip, smoothstep(0.02, 0.95, t)) * mix(0.84, 1.03, tex.r);   // (lighter than the cards: a sprite is lit darker at its base)
     float a = tex.a;
     if (pc >= 8) {

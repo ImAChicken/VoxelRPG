@@ -11,6 +11,7 @@
 #include "world/Realm.h"
 #include "world/ValleyPlan.h"
 #include "world/StructureManager.h"
+#include "render/BiomeColors.h"
 #include "world/WorldSaveManager.h"
 #include <filesystem>
 #include <chrono>
@@ -961,6 +962,22 @@ int main() {
                     int wx, wz, type; inTrees += g.treeInCell(cx, cz, wx, wz, type);
                 }
             check(inTrees == 0, "  no trees in the park (" + std::to_string(inTrees) + ")");
+            // the distant grass stands where the land's top is grass (render/TerrainLight.h's grass channel)
+            int roadGrass = 0, wetGrass = 0, dryGrass = 0, plainCells = 0, mapleGrass = 0, mapleCells = 0;
+            for (int k = 0; k < slice::G * slice::G; k += 7) {
+                const glm::vec2 w = slice::Chart::world(k) + 16.0f;
+                const TerrainColumn c = g.column((int)w.x, (int)w.y);
+                const bool gr = biomecolors::grassyTop(c.top, c.ground, c.waterLevel);
+                float ry = 0.0f;
+                if (g.roadAt(w.x, w.y, ry) < slice::ROAD_HALF - 2.0f) roadGrass += gr ? 1 : 0;
+                else if (c.waterLevel > c.ground) wetGrass += gr ? 1 : 0;
+                else if (C.kindAt(k) == slice::PLAINS) { plainCells++; dryGrass += gr ? 1 : 0; }
+                else if (C.kindAt(k) == slice::MAPLE) { mapleCells++; mapleGrass += gr ? 1 : 0; }
+            }
+            check(mapleGrass * 10 > mapleCells * 7, "  and in the maple forest (" + std::to_string(mapleGrass) + "/" + std::to_string(mapleCells) + ")");
+            check(roadGrass == 0 && wetGrass == 0 && dryGrass * 10 > plainCells * 7,
+                  "  the distant grass's map: grass on the plains (" + std::to_string(dryGrass) + "/" + std::to_string(plainCells) +
+                  "), none on roads or water (" + std::to_string(roadGrass) + ", " + std::to_string(wetGrass) + ")");
         }
         {   // the far view's trees (TerrainGenerator::farTree; render/FarTerrain.h): the maple forest's, with maple leaves
             int trees = 0, leafy = 0, maple = 0; double hs = 0, rs = 0;

@@ -304,6 +304,11 @@ public:
         glActiveTexture(GL_TEXTURE0);
     }
 
+    // where the voxel chunks are drawn (one texel a chunk, R8UI: 1 near), and the world's size in
+    // chunks: the distant grass splits itself by them (OpenGLRenderer::drawGrassDistant)
+    GLuint nearMaskTexture() const { return maskTex; }
+    glm::ivec2 worldChunks() const { return glm::ivec2(chunksX, chunksZ); }
+
     // the frame's light, fog and paint, for the far terrain's program and the far trees' cards
     static void frameUniforms(GLuint p) {
         {

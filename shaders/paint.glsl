@@ -48,20 +48,31 @@ vec3 biomeGrass(vec2 xz, int k) {
     return texture(uBiomeGrass, vec3(uv, float(k))).rgb;
 }
 
-// the grass's own colour at a point (the ground under the blades and their roots):
-// its biome's base, drifting from A to B; lighter toward the tip on the sunny swells
-vec3 paintGrass(vec3 w) {
-    float m = paintMass(w.xz);
-    float d = paintCool(w.xz);
-    vec3 base = mix(biomeGrass(w.xz, 0), biomeGrass(w.xz, 2), d);
-    vec3 tip = mix(biomeGrass(w.xz, 1), biomeGrass(w.xz, 3), d);
-    return mix(base, tip, 0.34 * m);
+// Everything the grass's colour needs at a point, gathered once: the biome's two
+// pairs (one border warp, four reads), the A-to-B drift and the light-and-shade
+// mass. A shader wanting the ground and a tip both takes this once (it was each
+// helper on its own: about 37 noise values and 10 map reads a blade vertex)
+struct Grass { vec3 baseA, tipA, baseB, tipB; float drift, mass; };
+Grass grassAt(vec2 xz) {
+    Grass g;
+    if (uBiomeMap.w < 0.5) { g.baseA = uGrassPal[0]; g.tipA = uGrassPal[1]; g.baseB = uGrassPal[2]; g.tipB = uGrassPal[3]; }
+    else {
+        vec2 warp = vec2(pnNoise(xz * 0.013), pnNoise(xz * 0.013 + 17.3)) - 0.5;
+        vec2 uv = (xz + warp * uBiomeMap.z * 3.0) * uBiomeMap.xy;
+        g.baseA = texture(uBiomeGrass, vec3(uv, 0.0)).rgb; g.tipA = texture(uBiomeGrass, vec3(uv, 1.0)).rgb;
+        g.baseB = texture(uBiomeGrass, vec3(uv, 2.0)).rgb; g.tipB = texture(uBiomeGrass, vec3(uv, 3.0)).rgb;
+    }
+    g.drift = paintCool(xz);
+    g.mass = paintMass(xz);
+    return g;
 }
-// a blade's tip colour there (tone: 0 warm .. 1 cool: a blade of A or of B, more of B in its drifts)
-vec3 paintTip(vec3 w, float tone) {
-    float d = clamp(paintCool(w.xz) + (tone - 0.5) * 0.5, 0.0, 1.0);
-    return mix(biomeGrass(w.xz, 1), biomeGrass(w.xz, 3), d);
-}
+// the grass's own colour (the ground under the blades and their roots): its biome's
+// base, drifting from A to B; lighter toward the tip on the sunny swells
+vec3 grassGround(Grass g) { return mix(mix(g.baseA, g.baseB, g.drift), mix(g.tipA, g.tipB, g.drift), 0.34 * g.mass); }
+// a blade's tip colour (tone: 0 warm .. 1 cool: a blade of A or of B, more of B in its drifts)
+vec3 grassTip(Grass g, float tone) { return mix(g.tipA, g.tipB, clamp(g.drift + (tone - 0.5) * 0.5, 0.0, 1.0)); }
+vec3 paintGrass(vec3 w) { return grassGround(grassAt(w.xz)); }
+vec3 paintTip(vec3 w, float tone) { return grassTip(grassAt(w.xz), tone); }
 
 // The grass seen from far off: its ground with the blades over it, as they come
 // to at a distance (their roots a little darker than the ground, their tips light
@@ -70,8 +81,9 @@ vec3 paintTip(vec3 w, float tone) {
 // take it, so the grass doesn't change colour where the far view begins
 // (Eddie, 2026-12-04: "the low lod might also need the painted grass surface")
 vec3 paintGrassFar(vec3 w) {
-    vec3 ground = paintGrass(w);
-    vec3 root = ground * 0.73, tip = paintTip(w, 0.5);
+    Grass g = grassAt(w.xz);
+    vec3 ground = grassGround(g);
+    vec3 root = ground * 0.73, tip = grassTip(g, 0.5);
     vec3 blades = mix(root, tip, 0.58);
     return mix(ground, blades, 0.64);
 }
