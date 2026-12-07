@@ -911,12 +911,15 @@ int main() {
         double quick = 0, plain = 0, lightQuick = 0, lightPlain = 0;
         // (and with round trunks: the real trees' tubes, none twisted)
         auto roundTable = BlockRenderTable::build(gRegistry, packs, true, true, false, true, 1, true);
-        int barkTris = 0, twistedTris = 0; double roundMs = 0;
+        int barkTris = 0, twistedTris = 0, inwardTris = 0, tubeLogs = 0, cubeLogs = 0; double roundMs = 0;
+        if (decor::current()->defs.empty()) decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");   // (the trees' recipes)
         auto lights = light::LightTable::build(gRegistry);
         struct Where { WorldType t; glm::ivec2 c; };
         for (const Where& w : { Where{ WorldType::Valley, { 40, 60 } }, Where{ WorldType::Valley, { 50, 50 } }, Where{ WorldType::Slice, { 22, 105 } },
                                 Where{ WorldType::Slice, { 60, 90 } } }) {
             auto gen = makeGenerator(w.t, 7, worldSizeFor(w.t, 0));
+            auto places = std::make_shared<trees::Places>();
+            gen->treesNear(w.c.x * VOXEL_DIM - 2, w.c.y * VOXEL_DIM - 2, w.c.x * VOXEL_DIM + VOXEL_DIM + 1, w.c.y * VOXEL_DIM + VOXEL_DIM + 1, *places);
             std::array<std::array<std::array<std::shared_ptr<const RleData>, SECTIONS>, 3>, 3> snap;
             for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
                 ChunkPtr ch = gen->generateChunk(w.c.x + dx, w.c.y + dz);
@@ -967,19 +970,24 @@ int main() {
                 if (in.center && ChunkMesher::buried(in)) buried++;
                 sections++;
                 {
-                    MeshInput rin = in; rin.table = roundTable;
+                    MeshInput rin = in; rin.table = roundTable; rin.trees = places;
                     ChunkMeshData c;
                     t0 = std::chrono::steady_clock::now();
                     ChunkMesher::build(rin, c);
                     roundMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                    const auto tc = ChunkMesher::trunkChoice(rin);
+                    tubeLogs += tc.first; cubeLogs += tc.second;
                     for (size_t i = 0; i + 2 < c.smooth.idx.size(); i += 3) {
                         const SmoothVertex* v[3] = { &c.smooth.verts[c.smooth.idx[i]], &c.smooth.verts[c.smooth.idx[i + 1]], &c.smooth.verts[c.smooth.idx[i + 2]] };
                         bool bark = false;
-                        for (int k = 0; k < 8; k++) bark = bark || (v[0]->w[k] == 255 && c.smooth.slotBlock[k] && roundTable->get(c.smooth.slotBlock[k]).tube);
+                        bark = v[0]->pad2[1] > 0;      // (a round trunk's vertex carries its bark tile)
                         if (!bark) continue;
                         barkTris++;
                         auto nrm = [](const SmoothVertex* q) { return glm::normalize(glm::vec3(q->nx, q->ny, q->nz)); };
                         for (int e = 0; e < 3; e++) if (glm::dot(nrm(v[e]), nrm(v[(e + 1) % 3])) < -0.1f) { twistedTris++; break; }
+                        const glm::vec3 pa = smooth::position(*v[0]), pb = smooth::position(*v[1]), pc = smooth::position(*v[2]);
+                        const glm::vec3 fn = glm::cross(pb - pa, pc - pa);
+                        if (glm::length(fn) > 1e-6f && glm::dot(fn, nrm(v[0]) + nrm(v[1]) + nrm(v[2])) < 0.0f) inwardTris++;
                     }
                 }
                 if (!(same(a.vertices, b.vertices) && same(a.smooth.verts, b.smooth.verts) && same(a.smooth.idx, b.smooth.idx) &&
@@ -993,111 +1001,129 @@ int main() {
         check(lightDiffer == 0, "the light baked only as high as anything is built is the same (" + std::to_string(columns) + " columns, " +
               std::to_string(lightDiffer) + " differ)");
         check(lightQuick < lightPlain, "  and quicker: " + f1((float)lightQuick) + " ms against " + f1((float)lightPlain) + " ms");
-        check(barkTris > 1000 && twistedTris == 0, "the real trees' round trunks: " + std::to_string(barkTris) + " bark triangles, " +
-              std::to_string(twistedTris) + " in a twisted piece (" + f1((float)(roundMs / sections)) + " ms a section with them, " +
+        check(barkTris > 1000 && twistedTris == 0 && inwardTris == 0, "the real trees' round trunks: " + std::to_string(barkTris) + " bark triangles, " +
+              std::to_string(twistedTris) + " in a twisted piece, " + std::to_string(inwardTris) + " facing in (" + f1((float)(roundMs / sections)) + " ms a section with them, " +
               f1((float)(quick / sections)) + " without)");
+        check(tubeLogs > 1000 && cubeLogs * 50 < tubeLogs, "  a tube for " + std::to_string(tubeLogs) + " of their logs, " + std::to_string(cubeLogs) + " left as cubes");
     }
 
-    // Round trunks (Settings > Trunks: Round, render/TubeMesher.h): a tree's
-    // logs drawn as tubes in the smooth mesh, no cube faces; a tree across a
-    // section border drawn once; nothing far from a log; off, the old cubes
+    // Round trunks (Settings > Trunks: Round, world/TreeSkeleton.h, render/TubeMesher.h): a
+    // tree the generator grew is drawn from its recipe's rods, as tubes; its log voxels hidden;
+    // a chopped rod's voxels as cubes; logs no tree grew (a wall) as cubes; a tree over a
+    // section border drawn once; every triangle facing out
     std::printf("round trunks\n");
     {
-        const uint16_t LOG = gRegistry.getIDByName("log_y"), LOGX = gRegistry.getIDByName("log_x"), LEAF = gRegistry.getIDByName("maple_leaves");
+        if (decor::current()->defs.empty()) decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
+        const decor::Def* maple = nullptr;
+        for (const decor::Def& d : decor::current()->defs) if (d.name == "sugar_maple") maple = &d;
+        check(maple && !maple->variants.empty() && !maple->variants[0].limbs.empty(), "the sugar maple's recipe gives its rods");
+        auto sk = trees::build(maple->variants[0]);
+        const uint16_t LOG = maple->blocks[0];
         auto roundT = BlockRenderTable::build(gRegistry, packs, true, true, false, false, 1, true);
-        auto cubesT = BlockRenderTable::build(gRegistry, packs, true, true);
-        check(roundT->anyTube && roundT->get(LOG).tube && !roundT->get(LOG).opaque && !cubesT->anyTube && cubesT->get(LOG).opaque,
-              "logs are tubes with the setting, cubes without");
-        // a tree at (tx, tz): a 2 x 2 trunk 40..55 stepping one over at 48, a branch out along x at 51,
-        // leaves on top; and a log wall with no leaves (something built) at x 20..30, z 20
-        auto tree = [&](int tx, int tz) {
+        // a world: ground under y 40, the maple at (tx, 40, tz), a log wall at x 20..30, z 20
+        auto world = [&](int tx, int tz, glm::ivec3 chop) {
+            auto vox = std::make_shared<std::unordered_map<int64_t, uint16_t>>();
+            auto key = [](int x, int y, int z) { return ((int64_t)(y + 512) << 40) | ((int64_t)(x + 512) << 20) | (int64_t)(z + 512); };
+            for (const decor::Vox& v : maple->variants[0].v) (*vox)[key(tx + v.dx, 40 + v.dy, tz + v.dz)] = v.id;
             return [=](int x, int y, int z) -> uint16_t {
+                if (glm::ivec3(x, y, z) == chop) return BLOCK_AIR;
                 if (y < 40) return y < 37 ? STONE : y < 39 ? DIRT : GRASS;
                 if (y <= 45 && z == 20 && x >= 20 && x <= 30) return LOG;
-                if (y >= 56 && y <= 58 && std::abs(x - tx - 2) <= 2 && std::abs(z - tz) <= 2) return LEAF;
-                const int ox = y >= 48 ? 1 : 0;
-                if (y <= 55 && x >= tx + ox && x <= tx + ox + 1 && z >= tz && z <= tz + 1) return LOG;
-                if (y == 51 && z == tz && x >= tx + ox + 2 && x <= tx + ox + 7) return LOGX;
-                if (y == 52 && z == tz && x == tx + ox + 8) return LOGX;
-                return BLOCK_AIR;
+                auto it = vox->find(key(x, y, z));
+                return it == vox->end() ? BLOCK_AIR : it->second;
             };
         };
-        auto logFaces = [&](const ChunkMeshData& m, const BlockRenderTable&) {
-            // (cube vertices up among the logs, over the ground; the tiles are all alike here)
+        auto placesAt = [&](int tx, int tz) { auto p = std::make_shared<trees::Places>(); p->push_back({ sk, glm::ivec3(tx, 40, tz) }); return std::shared_ptr<const trees::Places>(p); };
+        auto meshT = [&](int sx, const std::function<uint16_t(int, int, int)>& f, std::shared_ptr<const trees::Places> tp, std::pair<int, int>* choice = nullptr) {
+            MeshInput in;
+            auto around = std::make_shared<smooth::Around>();
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                (*around)[(size_t)((dy + 1) * 9 + (dx + 1) * 3 + (dz + 1))] = dy < 0 ? nullptr : section(sx + dx, dy, dz, f);
+            in.center = (*around)[13]; in.west = (*around)[9 + 0 + 1]; in.east = (*around)[9 + 6 + 1];
+            in.south = (*around)[9 + 3 + 0]; in.north = (*around)[9 + 3 + 2]; in.above = (*around)[18 + 4];
+            in.bottomOfWorld = true; in.table = roundT; in.around = around; in.origin = glm::ivec3(sx * VOXEL_DIM, 0, 0); in.trees = tp;
+            ChunkMeshData out;
+            ChunkMesher::build(in, out);
+            if (choice) *choice = ChunkMesher::trunkChoice(in);
+            return out;
+        };
+        auto barkTris = [](const ChunkMeshData& m) {
             int n = 0;
-            for (const ChunkVertex& v : m.vertices) n += (v.y > 40 && v.y < 56 && v.x >= 60 && v.x <= 70 && v.z >= 60 && v.z <= 62) ? 1 : 0;
+            for (size_t i = 0; i + 2 < m.smooth.idx.size(); i += 3) n += m.smooth.verts[m.smooth.idx[i]].pad2[1] > 0 ? 1 : 0;
             return n;
         };
-        auto barkTris = [&](const ChunkMeshData& m) {
-            int n = 0;
-            for (size_t i = 0; i + 2 < m.smooth.idx.size(); i += 3) {
-                const SmoothVertex& v = m.smooth.verts[m.smooth.idx[i]];
-                for (int k = 0; k < 8; k++) if (v.w[k] == 255 && (m.smooth.slotBlock[k] == LOG || m.smooth.slotBlock[k] == LOGX)) { n++; break; }
-            }
-            return n;
-        };
-        auto mid = tree(60, 60);
-        ChunkMeshData r = meshAt(0, 0, 0, mid, roundT), c = meshAt(0, 0, 0, mid, cubesT);
-        const int tris = barkTris(r);
-        check(tris > 100 && barkTris(c) == 0, "the tree's bark is in the smooth mesh (" + std::to_string(tris) + " triangles), none with cubes");
-        check(logFaces(r, *roundT) == 0 && logFaces(c, *cubesT) > 0, "  and no log cube faces drawn (" + std::to_string(logFaces(c, *cubesT) / 6) + " with cubes)");
-        int wall = 0;
-        for (const ChunkVertex& v : r.vertices) wall += (v.y > 40 && v.y <= 46 && v.x >= 20 && v.x <= 31 && v.z >= 20 && v.z <= 21) ? 1 : 0;
-        check(wall > 0, "  a log wall with no leaves (something built) stays cubes");
-        // every bark vertex near a log voxel
-        float worst = 0.0f;
-        for (size_t i = 0; i < r.smooth.idx.size(); i++) {
-            const SmoothVertex& v = r.smooth.verts[r.smooth.idx[i]];
-            bool bark = false;
-            for (int k = 0; k < 8; k++) bark = bark || (v.w[k] == 255 && (r.smooth.slotBlock[k] == LOG || r.smooth.slotBlock[k] == LOGX));
-            if (!bark) continue;
-            const glm::vec3 p = smooth::position(v);
-            float best = 1e9f;
-            for (int y = 38; y <= 57; y++) for (int x = 15; x <= 75; x++) for (int z = 15; z <= 65; z++) {
-                const uint16_t id = mid(x, y, z);
-                if (id == LOG || id == LOGX) best = std::min(best, glm::length(p - (glm::vec3(x, y, z) + 0.5f)));
-            }
-            worst = std::max(worst, best);
-        }
-        check(worst < 1.9f, "  every bark vertex near a log (furthest " + f1(worst) + " voxels from one)");
-        // no piece twisted: a triangle's corners face round about the same way
-        // (a twisted piece joins one side of a trunk to the other: crossed shading)
-        auto twisted = [&](const ChunkMeshData& m) {
+        auto inward = [](const ChunkMeshData& m) {
             int bad = 0;
             for (size_t i = 0; i + 2 < m.smooth.idx.size(); i += 3) {
                 const SmoothVertex* v[3] = { &m.smooth.verts[m.smooth.idx[i]], &m.smooth.verts[m.smooth.idx[i + 1]], &m.smooth.verts[m.smooth.idx[i + 2]] };
-                bool bark = false;
-                for (int k = 0; k < 8; k++) bark = bark || (v[0]->w[k] == 255 && (m.smooth.slotBlock[k] == LOG || m.smooth.slotBlock[k] == LOGX));
-                if (!bark) continue;
-                auto nrm = [](const SmoothVertex* q) { return glm::normalize(glm::vec3(q->nx, q->ny, q->nz)); };
-                for (int a = 0; a < 3; a++) if (glm::dot(nrm(v[a]), nrm(v[(a + 1) % 3])) < -0.1f) { bad++; break; }   // (facing apart: a tip's cone meets its ring at right angles)
+                if (!v[0]->pad2[1]) continue;
+                const glm::vec3 a = smooth::position(*v[0]), b = smooth::position(*v[1]), c = smooth::position(*v[2]);
+                const glm::vec3 fn = glm::cross(b - a, c - a);
+                glm::vec3 vn(0.0f);
+                for (auto* q : v) vn += glm::vec3(q->nx, q->ny, q->nz);
+                if (glm::length(fn) > 1e-6f && glm::dot(fn, vn) < 0.0f) bad++;
             }
             return bad;
         };
-        // a leaning trunk too: one over every three voxels up, both ways (its lean
-        // crosses where a ring's start was picked differently before)
-        auto lean = [&](int x, int y, int z) -> uint16_t {
-            if (y < 40) return y < 37 ? STONE : y < 39 ? DIRT : GRASS;
-            const int o = (y - 40) / 3;
-            if (y <= 70 && x >= 60 + o && x <= 61 + o && z >= 60 + o / 2 && z <= 61 + o / 2) return LOG;
-            if (y >= 71 && y <= 73 && std::abs(x - 70) <= 3 && std::abs(z - 65) <= 3) return LEAF;
-            return BLOCK_AIR;
-        };
-        const ChunkMeshData leanM = meshAt(0, 0, 0, lean, roundT);
-        check(twisted(r) == 0 && twisted(leanM) == 0 && barkTris(leanM) > 100,
-              "  no piece twisted (" + std::to_string(twisted(r)) + " and " + std::to_string(twisted(leanM)) + " crossed triangles; a leaning trunk too)");
-        // the same tree over the border between two sections: drawn once
-        auto border = tree(VOXEL_DIM - 2, 60);    // (the trunk's lower half in section 0, its upper half and the branch in section 1)
-        const int a0 = barkTris(meshAt(0, 0, 0, border, roundT)), a1 = barkTris(meshAt(1, 0, 0, border, roundT));
+        const glm::ivec3 none(-1000);
+        std::pair<int, int> ch, chNone, chChop;
+        const ChunkMeshData r = meshT(0, world(60, 60, none), placesAt(60, 60), &ch);
+        const int tris = barkTris(r);
+        check(tris > 200 && ch.first > 50, "the maple drawn from its rods: " + std::to_string(tris) + " bark triangles, a tube for " +
+              std::to_string(ch.first) + " logs");
+        check(ch.second == 11 * 6, "  only the log wall left as cubes (" + std::to_string(ch.second) + " cube logs, the wall is 66)");
+        const ChunkMeshData nt = meshT(0, world(60, 60, none), nullptr, &chNone);
+        check(barkTris(nt) == 0 && chNone.first == 0 && chNone.second == ch.first + ch.second, "  no trees known: every log a cube");
+        check(inward(r) == 0, "  every bark triangle faces out (" + std::to_string(inward(r)) + " inside out)");
+        {   // the bark's tile on its vertices, not one of the ground's slots
+            const BlockRenderInfo& lb = roundT->get(LOG);
+            int wrong = 0;
+            for (const SmoothVertex& v : r.smooth.verts) {
+                if (!v.pad2[1]) continue;
+                int wsum = 0; for (uint8_t w : v.w) wsum += w;
+                wrong += (wsum != 0 || v.pad2[0] != lb.tileX[FACE_NORTH] || v.pad2[1] != lb.tileY[FACE_NORTH] + 1) ? 1 : 0;
+            }
+            check(wrong == 0, "  the bark's tile is on its vertices, no ground slot taken");
+        }
+        {   // every bark vertex near the tree's wood
+            float worst = 0.0f;
+            std::vector<glm::vec3> wood;
+            for (const decor::Vox& v : maple->variants[0].v) if (v.id == LOG) wood.push_back(glm::vec3(60 + v.dx, 40 + v.dy, 60 + v.dz) + 0.5f);
+            for (const SmoothVertex& v : r.smooth.verts) {
+                if (!v.pad2[1]) continue;
+                const glm::vec3 p = smooth::position(v);
+                float best = 1e9f;
+                for (const glm::vec3& w : wood) best = std::min(best, glm::length(p - w));
+                worst = std::max(worst, best);
+            }
+            check(worst < 1.6f, "  every bark vertex near the wood (furthest " + f1(worst) + " voxels from a log)");
+        }
+        // chop a log out of the trunk: that rod's logs show as cubes, the rest stay round
+        const ChunkMeshData c = meshT(0, world(60, 60, glm::ivec3(60, 44, 60)), placesAt(60, 60), &chChop);
+        check(chChop.second > ch.second && chChop.first > 0 && barkTris(c) > 0 && barkTris(c) < tris,
+              "a chopped rod's logs show as cubes (" + std::to_string(chChop.second - ch.second) + "), the rest stay round (" +
+              std::to_string(barkTris(c)) + " bark triangles of " + std::to_string(tris) + ")");
+        // over a section border: drawn once, in two halves
+        const int bx = VOXEL_DIM - 1;
+        const int a0 = barkTris(meshT(0, world(bx, 60, none), placesAt(bx, 60))), a1 = barkTris(meshT(1, world(bx, 60, none), placesAt(bx, 60)));
         check(a0 > 0 && a1 > 0 && a0 + a1 == tris, "a tree across a section border is drawn once, in two halves (" +
               std::to_string(a0) + " + " + std::to_string(a1) + " triangles, " + std::to_string(tris) + " whole)");
-        // the ground runs on under the trunk (the skin isn't stopped by it)
-        int under = 0;
-        for (const SmoothVertex& v : r.smooth.verts) {
-            const glm::vec3 p = smooth::position(v);
-            if (v.ny > 100 && p.x > 60.0f && p.x < 62.0f && p.z > 60.0f && p.z < 62.0f && p.y > 38.5f && p.y < 41.0f) under++;
+        // every rod the recipes give, for every tree kind: lines without a twist (rings turned along)
+        {
+            int lines = 0, twisted = 0;
+            for (const decor::Def& d : decor::current()->defs) {
+                if (d.layer != decor::Layer::Tree) continue;
+                for (const decor::Shape& shp : d.variants) {
+                    auto s2 = trees::build(shp);
+                    if (!s2) continue;
+                    for (const trees::Line& ln : s2->lines) {
+                        lines++;
+                        for (size_t i = 1; i < ln.rings.size(); i++) if (glm::dot(ln.rings[i].n, ln.rings[i - 1].n) < 0.5f) { twisted++; break; }
+                    }
+                }
+            }
+            check(lines > 50 && twisted == 0, "every tree kind's lines turn smoothly (" + std::to_string(lines) + " lines, " + std::to_string(twisted) + " twist)");
         }
-        check(under > 0, "  the smooth ground runs on under the trunk");
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");

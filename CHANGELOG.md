@@ -5,6 +5,56 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Round trunks from the trees' recipes (2026-12-06, Claude; Eddie: "Doesn't really look good is there a particular method
+  or shader that may give a better result" / "New tube method then"). The tubes are no longer guessed back out of the
+  log voxels (a jittery copy of the tree: knobs, pinches, flat facets); they're built from the rods every recipe draws its
+  wood with.
+  - **The rods** (world/Decorations.h `decor::Limb`, `ShapeBuilder::beginLimb / endLimb`): every `limb()` a recipe draws
+    is kept with the voxels it filled; the willow's and cypress's trunks (a rod a layer), the willow's boughs, cypress
+    knees, mangrove aerial roots and fallen logs are rods too.
+  - **The skeleton** (world/TreeSkeleton.h, built once per tree kind in TerrainGenerator): rods that run end to start
+    join into lines, cut every voxel and eased (the trunk's wander and a branch's kinks become curves), rings every
+    ~1.25 voxels turned without twisting, 6-16 sides a line; a free end gets a cone unless it's inside another rod or
+    the ground.
+  - **In the world** (ChunkMesher::treeTrunks, render/TubeMesher.h): `TerrainGenerator::treesNear` gives the trees
+    (and wooden decorations) grown near a column (WorldStreamer `treesAt`, set in main.cpp beside `flowAt`). A rod with
+    none of its voxels turned to air is whole: its voxels are hidden and its tube drawn; a chopped rod's voxels, and
+    any log no tree grew (something built), are drawn as cubes; where a whole rod meets a chopped one, a flat cap. A
+    piece is drawn by the section its first ring is in, from the skeleton alone, so there are no seams. The old tracer
+    (log groups, leaf and foot tests) is gone.
+  - smooth_test: the sugar maple drawn from its rods with no log left as cubes but a log wall, every log a cube when no
+    trees are known, every bark triangle facing out, a chopped rod's logs as cubes and the rest round, a tree over a
+    section border drawn once, every tree kind's lines turning smoothly; on real Slice and valley columns 6599 logs
+    under tubes and 1 left as a cube.
+
+- Round trunks, fixes (2026-12-04 evening, Claude; Eddie: "Some look inside out. Some are glitching voxels. The dead
+  trees aren't updated.")
+  - **Inside out**: every tube was wound the wrong way round, and the smooth mesh is drawn with back faces culled, so
+    you saw each trunk's far inside wall. Now wound outward (a test checks every bark triangle faces out, in the
+    synthetic trees and the real Slice ones).
+  - **Seams**: a piece's two rings are zipped by angle (render/TubeMesher.h `zip`), so rings of different sides or
+    turns join without a twist; a ring's sides come from its own node's thickness and its start from the way it faces
+    only, so every piece meeting at a node, in either section across a border, draws the same ring there (before, the
+    sides were the thickest part's of the tree each section could see, and two sections could disagree).
+  - **Bare trees go round** (snags, dead trees): a group of logs with no leaves on it is a tree when it stands like
+    one: at least 5 logs tall, its foot one squarish patch up to 8 across, half of it or more on the ground (a dead
+    tree on a slope overhangs a little) (ChunkMesher::traceLogs). A log wall (its foot a long line) or a pile of logs
+    still stays cubes. Sampling every 7th Slice column (324 columns, 2.1M logs): none left as cubes. Two neighbouring sections never disagree about a log (checked over 3 x 3 column blocks).
+  - **Bark drawn as grass or moss** (the "glitching" trees): the bark took one of the section's 8 ground material
+    slots, and where the ground was varied enough to fill them it fell back to a ground slot, so a trunk came out in
+    that ground's texture. Now each tube vertex carries its own bark tile (SmoothVertex `pad2`, attribute 5,
+    smooth.vert `vBark`) and takes no slot at all.
+  - **Thick branches**: a branch two or more voxels thick was a node a voxel, a bundle of thin tubes and tips. Now each
+    branch voxel is cut across the way its branch runs (the axis its neighbours within 2 spread along most) and each
+    cut is one node as thick as its area (a big cut in pieces on a grid of 4, so two sections cut alike). A layer of
+    trunk with a branch leaving it keeps its core (a log straight over or under) as the trunk's node. A branch leaving
+    a trunk or fork starts at its own thickness (no horn flaring out of the trunk), and a ring at a sharp bend faces
+    along the piece, not across it.
+  - `ChunkMesher::trunkChoice` (tests): how many of a section's logs go round and how many stay cubes.
+  - Painted bark (2026-12-06, Eddie: "Trees still look very bad"): the bark tile's own light and dark tones smeared
+    into streaks up the trunk (a 4 x 4 mip of the tile, stretched), instead of its flat average, which read as a black
+    silhouette in a crown's shade (smooth.frag `paintedBark`).
+
 - Round trunks (2026-12-04, Claude; Eddie: "we discussed creating tube structures to render the tree trunks in a less
   blocky way" / "Lets do it"). Settings > Trunks: Round (new, the default) / Cubes (as before); settings.toml `trunks`.
   - **The trees' logs traced into tubes** (render/TubeMesher.h): each layer's trunk logs (a log over or under them) in a

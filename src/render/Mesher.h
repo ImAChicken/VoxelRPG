@@ -16,6 +16,7 @@
 #include "render/LeafCards.h"
 #include "render/CrownMesher.h"
 #include "render/TubeMesher.h"
+#include "world/TreeSkeleton.h"
 
 // ══════════════════════════════════════════════════════════
 // Greedy chunk mesher — CPU only
@@ -101,7 +102,6 @@ struct BlockRenderInfo {
     bool    smooth   = false;   // ground drawn as the smooth skin (render/SmoothMesher.h; only when Ground: Smooth)
     int8_t  card     = -1;      // leaves drawn as cards of this cluster (render/LeafCards.h; only when Leaves: Cards)
     bool    tube     = false;   // a log drawn as a round trunk (render/TubeMesher.h; only when Trunks: Round): no cube faces, not opaque to the mesher
-    bool    leaf     = false;   // a leaf block (..._leaves): a log touching one is a tree's, and goes round
     uint16_t cubeTwin = 0;      // a tube's stand-in drawn as the plain cube (a built log: no leaves on it), past the registry's ids
     uint8_t spriteW  = 1;       // voxels wide
     uint8_t spanW    = 1, spanH = 1;   // atlas tiles the picture covers
@@ -119,6 +119,7 @@ struct BlockRenderTable {
     int crownStep = 1;          // the crowns' blobs on a grid of this many voxels (Settings > Crown blobs: 1 fine, 2 coarse)
     // Settings > Trunks: Round: logs with tube set (render/TubeMesher.h)
     bool anyTube = false;
+    size_t registrySize = 0;    // the registry's ids; past them, the round logs' cube twins
     std::vector<uint8_t> solidById, smoothById;
     std::vector<std::array<uint8_t, 4>> groundTiles;
     smooth::Tables smoothTables() const { smooth::Tables t; t.solid = &solidById; t.smooth = &smoothById; t.tiles = &groundTiles; return t; }
@@ -175,10 +176,10 @@ struct BlockRenderTable {
             const bool isLog = def.name == "log_y" || def.name == "log_x" || def.name == "log_z" ||
                                (def.name.size() > 4 && def.name.compare(def.name.size() - 4, 4, "_log") == 0);
             if (roundTrunks && isLog && info.opaque && !info.smooth) { info.tube = true; info.opaque = false; table->anyTube = true; }
-            info.leaf = def.name.size() >= 6 && def.name.compare(def.name.size() - 6, 6, "leaves") == 0;
         }
         // each round log's cube twin (the ids after the registry's): the logs of
-        // something built stay cubes (ChunkMesher::traceLogs swaps them in)
+        // something built stay cubes (ChunkMesher::treeTrunks swaps them in)
+        table->registrySize = table->blocks.size();
         if (table->anyTube) {
             const size_t reg = table->blocks.size();
             for (size_t id = 1; id < reg; id++) {
@@ -226,6 +227,8 @@ struct MeshInput {
     std::shared_ptr<const BlockRenderTable> table;
     // the 27 sections round this one, for the smooth ground (null: not wanted)
     std::shared_ptr<const smooth::Around> around;
+    // the trees the generator grew near here (round trunks: world/TreeSkeleton.h; null: none known)
+    std::shared_ptr<const trees::Places> trees;
 };
 
 class ChunkMesher {
@@ -311,9 +314,9 @@ public:
         fillVolume(in, s);
         if (in.cuts) applyCuts(in, s);
         // round trunks: which logs are a tree's (round) and which something built's (their cube twins)
-        s.roundLogs.clear();
-        bool trunksHere = false;
-        if (in.table->anyTube) trunksHere = traceLogs(in, *in.table, s);
+        // round trunks: the trees' whole rods drawn as tubes, every other log as cubes (treeTrunks)
+        s.trunks.clear();
+        if (in.table->anyTube) treeTrunks(in, *in.table, s, &s.trunks);
         rowBits(s, *in.table);
 
         const BlockRenderTable& table = *in.table;
@@ -354,8 +357,13 @@ public:
         out.faceStart[6] = (uint32_t)out.vertices.size();
 
         if (smoothHere) s.smooth.skin(s.vol.data(), pidx, table.smoothTables(), out.smooth);
+        // (the round trunks after it: the skin starts the smooth mesh afresh)
+        if (!s.trunks.idx.empty()) {
+            const uint32_t base = (uint32_t)out.smooth.verts.size();
+            out.smooth.verts.insert(out.smooth.verts.end(), s.trunks.verts.begin(), s.trunks.verts.end());
+            for (uint32_t i : s.trunks.idx) out.smooth.idx.push_back(base + i);
+        }
         // round trunks (Settings > Trunks: Round): the logs here and round about traced into tubes
-        if (trunksHere && !s.roundLogs.empty()) roundTrunks(table, s.roundLogs, out.smooth);
         // leaf cards over the crowns (Settings > Leaves: Cards)
         if (table.leafCards) {
             bool any = false;
@@ -403,6 +411,16 @@ public:
         out.vertices.insert(out.vertices.end(), s.water.begin(), s.water.end());
     }
 
+    // Round trunks, for tests: how many of this section's logs a tube stands
+    // in for and how many are drawn as cubes (treeTrunks' choice)
+    static std::pair<int, int> trunkChoice(const MeshInput& in) {
+        Scratch& s = scratch();
+        fillVolume(in, s);
+        int round = 0, cubes = 0;
+        if (in.table->anyTube) treeTrunks(in, *in.table, s, nullptr, &round, &cubes);
+        return { round, cubes };
+    }
+
 private:
     // The chunk is copied into a volume padded by one voxel on
     // every side. The padding holds the neighbours' border
@@ -435,7 +453,7 @@ private:
         struct Bits { uint64_t w[3]; };
         std::vector<Bits> draw, opq, smo, cube;
         std::vector<uint8_t> idFlags;      // per block id: the four, as bits 0-3
-        std::vector<tubes::Log> roundLogs; // the trees' logs here and round about (traceLogs)
+        SmoothMesh trunks;                 // this section's round trunks (treeTrunks), added after the skin
     };
     static int rowOf(int x, int y) { return (y + 1) * PAD + (x + 1); }
     // The lowest set bit's place (c not 0)
@@ -477,15 +495,17 @@ private:
         }
     }
 
-    // Round trunks (render/TubeMesher.h). Every log in the 27 sections round
-    // this one, joined where they touch (26 round): a group with a leaf block
-    // against it is a tree's and goes round; the rest (a log wall, a stack of
-    // logs) is something built and stays cubes, its voxels in the padded
-    // volume swapped for their cube twins (BlockRenderTable::cubeTwin). Read
-    // straight from the sections' runs: logs are few, the rest is skipped a
-    // run at a time. Fills s.roundLogs (this section's and HALO round it);
-    // false: no logs near
-    static bool traceLogs(const MeshInput& in, const BlockRenderTable& table, Scratch& s) {
+    // Round trunks (world/TreeSkeleton.h, render/TubeMesher.h). The trees the
+    // generator grew near this section (MeshInput::trees) are drawn from
+    // their recipes' rods. A rod is whole when none of its voxels is air (a
+    // chop takes them out; a voxel under the ground was never wood and
+    // doesn't count): a whole rod's voxels are hidden (its tube stands in
+    // their place), and every other log here (a broken rod's, something
+    // built, a tree the generator didn't grow) is swapped in the padded
+    // volume for its cube twin (BlockRenderTable::cubeTwin). Then this
+    // section's pieces of the whole rods go into its smooth mesh. false: no
+    // logs near, nothing done
+    static bool treeTrunks(const MeshInput& in, const BlockRenderTable& table, Scratch& s, SmoothMesh* out, int* tubeLogs = nullptr, int* cubeLogs = nullptr) {
         auto sectionAt = [&](int dx, int dy, int dz) -> const RleData* {
             if (in.around) return (*in.around)[(size_t)((dy + 1) * 9 + (dx + 1) * 3 + (dz + 1))].get();
             if (!dx && !dy && !dz) return in.center.get();     // (no neighbours given: the faces' ones)
@@ -495,91 +515,77 @@ private:
             return nullptr;
         };
         auto hasTube = [&](const RleData* r) { if (r) for (uint16_t t : r->types) if (table.get(t).tube) return true; return false; };
-        // (only the section and its faces' neighbours matter: the padded volume and the tubes)
+        // (the padded volume reaches the section and its faces' neighbours)
+        const int o6[6][3] = { {-1,0,0}, {1,0,0}, {0,-1,0}, {0,1,0}, {0,0,-1}, {0,0,1} };
         bool logsNear = hasTube(in.center.get());
-        for (int f = 0; f < 6 && !logsNear; f++) {
-            const int o[6][3] = { {-1,0,0}, {1,0,0}, {0,-1,0}, {0,1,0}, {0,0,-1}, {0,0,1} };
-            logsNear = hasTube(sectionAt(o[f][0], o[f][1], o[f][2]));
-        }
+        for (int f = 0; f < 6 && !logsNear; f++) logsNear = hasTube(sectionAt(o6[f][0], o6[f][1], o6[f][2]));
         if (!logsNear) return false;
-        std::vector<tubes::Log> all;
-        for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+        // a world voxel (section-local) as the 27 sections have it; -1: out of reach
+        auto blockAt = [&](glm::ivec3 p) -> int {
+            if (p.x < -DIM || p.y < -DIM || p.z < -DIM || p.x >= 2 * DIM || p.y >= 2 * DIM || p.z >= 2 * DIM) return -1;
+            const int sx = p.x < 0 ? -1 : p.x >= DIM ? 1 : 0, sy = p.y < 0 ? -1 : p.y >= DIM ? 1 : 0, sz = p.z < 0 ? -1 : p.z >= DIM ? 1 : 0;
+            const RleData* r = sectionAt(sx, sy, sz);
+            if (!r) return -1;
+            return r->at((uint32_t)Chunk::index(p.x - sx * DIM, p.y - sy * DIM, p.z - sz * DIM));
+        };
+        // the padded volume's voxels covered by a whole rod
+        std::unordered_map<int, int> covered;     // pidx -> 1
+        std::vector<uint8_t> whole;
+        auto barkOf = [&](uint16_t id) -> int {
+            const BlockRenderInfo& b = table.get(id);
+            return (int)b.tileX[FACE_NORTH] | (((int)b.tileY[FACE_NORTH] + 1) << 8);
+        };
+        if (in.trees) {
+            const glm::ivec3 o = in.origin;
+            for (const trees::Place& tp : *in.trees) {
+                if (!tp.sk) continue;
+                const trees::Skeleton& sk = *tp.sk;
+                const glm::ivec3 b = tp.base - o;          // the base, section-local
+                // (near this section at all: its padded volume, or a piece starting in it)
+                if (b.x + sk.hi.x < -2 || b.y + sk.hi.y < -2 || b.z + sk.hi.z < -2 ||
+                    b.x + sk.lo.x > DIM + 1 || b.y + sk.lo.y > DIM + 1 || b.z + sk.lo.z > DIM + 1) continue;
+                whole.assign(sk.limbs.size(), 1);
+                for (size_t li = 0; li < sk.limbs.size(); li++) {
+                    if (!table.get(sk.limbs[li].id).tube) { whole[li] = 0; continue; }     // (a wood that isn't a log block: cubes)
+                    for (const decor::Vox& v : sk.limbs[li].vox)
+                        if (blockAt(b + glm::ivec3(v.dx, v.dy, v.dz)) == (int)BLOCK_AIR) { whole[li] = 0; break; }
+                }
+                for (size_t li = 0; li < sk.limbs.size(); li++) {
+                    if (!whole[li]) continue;
+                    for (const decor::Vox& v : sk.limbs[li].vox) {
+                        const glm::ivec3 p = b + glm::ivec3(v.dx, v.dy, v.dz);
+                        if (p.x >= -1 && p.y >= -1 && p.z >= -1 && p.x <= DIM && p.y <= DIM && p.z <= DIM) covered[pidx(p.x, p.y, p.z)] = 1;
+                    }
+                }
+                if (out) tubes::draw(sk, glm::vec3(b), DIM, whole, barkOf, *out);
+            }
+        }
+        // every other log in the padded volume: its cube twin
+        int tubeN = 0, cubeN = 0;
+        auto visit = [&](int dx, int dy, int dz) {
             const RleData* r = sectionAt(dx, dy, dz);
-            if (!hasTube(r)) continue;
+            if (!hasTube(r)) return;
             uint32_t start = 0;
             for (size_t k = 0; k < r->ends.size(); start = r->ends[k], k++) {
                 if (!table.get(r->types[k]).tube) continue;
                 for (uint32_t i = start; i < r->ends[k]; i++) {
                     const int z = (int)(i % DIM), x = (int)((i / DIM) % DIM), y = (int)(i / (DIM * DIM));
-                    all.push_back({ glm::ivec3(x + dx * DIM, y + dy * DIM, z + dz * DIM), r->types[k] });
+                    const glm::ivec3 p(x + dx * DIM, y + dy * DIM, z + dz * DIM);
+                    if (p.x < -1 || p.y < -1 || p.z < -1 || p.x > DIM || p.y > DIM || p.z > DIM) continue;
+                    const int pi = pidx(p.x, p.y, p.z);
+                    const bool inSection = !dx && !dy && !dz;
+                    if (covered.count(pi)) { tubeN += inSection; continue; }
+                    uint16_t& v = s.vol[(size_t)pi];
+                    if (v == r->types[k]) v = table.get(v).cubeTwin;       // (not cut away)
+                    cubeN += inSection;
                 }
             }
-        }
-        auto key = [](glm::ivec3 p) -> int64_t { return ((int64_t)(p.y + 256) << 40) | ((int64_t)(p.x + 256) << 20) | (int64_t)(p.z + 256); };
-        std::unordered_map<int64_t, int> at;
-        at.reserve(all.size() * 2);
-        for (size_t i = 0; i < all.size(); i++) at[key(all[i].p)] = (int)i;
-        // the groups (union-find)
-        std::vector<int> parent(all.size());
-        for (size_t i = 0; i < all.size(); i++) parent[i] = (int)i;
-        auto root = [&](int i) { while (parent[(size_t)i] != i) { parent[(size_t)i] = parent[(size_t)parent[(size_t)i]]; i = parent[(size_t)i]; } return i; };
-        for (size_t i = 0; i < all.size(); i++)
-            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
-                auto it = at.find(key(all[i].p + glm::ivec3(dx, dy, dz)));
-                if (it == at.end()) continue;
-                const int a = root((int)i), b = root(it->second);
-                if (a != b) parent[(size_t)a] = b;
-            }
-        // a leaf against any of a group's logs: a tree
-        auto blockAt = [&](glm::ivec3 p) -> uint16_t {
-            const int sx = p.x < 0 ? -1 : p.x >= DIM ? 1 : 0, sy = p.y < 0 ? -1 : p.y >= DIM ? 1 : 0, sz = p.z < 0 ? -1 : p.z >= DIM ? 1 : 0;
-            if (p.x < -DIM || p.y < -DIM || p.z < -DIM || p.x >= 2 * DIM || p.y >= 2 * DIM || p.z >= 2 * DIM) return BLOCK_AIR;
-            const RleData* r = sectionAt(sx, sy, sz);
-            return r ? r->at((uint32_t)Chunk::index(p.x - sx * DIM, p.y - sy * DIM, p.z - sz * DIM)) : BLOCK_AIR;
         };
-        std::vector<uint8_t> tree(all.size(), 0);
-        for (size_t i = 0; i < all.size(); i++) {
-            const int g = root((int)i);
-            if (tree[(size_t)g]) continue;
-            static const int N[6][3] = { {-1,0,0}, {1,0,0}, {0,-1,0}, {0,1,0}, {0,0,-1}, {0,0,1} };
-            for (const auto& o : N) {
-                const glm::ivec3 q = all[i].p + glm::ivec3(o[0], o[1], o[2]);
-                if (at.count(key(q))) continue;
-                if (table.get(blockAt(q)).leaf) { tree[(size_t)g] = 1; break; }
-            }
-        }
-        const int H = tubes::HALO;
-        for (size_t i = 0; i < all.size(); i++) {
-            const glm::ivec3 p = all[i].p;
-            if (tree[(size_t)root((int)i)]) {
-                if (p.x >= -H && p.y >= -H && p.z >= -H && p.x < DIM + H && p.y < DIM + H && p.z < DIM + H) s.roundLogs.push_back(all[i]);
-            } else if (p.x >= -1 && p.y >= -1 && p.z >= -1 && p.x <= DIM && p.y <= DIM && p.z <= DIM) {
-                uint16_t& v = s.vol[(size_t)pidx(p.x, p.y, p.z)];
-                if (v == all[i].id) v = table.get(v).cubeTwin;       // (not cut away)
-            }
-        }
-        // (a section with no logs of its own draws no tubes: each piece is drawn by its lower end's section)
-        if (!hasTube(in.center.get())) s.roundLogs.clear();
+        visit(0, 0, 0);
+        for (int f = 0; f < 6; f++) visit(o6[f][0], o6[f][1], o6[f][2]);
+        if (tubeLogs) *tubeLogs = tubeN;
+        if (cubeLogs) *cubeLogs = cubeN;
         return true;
-    }
-
-    // This section's pieces of the trees' trunks and branches, into its smooth
-    // mesh as the bark, one of its material slots
-    static void roundTrunks(const BlockRenderTable& table, const std::vector<tubes::Log>& logs, SmoothMesh& out) {
-        auto slotOf = [&](uint16_t id) -> int {
-            for (int k = 0; k < 8; k++) if (out.slotBlock[k] == id) return k;
-            for (int k = 0; k < 8; k++) if (out.slotBlock[k] == 0) {
-                const BlockRenderInfo& b = table.get(id);
-                out.slotBlock[k] = id;
-                out.slots[k][0] = out.slots[k][2] = b.tileX[FACE_NORTH];
-                out.slots[k][1] = b.tileY[FACE_NORTH];
-                out.slots[k][3] = (uint8_t)(b.tileY[FACE_NORTH] | 0x80);   // (+128: bark, shaders/smooth.frag slotBark)
-                return k;
-            }
-            for (int k = 0; k < 8; k++) if (table.get(out.slotBlock[k]).tube) return k;   // (full: another bark)
-            return 7;
-        };
-        tubes::build(DIM, logs, slotOf, out);
     }
 
     // One set of buffers per thread, reused for every chunk

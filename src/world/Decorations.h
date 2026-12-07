@@ -59,8 +59,17 @@ constexpr uint8_t ECO_NONE = 255;
 // above the ground it stands on). replace: overwrite the ground
 // there (an ember crack) instead of only filling air.
 struct Vox { int8_t dx, dz; int16_t dy; uint16_t id; uint8_t replace; };
+// One piece of a tree's wood as its recipe drew it: a tapered rod from a to
+// b (voxels from the base), and the voxels it filled. Round trunks are
+// drawn from these (world/TreeSkeleton.h), not from the voxels
+struct Limb {
+    float a[3], b[3], r0, r1;
+    uint16_t id;
+    std::vector<Vox> vox;                    // (id 0 in these: the shape's voxel has the block)
+};
 struct Shape {
     std::vector<Vox> v;
+    std::vector<Limb> limbs;                 // trees: the wood as rods (empty: none)
     int top = 0, bottom = 0, radius = 0;     // dy range [bottom, top); reach from the base
 };
 
@@ -120,8 +129,16 @@ inline std::string biomeKey(int b) {
 class ShapeBuilder {
 public:
     Shape s;
+    // A limb of wood: every voxel added between begin and end is its
+    void beginLimb(float ax, float ay, float az, float bx, float by, float bz, float r0, float r1, uint16_t id) {
+        Limb l; l.a[0] = ax; l.a[1] = ay; l.a[2] = az; l.b[0] = bx; l.b[1] = by; l.b[2] = bz; l.r0 = r0; l.r1 = r1; l.id = id;
+        s.limbs.push_back(std::move(l));
+        open = true;
+    }
+    void endLimb() { open = false; }
     void add(int x, int y, int z, uint16_t id, bool replace = false) {
         if (!id) return;
+        if (open) s.limbs.back().vox.push_back({ (int8_t)x, (int8_t)z, (int16_t)y, 0, 0 });
         uint64_t k = ((uint64_t)(uint16_t)(int16_t)x << 32) | ((uint64_t)(uint16_t)(int16_t)z << 16) | (uint16_t)(int16_t)y;
         auto it = at.find(k);
         if (it != at.end()) { s.v[it->second].id = id; s.v[it->second].replace = replace; return; }
@@ -143,6 +160,7 @@ public:
     }
 private:
     std::unordered_map<uint64_t, size_t> at;
+    bool open = false;
 };
 
 class Recipes {
@@ -279,10 +297,16 @@ public:
             int len = rint(6, 13);
             uint16_t id = alongX ? B(0) : (B(1) ? B(1) : B(0));
             bool thick = rnd() < 0.5f;
+            {   // (as a rod too, for round trunks: along its middle)
+                const float c = thick ? 0.5f : 0.0f, r = thick ? 1.05f : 0.6f;
+                if (alongX) sb.beginLimb((float)(-len / 2) - 0.4f, c, c, (float)(len / 2) + 0.4f, c, c, r, r, id);
+                else        sb.beginLimb(c, c, (float)(-len / 2) - 0.4f, c, c, (float)(len / 2) + 0.4f, r, r, id);
+            }
             for (int i = -len / 2; i <= len / 2; i++)
                 for (int a = 0; a <= (thick ? 1 : 0); a++)
                     for (int y = 0; y <= (thick ? 1 : 0); y++)
                         sb.add(alongX ? i : a, y, alongX ? a : i, id);
+            sb.endLimb();
             if (B(2) && rnd() < 0.5f)
                 for (int k = 0; k < 4; k++) {
                     int i = len / 2 - rint(0, 2), a = rint(-1, 1);
@@ -372,12 +396,15 @@ private:
         float S = (std::max(1, d.size) * 0.5f + 0.5f) * d.scale;   // size 1 ≈ 30 ft wide
         int trunkH = (int)((9 + rnd() * 3) * S);
         // trunk with root flare, sunk into the ground
+        auto trunkR = [&](int y) { return y < 2 ? 2.4f - y * 0.25f : (y < trunkH - 3 ? 1.6f : 1.2f); };
         for (int y = -3; y < trunkH; y++) {
-            float rr = y < 2 ? 2.4f - y * 0.25f : (y < trunkH - 3 ? 1.6f : 1.2f);
+            float rr = trunkR(y);
             int R = (int)std::ceil(rr);
+            sb.beginLimb(0, (float)y, 0, 0, (float)y + 1, 0, rr, trunkR(y + 1), wood);     // (a rod a layer, for round trunks)
             for (int z = -R; z <= R; z++)
                 for (int x = -R; x <= R; x++)
                     if (x * x + z * z <= rr * rr) sb.add(x, y, z, wood);
+            sb.endLimb();
         }
         // boughs: out and up from the top of the trunk
         int boughs = 5 + (int)(rnd() * 3);
@@ -385,12 +412,24 @@ private:
         for (int b = 0; b < boughs; b++) {
             float a = b * 6.283f / boughs + rnd() * 0.6f;
             float len = reach * (0.75f + rnd() * 0.3f);
+            // (a rod for each step of the arch, for round trunks: 5 of them)
+            auto at = [&](float t, float& x, float& y, float& z) { x = std::cos(a) * len * t; z = std::sin(a) * len * t; y = trunkH - 1 + rise * std::sin(t * 1.5708f); };
+            int piece = -1;
             for (float t = 0; t <= 1.0f; t += 0.04f) {
+                const int pc = std::min(4, (int)(t * 5.0f));
+                if (pc != piece) {
+                    if (piece >= 0) sb.endLimb();
+                    piece = pc;
+                    float x0, y0, z0, x1, y1, z1;
+                    at(pc / 5.0f, x0, y0, z0); at((pc + 1) / 5.0f, x1, y1, z1);
+                    sb.beginLimb(x0, y0 + (pc < 2 ? 0.5f : 0.0f), z0, x1, y1 + (pc + 1 < 2 ? 0.5f : 0.0f), z1, pc < 2 ? 0.9f : 0.55f, pc + 1 < 2 ? 0.9f : 0.5f, wood);
+                }
                 float x = std::cos(a) * len * t, z = std::sin(a) * len * t;
                 float y = trunkH - 1 + rise * std::sin(t * 1.5708f);
                 sb.add((int)std::round(x), (int)std::round(y), (int)std::round(z), wood);
                 if (t < 0.35f) sb.add((int)std::round(x), (int)std::round(y) + 1, (int)std::round(z), wood);
             }
+            if (piece >= 0) sb.endLimb();
         }
         // crown: a squashed dome shell
         float Rc = reach + 2.0f, Hc = rise + 2.5f;
@@ -426,6 +465,7 @@ private:
     // A round limb between two points, tapering from r0 to r1
     static void limb(ShapeBuilder& sb, uint16_t wood, float ax, float ay, float az,
                      float bx, float by, float bz, float r0, float r1) {
+        sb.beginLimb(ax, ay, az, bx, by, bz, r0, r1, wood);
         float len = std::sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay) + (bz - az) * (bz - az));
         int steps = std::max(1, (int)(len * 2.0f));
         for (int k = 0; k <= steps; k++) {
@@ -437,6 +477,7 @@ private:
                 if (dx * dx + dy * dy + dz * dz <= r * r + 0.3f)
                     sb.add((int)std::round(x) + dx, (int)std::round(y) + dy, (int)std::round(z) + dz, wood);
         }
+        sb.endLimb();
     }
     // A lumpy clump of leaves; only fills where there's no wood
     template <class RndF>
@@ -649,15 +690,18 @@ private:
         uint16_t strand = d.blocks.size() > 2 ? d.blocks[2] : 0;
         float S = (std::max(1, d.size) * 0.4f + 0.6f) * d.scale;
         int H = (int)((20 + rnd() * 8) * S);
+        auto trunkR = [&](int y) { float flare = y < 7 ? (7 - y) / 7.0f : 0.0f; return (1.4f + 3.2f * flare * flare) * S; };
         for (int y = -3; y < H; y++) {
             float flare = y < 7 ? (7 - y) / 7.0f : 0.0f;
             float r = (1.4f + 3.2f * flare * flare) * S;
             int R = (int)std::ceil(r) + 1;
+            sb.beginLimb(0, (float)y, 0, 0, (float)y + 1, 0, r, trunkR(y + 1), wood);     // (a rod a layer, for round trunks)
             for (int z = -R; z <= R; z++) for (int x = -R; x <= R; x++) {
                 float a = std::atan2((float)z, (float)x);
                 float ridge = 1.0f + 0.35f * flare * std::cos(a * 5.0f);    // buttresses
                 if (x * x + z * z <= r * r * ridge * ridge) sb.add(x, y, z, wood);
             }
+            sb.endLimb();
         }
         // knees around the foot
         int knees = 4 + (int)(rnd() * 5);
@@ -665,7 +709,9 @@ private:
             float a = rnd() * 6.283f, rr = (5.0f + rnd() * 4.0f) * S;
             int kx = (int)std::round(std::cos(a) * rr), kz = (int)std::round(std::sin(a) * rr);
             int kh = 1 + (int)(rnd() * 3);
+            sb.beginLimb((float)kx, -2.0f, (float)kz, (float)kx, (float)kh - 0.5f, (float)kz, 0.55f, 0.45f, wood);
             for (int y = -2; y < kh; y++) sb.add(kx, y, kz, wood);
+            sb.endLimb();
         }
         // tiers: short branches carrying flat pads of leaves
         int tiers = 4 + (int)(rnd() * 3);
@@ -715,7 +761,12 @@ private:
             limb(sb, wood, 0, (float)H - 2, 0, ex, ey, ez, 0.8f * S, 0.5f);
             clump(sb, leaves, ex, ey + 1.0f, ez, (3.8f + rnd() * 1.5f) * S, (2.2f + rnd()) * S, rnd);
             // an aerial root dropping from the limb
-            if (rnd() < 0.6f) for (int y = (int)ey - 1; y > -1; y--) sb.add((int)std::round(ex * 0.7f), y, (int)std::round(ez * 0.7f), wood);
+            if (rnd() < 0.6f) {
+                const int rx = (int)std::round(ex * 0.7f), rz = (int)std::round(ez * 0.7f);
+                sb.beginLimb((float)rx, ey - 1.0f, (float)rz, (float)rx, -0.5f, (float)rz, 0.45f, 0.45f, wood);
+                for (int y = (int)ey - 1; y > -1; y--) sb.add(rx, y, rz, wood);
+                sb.endLimb();
+            }
         }
         clump(sb, leaves, 0, H + 3.0f, 0, 4.5f * S, 2.5f * S, rnd);
         drape(sb, strand, (int)(spread + 5 * S), lift, H + 10, 0.10f, 5.0f * S, rnd);

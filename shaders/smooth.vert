@@ -9,6 +9,7 @@ layout(location = 1) in vec3  aNormal;   // (bytes, normalised)
 layout(location = 2) in vec4  aW0;       // material slots 0-3 (bytes, normalised: sum 1 with aW1)
 layout(location = 3) in vec4  aW1;       // slots 4-7
 layout(location = 4) in float aAO;       // how open it is round here (1 open; render/SmoothMesher.h)
+layout(location = 5) in uvec2 aBark;     // a round trunk's bark: tile x, tile y + 1 (0: the ground's slots; render/TubeMesher.h)
 
 uniform mat4 uView;
 uniform mat4 uProjection;
@@ -22,6 +23,7 @@ out float vDist;
 out vec4 vW0;
 out vec4 vW1;
 out float vAO;
+flat out uvec2 vBark;
 
 void main() {
     vec3 local = vec3(aPos) / 128.0 - 4.0;
@@ -33,5 +35,6 @@ void main() {
     vW0 = aW0;
     vW1 = aW1;
     vAO = aAO;
+    vBark = aBark;
     gl_Position = uProjection * uView * vec4(w, 1.0);
 }

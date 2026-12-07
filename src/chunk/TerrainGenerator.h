@@ -5,6 +5,7 @@
 #include "StructureGenerator.h"
 #include "../noise/FastNoiseLite.h"
 #include "../world/Decorations.h"
+#include "../world/TreeSkeleton.h"
 #include <mutex>
 #include <unordered_map>
 #include <algorithm>
@@ -144,6 +145,7 @@ public:
                         t.height = std::max(t.height, q.dy + 1);
                         t.radius = std::max({ t.radius, std::abs((int)q.dx), std::abs((int)q.dz) });
                     }
+                    t.skeleton = ::trees::build(d.variants[v]);
                     trees.push_back(std::move(t));
                     treeNames.push_back(d.name + "_" + std::to_string(v));
                 }
@@ -157,6 +159,14 @@ public:
             }
         }
 
+        // the rods of the other decorations made of wood (fallen logs, a lone
+        // willow): round trunks for those too (treesNear)
+        if (decorSet)
+            for (const decor::Def& d : decorSet->defs) {
+                if (d.layer == decor::Layer::Tree) continue;
+                for (const decor::Shape& sh : d.variants)
+                    if (!sh.limbs.empty()) decorSkeletons[&sh] = ::trees::build(sh);
+            }
         maxTreeRadius = 0;
         for (const TreeShape& t : trees)
             maxTreeRadius = std::max(maxTreeRadius, t.radius);
@@ -190,6 +200,38 @@ public:
         return true;
     }
     static constexpr int treeCell() { return TREE_CELL; }
+    // The trees grown near a box of world columns [x0, x1] x [z0, z1], with
+    // their recipes' rods (round trunks, world/TreeSkeleton.h; a built-in
+    // tree has none and is left out). Thread-safe, as generating is
+    void treesNear(int x0, int z0, int x1, int z1, ::trees::Places& out) const {
+        const int R = maxTreeRadius;
+        for (int cx = floorDiv(x0 - R, TREE_CELL); cx <= floorDiv(x1 + R, TREE_CELL); cx++)
+        for (int cz = floorDiv(z0 - R, TREE_CELL); cz <= floorDiv(z1 + R, TREE_CELL); cz++) {
+            int wx, wz, type;
+            if (!treeInCell(cx, cz, wx, wz, type)) continue;
+            const TreeShape& t = trees[(size_t)type];
+            if (!t.skeleton) continue;
+            if (wx + t.skeleton->hi.x < x0 || wx + t.skeleton->lo.x > x1 || wz + t.skeleton->hi.z < z0 || wz + t.skeleton->lo.z > z1) continue;
+            out.push_back({ t.skeleton, glm::ivec3(wx, getSurfaceY(wx, wz), wz) });
+        }
+        if (!decorSet || decorSkeletons.empty()) return;
+        auto add = [&](const decor::Shape* sh, int wx, int wy, int wz) {
+            auto it = decorSkeletons.find(sh);
+            if (it == decorSkeletons.end() || !it->second) return;
+            const ::trees::Skeleton& k = *it->second;
+            if (wx + k.hi.x < x0 || wx + k.lo.x > x1 || wz + k.hi.z < z0 || wz + k.lo.z > z1) return;
+            out.push_back({ it->second, glm::ivec3(wx, wy, wz) });
+        };
+        std::vector<LandmarkPlace> lms;
+        landmarksNear(x0 - decorSet->maxLandmarkRadius, z0 - decorSet->maxLandmarkRadius, x1 + decorSet->maxLandmarkRadius, z1 + decorSet->maxLandmarkRadius, lms);
+        for (const LandmarkPlace& lm : lms) add(lm.shape, lm.wx, lm.wy, lm.wz);
+        const int RR = decorSet->maxLargeRadius;
+        for (int cx = floorDiv(x0 - RR, DECOR_CELL); cx <= floorDiv(x1 + RR, DECOR_CELL); cx++)
+        for (int cz = floorDiv(z0 - RR, DECOR_CELL); cz <= floorDiv(z1 + RR, DECOR_CELL); cz++) {
+            DecorPlace dp;
+            if (decorInCell(cx, cz, dp) && dp.shape) add(dp.shape, dp.wx, dp.wy, dp.wz);
+        }
+    }
     // The bush, fallen log or stone the generator stamps in decor cell
     // (cellX, cellZ), if any (cells are decor::LARGE_CELL voxels)
     bool largeDecorInCell(int cellX, int cellZ, const decor::Shape*& shape, glm::ivec3& at) const {
@@ -488,6 +530,7 @@ protected:
 
     struct TreeShape {
         std::vector<TreeVoxel> voxels;
+        std::shared_ptr<const ::trees::Skeleton> skeleton;   // the recipe's rods (round trunks; null: a built-in tree)
         int height = 0;   // tallest voxel + 1
         int radius = 0;   // furthest reach from the trunk
     };
@@ -499,6 +542,7 @@ protected:
     FastNoiseLite typeNoise;
 
     std::vector<TreeShape>   trees;        // TREE_COUNT built in, then decorations.toml trees
+    std::unordered_map<const decor::Shape*, std::shared_ptr<const ::trees::Skeleton>> decorSkeletons;   // wooden decorations' rods (treesNear)
     std::vector<std::string> treeNames;    // structure registry names
     std::vector<int>         firstTreeOfDef;   // decor def → its first tree kind (-1: not a tree)
     std::vector<int>         replacedBy;       // built-in kind → decor def that grows instead (-1: none)

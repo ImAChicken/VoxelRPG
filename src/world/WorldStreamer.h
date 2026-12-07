@@ -107,6 +107,10 @@ public:
     // Which way water runs at a world column (TerrainGenerator::
     // flowAt; worker threads call it). Unset: all water is still
     std::function<glm::vec2(int, int)> flowAt;
+    // The trees the generator grew near a chunk column (TerrainGenerator::
+    // treesNear; worker threads call it), for the round trunks. Unset: every
+    // log is drawn as cubes
+    std::function<std::shared_ptr<const trees::Places>(int, int)> treesAt;
 
     // More places to keep meshed, besides round the player: the far
     // side of a portal in view (world/PortalLinks.h). Chunk columns;
@@ -515,9 +519,12 @@ private:
                     light::Baker::bake(s9, *job.lights, job.cx, job.cz, *result.lit);
                     if (flowAt) bakeFlow(job.cx, job.cz, *result.lit);
                 }
+                std::shared_ptr<const trees::Places> trees;
+                if (treesAt && job.table && job.table->anyTube) trees = treesAt(job.cx, job.cz);
                 for (int sy = 0; sy < SECTIONS; sy++) {
                     if (!(job.mask & (1u << sy))) continue;
                     MeshInput in;
+                    in.trees  = trees;
                     in.center = job.center[sy];
                     in.west   = job.west[sy];
                     in.east   = job.east[sy];

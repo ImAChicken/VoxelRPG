@@ -56,7 +56,7 @@ struct SmoothVertex {
     int8_t   nx = 0, ny = 127, nz = 0;
     uint8_t  ao = 255;            // how open it is round here (255 open; ambient occlusion)
     uint8_t  w[8] = {};           // weight of each of the section's material slots (sum 255)
-    uint8_t  pad2[2] = {};        // (a 4-byte stride)
+    uint8_t  pad2[2] = {};        // a round trunk's bark (render/TubeMesher.h): tile x, tile y + 1 (0, 0: the ground's slots)
 };
 static_assert(sizeof(SmoothVertex) == 20, "SmoothVertex is 20 bytes");
 

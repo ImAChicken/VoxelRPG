@@ -1196,6 +1196,7 @@ int main() {
         {   // where rivers run (the generator knows; the water moves that way)
             const TerrainGenerator* g = here->gen.get();
             streamer->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
+            streamer->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
         }
         memory = WorldMemory();
         memory.load(here->info.getWorldPath() + "/lowres.dat");
@@ -1323,6 +1324,7 @@ int main() {
             next = std::make_unique<WorldStreamer>(*to->world, to->chunkSource(), blockTable, lightTable());
             const TerrainGenerator* g = to->gen.get();
             next->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
+            next->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
         }
         next->meshRadius = -1;
         if (streamer) {
@@ -1464,7 +1466,10 @@ int main() {
         hud.devWorld = false;
         pauseMenu.setRemote(true);
         streamer = std::make_unique<WorldStreamer>(*here->world, remote->chunkSource(), blockTable, lightTable());
-        if (const TerrainGenerator* g = remote->gen.get()) streamer->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
+        if (const TerrainGenerator* g = remote->gen.get()) {
+            streamer->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
+            streamer->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
+        }
         // columns the server has changed come from the server, not the seed
         streamer->skipLoad = [&](int cx, int cz) { return remote && remote->isModified(cx, cz); };
         memory.load(remote->cacheFolder() + "/lowres.dat");
@@ -3954,6 +3959,7 @@ int main() {
                         fs->meshRadius = FAR_MESH_RADIUS;
                         const TerrainGenerator* g = w->gen.get();
                         fs->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
+                        fs->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
                         worlds.setStreamed(w, true);
                     }
                     glm::ivec2 c = w->world->worldToChunk(at);
@@ -4005,6 +4011,7 @@ int main() {
                         fs = std::make_unique<WorldStreamer>(*W.s->world, W.cw->chunkSource(), blockTable, lightTable());
                         const TerrainGenerator* g = W.s->gen.get();
                         fs->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
+                        fs->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
                     }
                     glm::ivec2 c = W.s->world->worldToChunk(at);
                     fs->update(c.x, c.y);

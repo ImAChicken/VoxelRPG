@@ -341,6 +341,8 @@ private:
         glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, st, (void*)offsetof(SmoothVertex, w));
         glEnableVertexAttribArray(2);
         glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, st, (void*)(offsetof(SmoothVertex, w) + 4));
+        glEnableVertexAttribArray(5);
+        glVertexAttribIPointer(5, 2, GL_UNSIGNED_BYTE, st, (void*)offsetof(SmoothVertex, pad2));   // (a round trunk's bark tile)
         glEnableVertexAttribArray(3);
         glBindVertexArray(0);
     }

@@ -10,6 +10,7 @@ in float vDist;
 in vec4 vW0;
 in vec4 vW1;
 in float vAO;
+flat in uvec2 vBark;    // a round trunk's bark tile (x, y + 1; 0: the ground's slots)
 uniform int uAO;                     // Settings > Ambient occlusion
 
 out vec4 outColor;
@@ -22,9 +23,7 @@ uniform vec2       uTileUV;          // size of one tile in atlas UVs
 uniform float      uVoxelsPerTile;   // voxels one tile stretches over
 uniform vec3       uCamPos;
 uniform ivec4      uSlots[8];        // the section's ground materials: top tile x, y; under tile x, y
-                                     // (under y + 128: a round trunk's bark, render/TubeMesher.h: paintedBark)
-ivec4 slotTiles(int s) { ivec4 t = uSlots[s]; t.w &= 127; return t; }
-bool  slotBark(int s)  { return uSlots[s].w >= 128; }
+ivec4 slotTiles(int s) { return uSlots[s]; }
 uniform usampler2D uCanopy;
 uniform sampler3D  uLight;           // the section's baked light (66³ cells, RGB block light, A sky)
 uniform sampler3D  uTint;
@@ -96,11 +95,21 @@ vec3 paintedMaterial(int s, vec3 wp, vec3 n) {
 // tile's colour in a light and a dark tone, in soft streaks running up the
 // trunk (broad round it, long up it: big masses, as the ground's), no
 // texture. Textured: the tile, as the log cubes have it
-vec3 paintedBark(int s, vec3 wp) {
-    vec3 avg = tileAverage(slotTiles(s).xy);
-    vec3 light = avg * 1.10, dark = avg * 0.74;
-    float k = pnFbm(vec2((wp.x + wp.z) * 0.32 + (wp.x - wp.z) * 0.13, wp.y * 0.05));
-    return mix(dark, light, smoothstep(0.36, 0.64, k));
+vec3 paintedBark(ivec2 t, vec3 wp) {
+    // the bark tile's own tones, smeared into streaks: sampled 4 x 4 (a low
+    // mip), stretched long up the trunk and wavered round it, then split into
+    // its light and dark tone (the tile's flat average alone read as a
+    // silhouette, near black in a crown's shade)
+    float layer = float(t.y * uAtlasCols + t.x);
+    vec3 avg = tileAverage(t);
+    float around = (wp.x + wp.z) * 0.30 + (wp.x - wp.z) * 0.11 + pnNoise(wp.xz * 0.2 + wp.y * 0.03) * 0.6;
+    vec3 c = textureLod(uTiles, vec3(around, wp.y * 0.045, layer), 2.0).rgb;
+    float lum = dot(c - avg, vec3(0.299, 0.587, 0.114));
+    vec3 light = avg * 1.30 + 0.015, dark = avg * 0.78;
+    return mix(dark, light, smoothstep(-0.012, 0.012, lum));
+}
+vec3 texturedBark(ivec2 t, vec3 p, vec3 bw) {
+    return bw.y * tile(vec2(t), p.xz).rgb + bw.x * tile(vec2(t), vec2(p.z, -p.y)).rgb + bw.z * tile(vec2(t), vec2(p.x, -p.y)).rgb;
 }
 vec3 material(int s, vec3 p, vec3 bw, float up) {
     ivec4 t = slotTiles(s);
@@ -124,13 +133,18 @@ void main() {
 
     float w[8] = float[8](vW0.x, vW0.y, vW0.z, vW0.w, vW1.x, vW1.y, vW1.z, vW1.w);
     vec3 rgb = vec3(0.0); float sum = 0.0;
-    for (int s = 0; s < 8; s++) {
-        if (w[s] < 0.02) continue;
-        // (a round trunk's bark keeps its texture, as the log cubes do: render/TubeMesher.h)
-        rgb += w[s] * (uGroundPaint != 1 ? material(s, vLocal, bw, n.y) : slotBark(s) ? paintedBark(s, vWorld) : paintedMaterial(s, vWorld, n));
-        sum += w[s];
+    if (vBark.y > 0u) {
+        // a round trunk: its own bark tile (render/TubeMesher.h), painted or textured
+        ivec2 bt = ivec2(int(vBark.x), int(vBark.y) - 1);
+        rgb = uGroundPaint == 1 ? paintedBark(bt, vWorld) : texturedBark(bt, vLocal, bw);
+    } else {
+        for (int s = 0; s < 8; s++) {
+            if (w[s] < 0.02) continue;
+            rgb += w[s] * (uGroundPaint != 1 ? material(s, vLocal, bw, n.y) : paintedMaterial(s, vWorld, n));
+            sum += w[s];
+        }
+        rgb /= max(sum, 0.001);
     }
-    rgb /= max(sum, 0.001);
 
     // the light: half a voxel out from the surface, blended from cell to cell
     vec3 p  = vLocal + n * 0.75;
