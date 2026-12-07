@@ -93,6 +93,14 @@ public:
                 glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
                 glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
             }
+            // the ground's patterns (tools/gen_ground_textures.py; a resource pack's own first),
+            // lying flat and wrapping both ways
+            if (loadCardTexture(gResourcePacks.textureFile("ground.png").string().c_str(), groundTex) > 0) {
+                glBindTexture(GL_TEXTURE_2D_ARRAY, groundTex);
+                glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+            }
         }
 
         // Look the uniforms up once instead of every draw call
@@ -204,6 +212,7 @@ public:
         atlas.bindTiles(5);
         glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex); glActiveTexture(GL_TEXTURE0);
         glActiveTexture(GL_TEXTURE12); glBindTexture(GL_TEXTURE_2D_ARRAY, barkTex); glActiveTexture(GL_TEXTURE0);
+        glActiveTexture(GL_TEXTURE17); glBindTexture(GL_TEXTURE_2D_ARRAY, groundTex); glActiveTexture(GL_TEXTURE0);
 
         extractFrustum(projMatrix * viewMatrix);
     }
@@ -250,6 +259,11 @@ public:
             // the painted ground (shaders/paint.glsl; Settings > Ground look)
             glUniform1i(uniformLoc(p, "uGroundPaint"), gSettings.groundPaint);
             glUniform1iv(uniformLoc(p, "uPaintClass"), 256, paintClass);
+            // the ground's patterns (Settings > Ground detail): each atlas tile's (setGroundLooks)
+            glUniform1i(uniformLoc(p, "uGround"), 17);
+            glUniform1i(uniformLoc(p, "uGroundDetail"), groundTex ? gSettings.groundDetail : 0);
+            glUniform1iv(uniformLoc(p, "uGroundLook"), 256, groundLook);
+            glUniform4fv(uniformLoc(p, "uGroundLooks"), MAX_GROUND_LOOKS, groundLooks);
             // the grass past its cards takes on its colour from afar (smooth.frag; Settings > Grass far off)
             {
                 const int gs = gSettings.grassStyle;
@@ -719,6 +733,16 @@ public:
     // painted, 1 grass, 2 dirt, 3 sand, 4 rock, 5 snow), from main
     void setGroundPaint(const std::vector<int>& cls) {
         for (int i = 0; i < 256; i++) paintClass[i] = i < (int)cls.size() ? cls[i] : 0;
+    }
+    // Each atlas tile's ground pattern (blocks.toml `ground`), from main: look[tile] 0 none, else
+    // 1 + an entry of looks (its pattern's layer in ground.png, its tint)
+    static constexpr int MAX_GROUND_LOOKS = 16;
+    void setGroundLooks(const std::vector<int>& look, const std::vector<glm::vec4>& looks) {
+        for (int i = 0; i < 256; i++) groundLook[i] = i < (int)look.size() ? look[(size_t)i] : 0;
+        for (int i = 0; i < MAX_GROUND_LOOKS; i++) {
+            const glm::vec4 v = i < (int)looks.size() ? looks[(size_t)i] : glm::vec4(0.0f);
+            groundLooks[i * 4] = v.x; groundLooks[i * 4 + 1] = v.y; groundLooks[i * 4 + 2] = v.z; groundLooks[i * 4 + 3] = v.w;
+        }
     }
     int atlasColumns() const { return atlas.columns(); }
     // A grass map to its texture (made the first time; then only the rows read since)
@@ -1211,6 +1235,9 @@ private:
     GLint       kLocOrigin = -1, kLocProjection = -1;
     GLuint      cardTex = 0;                  // the leaf clusters, a layer a variant (data/textures/leaf_cards.png)
     GLuint      barkTex = 0;                  // the bark patterns, a layer each (data/textures/bark.png; unit 12 during the world's solids)
+    GLuint      groundTex = 0;                // the ground's patterns, a layer each (data/textures/ground.png; unit 17)
+    GLint       groundLook[256] = {};         // each atlas tile's: 0 none, 1 + its entry in groundLooks (setGroundLooks)
+    GLfloat     groundLooks[MAX_GROUND_LOOKS * 4] = {};   // an entry: its tint (rgb), its layer
     // a strip of square pictures as a texture array, a layer each (the leaf clusters, the grass clumps); its layer count
     int loadCardTexture(const char* path, GLuint& tex) {
         int w = 0, h = 0, n = 0;

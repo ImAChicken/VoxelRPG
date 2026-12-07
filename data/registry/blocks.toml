@@ -1930,3 +1930,22 @@ render = "sprite"
 sprite_width = 3
 
 # ── end of crops ──
+
+# ── Paths ──
+# Packed dirt for roads and tracks (the Vertical Slice's roads and pads). On the
+# painted ground it shows its pattern (ground = "path": data/textures/ground.png,
+# tools/gen_ground_textures.py: pebbles, grit, cracks, worn patches) in 4 tones
+# of its colour, the light catching each stone (Settings > Ground detail).
+# Dug up, it's dirt. (Claude, 2026-12-07; Eddie: "create a dirt path block for
+# our roads ... The paths currently look very flat")
+[[block]]
+id = 170
+name = "dirt_path"
+smooth = true
+material = "dirt"
+hardness = 2
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 4
+color = [0.62, 0.43, 0.27]   # (its tones average near the painted dirt's brown, so it meets the far land's)
+ground = "path"

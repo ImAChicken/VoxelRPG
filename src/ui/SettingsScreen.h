@@ -92,6 +92,7 @@ public:
         addChoice("Far forest", &gSettings.farForest, { "Flat", "Crowns", "Pictures" });
         addChoice("Grass far off", &gSettings.grassFarLook, { "Ground", "Grass" });
         addChoice("Grass colours", &gSettings.grassBiomes, { "One palette", "Biomes" });
+        addChoice("Ground detail", &gSettings.groundDetail, { "Plain", "Patterns" });
         addChoice("Crown blobs", &gSettings.crownDetail, { "Fine", "Coarse" });
         addChoice("Draw order", &gSettings.drawOrder, { "By section", "By kind" });
         // ── Sound ─────────────────────────────────────────

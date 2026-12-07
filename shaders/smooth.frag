@@ -80,10 +80,41 @@ vec3 tileAverage(ivec2 t) { return textureLod(uTiles, vec3(0.5, 0.5, float(t.y *
 // start thinning out to where they end, the ground takes on the grass's colour
 // as seen from afar, so it meets the far land's (far.frag) the same. x < 0: off
 uniform vec2 uGrassFar;
-vec3 paintedMaterial(int s, vec3 wp, vec3 n) {
+// the ground's patterns (Settings > Ground detail; Claude, 2026-12-07; Eddie: "The paths
+// currently look very flat"): a block with `ground` (blocks.toml) shows its pattern
+// (data/textures/ground.png, tools/gen_ground_textures.py) on the flat, lying across
+// the ground a tile every GROUND_TILE voxels, cut into 4 flat tones of its colour like
+// the bark, and tilting the light by the pattern's slopes (a pebble's lit side and its
+// shaded side: bump, the normal's lean, blended as the materials are)
+uniform sampler2DArray uGround;
+uniform int  uGroundDetail;
+uniform int  uGroundLook[256];       // each atlas tile's: 0 none, 1 + its entry
+uniform vec4 uGroundLooks[16];       // an entry: its tint, its pattern's layer
+const float GROUND_TILE = 16.0;
+float groundTone(float g) {
+    float lv = clamp(g, 0.0, 0.999) * 4.0;
+    float w = max(fwidth(lv), 1e-3);
+    float step = clamp((fract(lv) - 1.0) / w + 1.0, 0.0, 1.0);
+    return min(floor(lv) + step, 3.0) / 3.0;
+}
+int groundLookOf(ivec2 t) { int i = t.y * uAtlasCols + t.x; return uGroundDetail == 1 && i >= 0 && i < 256 ? uGroundLook[i] : 0; }
+vec3 groundPattern(int k, vec3 wp, inout vec3 bump, float weight) {
+    vec4 L = uGroundLooks[k - 1];
+    vec2 uv = wp.xz / GROUND_TILE;
+    // the pattern's grey, and over it the big lighter and darker worn patches from world
+    // noise (they never repeat as the tile does)
+    float g = texture(uGround, vec3(uv, L.w)).r + (pnFbm(wp.xz * 0.045) - 0.5) * 0.8;
+    const float e = 1.0 / 256.0;
+    float gx = texture(uGround, vec3(uv + vec2(e, 0.0), L.w)).r - texture(uGround, vec3(uv - vec2(e, 0.0), L.w)).r;
+    float gz = texture(uGround, vec3(uv + vec2(0.0, e), L.w)).r - texture(uGround, vec3(uv - vec2(0.0, e), L.w)).r;
+    bump += weight * vec3(-gx, 0.0, -gz) * 1.5;
+    return L.rgb * (0.6 + 0.6 * groundTone(g));
+}
+vec3 paintedMaterial(int s, vec3 wp, vec3 n, inout vec3 bump, float weight) {
     ivec4 t = slotTiles(s);
     float flatness = smoothstep(0.45, 0.8, n.y);
-    vec3 top = paintColor(paintOf(t.xy), wp, tileAverage(t.xy));
+    int look = groundLookOf(t.xy);
+    vec3 top = look > 0 ? groundPattern(look, wp, bump, weight * flatness) : paintColor(paintOf(t.xy), wp, tileAverage(t.xy));
     if (uGrassFar.x >= 0.0 && paintOf(t.xy) == 1) top = mix(top, paintGrassFar(wp), smoothstep(uGrassFar.x, uGrassFar.y, length(wp.xz - uCamPos.xz)));
     vec3 under = paintColor(paintOf(t.zw), wp, tileAverage(t.zw));
     vec3 c = mix(under, top, flatness);
@@ -139,6 +170,7 @@ void main() {
 
     float w[8] = float[8](vW0.x, vW0.y, vW0.z, vW0.w, vW1.x, vW1.y, vW1.z, vW1.w);
     vec3 rgb = vec3(0.0); float sum = 0.0;
+    vec3 bump = vec3(0.0);
     if (vBark.y > 0u) {
         // a round trunk: its own bark tile (render/TubeMesher.h), painted or textured
         ivec2 bt = ivec2(int(vBark.x), int(vBark.y) - 1);
@@ -146,11 +178,14 @@ void main() {
     } else {
         for (int s = 0; s < 8; s++) {
             if (w[s] < 0.02) continue;
-            rgb += w[s] * (uGroundPaint != 1 ? material(s, vLocal, bw, n.y) : paintedMaterial(s, vWorld, n));
+            rgb += w[s] * (uGroundPaint != 1 ? material(s, vLocal, bw, n.y) : paintedMaterial(s, vWorld, n, bump, w[s]));
             sum += w[s];
         }
         rgb /= max(sum, 0.001);
+        bump /= max(sum, 0.001);
     }
+    // the light's normal: the surface's, leaned by a ground pattern's slopes
+    vec3 nl = normalize(n + bump);
 
     // the light: half a voxel out from the surface, blended from cell to cell
     vec3 p  = vLocal + n * 0.75;
@@ -176,7 +211,7 @@ void main() {
     }
     vec3 block = blockCurve(L.rgb);
     float sunVis = sunLight(vWorld + n * 0.5);
-    float facing = 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(n, uLightDir), 0.0) * sunVis;
+    float facing = 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(nl, uLightDir), 0.0) * sunVis;
     float shade = mix(0.6, 1.0, n.y * 0.5 + 0.5);        // the cubes' face shading, smoothly (tops 1, sides ~0.8, under 0.6)
     facing *= mix(1.0, shade, 0.35);
     // ambient occlusion: the sky's light and the floor light less in creases
@@ -185,7 +220,7 @@ void main() {
     vec3 lit = uSkyLight * skyTint * sky * facing * mix(1.0, ao, 0.8) + block * mix(1.0, shade, 0.5) * mix(1.0, ao, 0.5) + uAmbient * ao;
 
     rgb *= lit;
-    if (uGroundPaint == 1) rgb = paintShade(rgb, sunVis * max(dot(n, uLightDir), 0.0) * sky);
+    if (uGroundPaint == 1) rgb = paintShade(rgb, sunVis * max(dot(nl, uLightDir), 0.0) * sky);
     vec3 viewDir = normalize(vWorld - uCamPos);
     outColor = vec4(mix(rgb, fogColor(viewDir), fogAmount(vDist)), 1.0);
 }

@@ -36,6 +36,10 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+- **Claude (2026-12-07): dirt path roads** done (CHANGELOG "Dirt path roads"): blocks.toml dirt_path, ground patterns
+  (data/textures/ground.png, tools/gen_ground_textures.py, smooth.frag `groundPattern`, unit 17). The atlas is full: the
+  path's tile is 14, 15, one of the few no block or sprite spans (the tool refuses a taken one). Open: wheel ruts along
+  the roads (need the road's direction), more patterns (gravel, sand, mud) by adding to NAMES / GROUND_STYLES.
 - **Claude (2026-12-07): taking over the grass and shader agent's area** (Eddie: "Takeover the other agents work").
   Grass (render/GrassField.h, shaders/grass.*, grasscard.*), the painted ground (shaders/paint.glsl, smooth.frag,
   far.frag) and their settings are mine now; the open "to do (shader agent)" items below are mine too. First:

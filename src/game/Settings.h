@@ -75,6 +75,7 @@ struct GameSettings {
     int farForest     = 2;   // the far view's forests (render/FarTerrain.h): 0 flat (the canopy's colour), 1 trees (a crown each), 2 pictures (render/TreeImpostors.h; crowns where none are baked)
     int grassFarLook  = 1;   // the grass seen far off: 0 its ground's paint, 1 the grass's colour (blades and all; the near ground
                              // takes it on as the grass cards thin out, so the far land matches: shaders/paint.glsl paintGrassFar)
+    int groundDetail  = 1;   // the painted ground's patterns (blocks.toml `ground`, data/textures/ground.png): 0 plain colour, 1 patterns
     int grassBiomes   = 1;   // the grass's colours: 0 one palette everywhere (data/registry/biomes.toml [default]), 1 each biome's own (render/BiomeColors.h)
     int grassCards    = 1;   // grass cards past the blades (Kenney's clumps): 0 off, 1 on (render/GrassField.h gGrassFar, shaders/grasscard.*)
     int plantPaint    = 1;   // placed grass and flowers near the camera: 0 their sprites, 1 drawn by the grass shader (blades, flower dots: render/GrassField.h)
@@ -173,6 +174,7 @@ struct GameSettings {
         trunkStyle    = std::clamp(trunkStyle, 0, 1);
         grassFarLook  = std::clamp(grassFarLook, 0, 1);
         grassBiomes   = std::clamp(grassBiomes, 0, 1);
+        groundDetail  = std::clamp(groundDetail, 0, 1);
         crownDetail   = std::clamp(crownDetail, 0, 1);
         drawOrder     = std::clamp(drawOrder, 0, 1);
         plantSlope    = std::clamp(plantSlope, 0, 1);
@@ -263,6 +265,7 @@ struct GameSettings {
             trunkStyle    = (int)t["world"]["trunks"].value_or((int64_t)trunkStyle);
             grassFarLook  = (int)t["world"]["grass_far_look"].value_or((int64_t)grassFarLook);
             grassBiomes   = (int)t["world"]["grass_biomes"].value_or((int64_t)grassBiomes);
+            groundDetail  = (int)t["world"]["ground_detail"].value_or((int64_t)groundDetail);
             crownDetail   = (int)t["world"]["crown_detail"].value_or((int64_t)crownDetail);
             drawOrder     = (int)t["world"]["draw_order"].value_or((int64_t)drawOrder);
             plantSlope    = (int)t["world"]["plant_slope"].value_or((int64_t)plantSlope);
@@ -350,6 +353,7 @@ struct GameSettings {
           << "far_forest = " << farForest << "   # the far view's forests: 0 flat (the canopy's colour), 1 trees (a crown each), 2 pictures (each tree's baked pictures: tools tree_impostors)\n"
           << "grass_far_look = " << grassFarLook << "   # grass far off: 0 its ground's paint, 1 the grass's colour (matches the near grass)\n"
           << "grass_biomes = " << grassBiomes << "   # grass colours: 0 one palette everywhere, 1 each biome's own (data/registry/biomes.toml)\n"
+          << "ground_detail = " << groundDetail << "   # the painted ground's patterns (a dirt path's pebbles and wear): 0 plain colour, 1 patterns\n"
           << "draw_order = " << drawOrder << "   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)\n"
           << "crown_detail = " << crownDetail << "   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)\n"
           << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)\n"

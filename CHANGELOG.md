@@ -5,6 +5,24 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Dirt path roads (2026-12-07, Claude; Eddie: "create a dirt path block for our roads ... We need to create a new higher
+  res texture for the ground. The paths currently look very flat" / "starting with scattered wear is fine. Brown dirt
+  texture is fine as well").
+  - **dirt_path** (blocks.toml id 170): packed brown dirt, smooth, dug up it's dirt. The Vertical Slice's roads and
+    pads are it now (they were gravel and dirt in blotches: the gravel painted as grey rock).
+  - **Ground patterns** (data/textures/ground.png from tools/gen_ground_textures.py, 256 px over 16 voxels: 16 px a
+    voxel, the atlas's four times): the first, `path`, is scattered pebbles and small stones with dark rims, grit and
+    hairline cracks. A smooth block takes one with `ground = "path"` (VoxelRegistry `ground`, GROUND_STYLES).
+  - **Drawn** (shaders/smooth.frag `groundPattern`, painted look): the pattern's grey cut into 4 flat tones of the
+    block's colour like the bark, the big lighter and darker worn patches laid over it from world noise (they never
+    repeat as the tile would), and the light tilted by the pattern's slopes, so each stone has a lit and a shaded side.
+    Texture unit 17. The tool also draws the block's tile into each resource pack's atlas (the textured look; tile
+    14, 15 in default, darktest, jrpg: a tile no block or sprite uses).
+  - **Settings > Ground detail: Patterns** (default) / **Plain** (the painted dirt colour, as before).
+  - valley_test: dirt_path has the pattern, ground.png a square a pattern, the Slice's roads are dirt path (every
+    dry point sampled along them).
+  - Old saves keep the roads they already generated; new ground (and a new world) gets dirt path.
+
 - Biomes' grass colours (2026-12-07, Claude; Eddie: "give biomes 2 sets of 2 colors for the grass. The base color and the
   tip color that the grass extends to. If we have a global noise map determine this color, we can potentially generate
   very far grass cheaply" / "The blue green drifts should be a biomes pair").

@@ -191,7 +191,10 @@ public:
             c.top = at(waterF, wx, wz) > 0.36f ? BLOCK_SAND : (rn > 0.25f ? BLOCK_GRAVEL : c.top);
         }
         if (!wet && (onRoad || onPad)) {
-            c.top = fine.n2(wx / 3.0f, wz / 3.0f) > 0.1f ? BLOCK_GRAVEL : BLOCK_DIRT;
+            // packed dirt (blocks.toml dirt_path: its pebbles and wear are its pattern, Settings > Ground
+            // detail; Eddie, 2026-12-07: "create a dirt path block for our roads"). It was gravel and
+            // dirt in blotches
+            c.top = pathBlock;
             c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
             c.eco = decor::ECO_NONE;
         }
@@ -301,6 +304,7 @@ private:
     glm::vec2 driveA{ 0.0f }, driveB{ 0.0f };
     float driveYa = 0, driveYb = 0;
     uint16_t parkGround = BLOCK_DIRT, parkMud = BLOCK_MUD;
+    uint16_t pathBlock = [] { const uint16_t i = gRegistry.getIDByName("dirt_path"); return i ? i : BLOCK_DIRT; }();   // the roads' and pads' top
     struct Prop { int wx, wz, up; uint16_t id; };
     std::vector<Prop> parkProps;
     static constexpr float PARK_BANK = 24.0f;           // voxels past the lot's edge its grading reaches

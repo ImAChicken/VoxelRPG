@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-07 08:07:40, network version 12)
+Starting VoxelRPG... (2026-12-07 08:19:49, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 170 block types from data/registry/blocks.toml
@@ -41,32 +41,21 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh4
-Starter Island world, 8 x 8 chunks
+Loading world: isle 42
+Island world, 96 x 96 chunks
+Canyon mesa: 174 cells around 5312 8128, village placed
+River banks: 363 dips became ponds, 154 built up
+Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 240 ms (guided rivers, from the saved bake)
 VoxelPhysics initialized
-Shaders loaded OK
-back through the gate
-Game mode: Survival
-World streaming on 7 worker thread(s)
-Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-You'll come back by this portal.
-The gate opens onto the Vertical Slice. Walk through. (240:00)
-VoxelPhysics initialized
-opened fsh4/instances/vertical_slice-000007-6
+6 NPCs loaded
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
-through to fsh4/instances/vertical_slice-000007-6
-Vertical Slice: the bonfire 0 at 2904 200 13482
-Game mode: Spectator
-Game mode: Test Play
+welcome back
 Game mode: Survival
+World streaming on 7 worker thread(s)
+Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 Game mode: Spectator
-debug overlay on (console: debug)
-debug overlay off
-Game mode: Test Play
-Saved 2 chunks
-Save committed: saves/fsh4/instances/vertical_slice-000007-6
-Saved 2 chunks
-Save committed: saves/fsh4
+Saved 1 chunks
+Save committed: saves/isle 42
 world saved

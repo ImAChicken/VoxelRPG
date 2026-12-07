@@ -1047,3 +1047,9 @@ bottom  = [2, 11]
 span    = [1, 2]
 
 # ── end of crops ──
+
+[[face_map]]
+name    = "dirt_path"
+top     = [14, 15]
+side    = [0, 1]
+bottom  = [0, 1]

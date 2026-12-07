@@ -46,6 +46,7 @@ trunks = 1   # tree trunks and branches: 0 cubes, 1 round
 far_forest = 2   # the far view's forests: 0 flat (the canopy's colour), 1 trees (a crown each), 2 pictures (each tree's baked pictures: tools tree_impostors)
 grass_far_look = 1   # grass far off: 0 its ground's paint, 1 the grass's colour (matches the near grass)
 grass_biomes = 1   # grass colours: 0 one palette everywhere, 1 each biome's own (data/registry/biomes.toml)
+ground_detail = 1   # the painted ground's patterns (a dirt path's pebbles and wear): 0 plain colour, 1 patterns
 draw_order = 1   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)
 crown_detail = 1   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)
 water_look = 1   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)

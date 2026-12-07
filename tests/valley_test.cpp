@@ -6,6 +6,7 @@
 // river, start you dry by the river, grow trees, and build chunks.
 // Run from the repo root.
 #include "TestWorld.h"
+#include <fstream>
 #include "worldgen/WorldType.h"
 #include "world/Realm.h"
 #include "world/ValleyPlan.h"
@@ -974,6 +975,26 @@ int main() {
             check(trees > 1000 && leafy * 10 > trees * 8 && maple * 2 > trees, "  far trees: " + std::to_string(trees) + " sampled, " +
                   std::to_string(leafy) + " with leaves, " + std::to_string(maple) + " of them maples; on average " +
                   std::to_string((int)(hs / std::max(1, trees))) + " tall, reaching " + std::to_string((int)(rs / std::max(1, trees))));
+        }
+        {   // the roads: packed dirt path (blocks.toml dirt_path, its pattern in data/textures/ground.png)
+            const uint16_t path = gRegistry.getIDByName("dirt_path");
+            check(path && gRegistry.get(path).ground == 0 && gRegistry.get(path).smooth, "  dirt_path: a smooth block with the path pattern");
+            // (its size from the PNG's header: width and height, big-endian, at bytes 16 and 20)
+            unsigned char hdr[24] = {};
+            std::ifstream png("data/textures/ground.png", std::ios::binary);
+            png.read((char*)hdr, 24);
+            auto be = [&](int o) { return (int)hdr[o] << 24 | (int)hdr[o + 1] << 16 | (int)hdr[o + 2] << 8 | (int)hdr[o + 3]; };
+            const int w = be(16), h = be(20);
+            check(png && h > 0 && w == h * GROUND_STYLE_COUNT, "  data/textures/ground.png: a square pattern each (tools/gen_ground_textures.py)");
+            int on = 0, dry = 0;
+            for (const slice::Road& r : g.map().roads)
+                for (size_t i = 0; i < r.pts.size(); i += 3) {
+                    const glm::vec2 p = slice::Chart::world(r.pts[i]);
+                    const TerrainColumn c = g.column((int)p.x, (int)p.y);
+                    if (c.waterLevel > c.ground) continue;
+                    dry++; on += c.top == path;
+                }
+            check(dry > 50 && on * 10 >= dry * 9, "  the roads are dirt path (" + std::to_string(on) + " of " + std::to_string(dry) + " points along them)");
         }
         realm::DungeonKinds kinds;
         kinds.load();

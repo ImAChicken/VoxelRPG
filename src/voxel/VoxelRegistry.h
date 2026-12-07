@@ -24,6 +24,10 @@ enum class VoxelOpacity : uint8_t {
     None        = 3,
 };
 
+// the ground patterns, in data/textures/ground.png's order (tools/gen_ground_textures.py NAMES)
+inline const char* const GROUND_STYLES[] = { "path" };
+constexpr int GROUND_STYLE_COUNT = 1;
+
 struct VoxelTypeDef {
     uint16_t    id          = 0;
     std::string name        = "air";
@@ -76,6 +80,10 @@ struct VoxelTypeDef {
     // bark = "furrowed" (world/TreeSkeleton.h BARK_STYLES): a log's bark
     // pattern on the round trunks, unless the tree (decorations.toml) says
     int8_t  bark        = -1;
+    // ground = "path" (GROUND_STYLES; data/textures/ground.png, tools/gen_ground_textures.py):
+    // a smooth block's pattern on the painted ground, tinted with its colour
+    // (shaders/smooth.frag groundPattern; Settings > Ground detail)
+    int8_t  ground      = -1;
     // fish_tag: fishing near it (a few voxels round the bobber) takes
     // the fish.toml entries with this tag (game/Fishing.h Spot)
     std::string fishTag;
@@ -185,6 +193,10 @@ public:
                 if (auto bk = (*tbl2)["bark"].value<std::string>()) {
                     static const char* B[] = { "furrowed", "birch", "smooth", "plated", "charred" };
                     for (int k = 0; k < 5; k++) if (*bk == B[k]) def.bark = (int8_t)k;
+                }
+                if (auto gs = (*tbl2)["ground"].value<std::string>()) {
+                    for (int k = 0; k < GROUND_STYLE_COUNT; k++) if (*gs == GROUND_STYLES[k]) def.ground = (int8_t)k;
+                    if (def.ground < 0) std::cerr << "blocks.toml: " << def.name << ": no ground pattern \"" << *gs << "\"\n";
                 }
                 if (auto* f = (*tbl2)["filter"].as_array())
                     for (int k = 0; k < 3 && k < (int)f->size(); k++)

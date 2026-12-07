@@ -2800,6 +2800,22 @@ int main() {
                 }
                 for (int& c : cls) if (c < 0) c = 0;
                 glr->setGroundPaint(cls);
+                // the ground's patterns (blocks.toml `ground`): each smooth block's top tile, its pattern
+                // and tint (shaders/smooth.frag groundPattern; Settings > Ground detail)
+                {
+                    std::vector<int> look(256, 0);
+                    std::vector<glm::vec4> looks;
+                    for (size_t id = 1; id < gRegistry.size() && id < T.blocks.size(); id++) {
+                        const BlockRenderInfo& b = T.get((uint16_t)id);
+                        const VoxelTypeDef& d = gRegistry.get((uint16_t)id);
+                        if (!b.smooth || d.ground < 0 || (int)looks.size() >= OpenGLRenderer::MAX_GROUND_LOOKS) continue;
+                        const int i = b.tileY[FACE_TOP] * cols + b.tileX[FACE_TOP];
+                        if (i < 0 || i >= 256 || look[(size_t)i]) continue;
+                        looks.push_back(glm::vec4(d.color[0], d.color[1], d.color[2], (float)d.ground));
+                        look[(size_t)i] = (int)looks.size();
+                    }
+                    glr->setGroundLooks(look, looks);
+                }
                 // the far land's colours that are a painted material's (render/FarTerrain.h paintKeys:
                 // the far view is built from each block's top tile average)
                 FarTerrain::paintKeys.clear();
@@ -3323,6 +3339,8 @@ int main() {
             int g = 3; ls >> g; gSettings.cardReach = std::clamp(g, 0, 3);
         } else if (w == "grasscards") {           // grasscards 0|1: Settings > Grass far (off, cards), for comparing shots
             int g = 1; ls >> g; gSettings.grassCards = std::clamp(g, 0, 1);
+        } else if (w == "grounddetail") {         // grounddetail 0|1: Settings > Ground detail (plain, patterns), for comparing shots
+            int g = 1; ls >> g; gSettings.groundDetail = std::clamp(g, 0, 1);
         } else if (w == "grassbiomes") {          // grassbiomes 0|1: Settings > Grass colours (one palette, biomes), for comparing shots
             int g = 1; ls >> g; gSettings.grassBiomes = std::clamp(g, 0, 1);
         } else if (w == "plants") {                // plants 0|1: Settings > Plants up close (sprites, painted), for comparing shots
