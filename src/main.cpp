@@ -245,7 +245,16 @@ void framebufferCallback(GLFWwindow* window,
 }
 
 // ══════════════════════════════════════════════════════════
-static glm::vec2 gStreamVel(0.0f);     // where the camera's heading, voxels a second (the streaming's stats)
+static glm::vec2 gStreamVel(0.0f);
+
+// The leaf cubes under the cards are never drawn when: near, Leaf cubes near: Skipped; past the
+// cards (only with a Card reach short of All), Far tree look: Blobs; in the shadows, Shadow trees:
+// Blobs, which needs the cards' reach to be All. Then the mesher leaves them out
+// (BlockRenderTable::dropCardLeaves). Eddie, 2026-12-07: frame drops streaming the slice
+static bool dropCardLeaves() {
+    return gSettings.nearLeafCubes == 1 && gSettings.farTrees == 1 && gSettings.shadowTrees == 1 && gSettings.cardReach == 3;
+}
+// (gStreamVel: where the camera is heading, voxels a second; the streaming stats)
 
 int main() {
     // Everything printed also goes to logs/game.txt, and a crash leaves a
@@ -378,7 +387,7 @@ int main() {
     // What the mesher needs to know about each block:
     // which atlas tiles it uses and whether it is see-through
     std::shared_ptr<const BlockRenderTable> blockTable =
-        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1);
+        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves());
 
     // ── Characters ────────────────────────────────────────
     // The player's body (drawn in third person) and the one
@@ -3660,10 +3669,11 @@ int main() {
         // Settings → Glass changed: glass is meshed differently (panes or cubes)
         {
             static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle, wavesWas = gSettings.waterStyle == 2, cardsWas = gSettings.leafStyle == 2, crownWas = gSettings.crownDetail, trunkWas = gSettings.trunkStyle;
+            static bool dropWas = dropCardLeaves();
             if (gSettings.glassStyle != glassWas || gSettings.groundStyle != groundWas || (gSettings.waterStyle == 2) != wavesWas || (gSettings.leafStyle == 2) != cardsWas
-                || gSettings.crownDetail != crownWas || gSettings.trunkStyle != trunkWas) {    // (and Ground, Water: Waves, Leaves: Cards, Crown blobs, Trunks)
-                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2; crownWas = gSettings.crownDetail; trunkWas = gSettings.trunkStyle;
-                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1);
+                || gSettings.crownDetail != crownWas || gSettings.trunkStyle != trunkWas || dropCardLeaves() != dropWas) {    // (and Ground, Water: Waves, Leaves: Cards, Crown blobs, Trunks, the leaf cubes' settings)
+                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2; crownWas = gSettings.crownDetail; trunkWas = gSettings.trunkStyle; dropWas = dropCardLeaves();
+                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves());
                 if (streamer) streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
                 dropWoodMeshes();
@@ -3935,7 +3945,7 @@ int main() {
                 gStructures.load("data/registry/structures.toml"); gStructures.addDecorTrees(*decor::current()); gBlueprints.load(); gBuildPalettes.load();
                 buildItemIcons();   // tools, weapons and gear drawn from their models (ui/ItemIcon.h)
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves());
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
@@ -3954,7 +3964,7 @@ int main() {
                 // Blocks may use different tiles now —
                 // rebuild every mesh in the background
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1);
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves());
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);

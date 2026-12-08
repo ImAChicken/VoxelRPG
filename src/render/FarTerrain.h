@@ -1,4 +1,5 @@
 #pragma once
+#include "app/Threads.h"
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include "Wind.h"
@@ -97,7 +98,7 @@ public:
         regionsZ = (chunksZ + REGION_CHUNKS - 1) / REGION_CHUNKS;
         regions.resize((size_t)regionsX * regionsZ);
         for (int i = 0; i < 2; i++)
-            workers.emplace_back([this] { workerLoop(); });
+            workers.emplace_back([this] { threads::belowNormal(); workerLoop(); });     // (the main thread first)
     }
 
     ~FarTerrain() {

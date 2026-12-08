@@ -119,6 +119,10 @@ struct BlockRenderTable {
     int crownStep = 1;          // the crowns' blobs on a grid of this many voxels (Settings > Crown blobs: 1 fine, 2 coarse)
     // Settings > Trunks: Round: logs with tube set (render/TubeMesher.h)
     bool anyTube = false;
+    // leave out the leaf cubes under cards (cardLeafCount 0) where a section has its cards and
+    // its crowns' blob: when no setting would draw them (main.cpp dropCardLeaves). They were 83%
+    // of a forest column's meshes (25 of 31 MB: tests/stream_bench.cpp), built and uploaded unseen
+    bool dropCardLeaves = false;
     size_t registrySize = 0;    // the registry's ids; past them, the round logs' cube twins
     std::vector<uint8_t> solidById, smoothById;
     std::vector<std::array<uint8_t, 4>> groundTiles;
@@ -138,8 +142,10 @@ struct BlockRenderTable {
             bool                       waterWaves = false,
             bool                       leafCards = false,
             int                        crownStep = 1,
-            bool                       roundTrunks = false) {
+            bool                       roundTrunks = false,
+            bool                       dropCardLeaves = false) {
         auto table = std::make_shared<BlockRenderTable>();
+        table->dropCardLeaves = dropCardLeaves;
         table->crownStep = crownStep == 2 ? 2 : 1;
         table->blocks.resize(std::max<size_t>(registry.size(), 1));
         table->waterWaves = waterWaves;
@@ -401,6 +407,7 @@ public:
                             s.cutout.begin(), s.cutout.end());
         out.plantCount = (uint32_t)s.plants.size();
         out.vertices.insert(out.vertices.end(), s.plants.begin(), s.plants.end());
+        if (table.dropCardLeaves && !out.cards.empty() && !out.crown.verts.empty()) s.cardLeaves.clear();   // (the cards and blob stand in for them)
         out.cardLeafCount = (uint32_t)s.cardLeaves.size();
         out.vertices.insert(out.vertices.end(), s.cardLeaves.begin(), s.cardLeaves.end());
         out.paneCount = (uint32_t)s.panes.size();

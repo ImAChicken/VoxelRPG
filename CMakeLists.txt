@@ -93,6 +93,7 @@ set(CORE_SOURCES
     src/chunk/ChunkLoader.cpp
     src/net/EnetTransport.cpp
     src/app/CrashReport.cpp
+    src/app/Threads.cpp
 )
 add_library(voxelrpg_core STATIC ${CORE_SOURCES})
 target_include_directories(voxelrpg_core PUBLIC src)

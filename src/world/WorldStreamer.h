@@ -3,6 +3,7 @@
 #include <cmath>
 #include <array>
 #include <chrono>
+#include "app/Threads.h"
 #include <condition_variable>
 #include <cstdlib>
 #include <deque>
@@ -306,6 +307,7 @@ private:
     // how many happen per frame so a burst of finished
     // chunks cannot cause a hitch.
     static constexpr int MAX_UPLOADS_PER_FRAME = 4;
+    static constexpr size_t UPLOAD_BYTES_PER_FRAME = 6u << 20;    // (6 MB; always at least one column)
 
     // Per-column bookkeeping (main thread only)
     struct Slot {
@@ -518,6 +520,7 @@ private:
 
     // ── Worker thread ─────────────────────────────────────
     void workerLoop(int index) {
+        threads::belowNormal();       // (the main thread first: app/Threads.h)
         for (;;) {
             Job job;
             {
@@ -629,10 +632,12 @@ private:
             }
         }
 
-        // Upload a few meshes per frame
+        // Upload a few meshes per frame, and not much more than UPLOAD_BYTES_PER_FRAME of them
+        // (a forest column's meshes run to megabytes: four of those in one frame is a hitch)
         int uploads = 0;
+        size_t bytes = 0;
         while (!uploadQueue.empty() &&
-               uploads < MAX_UPLOADS_PER_FRAME) {
+               uploads < MAX_UPLOADS_PER_FRAME && (uploads == 0 || bytes < UPLOAD_BYTES_PER_FRAME)) {
             Result r = std::move(uploadQueue.front());
             uploadQueue.pop_front();
 
@@ -648,7 +653,12 @@ private:
             }
 
             for (int sy = 0; sy < SECTIONS; sy++)
-                if (r.mask & (1u << sy)) s.mesh[sy].upload(r.meshes[sy]);
+                if (r.mask & (1u << sy)) {
+                    const ChunkMeshData& m = r.meshes[sy];
+                    bytes += m.vertices.size() * sizeof(ChunkVertex) + m.cards.size() * sizeof(leafcards::Vertex) +
+                             m.crown.verts.size() * sizeof(crown::Vertex) + m.crown.idx.size() * sizeof(uint32_t);
+                    s.mesh[sy].upload(m);
+                }
             if (r.lit) uploadLight(s, r.cx, r.cz, *r.lit);
             s.hasMesh = true;
             uploads++;

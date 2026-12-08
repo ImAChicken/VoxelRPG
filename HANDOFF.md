@@ -39,7 +39,10 @@ notes are in docs/handoff-history.md.
 
 - **Claude (2026-12-07): chunks popping in at speed** (CHANGELOG "Chunk loading: a quicker crown blob", "The slice
   streams on every worker"). Found from Eddie's "stream:" lines: the slice (through its gate) was on 2 workers.
-  Waiting on a ride with the fix: the lines should say 8 workers and a gap ahead near 13. If the gap ahead
+  With the fix: 8 workers, the gap 6-13, and frame drops; then the leaf cubes under cards (never drawn with the
+  default settings, 83% of a forest's mesh bytes) left out, uploads capped by bytes, background threads below
+  normal. Waiting on a ride with those. Next if needed: skip building those cubes at all (they're dropped after the
+  sweep, so the meshing time is the same), leafcards::build (~10%). If the gap ahead
   stays near 13, the pop is the voxel / far-view hand-over (or a nearer level of detail: grass cards, plants), not
   loading; if it shrinks, the workers can't keep up there: next, the leaf cards (leafcards::build, ~10% of meshing),
   the sweeps, and the 2 far-view workers competing with 7 streaming ones on an 8-thread CPU.

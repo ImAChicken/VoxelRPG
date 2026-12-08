@@ -1,4 +1,5 @@
 #pragma once
+#include "app/Threads.h"
 #include "Shadows.h"
 #include <glad/glad.h>
 #include "render/UniformCache.h"
@@ -72,7 +73,7 @@ public:
         cell = std::max(CELL_MIN, (std::max(wx, wz) + MAX_CELLS - 1) / MAX_CELLS);
         nx = std::max(1, (wx + cell - 1) / cell);
         nz = std::max(1, (wz + cell - 1) / cell);
-        worker = std::thread([this] { run(); });
+        worker = std::thread([this] { threads::belowNormal(); run(); });     // (the main thread first)
     }
     ~Map() {
         { std::lock_guard<std::mutex> l(m); stopping = true; }

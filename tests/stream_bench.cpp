@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
     const char* how = std::getenv("STREAM_BENCH");
     const std::string mode = how ? how : "";
     if (mode == "plain") crown::plain = true;
-    auto table  = BlockRenderTable::build(gRegistry, packs, true, true, false, mode != "nocards", 1, mode != "cubes");
+    auto table  = BlockRenderTable::build(gRegistry, packs, true, true, false, mode != "nocards", 1, mode != "cubes", mode != "keepcubes");   // (keepcubes: the leaf cubes under cards kept)
     auto lights = light::LightTable::build(gRegistry);
     auto gen = makeGenerator(WorldType::Slice, 7, worldSizeFor(WorldType::Slice, 0));
     // along the path, the maple forest, the plains, the woods (chunk columns)
@@ -130,6 +130,7 @@ int main(int argc, char** argv) {
         const double li = msSince(t0);
         lightMs += li;
         double me = 0;
+        size_t colBytes = 0; size_t kb[3] = {}; size_t vk[4] = {};
         for (int sy = 0; sy < SECTIONS; sy++) {
             MeshInput in;
             in.trees = places;
@@ -150,10 +151,18 @@ int main(int argc, char** argv) {
             const double s = msSince(t0);
             me += s; secMs[sy] += s;
             if (!out.vertices.empty()) secMeshed[sy]++;
+            vk[0] += out.opaqueCount; vk[1] += out.plantCount; vk[2] += out.cardLeafCount;
+            vk[3] += (size_t)out.vertices.size() - out.opaqueCount - out.plantCount - out.cardLeafCount;
+            kb[0] += out.vertices.size() * sizeof(ChunkVertex); kb[1] += out.cards.size() * sizeof(leafcards::Vertex);
+            kb[2] += out.crown.verts.size() * sizeof(crown::Vertex) + out.crown.idx.size() * sizeof(uint32_t);
+            colBytes += out.vertices.size() * sizeof(ChunkVertex) + out.cards.size() * sizeof(leafcards::Vertex) +
+                        out.crown.verts.size() * sizeof(crown::Vertex) + out.crown.idx.size() * sizeof(uint32_t);
         }
         meshMs += me;
         worst = std::max(worst, tr + li + me);
-        std::printf("column %d,%d: generate %.0f ms (each of 9), trees %.0f, light %.0f, mesh %.0f ms\n", c.x, c.y, g / 9.0, tr, li, me);
+        std::printf("column %d,%d: generate %.0f ms (each of 9), trees %.0f, light %.0f, mesh %.0f ms, %.1f MB to upload\n", c.x, c.y, g / 9.0, tr, li, me, (double)colBytes / (1 << 20));
+        std::printf("    blocks %.1f MB (%zu B a vertex), leaf cards %.1f MB (%zu B, %zu cards), crowns %.1f MB\n", kb[0] / 1048576.0, sizeof(ChunkVertex), kb[1] / 1048576.0, sizeof(leafcards::Vertex), kb[1] / sizeof(leafcards::Vertex) / 6, kb[2] / 1048576.0);
+        std::printf("    block vertices: solid %zu, plants %zu, leaf cubes under cards %zu, other %zu\n", vk[0], vk[1], vk[2], vk[3]);
     }
     std::printf("\nper column (mean of %d): generate %.0f ms, trees %.0f, light %.0f, mesh %.0f; a mesh job's worst %.0f ms\n",
                 n, genMs / n, treeMs / n, lightMs / n, meshMs / n, worst);

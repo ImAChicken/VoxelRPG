@@ -5,6 +5,19 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Frame drops while streaming: forest meshes a sixth the size, background threads below the main one (2026-12-07,
+  Claude; Eddie, with the slice on 8 workers: "Vast improvements. I am now getting some frame drops"; his log: a
+  column's mesh 250-420 ms, the gap ahead 6-13 chunks).
+  - A forest column's meshes were 31 MB, 25 MB of it the leaf cubes under the cards (3.4 million vertices), and with
+    Leaf cubes near: Skipped, Far tree look: Blobs, Shadow trees: Blobs and Card reach: All (every preset) nothing
+    ever draws them: the cards and the crowns' blob stand in, near, far and in the shadows. They were still built and
+    uploaded, up to four columns a frame, and kept on the GPU (some GB at chunk distance 13 in forest). Now the
+    mesher leaves them out where a section has its cards and blob (BlockRenderTable::dropCardLeaves; main.cpp
+    dropCardLeaves(), the table rebuilt when any of the four settings changes): a forest column 5 MB.
+  - Uploads stop at about 6 MB a frame (always one column): WorldStreamer::UPLOAD_BYTES_PER_FRAME.
+  - The streamer's workers, the far view's and the terrain map's run a step below normal priority, so the main
+    thread gets its frame first (app/Threads.h, .cpp: SetThreadPriority on Windows, a niceness of 5 on Linux).
+  - stream_bench prints each column's upload size, by kind (STREAM_BENCH=keepcubes: as before).
 - The slice streams on every worker (2026-12-07, Claude; Eddie: "running makes the low res world approach"; his
   log on the ATV in the Vertical Slice: "2 workers", a column's mesh 126-189 ms, 50-90 columns waiting, the nearest
   unmeshed column 3-5 chunks ahead at chunk distance 13). Walking through a portal, the streamer that had been
