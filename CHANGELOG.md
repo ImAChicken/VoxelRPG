@@ -5,6 +5,27 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The slice streams on every worker (2026-12-07, Claude; Eddie: "running makes the low res world approach"; his
+  log on the ATV in the Vertical Slice: "2 workers", a column's mesh 126-189 ms, 50-90 columns waiting, the nearest
+  unmeshed column 3-5 chunks ahead at chunk distance 13). Walking through a portal, the streamer that had been
+  loading the far side (2 workers: only enough to see through) became the world's main one and kept its 2, while
+  the world left behind kept all 8. Now the count follows the role: WorldStreamer::setWorkers (more started as
+  needed, the rest parked asleep), every worker for the world you're in, 2 for the one left (main.cpp switchFocus).
+  stream_bench drive puts 7 workers at chunk distance 13 and top speed with every column 13 chunks ahead meshed.
+- Chunk loading: a quicker crown blob, and a readout of how the streaming keeps up (2026-12-07, Claude; Eddie:
+  "When running full speed along the path or on the atv, things pop in as i approach. Is there a way to make chunk
+  loading faster?"). Measured (tests/stream_bench.cpp, a profile: six slice columns, Recommended look, -O3, this
+  cloud's cores): generating a column 11 ms, its light 24 ms, its meshes 152 ms (forest 240-260), and the leaf crowns'
+  soft blob was 42% of the meshing. crown::build now reads every leaf once into one grid and takes the 5 x 5 x 5
+  counts as running sums, with no bounds checks: the same bytes (tests/smooth_test.cpp, fine and coarse, against
+  crown::buildPlain, the old way), meshing 152 -> 135 ms a column. And `stream_bench drive [workers] [mesh ms]`
+  rides the streamer's own order (world/StreamOrder.h) with made-up workers: at chunk distance 13 and the ATV's top
+  speed, 7 workers keep every column within 13 chunks ahead meshed, 3 keep 8 ahead, 2 keep 5.7: the order keeps up
+  on paper, so the pop Eddie sees needs his machine's numbers. The window title now shows a column's mesh time and
+  the nearest unmeshed column ahead ("mesh 140 ms, gap ahead 12.0"), and moving faster than 30 voxels a second the
+  log gets a line every 5 seconds ("stream: 140 vox/s, 7 workers, a column's mesh ... nearest unmeshed ahead ...
+  (worst ...)"): WorldStreamer::stats. (Through std::cout: the first cut used printf, which reaches the console but
+  not logs/game.txt.)
 - Grass under the far trees (2026-12-07, Claude; Eddie: the far grass is "not rendering under the trees ... only in
   the furthest lod chunks"). The far terrain still drew a forest as a stand-in canopy: its ground raised 12 voxels
   and coloured toward its leaves, from before the far trees had crowns and pictures of their own. The distant grass

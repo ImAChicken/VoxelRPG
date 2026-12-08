@@ -245,6 +245,8 @@ void framebufferCallback(GLFWwindow* window,
 }
 
 // ══════════════════════════════════════════════════════════
+static glm::vec2 gStreamVel(0.0f);     // where the camera's heading, voxels a second (the streaming's stats)
+
 int main() {
     // Everything printed also goes to logs/game.txt, and a crash leaves a
     // report in logs/ (app/Log.h, app/CrashReport.h): testers send those
@@ -1328,8 +1330,10 @@ int main() {
             next->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
         }
         next->meshRadius = -1;
+        next->setWorkers(0);          // (the world you're in: every worker; a far side had 2)
         if (streamer) {
             streamer->meshRadius = remote ? -1 : FAR_MESH_RADIUS;    // (a server's: the whole of it, ready to cross back)
+            streamer->setWorkers(2);  // (the world left: its end of the portal only, as a far side)
             streamer->setExtraCentres({});
             farStreamers[from->name()] = std::move(streamer);
             worlds.setStreamed(from, true);
@@ -3979,8 +3983,26 @@ int main() {
                 else vel = glm::mix(vel, (p - lastPos) / fdt, std::min(1.0f, fdt * 4.0f));
                 lastPos = p;
                 streamer->setMotion(p, vel);
+                gStreamVel = vel;
             }
             streamer->update(pc.x, pc.y);
+            {   // how the streaming keeps up, moving quickly: a line in the log every 5 seconds (the
+                // window title has it all the time). Eddie, 2026-12-07: "things pop in as i approach"
+                static float logT = 0.0f, worstGap = 1e9f;
+                const float speed = glm::length(gStreamVel);
+                if (speed > 30.0f) {
+                    const WorldStreamer::Stats st = streamer->stats(glm::vec2(camera.position.x, camera.position.z), gStreamVel);
+                    worstGap = std::min(worstGap, st.gapAhead);
+                    logT += frameTime;
+                    if (logT >= 5.0f) {
+                        char line[256];      // (through std::cout: that's what logs/game.txt copies, app/Log.h)
+                        std::snprintf(line, sizeof(line), "stream: %.0f vox/s, %d workers, a column's mesh %.0f ms, %d waiting, %d to upload, nearest unmeshed ahead %.1f chunks (worst %.1f; chunk distance %d)",
+                                      speed, streamer->workerCount(), st.meshMs, st.waiting, st.uploads, st.gapAhead, worstGap, MESH_DISTANCE);
+                        std::cout << line << std::endl;
+                        logT = 0.0f; worstGap = 1e9f;
+                    }
+                } else { logT = 0.0f; worstGap = 1e9f; }
+            }
             // the far sides of portals into other worlds, a little round
             // each far end (server/Worlds.h has those worlds running)
             if (!remote) {
@@ -5526,14 +5548,16 @@ int main() {
         worstFrame  = std::max(worstFrame, frameTime);
         if (titleTimer >= 0.5f) {
             if (streamer && gState != GameState::MainMenu) {
+                const WorldStreamer::Stats sst = streamer->stats(glm::vec2(camera.position.x, camera.position.z), gStreamVel);
                 char title[320];
                 int n = std::snprintf(title, sizeof(title),
                     "VoxelRPG  |  %.0f fps  (slowest frame %.0f ms)"
-                    "  |  %d chunks drawn%s",
+                    "  |  %d chunks drawn%s  |  mesh %.0f ms, gap ahead %.1f",
                     (float)titleFrames / titleTimer,
                     worstFrame * 1000.0f,
                     streamer->meshCount(),
-                    streamer->isIdle() ? "" : "  |  loading...");
+                    streamer->isIdle() ? "" : "  |  loading...",
+                    sst.meshMs, sst.gapAhead);
 
                 // A body: live readout for tuning movement
                 const GameModeRules rules = player.rules();

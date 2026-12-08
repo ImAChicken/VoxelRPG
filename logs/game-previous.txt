@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-07 13:04:54, network version 12)
+Starting VoxelRPG... (2026-12-07 17:56:15, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 171 block types from data/registry/blocks.toml
@@ -10,7 +10,7 @@ Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 40 from data/models/held
 Factions: 7 from data/registry/factions.toml
-Sound: Headphones (Realtek(R) Audio) at 48000 Hz
+Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
 Loot tables: 13
 NPC types: 13, looks: 7
 Dungeons: 3 from data/registry/portals.toml
@@ -42,26 +42,37 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh4
+Loading world: fsh 6
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
 back through the gate
 Game mode: Survival
-World streaming on 7 worker thread(s)
+World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 You'll come back by this portal.
 The gate opens onto the Vertical Slice. Walk through. (240:00)
 VoxelPhysics initialized
-opened fsh4/instances/vertical_slice-000007-12
+opened fsh 6/instances/vertical_slice-000007-12
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
-through to fsh4/instances/vertical_slice-000007-12
-shot: screenshots/VoxelRPG-20261207-130550.png
-shot: screenshots/VoxelRPG-20261207-130616.png
-Saved 1 chunks
-Save committed: saves/fsh4/instances/vertical_slice-000007-12
+through to fsh 6/instances/vertical_slice-000007-12
+stream: 130 vox/s, 2 workers, a column's mesh 126 ms, 59 waiting, 0 to upload, nearest unmeshed ahead 5.4 chunks (worst 3.0; chunk distance 13)
+Vertical Slice: the bonfire 0 at 2904 200 13482
+stream: 139 vox/s, 2 workers, a column's mesh 144 ms, 91 waiting, 0 to upload, nearest unmeshed ahead 4.5 chunks (worst 4.1; chunk distance 13)
+stream: 140 vox/s, 2 workers, a column's mesh 164 ms, 75 waiting, 0 to upload, nearest unmeshed ahead 5.4 chunks (worst 4.5; chunk distance 13)
+stream: 141 vox/s, 2 workers, a column's mesh 177 ms, 63 waiting, 0 to upload, nearest unmeshed ahead 5.0 chunks (worst 4.5; chunk distance 13)
+stream: 140 vox/s, 2 workers, a column's mesh 157 ms, 55 waiting, 0 to upload, nearest unmeshed ahead 5.0 chunks (worst 3.6; chunk distance 13)
+stream: 138 vox/s, 2 workers, a column's mesh 176 ms, 61 waiting, 0 to upload, nearest unmeshed ahead 4.2 chunks (worst 3.6; chunk distance 13)
+stream: 138 vox/s, 2 workers, a column's mesh 189 ms, 52 waiting, 0 to upload, nearest unmeshed ahead 4.2 chunks (worst 3.6; chunk distance 13)
+stream: 141 vox/s, 2 workers, a column's mesh 188 ms, 62 waiting, 0 to upload, nearest unmeshed ahead 4.2 chunks (worst 4.2; chunk distance 13)
+stream: 139 vox/s, 2 workers, a column's mesh 156 ms, 49 waiting, 0 to upload, nearest unmeshed ahead 5.0 chunks (worst 4.2; chunk distance 13)
+Vertical Slice: the bonfire 4 at 8720 198 14224
+stream: 134 vox/s, 2 workers, a column's mesh 150 ms, 68 waiting, 0 to upload, nearest unmeshed ahead 4.1 chunks (worst 4.1; chunk distance 13)
+stream: 140 vox/s, 2 workers, a column's mesh 157 ms, 82 waiting, 0 to upload, nearest unmeshed ahead 5.7 chunks (worst 4.0; chunk distance 13)
+Saved 3 chunks
+Save committed: saves/fsh 6/instances/vertical_slice-000007-12
 Saved 2 chunks
-Save committed: saves/fsh4
+Save committed: saves/fsh 6
 world saved

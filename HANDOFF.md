@@ -36,6 +36,13 @@ notes are in docs/handoff-history.md.
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
 
 ## In progress (more than one agent may be working; mark what you take)
+
+- **Claude (2026-12-07): chunks popping in at speed** (CHANGELOG "Chunk loading: a quicker crown blob", "The slice
+  streams on every worker"). Found from Eddie's "stream:" lines: the slice (through its gate) was on 2 workers.
+  Waiting on a ride with the fix: the lines should say 8 workers and a gap ahead near 13. If the gap ahead
+  stays near 13, the pop is the voxel / far-view hand-over (or a nearer level of detail: grass cards, plants), not
+  loading; if it shrinks, the workers can't keep up there: next, the leaf cards (leafcards::build, ~10% of meshing),
+  the sweeps, and the 2 far-view workers competing with 7 streaming ones on an 8-thread CPU.
 - **Claude (2026-12-07): distant grass** done (CHANGELOG "Distant grass, softer plains, cheaper grass colours"): not yet
   timed on a GPU (F3: the grass timer). Knobs: OpenGLRenderer `grassDistantReach` (8 x the card reach), `drawGrassDistant`
   (first grid 4 voxels, 2 cards a cell). Still open from the review: Card reach All as the default (time it on the

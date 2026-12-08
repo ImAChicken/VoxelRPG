@@ -84,8 +84,160 @@ inline bool cubeVertex(const float d[8], glm::vec3& at, glm::vec3& n) {
 // step: the grid the skin is made on: 1 every voxel, 2 every other (Settings >
 // Crown blobs: Coarse: a quarter of the triangles, the same rounded shape; the
 // count is still taken at every voxel)
+// (2026-12-07, Claude; Eddie: "things pop in as i approach. Is there a way to make chunk
+// loading faster?" This was 42% of a column's meshing in the slice's forests.) The same
+// blob, made quicker: every leaf read once into one grid, the counts as running sums along
+// each line, the density padded so nothing is bounds-checked. buildPlain below is the way
+// it was, kept for tests/smooth_test.cpp to see the two make the very same bytes
+inline bool plain = false;     // (tests: build as buildPlain does)
+template <class LeafFn, class TileFn>
+void buildPlain(int D, const LeafFn& leafAt, const TileFn& tileOf, Mesh& out, int step);
 template <class LeafFn, class TileFn>
 void build(int D, const LeafFn& leafAt, const TileFn& tileOf, Mesh& out, int step = 1) {
+    if (plain) { buildPlain(D, leafAt, tileOf, out, step); return; }
+    const int S = step == 2 ? 2 : 1;
+    out.clear();
+    const int H = R + S;                          // (read this far past the section: HALO at step 1)
+    // every leaf from -H to D + H - 1 each way, read once
+    const int W = D + 2 * H;
+    static thread_local std::vector<uint8_t> F;
+    F.assign((size_t)W * W * W, 0);
+    auto fi = [&](int x, int y, int z) { return ((size_t)(y + H) * W + (size_t)(x + H)) * W + (size_t)(z + H); };
+    for (int y = -H; y < D + H; y++) for (int x = -H; x < D + H; x++) {
+        uint8_t* row = &F[fi(x, y, -H)];
+        for (int z = -H; z < D + H; z++) row[z + H] = leafAt(x, y, z) ? 1 : 0;
+    }
+    auto leaf = [&](int x, int y, int z) -> bool { return F[fi(x, y, z)] != 0; };
+    // the leaves' extent (with the voxel round the section)
+    int lo[3] = { D, D, D }, hi[3] = { -1, -1, -1 };
+    for (int y = -S; y < D + S; y++) for (int x = -S; x < D + S; x++) {
+        const uint8_t* row = &F[fi(x, y, 0)];
+        for (int z = -S; z < D + S; z++)
+            if (row[z]) {
+                lo[0] = std::min(lo[0], x); hi[0] = std::max(hi[0], x);
+                lo[1] = std::min(lo[1], y); hi[1] = std::max(hi[1], y);
+                lo[2] = std::min(lo[2], z); hi[2] = std::max(hi[2], z);
+            }
+    }
+    if (hi[0] < lo[0]) return;
+    // the grid read: the extent and HALO round it, within what can be read
+    int g0[3], gn[3];
+    for (int a = 0; a < 3; a++) { g0[a] = std::max(-H, lo[a] - H); gn[a] = std::min(D + H - 1, hi[a] + H) - g0[a] + 1; }
+    const int NX = gn[0], NY = gn[1], NZ = gn[2];
+    auto gi = [&](int x, int y, int z) { return ((size_t)(y - g0[1]) * NX + (size_t)(x - g0[0])) * NZ + (size_t)(z - g0[2]); };
+    static thread_local std::vector<uint8_t> sz, sxz;
+    sz.assign((size_t)NX * NY * NZ, 0); sxz.assign(sz.size(), 0);
+    // the 5 x 5 x 5 counts, one axis at a time (outside the grid: no leaves): running sums along each line
+    std::vector<int> P((size_t)std::max(NX, std::max(NY, NZ)) + 1);
+    auto line = [&](int n, auto get, auto put) {
+        P[0] = 0;
+        for (int i = 0; i < n; i++) P[(size_t)i + 1] = P[(size_t)i] + get(i);
+        for (int i = 0; i < n; i++) put(i, P[(size_t)std::min(n, i + R + 1)] - P[(size_t)std::max(0, i - R)]);
+    };
+    for (int y = g0[1]; y < g0[1] + NY; y++) for (int x = g0[0]; x < g0[0] + NX; x++) {
+        const uint8_t* src = &F[fi(x, y, g0[2])];
+        uint8_t* dst = &sz[gi(x, y, g0[2])];
+        line(NZ, [&](int i) { return (int)src[i]; }, [&](int i, int v) { dst[i] = (uint8_t)v; });
+    }
+    for (int y = 0; y < NY; y++) for (int z = 0; z < NZ; z++) {
+        const size_t base = (size_t)y * NX * NZ + (size_t)z;
+        line(NX, [&](int i) { return (int)sz[base + (size_t)i * NZ]; }, [&](int i, int v) { sxz[base + (size_t)i * NZ] = (uint8_t)v; });
+    }
+    // the density, padded by 2 each way with no leaves (the quads read a step past the grid)
+    constexpr int PD = 2;
+    const int QX = NX + 2 * PD, QY = NY + 2 * PD, QZ = NZ + 2 * PD;
+    static thread_local std::vector<uint8_t> dens;
+    dens.assign((size_t)QX * QY * QZ, 0);
+    auto di = [&](int x, int y, int z) { return ((size_t)(y - g0[1] + PD) * QX + (size_t)(x - g0[0] + PD)) * QZ + (size_t)(z - g0[2] + PD); };
+    for (int x = 0; x < NX; x++) for (int z = 0; z < NZ; z++) {
+        const size_t base = (size_t)x * NZ + (size_t)z;
+        const size_t dbase = di(g0[0] + x, g0[1], g0[2] + z);
+        const size_t dstride = (size_t)QX * QZ, sstride = (size_t)NX * NZ;
+        line(NY, [&](int i) { return (int)sxz[base + (size_t)i * sstride]; }, [&](int i, int v) { dens[dbase + (size_t)i * dstride] = (uint8_t)v; });
+    }
+    auto in = [&](int x, int y, int z) {
+        return x >= g0[0] && y >= g0[1] && z >= g0[2] && x < g0[0] + NX && y < g0[1] + NY && z < g0[2] + NZ;
+    };
+    // (inside the grid and the pad round it: no check)
+    auto D_ = [&](int x, int y, int z) -> float { return (float)dens[di(x, y, z)]; };
+
+    // a vertex in every cube the surface crosses (cubes with low corner -S .. D - S,
+    // on the S grid: this section's quads need the cubes just outside it too)
+    auto down = [&](int v) { return v >= 0 ? v / S * S : -((-v + S - 1) / S) * S; };   // (to the grid, rounding down)
+    int c0[3], c1[3];
+    for (int a = 0; a < 3; a++) {
+        c0[a] = std::max(-S, down(g0[a]) + (down(g0[a]) < g0[a] ? S : 0));
+        c1[a] = std::min(D - S, down(g0[a] + (a == 0 ? NX : a == 1 ? NY : NZ) - 1 - S));
+    }
+    if (c1[0] < c0[0] || c1[1] < c0[1] || c1[2] < c0[2]) return;
+    const int CX = (c1[0] - c0[0]) / S + 1, CY = (c1[1] - c0[1]) / S + 1, CZ = (c1[2] - c0[2]) / S + 1;
+    static thread_local std::vector<int32_t> cv;
+    cv.assign((size_t)CX * CY * CZ, -1);
+    auto ci = [&](int x, int y, int z) { return ((size_t)((y - c0[1]) / S) * CX + (size_t)((x - c0[0]) / S)) * CZ + (size_t)((z - c0[2]) / S); };
+    auto cubeAt = [&](int x, int y, int z) -> int32_t {
+        if (x < c0[0] || y < c0[1] || z < c0[2] || x > c1[0] || y > c1[1] || z > c1[2]) return -1;
+        return cv[ci(x, y, z)];
+    };
+    for (int y = c0[1]; y <= c1[1]; y += S) for (int x = c0[0]; x <= c1[0]; x += S) for (int z = c0[2]; z <= c1[2]; z += S) {
+        float d[8];
+        for (int k = 0; k < 8; k++) d[k] = D_(x + S * (k & 1), y + S * ((k >> 1) & 1), z + S * ((k >> 2) & 1));
+        {   // (all one side: no surface; the quick test before cubeVertex's)
+            bool above = d[0] > ISO, mixed = false;
+            for (int k = 1; k < 8 && !mixed; k++) mixed = (d[k] > ISO) != above;
+            if (!mixed) continue;
+        }
+        glm::vec3 at, n;
+        if (!cubeVertex(d, at, n)) continue;
+        Vertex v;
+        const glm::vec3 p = (glm::vec3((float)x, (float)y, (float)z) + 0.5f + at * (float)S + POS_BIAS) * POS_SCALE;     // (voxel centres at + 0.5)
+        v.x = (uint16_t)std::clamp((int)std::lround(p.x), 0, 65535);
+        v.y = (uint16_t)std::clamp((int)std::lround(p.y), 0, 65535);
+        v.z = (uint16_t)std::clamp((int)std::lround(p.z), 0, 65535);
+        v.nx = (int8_t)std::lround(n.x * 127.0f); v.ny = (int8_t)std::lround(n.y * 127.0f); v.nz = (int8_t)std::lround(n.z * 127.0f);
+        // the colour of a leaf at one of its corners (the most inside)
+        int best = -1; float bd = -1.0f;
+        for (int k = 0; k < 8; k++) if (d[k] > bd && leaf(x + S * (k & 1), y + S * ((k >> 1) & 1), z + S * ((k >> 2) & 1))) { bd = d[k]; best = k; }
+        if (best < 0) {                                   // (no leaf at a corner: the nearest round it)
+            for (int dy = -1; dy <= S + 1 && best < 0; dy++) for (int dx = -1; dx <= S + 1 && best < 0; dx++) for (int dz = -1; dz <= S + 1 && best < 0; dz++)
+                if (leaf(x + dx, y + dy, z + dz)) { tileOf(x + dx, y + dy, z + dz, v.tileX, v.tileY); best = 0; }
+        } else tileOf(x + S * (best & 1), y + S * ((best >> 1) & 1), z + S * ((best >> 2) & 1), v.tileX, v.tileY);
+        cv[ci(x, y, z)] = (int32_t)out.verts.size();
+        out.verts.push_back(v);
+    }
+    // a quad across every edge the surface crosses, between two voxel centres
+    // both in this section (or the low one in it), joining the 4 cubes round it
+    for (int y = 0; y < D; y += S) for (int x = 0; x < D; x += S) for (int z = 0; z < D; z += S) {
+        if (!in(x, y, z)) continue;
+        const bool a = D_(x, y, z) > ISO;
+        for (int ax = 0; ax < 3; ax++) {
+            const int ex = x + S * (ax == 0), ey = y + S * (ax == 1), ez = z + S * (ax == 2);
+            if ((D_(ex, ey, ez) > ISO) == a) continue;
+            // the 4 cubes round the edge: low corners offset -1 / 0 in the other two axes
+            int32_t q[4];
+            const int u = (ax + 1) % 3, w = (ax + 2) % 3;
+            static const int OFF[4][2] = { {-1,-1}, {0,-1}, {0,0}, {-1,0} };
+            bool ok = true;
+            for (int k = 0; k < 4 && ok; k++) {
+                int p[3] = { x, y, z };
+                p[u] += OFF[k][0] * S; p[w] += OFF[k][1] * S;
+                q[k] = cubeAt(p[0], p[1], p[2]);
+                ok = q[k] >= 0;
+            }
+            if (!ok) continue;
+            // facing out of the blob: toward the edge's open end
+            const glm::vec3 P0 = position(out.verts[(size_t)q[0]]), P1 = position(out.verts[(size_t)q[1]]),
+                            P2 = position(out.verts[(size_t)q[2]]), P3 = position(out.verts[(size_t)q[3]]);
+            glm::vec3 dir(0.0f); dir[ax] = a ? 1.0f : -1.0f;
+            const bool ccw = glm::dot(glm::cross(P2 - P0, P3 - P1), dir) > 0.0f;
+            if (ccw) out.idx.insert(out.idx.end(), { (uint32_t)q[0], (uint32_t)q[1], (uint32_t)q[2], (uint32_t)q[0], (uint32_t)q[2], (uint32_t)q[3] });
+            else     out.idx.insert(out.idx.end(), { (uint32_t)q[0], (uint32_t)q[2], (uint32_t)q[1], (uint32_t)q[0], (uint32_t)q[3], (uint32_t)q[2] });
+        }
+    }
+}
+
+// The way build was before 2026-12-07 (the same bytes, slower)
+template <class LeafFn, class TileFn>
+void buildPlain(int D, const LeafFn& leafAt, const TileFn& tileOf, Mesh& out, int step) {
     const int S = step == 2 ? 2 : 1;
     out.clear();
     // the leaves' extent (with the voxel round the section)

@@ -907,7 +907,8 @@ int main() {
             return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(a[0])) == 0);
         };
         auto table = std::shared_ptr<const BlockRenderTable>(BlockRenderTable::build(gRegistry, packs, true, true, false, true));
-        int sections = 0, differ = 0, buried = 0, columns = 0, lightDiffer = 0;
+        int sections = 0, differ = 0, buried = 0, columns = 0, lightDiffer = 0, crownCoarseDiffer = 0, crownVerts = 0;
+        auto coarseTable = BlockRenderTable::build(gRegistry, packs, true, true, false, true, 2);
         double quick = 0, plain = 0, lightQuick = 0, lightPlain = 0;
         // (and with round trunks: the real trees' tubes, none twisted)
         auto roundTable = BlockRenderTable::build(gRegistry, packs, true, true, false, true, 1, true);
@@ -962,11 +963,19 @@ int main() {
                 auto t0 = std::chrono::steady_clock::now();
                 ChunkMesher::build(in, a);
                 quick += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-                ChunkMesher::skipBuried = false; ChunkMesher::plainSweep = true; smooth::Mesher::plainSums = true;
+                ChunkMesher::skipBuried = false; ChunkMesher::plainSweep = true; smooth::Mesher::plainSums = true; crown::plain = true;
                 t0 = std::chrono::steady_clock::now();
                 ChunkMesher::build(in, b);
                 plain += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-                ChunkMesher::skipBuried = true; ChunkMesher::plainSweep = false; smooth::Mesher::plainSums = false;
+                ChunkMesher::skipBuried = true; ChunkMesher::plainSweep = false; smooth::Mesher::plainSums = false; crown::plain = false;
+                {   // the crowns' coarse blobs (Crown blobs: Coarse) the same both ways too
+                    MeshInput cin = in; cin.table = coarseTable;
+                    ChunkMeshData ca, cb;
+                    ChunkMesher::build(cin, ca);
+                    crown::plain = true; ChunkMesher::build(cin, cb); crown::plain = false;
+                    crownCoarseDiffer += !(same(ca.crown.verts, cb.crown.verts) && same(ca.crown.idx, cb.crown.idx));
+                    crownVerts += (int)a.crown.verts.size() + (int)ca.crown.verts.size();
+                }
                 if (in.center && ChunkMesher::buried(in)) buried++;
                 sections++;
                 {
@@ -997,6 +1006,7 @@ int main() {
         }
         check(differ == 0, "the quicker mesher makes the same meshes, byte for byte (" + std::to_string(sections) + " sections, " +
               std::to_string(buried) + " of them buried, " + std::to_string(differ) + " differ)");
+        check(crownCoarseDiffer == 0 && crownVerts > 1000, "  the crowns' blobs too, fine and coarse (" + std::to_string(crownVerts) + " vertices, " + std::to_string(crownCoarseDiffer) + " coarse sections differ)");
         check(buried > 0 && quick < plain, "  and quicker: " + f1((float)quick) + " ms against " + f1((float)plain) + " ms");
         check(lightDiffer == 0, "the light baked only as high as anything is built is the same (" + std::to_string(columns) + " columns, " +
               std::to_string(lightDiffer) + " differ)");

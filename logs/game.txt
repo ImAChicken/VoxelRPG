@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-07 16:03:02, network version 12)
+Starting VoxelRPG... (2026-12-07 20:51:48, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 171 block types from data/registry/blocks.toml
@@ -10,7 +10,7 @@ Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 40 from data/models/held
 Factions: 7 from data/registry/factions.toml
-Sound: Speakers (Realtek(R) Audio) at 48000 Hz
+Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
 Loot tables: 13
 NPC types: 13, looks: 7
 Dungeons: 3 from data/registry/portals.toml
@@ -42,53 +42,40 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh4
+Loading world: fsh 6
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
 back through the gate
 Game mode: Survival
-World streaming on 7 worker thread(s)
+World streaming on 8 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 You'll come back by this portal.
 The gate opens onto the Vertical Slice. Walk through. (240:00)
 VoxelPhysics initialized
-opened fsh4/instances/vertical_slice-000007-13
+opened fsh 6/instances/vertical_slice-000007-13
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
-through to fsh4/instances/vertical_slice-000007-13
+through to fsh 6/instances/vertical_slice-000007-13
 Vertical Slice: the bonfire 0 at 2904 200 13482
-Thrown off!
-Thrown off!
-Thrown off!
-Your ATV is wrecked. Cast Spectral ATV for a new one.
-Thrown off!
-Thrown off!
+stream: 134 vox/s, 8 workers, a column's mesh 248 ms, 112 waiting, 0 to upload, nearest unmeshed ahead 8.0 chunks (worst 6.0; chunk distance 13)
+stream: 139 vox/s, 8 workers, a column's mesh 308 ms, 75 waiting, 0 to upload, nearest unmeshed ahead 8.0 chunks (worst 8.0; chunk distance 13)
+stream: 142 vox/s, 8 workers, a column's mesh 359 ms, 68 waiting, 0 to upload, nearest unmeshed ahead 8.1 chunks (worst 7.6; chunk distance 13)
+stream: 90 vox/s, 8 workers, a column's mesh 417 ms, 74 waiting, 0 to upload, nearest unmeshed ahead 7.6 chunks (worst 7.0; chunk distance 13)
+stream: 99 vox/s, 8 workers, a column's mesh 337 ms, 82 waiting, 0 to upload, nearest unmeshed ahead 7.6 chunks (worst 7.0; chunk distance 13)
+Vertical Slice: the stone_pillar 2 at 4464 200 10448
+stream: 141 vox/s, 8 workers, a column's mesh 303 ms, 86 waiting, 0 to upload, nearest unmeshed ahead 7.6 chunks (worst 7.0; chunk distance 13)
+stream: 143 vox/s, 8 workers, a column's mesh 378 ms, 78 waiting, 0 to upload, nearest unmeshed ahead 8.0 chunks (worst 7.3; chunk distance 13)
+stream: 143 vox/s, 8 workers, a column's mesh 370 ms, 93 waiting, 0 to upload, nearest unmeshed ahead 7.3 chunks (worst 6.3; chunk distance 13)
+stream: 137 vox/s, 8 workers, a column's mesh 280 ms, 86 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.1; chunk distance 13)
+stream: 135 vox/s, 8 workers, a column's mesh 276 ms, 77 waiting, 0 to upload, nearest unmeshed ahead 7.6 chunks (worst 6.0; chunk distance 13)
+Vertical Slice: the bonfire 3 at 6160 199 7920
+stream: 97 vox/s, 8 workers, a column's mesh 271 ms, 80 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 7.0; chunk distance 13)
+stream: 128 vox/s, 8 workers, a column's mesh 323 ms, 72 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.2; chunk distance 13)
+stream: 105 vox/s, 8 workers, a column's mesh 305 ms, 71 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 10.0; chunk distance 13)
+Saved 4 chunks
+Save committed: saves/fsh 6/instances/vertical_slice-000007-13
 Saved 2 chunks
-Save committed: saves/fsh4/instances/vertical_slice-000007-13
-Saved 2 chunks
-Save committed: saves/fsh4
-world saved
-Vertical Slice: the bonfire 4 at 8720 198 14224
-Vertical Slice: the bonfire 5 at 13872 196 12944
-Thrown off!
-Saved 2 chunks
-Save committed: saves/fsh4/instances/vertical_slice-000007-13
-Save committed: saves/fsh4
-world saved
-Creating world: island77777 seed=42
-Island world, 96 x 96 chunks
-Canyon mesa: 174 cells around 5312 8128, village placed
-River banks: 363 dips became ponds, 154 built up
-Terrain baked: 1537^2 samples, 14 lakes, 77 waterfalls, 75 streams, 3570 ms (guided rivers)
-VoxelPhysics initialized
-Shaders loaded OK
-Shaders loaded OK
-Tree impostors: 40 kinds' pictures (6 x 6 views)
-Game mode: Survival
-World streaming on 7 worker thread(s)
-Game mode: Spectator
-Saved 1 chunks
-Save committed: saves/island77777
+Save committed: saves/fsh 6
 world saved

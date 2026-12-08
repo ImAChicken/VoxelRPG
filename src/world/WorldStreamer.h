@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <array>
+#include <chrono>
 #include <condition_variable>
 #include <cstdlib>
 #include <deque>
@@ -67,21 +68,35 @@ public:
         // running in the background, server/Worlds.h, gets its loaded
         // columns meshed like new ones)
 
-        int count = workerThreads;
-        if (count <= 0) {
-            // Leave one core for the main thread
-            unsigned cores = std::thread::hardware_concurrency();
-            count = (cores > 1) ? (int)cores - 1 : 1;
-            count = std::min(count, 8);
+        setWorkers(workerThreads);
+    }
+
+    // The CPU's worth of workers (0 asks for it): all its cores but one, at most 8
+    static int defaultWorkers() {
+        // Leave one core for the main thread
+        unsigned cores = std::thread::hardware_concurrency();
+        return std::min((cores > 1) ? (int)cores - 1 : 1, 8);
+    }
+    // How many workers take jobs (0: defaultWorkers). More are started as needed; fewer
+    // park the rest (they sleep until asked for again). A portal's far side streams on 2;
+    // walking through, its streamer becomes the main one and gets the full count, and the
+    // world left behind drops to 2 (main.cpp switchFocus). Eddie, 2026-12-07, the slice
+    // through its gate: "running makes the low res world approach" (its log: "2 workers")
+    void setWorkers(int count) {
+        if (count <= 0) count = defaultWorkers();
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            active = count;
+            // Only queue a little ahead of what the workers can
+            // do, so the queue reacts quickly when the player
+            // changes direction
+            maxInFlight = count * 2;
         }
-
-        // Only queue a little ahead of what the workers can
-        // do, so the queue reacts quickly when the player
-        // changes direction
-        maxInFlight = count * 2;
-
-        for (int i = 0; i < count; i++)
-            workers.emplace_back([this] { workerLoop(); });
+        while ((int)workers.size() < count) {
+            const int index = (int)workers.size();
+            workers.emplace_back([this, index] { workerLoop(index); });
+        }
+        wake.notify_all();
     }
 
     // Stops the workers. Must run on the main thread while
@@ -253,7 +268,32 @@ public:
     // True when nothing is queued or running
     bool isIdle()        const { return inFlight == 0 && idle; }
     int  jobsInFlight()  const { return inFlight; }
-    int  workerCount()   const { return (int)workers.size(); }
+    int  workerCount()   const { return std::min(active, (int)workers.size()); }
+
+    // ── How the streaming is keeping up (the window title, the log; Eddie, 2026-12-07:
+    // "things pop in as i approach. Is there a way to make chunk loading faster?") ──
+    struct Stats {
+        float meshMs = 0;      // a column's light and meshes on a worker, lately (ms; a running average)
+        int   waiting = 0;     // columns wanting a mesh, not yet handed to a worker
+        int   uploads = 0;     // meshes done, waiting their turn to go to the GPU (MAX_UPLOADS_PER_FRAME)
+        float gapAhead = 0;    // the nearest column without a mesh ahead (45 degrees either side of the way you're going), chunks; past the radius: all done
+    };
+    Stats stats(glm::vec2 pos, glm::vec2 dir) const {
+        Stats st; st.meshMs = statMeshMs; st.waiting = statWaiting; st.uploads = (int)uploadQueue.size();
+        const int R = meshR();
+        const int pcx = (int)std::floor(pos.x / VOXEL_DIM), pcz = (int)std::floor(pos.y / VOXEL_DIM);
+        const float L = glm::length(dir);
+        st.gapAhead = (float)R + 1.0f;
+        for (int dz = -R; dz <= R; dz++) for (int dx = -R; dx <= R; dx++) {
+            if (!dx && !dz) continue;
+            const glm::vec2 o((float)dx, (float)dz);
+            if (L > 1e-3f && glm::dot(o, dir / L) < glm::length(o) * 0.7071f) continue;     // (not ahead)
+            const int cx = pcx + dx, cz = pcz + dz;
+            if (!world.inWorld(cx, cz) || slots[(size_t)world.index(cx, cz)].hasMesh) continue;
+            st.gapAhead = std::min(st.gapAhead, glm::length(o));
+        }
+        return st;
+    }
 
     int meshCount() const {
         int n = 0;
@@ -324,9 +364,11 @@ private:
         uint8_t       mask = 0;       // Mesh results
         std::array<ChunkMeshData, SECTIONS> meshes;
         std::shared_ptr<light::ColumnLight> lit;
+        float         ms = 0.0f;      // Mesh results: how long the light and meshes took (stats)
     };
 
     ChunkManager& world;
+    float statMeshMs = 0; int statMeshes = 0, statWaiting = 0;    // (stats)
     std::vector<glm::ivec2> extras;        // setExtraCentres
     ChunkSource   source;
     std::shared_ptr<const BlockRenderTable> table;
@@ -451,6 +493,7 @@ private:
     stream::Motion motion;                 // setMotion
     int  inFlight    = 0;
     int  maxInFlight = 2;
+    int  active = 0;          // workers taking jobs (setWorkers; the rest parked)
     bool idle        = false;
 
     // Finished meshes waiting for their turn to upload
@@ -474,13 +517,13 @@ private:
     }
 
     // ── Worker thread ─────────────────────────────────────
-    void workerLoop() {
+    void workerLoop(int index) {
         for (;;) {
             Job job;
             {
                 std::unique_lock<std::mutex> lock(mutex);
-                wake.wait(lock, [this] {
-                    return stopping || !jobs.empty();
+                wake.wait(lock, [this, index] {
+                    return stopping || (!jobs.empty() && index < active);    // (past the count: parked, setWorkers)
                 });
                 if (stopping) return;
                 job = std::move(jobs.front());
@@ -504,6 +547,7 @@ private:
                 if (!result.chunk) result.chunk = makeChunk();
                 result.chunk->compress();
             } else {
+                const auto meshT0 = std::chrono::steady_clock::now();
                 result.mask = job.mask;
                 if (job.lights) {
                     light::Snap9 s9 = {{ { &job.sw, &job.south, &job.se },
@@ -552,6 +596,7 @@ private:
                     }
                     ChunkMesher::build(in, result.meshes[sy]);
                 }
+                result.ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - meshT0).count();
             }
 
             {
@@ -578,6 +623,8 @@ private:
                 world.setChunk(r.cx, r.cz, std::move(r.chunk));
             } else {
                 s.meshing = false;
+                statMeshMs = statMeshes ? statMeshMs + (r.ms - statMeshMs) * 0.1f : r.ms;
+                statMeshes++;
                 uploadQueue.push_back(std::move(r));
             }
         }
@@ -706,8 +753,11 @@ private:
         v.neighboursLoaded = [this](int x, int z) { return neighboursLoaded(x, z); };
         v.skipLoad = skipLoad;
         std::vector<Candidate> candidates;
-        for (const stream::Want& w : stream::rank(areas, motion, v))
+        statWaiting = 0;
+        for (const stream::Want& w : stream::rank(areas, motion, v)) {
             candidates.push_back({ w.priority, w.kind == stream::Kind::Load ? JobKind::Load : JobKind::Mesh, w.cx, w.cz });
+            statWaiting += w.kind == stream::Kind::Mesh;
+        }
 
         idle = candidates.empty() && uploadQueue.empty();
 
