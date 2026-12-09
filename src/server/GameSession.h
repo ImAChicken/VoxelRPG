@@ -641,7 +641,12 @@ public:
                   world->isColumnLoaded(st.at.x, st.at.z + r) && world->isColumnLoaded(st.at.x, st.at.z - r))) continue;
             const char* what = SliceGenerator::siteStructure(st);
             bool done = false;
-            if (uint16_t t = gStructures.find(what))
+            if (st.kind == SliceGenerator::Site::Shack && gBlueprints.find("fishing_shack")) {
+                what = "fishing_shack";
+                done = placeShack(*sg, st);
+            } else if (std::string(what) == "bandit_tower") {
+                done = placeTower(*sg, st);
+            } else if (uint16_t t = gStructures.find(what))
                 for (glm::ivec2 o : { glm::ivec2(0, 0), glm::ivec2(3, 0), glm::ivec2(-3, 0), glm::ivec2(0, 3), glm::ivec2(0, -3) }) {
                     const glm::ivec3 p(st.at.x + o.x, 0, st.at.z + o.y);
                     if (structs->place(t, glm::ivec3(p.x, gen->getSurfaceY(p.x, p.z), p.z), 0, EditSource::Script, 0)) { done = true; break; }
@@ -651,6 +656,292 @@ public:
             sky.slicePlaced |= 1u << i;
         }
     }
+    // ── The fishing shack, its pier and the fisherman (Claude, 2026-12-08; Eddie: "design a
+    // fishing shack and pier to spawn along the starter lake. Put in a fisherman NPC type that
+    // opens the trade interface when interacting") ──
+    // The shack (data/blueprints/fishing_shack.toml) on its site, its door turned to the
+    // starter lake (the nearest of the four ways); from the door a plank pier, 4 ft wide, at
+    // the shack's floor, out over the water 12 ft past the shore (posts down to the ground or
+    // the lake bed under it, the ground cut away under it); the fisherman (npcs.toml) on it
+    // by the door, facing it. False if the shack didn't fit.
+    struct ShackPlan { glm::ivec3 lo{ 0 }; int q = 0; glm::ivec2 out{ 0, 1 }; int floorY = 0; glm::ivec2 door{ 0 };
+                       int pierLen = 0; int shore = -1; };
+    static int dirIndex(glm::ivec2 d) { return d.y < 0 ? 0 : d.x > 0 ? 1 : d.y > 0 ? 2 : 3; }   // (0 north -z, 1 east, 2 south +z, 3 west)
+    ShackPlan planShack(const SliceGenerator& sg, const SliceGenerator::Site& st, const Blueprint& bp) const {
+        ShackPlan P;
+        const glm::vec2 toLake = sg.starterLakeMiddle() - glm::vec2((float)st.at.x, (float)st.at.z);
+        P.out = std::fabs(toLake.x) > std::fabs(toLake.y) ? glm::ivec2(toLake.x > 0 ? 1 : -1, 0) : glm::ivec2(0, toLake.y > 0 ? 1 : -1);
+        P.q = (dirIndex(P.out) - bp.front) & 3;            // (the front turned to face the lake)
+        const glm::ivec3 sz = bp.sizeTurned(P.q);
+        constexpr int SINK = 9;                            // (its foundation 1 ft out of the ground, as a village's)
+        // down the shore from its site (by the ring road) to 8 voxels short of the water
+        const int deep = P.out.x != 0 ? sz.x : sz.z;      // (the shack's depth along the way out)
+        glm::ivec2 c(st.at.x, st.at.z);
+        for (int d = 0; d <= 320; d += 2) {
+            const glm::ivec2 q = glm::ivec2(st.at.x, st.at.z) + P.out * d;
+            const TerrainColumn col = sg.column(q.x, q.y);
+            if (col.waterLevel > col.ground) { c = glm::ivec2(st.at.x, st.at.z) + P.out * std::max(0, d - 8 - deep / 2); break; }
+        }
+        // its level: the ground's highest under it (cut down to it, never stood on stilts)
+        int level = -1;
+        for (int dz = -sz.z / 2; dz <= sz.z / 2; dz += 4) for (int dx = -sz.x / 2; dx <= sz.x / 2; dx += 4)
+            level = std::max(level, sg.column(c.x + dx, c.y + dz).ground + 1);
+        P.lo = glm::ivec3(c.x - sz.x / 2, level - SINK, c.y - sz.z / 2);
+        P.floorY = P.lo.y + 12;                            // (the foundation's top: the floor you walk in on)
+        // the door's side, its middle: where the pier starts
+        const glm::ivec2 mid(P.lo.x + sz.x / 2, P.lo.z + sz.z / 2);
+        P.door = mid;                                      // (then just outside the box, on the door's side)
+        if (P.out.x > 0) P.door.x = P.lo.x + sz.x; else if (P.out.x < 0) P.door.x = P.lo.x - 1;
+        if (P.out.y > 0) P.door.y = P.lo.z + sz.z; else if (P.out.y < 0) P.door.y = P.lo.z - 1;
+        // out from the door to the water, and 12 ft past its edge (at most 120 voxels)
+        for (int d = 0; d <= 120; d += 3) {
+            const glm::ivec2 c = P.door + P.out * d;
+            const TerrainColumn col = sg.column(c.x, c.y);
+            if (col.waterLevel > col.ground + 1) { P.shore = d; break; }
+        }
+        P.pierLen = P.shore < 0 ? 0 : std::min(120, (P.shore + 36 + 2) / 3 * 3);
+        return P;
+    }
+    bool placeShack(const SliceGenerator& sg, const SliceGenerator::Site& st) {
+        const Blueprint* bp = gBlueprints.find("fishing_shack");
+        if (!bp || !editor) return false;
+        ShackPlan P = planShack(sg, st, *bp);
+        BlueprintStyle style; style.sitePrep = true; style.sink = 0;
+        auto placements = bp->plan(P.lo, P.q, &style);
+        if (!Blueprint::check(*structs, placements, true).empty()) return false;
+        std::string why;
+        if (bp->paste(*structs, *editor, &chests, placements, EditSource::Script, &style, &why).empty()) return false;
+        if (!why.empty()) std::cout << "Vertical Slice: the fishing shack: " << why << "\n";
+        if (P.pierLen > 0) placePier(sg, P);
+        // the fisherman, out on the pier a little way from the door (or at the door, no pier), facing the shack
+        const glm::ivec2 at = P.door + P.out * (P.pierLen > 15 ? 15 : P.pierLen > 0 ? P.pierLen / 2 : 3);   // (clear of the door)
+        sim.npcs().spawn("fisherman", glm::vec3((float)at.x + 0.5f, (float)P.floorY, (float)at.y + 0.5f),
+                         glm::vec3((float)-P.out.x, 0.0f, (float)-P.out.y));
+        return true;
+    }
+    // The pier as a blueprint of its own made here: one plank floor 4 ft wide and the pier's
+    // length, and posts from the ground (or the lake's bed) up to it every 4 ft along each side
+    void placePier(const SliceGenerator& sg, const ShackPlan& P) {
+        const int W = 12, L = P.pierLen, top = P.floorY;              // (its top: the shack's floor)
+        const glm::ivec2 side(-P.out.y, P.out.x);                     // (across the pier)
+        auto world2 = [&](int across, int along) { return P.door + side * across + P.out * along; };
+        // its box in the world, x and z
+        glm::ivec2 a = world2(-W / 2, 0), b = world2(W / 2 - 1, L - 1);
+        const glm::ivec2 lo2 = glm::min(a, b), hi2 = glm::max(a, b);
+        // the ground cut down under it (never filled: the lake stays)
+        terrain::FlattenOptions o;
+        o.clearAbove = 24; o.maxFill = 0; o.feather = 0;
+        o.keep = [this](glm::ivec3 p) { const StructureInstance* s = structs->instanceAt(p); return s && !s->natural; };
+        editor->submit(terrain::flatten(*world, lo2, hi2, top - 3, o, EditSource::Script, "under the pier"));
+        editor->flush();
+        // the pieces, in the world's own frame (a blueprint unturned at the box's corner)
+        Blueprint pier;
+        pier.name = "pier"; pier.front = 2;
+        pier.size = glm::ivec3(hi2.x - lo2.x + 1, 120, hi2.y - lo2.y + 1);
+        const bool alongX = P.out.x != 0;
+        const int floorLen = L, floorW = W;
+        {   BlueprintPart f;
+            f.type = "plank_floor_8";
+            PieceSpec ps; ps.w = alongX ? floorLen : floorW; ps.d = alongX ? floorW : floorLen;
+            f.spec = ps.text();
+            f.at = glm::ivec3(0, top - 2, 0); f.rot = 0;
+            pier.parts.push_back(f); }
+        for (int along = 3; along < L; along += 12)
+            for (int across : { -W / 2, W / 2 - 3 }) {
+                const glm::ivec2 c = world2(across, along);
+                const TerrainColumn col = sg.column(c.x + 1, c.y + 1);
+                const int base = std::min(col.ground + 1, top - 3) ;
+                const int h = (top - 2) - base;
+                if (h < 3) continue;
+                BlueprintPart p;
+                p.type = "wood_post";
+                PieceSpec ps; ps.w = 3; ps.h = std::min(h, 90);
+                p.spec = ps.text();
+                const glm::ivec2 pl = glm::min(c, c + side * 2 + P.out * 2);
+                p.at = glm::ivec3(pl.x - lo2.x, top - 2 - ps.h, pl.y - lo2.y); p.rot = 0;
+                pier.parts.push_back(p);
+            }
+        BlueprintStyle style; style.sitePrep = false;
+        auto placements = pier.plan(glm::ivec3(lo2.x, 0, lo2.y), 0, &style);
+        {   // the lake's water out of the posts' way (a piece can't go where water is)
+            EditBatch b; b.source = EditSource::Script; b.label = "the pier's posts"; b.undoable = false;
+            b.onlyReplace = BLOCK_WATER;
+            for (const BlueprintPlacement& pl : placements)
+                if (pier.parts[pl.part].type == "wood_post")
+                    for (int y = pl.lo.y; y <= pl.hi.y; y++) for (int z = pl.lo.z; z <= pl.hi.z; z++) for (int x = pl.lo.x; x <= pl.hi.x; x++)
+                        b.set(x, y, z, BLOCK_AIR);
+            editor->submit(std::move(b));
+            editor->flush();
+        }
+        std::string why;
+        auto made = pier.paste(*structs, *editor, nullptr, placements, EditSource::Script, &style, &why);
+        std::cout << "Vertical Slice: the pier, " << L << " long, " << made.size() << " of " << placements.size() << " pieces"
+                  << (why.empty() ? std::string() : " (" + why + ")") << "\n";
+    }
+    // ── The bandit tower (Claude, 2026-12-08; Eddie: "make sure rooms in the tower have enough
+    // headroom for combat to not feel clunky. Other than that, we just need a decent challenge") ──
+    // A stone tower 24 ft square on landmark 2's site, its doorway toward the nearest road: three
+    // rooms one over the other, each 20 ft to the ceiling (a jump is 15 voxels, a double jump 35,
+    // a body 18: walls 60 high, the most a wall piece is), a stair of plank treads up one side
+    // of each (3 up and 3 along each, under a gap in the floor above), windows on the upper
+    // rooms, and a roof with a parapet and the captain's stash. Its crew (npcs.toml): bandits on
+    // the ground floor; bandits and an archer on the second; a brute, a bandit and an archer on
+    // the third; the captain and an archer on the roof. Built from pieces as one blueprint made
+    // here (TowerPlan); trees and plants in its way cleared first.
+    struct TowerPlan {
+        static constexpr int S = 72, STORY = 62, WALL = 60, STORIES = 3, FOUND = 12, PARAPET = 12;
+        static constexpr int STRIP_W = 12, STRIP_LO = 3, STRIP_LEN = 63, TREADS = 20;
+        Blueprint bp;
+        std::vector<std::pair<std::string, glm::ivec3>> crew;   // (type, local x, floor top, local z)
+        glm::ivec3 stash{ 0 };                                   // the stash's low corner (local)
+        static int stripX(int story) { return (story & 1) ? S - STRIP_LO - STRIP_W : STRIP_LO; }   // the stair's side: west, then east
+    };
+    static TowerPlan towerPlan() {
+        TowerPlan T;
+        using P = TowerPlan;
+        Blueprint& b = T.bp;
+        b.name = "bandit_tower"; b.display = "Bandit Tower"; b.front = 2;
+        b.size = glm::ivec3(P::S, P::FOUND + P::STORIES * P::STORY + 2 + P::PARAPET, P::S);
+        auto part = [&](const std::string& type, glm::ivec3 at, int rot, PieceSpec ps = PieceSpec()) {
+            BlueprintPart p; p.type = type; p.at = at; p.rot = rot; p.spec = ps.text(); b.parts.push_back(p);
+        };
+        auto spec = [](int w, int h, int d = 0) { PieceSpec ps; ps.w = w; ps.h = h; ps.d = d; return ps; };
+        // the foundation: its top the ground floor
+        const int half = P::S / 2;                              // (36: two wall pieces a side)
+        for (int k = 0; k < 4; k++)                             // (a foundation is at most 60 a side: four)
+            part("stone_foundation", { (k & 1) * half, 0, (k >> 1) * half }, 0, spec(half, P::FOUND, half));
+        for (int s = 0; s < P::STORIES; s++) {
+            const int F = P::FOUND + s * P::STORY;              // this room's floor top
+            for (int k = 0; k < 2; k++) {
+                const int a = k * half;
+                // the front (south): the ground floor's doorway, windows above
+                const bool door = s == 0 && k == 1;        // (east of the stair's foot)
+                // a wide doorway; tall slit windows (archers shoot out of them), sills at 6 ft
+                auto win = [&]() { PieceSpec ps = spec(half, P::WALL); ps.openW = 12; ps.openH = 30; ps.sill = 15; return ps; };
+                auto doorway = [&]() { PieceSpec ps = spec(half, P::WALL); ps.openW = 18; ps.openH = 33; return ps; };
+                part(door ? "stone_doorway_8" : s > 0 ? "stone_window_8" : "stone_wall_8", { a, F, P::S - 2 }, 0,
+                     door ? doorway() : s > 0 ? win() : spec(half, P::WALL));
+                part(s > 0 && k == 1 ? "stone_window_8" : "stone_wall_8", { a, F, 0 }, 0, s > 0 && k == 1 ? win() : spec(half, P::WALL));       // north
+                part(s > 0 && k == 0 ? "stone_window_8" : "stone_wall_8", { 0, F, a }, 1, s > 0 && k == 0 ? win() : spec(half, P::WALL));       // west
+                part(s > 0 && k == 1 ? "stone_window_8" : "stone_wall_8", { P::S - 2, F, a }, 1, s > 0 && k == 1 ? win() : spec(half, P::WALL)); // east
+            }
+            // lit: eight lantern posts in a ring, the middle left open to fight in (a light reaches 30 voxels,
+            // LightBake.h: one on the ceiling would leave the floor dark)
+            for (glm::ivec2 c : { glm::ivec2(22, 14), glm::ivec2(36, 14), glm::ivec2(50, 14), glm::ivec2(22, 36),
+                                  glm::ivec2(50, 36), glm::ivec2(22, 58), glm::ivec2(36, 58), glm::ivec2(50, 58) }) {
+                BlueprintPart l; l.type = "lantern_post"; l.at = { c.x, F, c.y }; l.rot = c.y < 36 ? 2 : 0; b.parts.push_back(l);
+            }
+            // the floor above (the last: the roof), with the stair's gap on this room's side
+            const int top = F + P::WALL, sx = TowerPlan::stripX(s);
+            const int r0 = P::STRIP_LO, r1 = P::STRIP_LO + P::STRIP_LEN;     // (the gap along z)
+            if (sx == P::STRIP_LO) {          // west: the wall's top, the gap, the rest
+                part("slate_floor_8", { 0, top, r0 }, 0, spec(3, 0, P::STRIP_LEN));
+                part("slate_floor_8", { sx + P::STRIP_W, top, 0 }, 0, spec(P::S - sx - P::STRIP_W, 0, P::S));
+                part("slate_floor_8", { 0, top, 0 }, 0, spec(sx + P::STRIP_W, 0, r0));
+                part("slate_floor_8", { 0, top, r1 }, 0, spec(sx + P::STRIP_W, 0, P::S - r1));
+            } else {                           // east, mirrored
+                part("slate_floor_8", { P::S - 3, top, r0 }, 0, spec(3, 0, P::STRIP_LEN));
+                part("slate_floor_8", { 0, top, 0 }, 0, spec(sx, 0, P::S));
+                part("slate_floor_8", { sx, top, 0 }, 0, spec(P::S - sx, 0, r0));
+                part("slate_floor_8", { sx, top, r1 }, 0, spec(P::S - sx, 0, P::S - r1));
+            }
+            // the stair: plank treads from the floor's far end up to the gap's near end
+            for (int t = 1; t <= P::TREADS; t++)
+                part("plank_floor_8", { sx, F + 3 * t - 2, r1 - 3 * t }, 0, spec(P::STRIP_W, 0, 3));
+        }
+        // the roof's parapet: a low wall round its edge
+        const int R = P::FOUND + P::STORIES * P::STORY;          // the roof's top
+        for (int k = 0; k < 2; k++) {
+            const int a = k * half;
+            part("stone_wall_8", { a, R, 0 }, 0, spec(half, P::PARAPET));
+            part("stone_wall_8", { a, R, P::S - 2 }, 0, spec(half, P::PARAPET));
+            part("stone_wall_8", { 0, R, a }, 1, spec(half, P::PARAPET));
+            part("stone_wall_8", { P::S - 2, R, a }, 1, spec(half, P::PARAPET));
+        }
+        T.stash = glm::ivec3(P::S / 2 + 8, R, 8);
+        // the crew: away from the stairs and the posts, facing the way in
+        const int G = P::FOUND, F2 = G + P::STORY, F3 = G + 2 * P::STORY;
+        T.crew = {
+            { "bandit", { 30, G, 30 } }, { "bandit", { 50, G, 20 } }, { "bandit", { 46, G, 50 } },
+            { "bandit", { 34, F2, 20 } }, { "bandit", { 30, F2, 48 } }, { "bandit_archer", { 20, F2, 10 } },
+            { "bandit_brute", { 36, F3, 36 } }, { "bandit", { 26, F3, 20 } }, { "bandit_archer", { 46, F3, 60 } },
+            { "bandit_captain", { 36, R, 40 } }, { "bandit_archer", { 60, R, 60 } },
+        };
+        return T;
+    }
+    // Where the tower goes: its low corner, its turn and the way its door faces (toward the road).
+    struct TowerSite { glm::ivec3 lo{ 0 }; int q = 0; glm::ivec2 out{ 0, 1 }; };
+    static TowerSite planTower(const SliceGenerator& sg, const SliceGenerator::Site& st, const Blueprint& bp) {
+        using P = TowerPlan;
+        TowerSite W;
+        float best = 1e30f;
+        for (glm::ivec2 d : { glm::ivec2(0, -1), glm::ivec2(1, 0), glm::ivec2(0, 1), glm::ivec2(-1, 0) }) {
+            float ry = 0.0f;
+            const float r = sg.roadAt((float)(st.at.x + d.x * 80), (float)(st.at.z + d.y * 80), ry);
+            if (r < best) { best = r; W.out = d; }
+        }
+        W.q = (dirIndex(W.out) - bp.front) & 3;
+        int level = -1;
+        for (int dz = -P::S / 2; dz <= P::S / 2; dz += 6) for (int dx = -P::S / 2; dx <= P::S / 2; dx += 6)
+            level = std::max(level, sg.column(st.at.x + dx, st.at.z + dz).ground + 1);
+        W.lo = glm::ivec3(st.at.x - P::S / 2, level - 9, st.at.z - P::S / 2);     // (its foundation 1 ft out of the ground)
+        return W;
+    }
+    // a point in the tower's own (unturned) frame to the world, as Blueprint::plan turns
+    static glm::ivec3 towerToWorld(const TowerSite& W, glm::ivec3 l) {
+        const int S = TowerPlan::S;
+        glm::ivec2 t;
+        switch (W.q & 3) {
+        case 1:  t = { S - 1 - l.z, l.x }; break;
+        case 2:  t = { S - 1 - l.x, S - 1 - l.z }; break;
+        case 3:  t = { l.z, S - 1 - l.x }; break;
+        default: t = { l.x, l.z }; break;
+        }
+        return glm::ivec3(W.lo.x + t.x, W.lo.y + l.y, W.lo.z + t.y);
+    }
+    bool placeTower(const SliceGenerator& sg, const SliceGenerator::Site& st) {
+        if (!editor || !structs) return false;
+        TowerPlan T = towerPlan();
+        using P = TowerPlan;
+        const TowerSite W = planTower(sg, st, T.bp);
+        const glm::ivec3 lo = W.lo; const int q = W.q; const glm::ivec2 out = W.out;
+        const int level = lo.y + 9;
+        BlueprintStyle style; style.sitePrep = true;
+        auto placements = T.bp.plan(lo, q, &style);
+        {   // trees and plants out of its way (anything not ground inside its box, and a little round it)
+            glm::ivec3 a, b;
+            Blueprint::extent(placements, a, b);
+            EditBatch e; e.source = EditSource::Script; e.label = "clear for the tower"; e.undoable = false;
+            for (int y = lo.y; y <= b.y + 24; y++)
+                for (int z = a.z - 4; z <= b.z + 4; z++) for (int x = a.x - 4; x <= b.x + 4; x++) {
+                    const bool inside = x >= a.x && x <= b.x && z >= a.z && z <= b.z;
+                    if (!inside && y < lo.y + P::FOUND) continue;
+                    const uint16_t id = world->typeAtVoxel(x, y, z);
+                    if (id == BLOCK_AIR) continue;
+                    if (!inside && terrain::isGround(id) && y < level + 2) continue;   // (the ground round it stays; under it the foundation goes in)
+                    e.set(x, y, z, BLOCK_AIR);
+                }
+            editor->submit(std::move(e));
+            editor->flush();
+        }
+        std::string why;
+        const auto made = T.bp.paste(*structs, *editor, &chests, placements, EditSource::Script, &style, &why);
+        std::cout << "Vertical Slice: the bandit tower, " << made.size() << " of " << placements.size() << " pieces"
+                  << (why.empty() ? std::string() : " (" + why + ")") << "\n";
+        if (made.size() < placements.size() * 9 / 10) return true;    // (cleared already: not again every tick)
+        auto toWorld = [&](glm::ivec3 l) { return towerToWorld(W, l); };
+        // the captain's stash on the roof (bandit_stash: its loot rolls when it's first opened)
+        if (uint16_t t = gStructures.find("bandit_stash")) {
+            const glm::ivec3 w = toWorld(T.stash);
+            structs->place(t, w, q, EditSource::Script, 0);
+        }
+        const glm::vec3 face((float)out.x, 0.0f, (float)out.y);
+        for (const auto& [type, l] : T.crew) {
+            const glm::ivec3 w = toWorld(l);
+            sim.npcs().spawn(type, glm::vec3((float)w.x + 0.5f, (float)w.y, (float)w.z + 0.5f), face);
+        }
+        return true;
+    }
     // A Dungeon world's markers (dungeon/Run.h): spawners, coffins, the
     // boss, chests, secret walls. Every tick; not on a client. What it
     // returns is for the game to show (particles, a line)
@@ -659,6 +950,13 @@ public:
         return dungeonRun->tick(players, sim, *world, *structs, chests, *editor, dt);
     }
     const dungeon::Run* dungeon() const { return dungeonRun.get(); }
+    // A world trigger that ends an instance the way a dungeon's boss does (Realm::beaten: what's left of its
+    // clock drops to portals.toml `after_boss` minutes). For the slice's golden pole and anything like it:
+    // call it once the thing is done; PortalDirector::tick picks it up. 'why' is said first ("The pole is
+    // yours. ").
+    bool instanceFinished = false;
+    std::string instanceFinishedWhy;
+    void finishInstance(const std::string& why) { if (!instanceFinished) { instanceFinished = true; instanceFinishedWhy = why; } }
     const std::vector<TerrainGenerator::VillageSite>& villageSites() const { return sites; }
     bool villageBuilt(size_t i) const { return i < sitesBuilt.size() && sitesBuilt[i]; }
 

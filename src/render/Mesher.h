@@ -323,7 +323,7 @@ public:
         // round trunks: the trees' whole rods drawn as tubes, every other log as cubes (treeTrunks)
         s.trunks.clear();
         if (in.table->anyTube) treeTrunks(in, *in.table, s, &s.trunks);
-        rowBits(s, *in.table);
+        // (rowBits: after the leaf cards, below)
 
         const BlockRenderTable& table = *in.table;
         s.cutout.clear();
@@ -346,31 +346,9 @@ public:
             hide = s.smooth.dens.data();
         }
 
-        // (in Face order, each direction's start kept: faceStart)
-        //            normal  u  v   sign  face
-        out.faceStart[FACE_TOP] = (uint32_t)out.vertices.size();
-        sweep(s, table, 1,    2, 0,  +1,   FACE_TOP,    out.vertices, hide);
-        out.faceStart[FACE_BOTTOM] = (uint32_t)out.vertices.size();
-        sweep(s, table, 1,    2, 0,  -1,   FACE_BOTTOM, out.vertices, hide);
-        out.faceStart[FACE_NORTH] = (uint32_t)out.vertices.size();
-        sweep(s, table, 2,    0, 1,  +1,   FACE_NORTH,  out.vertices, hide);
-        out.faceStart[FACE_SOUTH] = (uint32_t)out.vertices.size();
-        sweep(s, table, 2,    0, 1,  -1,   FACE_SOUTH,  out.vertices, hide);
-        out.faceStart[FACE_WEST] = (uint32_t)out.vertices.size();
-        sweep(s, table, 0,    1, 2,  -1,   FACE_WEST,   out.vertices, hide);
-        out.faceStart[FACE_EAST] = (uint32_t)out.vertices.size();
-        sweep(s, table, 0,    1, 2,  +1,   FACE_EAST,   out.vertices, hide);
-        out.faceStart[6] = (uint32_t)out.vertices.size();
-
-        if (smoothHere) s.smooth.skin(s.vol.data(), pidx, table.smoothTables(), out.smooth);
-        // (the round trunks after it: the skin starts the smooth mesh afresh)
-        if (!s.trunks.idx.empty()) {
-            const uint32_t base = (uint32_t)out.smooth.verts.size();
-            out.smooth.verts.insert(out.smooth.verts.end(), s.trunks.verts.begin(), s.trunks.verts.end());
-            for (uint32_t i : s.trunks.idx) out.smooth.idx.push_back(base + i);
-        }
-        // round trunks (Settings > Trunks: Round): the logs here and round about traced into tubes
-        // leaf cards over the crowns (Settings > Leaves: Cards)
+        // leaf cards over the crowns (Settings > Leaves: Cards), before the cubes: they read only
+        // the voxels, and with them made, the leaf cubes under them can be left out of the sweep
+        // when nothing would draw them (BlockRenderTable::dropCardLeaves)
         if (table.leafCards) {
             bool any = false;
             for (uint16_t t : in.center->types) if (table.get(t).card >= 0) { any = true; break; }
@@ -397,6 +375,33 @@ public:
             }
         }
 
+        s.skipCardLeaves = table.dropCardLeaves && !out.cards.empty() && !out.crown.verts.empty();
+        rowBits(s, table, s.skipCardLeaves);
+
+        // (in Face order, each direction's start kept: faceStart)
+        //            normal  u  v   sign  face
+        out.faceStart[FACE_TOP] = (uint32_t)out.vertices.size();
+        sweep(s, table, 1,    2, 0,  +1,   FACE_TOP,    out.vertices, hide);
+        out.faceStart[FACE_BOTTOM] = (uint32_t)out.vertices.size();
+        sweep(s, table, 1,    2, 0,  -1,   FACE_BOTTOM, out.vertices, hide);
+        out.faceStart[FACE_NORTH] = (uint32_t)out.vertices.size();
+        sweep(s, table, 2,    0, 1,  +1,   FACE_NORTH,  out.vertices, hide);
+        out.faceStart[FACE_SOUTH] = (uint32_t)out.vertices.size();
+        sweep(s, table, 2,    0, 1,  -1,   FACE_SOUTH,  out.vertices, hide);
+        out.faceStart[FACE_WEST] = (uint32_t)out.vertices.size();
+        sweep(s, table, 0,    1, 2,  -1,   FACE_WEST,   out.vertices, hide);
+        out.faceStart[FACE_EAST] = (uint32_t)out.vertices.size();
+        sweep(s, table, 0,    1, 2,  +1,   FACE_EAST,   out.vertices, hide);
+        out.faceStart[6] = (uint32_t)out.vertices.size();
+
+        if (smoothHere) s.smooth.skin(s.vol.data(), pidx, table.smoothTables(), out.smooth);
+        // (the round trunks after it: the skin starts the smooth mesh afresh)
+        if (!s.trunks.idx.empty()) {
+            const uint32_t base = (uint32_t)out.smooth.verts.size();
+            out.smooth.verts.insert(out.smooth.verts.end(), s.trunks.verts.begin(), s.trunks.verts.end());
+            for (uint32_t i : s.trunks.idx) out.smooth.idx.push_back(base + i);
+        }
+        // round trunks (Settings > Trunks: Round): the logs here and round about traced into tubes
         sprites(in, s, table, smoothHere ? &s.smooth : nullptr);
         s.panes.clear();
         panes(in, s, table);
@@ -407,7 +412,6 @@ public:
                             s.cutout.begin(), s.cutout.end());
         out.plantCount = (uint32_t)s.plants.size();
         out.vertices.insert(out.vertices.end(), s.plants.begin(), s.plants.end());
-        if (table.dropCardLeaves && !out.cards.empty() && !out.crown.verts.empty()) s.cardLeaves.clear();   // (the cards and blob stand in for them)
         out.cardLeafCount = (uint32_t)s.cardLeaves.size();
         out.vertices.insert(out.vertices.end(), s.cardLeaves.begin(), s.cardLeaves.end());
         out.paneCount = (uint32_t)s.panes.size();
@@ -449,6 +453,7 @@ private:
         std::vector<uint16_t>    mask;     // one slice of faces
         std::vector<ChunkVertex> cutout;   // two-sided quads
         std::vector<ChunkVertex> cardLeaves;   // leaf cubes under cards (after the other cut-outs: a range of their own)
+        bool skipCardLeaves = false;           // (this section: leave them out, its cards and blob made: build)
         std::vector<ChunkVertex> plants;       // the plants' pictures (between the two: the sun's maps skip them)
         std::vector<ChunkVertex> panes;    // see-through sheets
         std::vector<ChunkVertex> water;    // the water's top with waves
@@ -472,12 +477,14 @@ private:
 #endif
     }
     // The volume's rows as bits (after fillVolume and the cuts)
-    static void rowBits(Scratch& s, const BlockRenderTable& table) {
+    // (skipCarded: the leaf cubes under cards show no faces at all: Scratch::skipCardLeaves)
+    static void rowBits(Scratch& s, const BlockRenderTable& table, bool skipCarded = false) {
         const size_t nid = table.blocks.size();
         s.idFlags.assign(nid, 0);
         for (size_t id = 1; id < nid; id++) {
             const BlockRenderInfo& b = table.blocks[id];
-            s.idFlags[id] = (uint8_t)((!b.sprite && !b.pane && !b.tube ? 1 : 0) | (b.opaque ? 2 : 0) | (b.smooth ? 4 : 0) |
+            const bool hidden = skipCarded && b.cutout && b.card >= 0;
+            s.idFlags[id] = (uint8_t)((!b.sprite && !b.pane && !b.tube && !hidden ? 1 : 0) | (b.opaque ? 2 : 0) | (b.smooth ? 4 : 0) |
                                       (b.opaque && !b.smooth && !b.sprite && !b.pane ? 8 : 0));
         }
         if (nid) s.idFlags[0] = (uint8_t)(table.blocks[0].opaque ? 2 : 0);   // (air: never drawn; opaque only if the table says)
@@ -801,6 +808,7 @@ private:
                     i += w;
                     continue;
                 }
+                if (!(s.skipCardLeaves && info.cutout && info.card >= 0))     // (the cards and blob stand in for them: dropCardLeaves)
                 emitQuad(info.cutout ? (info.card >= 0 ? s.cardLeaves : s.cutout) : opaqueOut,
                          n, u, v, sign, face,
                          slice, i, j, w, h,

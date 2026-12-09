@@ -32,6 +32,7 @@ enum class InputAction {
 
     // ── Toolbar ──────────────────────────────────────────
     Inventory,      // open full inventory
+    Map,            // the map (ui/MapScreen.h): M
     ToolbarNext,    // scroll down / next slot
     ToolbarPrev,    // scroll up / prev slot
     ToolbarSlot1,

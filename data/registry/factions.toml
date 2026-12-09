@@ -115,3 +115,15 @@ standing = -100
 a = "fungi"
 b = "bandits"
 standing = -100
+
+# The lake's own (Claude, 2026-12-08): the fish monsters that come up on a fishing line
+# (fish.toml [[monster]]). Against you and the people by the water, not each other
+[[faction]]
+id = "deep"
+name = "The Deep"
+player_standing = -100
+
+[[relation]]
+a = "deep"
+b = "villagers"
+standing = -100

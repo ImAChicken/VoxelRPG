@@ -72,11 +72,13 @@ public:
         setWorkers(workerThreads);
     }
 
-    // The CPU's worth of workers (0 asks for it): all its cores but one, at most 8
+    // The CPU's worth of workers (0 asks for it, Settings > Loading threads: Auto): its threads
+    // less 2 (the main thread's, and the far view's and the terrain map's), at most 6. (Was
+    // all but one, at most 8: on Eddie's machine 8 workers took each column twice as long as
+    // one alone, and the frame rate dipped, 2026-12-07)
     static int defaultWorkers() {
-        // Leave one core for the main thread
-        unsigned cores = std::thread::hardware_concurrency();
-        return std::min((cores > 1) ? (int)cores - 1 : 1, 8);
+        const int cores = (int)std::thread::hardware_concurrency();
+        return std::clamp(cores - 2, 1, 6);
     }
     // How many workers take jobs (0: defaultWorkers). More are started as needed; fewer
     // park the rest (they sleep until asked for again). A portal's far side streams on 2;

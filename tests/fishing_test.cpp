@@ -42,6 +42,7 @@ int main() {
         const std::set<std::string> kinds = { "sea", "lake", "river", "swamp", "spring", "pool", "any" };
         int chests = 0;
         for (const Catch& c : gFish.all) {
+            if (c.monster()) continue;                      // (an NPC, not an item: checked with the lakes)
             if (c.chest) {
                 chests++;
                 if (!gLoot.get(c.loot)) { items = false; std::printf("    no loot table %s\n", c.loot.c_str()); }
@@ -113,18 +114,27 @@ int main() {
             auto tally = [&](const std::string& lake, bool night) {
                 std::map<std::string, int> n;
                 Spot sp; sp.water = "lake"; sp.lake = lake; sp.night = night;
-                for (int i = 0; i < 6000; i++) if (const Catch* c = gFish.pick(sp, rng)) n[c->chest ? "chest" : c->item]++;
+                for (int i = 0; i < 6000; i++) if (const Catch* c = gFish.pick(sp, rng)) n[c->chest ? "chest" : c->monster() ? "monster_" + c->npc : c->item]++;
                 return n;
             };
             auto only = [&](const std::map<std::string, int>& n, std::set<std::string> ok) {
                 for (const auto& [k, v] : n) if (!ok.count(k)) { std::printf("    unexpected %s (%d)\n", k.c_str(), v); return false; }
                 return true;
             };
-            const std::set<std::string> anywhere = { "old_boot", "driftwood", "chest" };
+            const std::set<std::string> anywhere = { "old_boot", "driftwood", "chest", "monster_fishling", "monster_fishman" };
             auto with = [&](std::set<std::string> a) { a.insert(anywhere.begin(), anywhere.end()); return a; };
             const auto st = tally("starter", false);
             check(only(st, with({ "bluegill", "perch", "pumpkinseed" })) && st.count("pumpkinseed"),
                   "the starter lake: bluegill, perch and pumpkinseed (and junk, chests), nothing else");
+            {   // the fish monsters (fish.toml [[monster]]): now and then, in any lake
+                const int fl = st.count("monster_fishling") ? st.at("monster_fishling") : 0, fm = st.count("monster_fishman") ? st.at("monster_fishman") : 0;
+                std::printf("    the starter lake: a fishling %d, a fishman %d of 6000 bites\n", fl, fm);
+                check(fl > 6000 / 70 && fl < 6000 / 20 && fm > 6000 / 250 && fm < fl,
+                      "a fish monster now and then: a fishling about 1 in " + std::to_string(fl ? 6000 / fl : 0) + ", a fishman 1 in " + std::to_string(fm ? 6000 / fm : 0));
+                bool npcs = true;
+                for (const Catch& c : gFish.all) if (c.monster()) npcs = npcs && gNpcTypes.find(c.npc) && gLoot.get(gNpcTypes.find(c.npc)->loot);
+                check(npcs, "  each one an NPC type (npcs.toml), with a loot table");
+            }
             const auto big = tally("big", false);
             check(only(big, with({ "perch", "walleye", "pike", "muskellunge", "sturgeon", "old_muskie" })) && big.count("walleye") && big.count("old_muskie"),
                   "the big lake: its own mix, Old Muskie among them (" + std::to_string(big.count("old_muskie") ? big.at("old_muskie") : 0) + " of 6000)");
@@ -340,7 +350,7 @@ int main() {
         // every fish: raw isn't food, it roasts into a meal
         int bad = 0;
         for (const Catch& c : gFish.all) {
-            if (c.junk || c.chest) continue;
+            if (c.junk || c.chest || c.monster()) continue;
             const ItemDef& raw = gItems.get(gItems.find(c.item));
             const uint16_t to = gItems.find(raw.roastsTo);
             if (raw.food() || !to || !gItems.get(to).meal() || to != raw.id + 100) { bad++; std::printf("    %s: food %d, roasts to '%s'\n", c.item.c_str(), (int)raw.food(), raw.roastsTo.c_str()); }

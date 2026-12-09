@@ -26,6 +26,7 @@ namespace journal {
 // The key a table entry is logged under
 inline std::string keyOf(const fishing::Catch& c) {
     if (c.chest) return "chest_" + fishing::biomeKey(c.name.empty() ? std::string("chest") : c.name);
+    if (c.monster()) return "monster_" + c.npc;
     return c.item;
 }
 
@@ -62,7 +63,7 @@ struct Journal {
         int got = 0, all = 0;
         std::set<std::string> seen;            // (a fish can be on the table more than once: a Vertical Slice lake's own entry)
         for (const fishing::Catch& c : t.all) {
-            if (fishOnly && (c.junk || c.chest)) continue;
+            if (fishOnly && (c.junk || c.chest || c.monster())) continue;
             if (!seen.insert(keyOf(c)).second) continue;
             all++;
             if (has(c)) got++;

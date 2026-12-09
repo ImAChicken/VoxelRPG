@@ -49,6 +49,7 @@ public:
         addSlider("Render distance", &gSettings.renderDistance,
                   GameSettings::RENDER_MIN, GameSettings::RENDER_ALL,
                   [](float v) { return chunks(v, v >= GameSettings::RENDER_ALL - 0.5f); });
+        addChoice("Loading threads", &gSettings.loadThreads, { "Auto", "2", "4", "6", "8" });   // (the world streamer's workers)
         addChoice("Character edges", &gSettings.charEdges, { "Off", "Lines", "Lines + echo" });
         addChoice("Edge line colour", &gSettings.charLineColor, { "Black", "Tinted" });
         addChoice("Hair mesh", &gSettings.charHairMesh, { "Voxels", "Shards", "Soft shards" });
@@ -74,6 +75,7 @@ public:
         addChoice("Grass far", &gSettings.grassCards, { "Off", "Cards" });
         addChoice("Grass distant", &gSettings.grassDistant, { "Off", "Cards" });
         addChoice("Plants up close", &gSettings.plantPaint, { "Sprites", "Painted" });
+        addChoice("Plant pictures", &gSettings.plantFacing, { "Crossed", "Facing" });   // (the plants past the painted ones)
         addChoice("Real-time shadows", &gSettings.shadowStyle, { "Off", "Low", "High" });
         addChoice("Water look", &gSettings.waterLook, { "Plain", "Toon", "Toon (blots)" });
         addChoice("Waterfalls", &gSettings.waterFalls, { "Plain", "Falling" });

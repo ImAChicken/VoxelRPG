@@ -86,6 +86,7 @@ public:
             {InputAction::BuildCamera,  "actions", "build_camera",   "Build camera (hammer, Build tab)", "B"},
             {InputAction::BuildView,    "actions", "build_view",     "Build camera: walls up / down", "C"},
             {InputAction::Inventory,    "actions", "inventory",      "Inventory",      "I"},
+            {InputAction::Map,          "actions", "map",            "Map",            "M"},
             {InputAction::SwapWeapon,   "actions", "swap_weapon",    "Next weapon set", "X"},
             {InputAction::UseSlotX,     "actions", "use_slot_x",      "Use X item",     "1"},
             {InputAction::UseSlotY,     "actions", "use_slot_y",      "Use Y item",     "2"},

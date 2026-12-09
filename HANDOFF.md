@@ -37,12 +37,33 @@ notes are in docs/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Claude (2026-12-09): saving mid-run** done (CHANGELOG "Saving mid-run"). Old saves made while the slice or the
+  valley was open may have an orphan folder under saves/<world>/instances/ (dropped by the old id check): safe to
+  delete by hand. Not done: a player who leaves a server while inside an instance (the server's side, RealmServer).
+  The golden pole should call `GameSession::finishInstance` when it's done.
+
+- **Claude (2026-12-08): the bandit tower** done (CHANGELOG "The bandit tower"): GameSession::placeTower on landmark 2.
+  Open: untried by a player (the crew's numbers and the archers' reach want a play); in an existing slice save that
+  already built landmark 2's stone pillar, the tower doesn't come (sites are built once: try a new slice world); the
+  crew doesn't come back once killed. The rooms are dim between the lanterns (a light reaches 30 voxels; the rooms are
+  68 across): more posts, or wall lanterns, in towerPlan if it plays too dark.
+
+- **Claude (2026-12-08): the map** done (CHANGELOG "The map"): ui/MapScreen.h, ui/WorldMap.h. Open: every landmark
+  shows from the start (not only those found); no zoom; on a server (remote) M does nothing (the client has no
+  generator of its own to draw from).
+
+- **Claude (2026-12-08): the fishing shack and fish monsters** done (CHANGELOG). Open: the fisherman's stock is the
+  general Tackle & Trade (it sells the MP3 player and a grappling hook): a slice trader of its own when Eddie settles
+  the slice's loot table; the shack's place in an existing slice save stays the fish market (built once); the fish
+  monsters' tuning (health, damage, how often) wants a play.
+
 - **Claude (2026-12-07): chunks popping in at speed** (CHANGELOG "Chunk loading: a quicker crown blob", "The slice
   streams on every worker"). Found from Eddie's "stream:" lines: the slice (through its gate) was on 2 workers.
   With the fix: 8 workers, the gap 6-13, and frame drops; then the leaf cubes under cards (never drawn with the
   default settings, 83% of a forest's mesh bytes) left out, uploads capped by bytes, background threads below
-  normal. Waiting on a ride with those. Next if needed: skip building those cubes at all (they're dropped after the
-  sweep, so the meshing time is the same), leafcards::build (~10%). If the gap ahead
+  normal: 55 fps riding, the gap 8-13. Then (Eddie: "We should do 1 and 2") those cubes not built at all (meshing a
+  column 146 -> 115 ms) and Settings > Loading threads (Auto: the CPU's less 2, at most 6). Next if needed:
+  leafcards::build (~10%). If the gap ahead
   stays near 13, the pop is the voxel / far-view hand-over (or a nearer level of detail: grass cards, plants), not
   loading; if it shrinks, the workers can't keep up there: next, the leaf cards (leafcards::build, ~10% of meshing),
   the sweeps, and the 2 far-view workers competing with 7 streaming ones on an 8-thread CPU.
@@ -73,15 +94,11 @@ notes are in docs/handoff-history.md.
   tools/atv_park.html (planner), SliceChart `park`, SliceGenerator park shaping / `carveSection`. If sim/Atv.h's
   constants change, re-measure the takeoffs (`PARK_CAL=1 atv_test`) and update both tables (AtvPark.h `CAL_K` / `CAL_D`
   and the planner's `CAL`). Open: the park on the New World preview map; a start line / signs; soft goals (Eddie: later).
-- **To do (shader agent): one facing billboard for far placed grass** (Eddie, 2026-12-04: "the placed grass uses 2
-  billboards in a cross at a far distance. They should just be a single billboard facing the camera like the kenny
-  sprites. Need a setting to toggle between this and the old mode"; "reeds and ferns should also follow this rule").
-  Past the plants' reach (docs/lod.md), every plant sprite (placed grass and flowers, paint class 6 and 8 + c, and
-  reeds, ferns and the other cross-quad plants) as one quad turned to the camera about the up axis, the other quad
-  of the cross collapsed (chunk.vert); about half the fragment work and no "X" from above. Inside the reach, reeds
-  and ferns keep their cross (the grass shader draws only grass and flowers there). Settings >
-  Far grass sprites: Facing (default) / Crossed (as before). Later, with the loading agent: the mesher writing only
-  one quad when it's on (saves the vertices too; a toggle then remeshes).
+- **Done (Claude, 2026-12-07): one facing picture for the far plants** (CHANGELOG "Quicker forest meshes, Loading
+  threads, plants facing you"). Settings > Plant pictures: Facing (default) / Crossed; shader-only (chunk.vert), so
+  the mesh still holds both quads. Measured 2026-12-08: plants are ~4,000 vertices a column (32 KB; stream_bench), so
+  meshing one quad would save ~16 KB a column and would lose the near cross (a mesh doesn't know its distance): not
+  done. The big ones now are the leaf cards (up to 2.9 MB a forest column) and the crowns' blob (2.3 MB).
 - **Claude (2026-12-04): loading and the far view** done (CHANGELOG "Streaming ahead of the ATV", "A quicker mesher",
   "Loading, round two, and the far view"): world/StreamOrder.h, the buried / bitmask mesher, the light bake's open-sky
   skip, far trees (FarTerrain trees, Settings > Far forest), the grass's far colour (paint.glsl paintGrassFar, far.frag,

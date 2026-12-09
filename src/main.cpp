@@ -90,6 +90,7 @@
 #include "ui/MarketScreen.h"
 #include "ui/BankScreen.h"
 #include "ui/JournalScreen.h"
+#include "ui/MapScreen.h"
 #include "ui/TradeScreen.h"
 #include "ui/Mp3PlayerView.h"
 #include "game/MusicPlayer.h"
@@ -153,6 +154,7 @@ enum class GameState {
     Market,         // selling at a fish market (ui/MarketScreen.h)
     Bank,           // your bank, at a bank chest (ui/BankScreen.h)
     Journal,        // the fish journal (ui/JournalScreen.h), from the pause menu
+    Map,            // the map (ui/MapScreen.h): M, or the Map button in the inventory / pause menu
     Trade,          // buying and selling at a trader (ui/TradeScreen.h), at a trade chest
     Character,      // character creator
 };
@@ -476,6 +478,7 @@ int main() {
     MarketScreen    marketScreen(window);
     BankScreen      bankScreen(window);
     JournalScreen   journalScreen(window);
+    MapScreen       mapScreen(window);
     TradeScreen     tradeScreen(window);
     Mp3PlayerView   mp3View;            // the MP3 player in hand (game/MusicPlayer.h)
     int mp3BookChapter = -1;
@@ -592,6 +595,7 @@ int main() {
     int   fadePhase = 0;              // 0 none, 1 going dark, 2 coming back
     float fade = 0.0f, fadeHold = 0.0f;
     std::string talkLine;             // what it last said (game/Dialogue.h)
+    EntityId tradeNpc = 0;            // the shopkeeper whose trade menu is open (npcs.toml `trader`), 0 none
     float talkCloseIn = -1.0f;        // after goodbye: the menu closes in this many s
     int talkSel = 0;                  // the question picked with the D-pad / arrow keys
     bool talkUpHeld = false, talkDownHeld = false, talkEnterHeld = false;
@@ -770,6 +774,28 @@ int main() {
             return l.first ? "  -  new in your journal!" : l.record ? "  -  your biggest yet!" : "";
         };
         auto give = [&](const fishing::Catch* c, bool fish) {
+            if (c && c->monster()) {
+                // a monster on the line (fish.toml [[monster]]): out of the water at you. Eddie,
+                // 2026-12-08: "Having a small chance of fishing one of these guys up can be fun"
+                const NpcType* t = gNpcTypes.find(c->npc);
+                fishView.cardGood = false;
+                if (!t || remote) {
+                    fishView.cardTitle = "Something huge";
+                    fishView.cardLine = "it snapped the line";
+                    return;
+                }
+                const glm::vec3 from = rod.bobber + glm::vec3(0.0f, 1.0f, 0.0f);
+                glm::vec3 to = player.position - from; to.y = 0.0f;
+                const glm::vec3 dir = glm::length(to) > 1e-3f ? glm::normalize(to) : glm::vec3(0, 0, 1);
+                if (Npc* m = here->sim.npcs().spawn(c->npc, from, dir)) {
+                    m->velocity = dir * std::min(40.0f, glm::length(to) * 1.1f) + glm::vec3(0.0f, 45.0f, 0.0f);   // (a leap out at you)
+                    gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 2.5f, 1.0f);
+                    rumble::gRumble.kick(0.8f, 1.0f, 0.5f);
+                }
+                fishView.cardTitle = "It's a " + (c->name.empty() ? t->name : c->name) + "!";
+                fishView.cardLine = "and it's not happy" + logCatch(c, 0.0f);
+                return;
+            }
             if (c && c->chest) {
                 // a chest pulled up: its loot table into the pack
                 const std::string name = c->name.empty() ? std::string("Chest") : c->name;
@@ -1204,7 +1230,7 @@ int main() {
         // edited is read from the save folder, everything else is
         // rebuilt from the seed: GameSession::chunkSource)
         streamer = std::make_unique<WorldStreamer>(
-            *here->world, here->chunkSource(), blockTable, lightTable());
+            *here->world, here->chunkSource(), blockTable, lightTable(), gSettings.loadThreadCount());
         {   // where rivers run (the generator knows; the water moves that way)
             const TerrainGenerator* g = here->gen.get();
             streamer->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
@@ -1276,6 +1302,10 @@ int main() {
         player.devInventory.finishLoad();
 
         if (!travelling && !away) portals.realm.here.clear();    // opened from the menu: in the main world
+        // saved inside an instance that's still open: straight back in, where they stood (resume below)
+        const std::string awayIn = !travelling && away && portals.realm.find(portals.realm.here) ? portals.realm.here : std::string();
+        const glm::vec3 awayPos = player.position;
+        const float awayYaw = lookYaw;
         if (returning) {
             mode = player.mode;
             if (travelling || away) {
@@ -1287,12 +1317,20 @@ int main() {
                 player.facing = f;
                 lookYaw = glm::degrees(std::atan2(f.z, f.x));
                 lookPitch = 0.0f;
-                if (away) { portals.travel = PortalDirector::Travel(); say("back through the gate"); }
+                if (away && awayIn.empty()) { portals.travel = PortalDirector::Travel(); say("back through the gate"); }
             }
             camera.position = player.position +
                 glm::vec3(0.0f, Human::eyeStand, 0.0f);
             camera.setLook(lookYaw, lookPitch);
             if (!travelling && !away) say("welcome back");
+            if (!awayIn.empty()) {
+                if (const realm::Instance* in = portals.realm.find(awayIn)) {
+                    const float yr = glm::radians(awayYaw);
+                    portals.resume(*in, awayPos, glm::vec3(std::cos(yr), 0.0f, std::sin(yr)));
+                    fade = 1.0f; fadePhase = 1;            // (dark from the start: the main world isn't shown)
+                    say("back in the " + portals.nameOf(*in) + " (" + realm::Realm::clock(in->left) + " left)");
+                }
+            }
         } else {
             float above = rulesFor(mode, false).hasBody
                         ? Human::eyeStand + 3.0f : 105.0f;
@@ -1339,7 +1377,7 @@ int main() {
             next->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
         }
         next->meshRadius = -1;
-        next->setWorkers(0);          // (the world you're in: every worker; a far side had 2)
+        next->setWorkers(gSettings.loadThreadCount());   // (the world you're in: Settings > Loading threads; a far side had 2)
         if (streamer) {
             streamer->meshRadius = remote ? -1 : FAR_MESH_RADIUS;    // (a server's: the whole of it, ready to cross back)
             streamer->setWorkers(2);  // (the world left: its end of the portal only, as a far side)
@@ -1479,7 +1517,7 @@ int main() {
                   << here->world->sizeX() << " x " << here->world->sizeZ() << " chunks\n";
         hud.devWorld = false;
         pauseMenu.setRemote(true);
-        streamer = std::make_unique<WorldStreamer>(*here->world, remote->chunkSource(), blockTable, lightTable());
+        streamer = std::make_unique<WorldStreamer>(*here->world, remote->chunkSource(), blockTable, lightTable(), gSettings.loadThreadCount());
         if (const TerrainGenerator* g = remote->gen.get()) {
             streamer->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
             streamer->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
@@ -3139,6 +3177,55 @@ int main() {
         }
         menuReturn = GameState::Paused;
     };
+    // ── The map (ui/MapScreen.h): M, or the Map button ─────
+    // Made from the world's generator the first time it's opened in a
+    // world (ui/WorldMap.h); you, and the waters for its Fish tab (the
+    // Vertical Slice: its lakes; else the kinds of water), each time
+    GameState mapReturn = GameState::Playing;
+    auto openMap = [&](GameState from) {
+        if (!here || !here->gen || !here->world) return;
+        const std::string key = here->folder() + "#" + here->name();
+        if (!mapScreen.hasMap(key)) {
+            const float vox = (float)here->world->sizeX() * (float)VOXEL_DIM;
+            mapScreen.setMap(key, worldmap::forWorld(*here->gen, vox, here->name().empty() ? std::string("Map") : here->name()));
+        }
+        std::vector<MapScreen::Water> waters;
+        int nearest = 0;
+        const glm::vec2 me(player.position.x, player.position.z);
+        fishing::Spot spot;                           // (your biome and climb: their own fish show too)
+        {
+            const uint8_t eco = here->gen->column((int)std::floor(me.x), (int)std::floor(me.y)).eco;
+            if (eco != decor::ECO_NONE) {
+                const auto& bi = island::biomeInfo(eco);
+                spot.biome = fishing::biomeKey(bi.name); spot.group = fishing::biomeKey(bi.group);
+            }
+            spot.tier = here->gen->climbTier((int)std::floor(me.x), (int)std::floor(me.y));
+        }
+        if (const auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get())) {
+            float best = 1e30f;
+            for (const slice::Lake& L : sg->map().lakes) {
+                const float d = glm::length(slice::Chart::world(glm::vec2(L.cx, L.cy)) - me);
+                if (d < best) { best = d; nearest = (int)waters.size(); }
+                waters.push_back({ L.name, "lake", L.key, spot.biome, spot.group, spot.tier });
+            }
+        } else {
+            const std::string here_ = fishWaterKind(player.position);
+            for (const char* k : { "lake", "river", "sea", "swamp", "spring", "pool" }) {
+                bool any = false;                     // (a kind with fish of its own: not just "any water")
+                for (const fishing::Catch& c : fishing::gFish.all)
+                    for (const std::string& w : c.water) any = any || w == k;
+                if (!any) continue;
+                if (here_ == k) nearest = (int)waters.size();
+                std::string name = k; name[0] = (char)std::toupper((unsigned char)name[0]);
+                waters.push_back({ name, k, "", spot.biome, spot.group, spot.tier });
+            }
+        }
+        mapScreen.open(me, std::atan2(camera.front.z, camera.front.x), &player.journal, std::move(waters), nearest);
+        mapScreen.onEnter();
+        mapReturn = from;
+        gState = GameState::Map;
+        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+    };
     // True if it was one of them (and it's been done)
     auto pauseButton = [&](ScreenResult r, GameState from) -> bool {
         menuReturn = from;
@@ -3152,6 +3239,8 @@ int main() {
         } else if (r == ScreenResult::OpenSettings) {
             settingsScreen.onEnter();
             gState = GameState::Settings;
+        } else if (r == ScreenResult::OpenMap) {
+            openMap(from);
         } else if (r == ScreenResult::OpenJournal) {
             journalScreen.open(&player.journal);
             journalScreen.onEnter();
@@ -3180,7 +3269,7 @@ int main() {
             return false;
         }
         if (gState != GameState::Controls && gState != GameState::Settings &&
-            gState != GameState::Character && gState != GameState::DevMenu && gState != GameState::Journal) menuReturn = GameState::Paused;
+            gState != GameState::Character && gState != GameState::DevMenu && gState != GameState::Journal && gState != GameState::Map) menuReturn = GameState::Paused;
         return true;
     };
 
@@ -3368,6 +3457,10 @@ int main() {
             int g = 0; ls >> g; gSettings.farTrees = std::clamp(g, 0, 1);
         } else if (w == "cardreach") {             // cardreach 0|1|2: Settings > Card reach
             int g = 3; ls >> g; gSettings.cardReach = std::clamp(g, 0, 3);
+        } else if (w == "plantfacing") {          // plantfacing 0|1: Settings > Plant pictures (crossed, facing), for comparing shots
+            int g = 1; ls >> g; gSettings.plantFacing = std::clamp(g, 0, 1);
+        } else if (w == "plantpaint") {           // plantpaint 0|1: Settings > Plants up close (sprites, painted)
+            int g = 1; ls >> g; gSettings.plantPaint = std::clamp(g, 0, 1);
         } else if (w == "grassdistant") {         // grassdistant 0|1: Settings > Grass distant, for comparing shots
             int g = 1; ls >> g; gSettings.grassDistant = std::clamp(g, 0, 1);
         } else if (w == "grasscards") {           // grasscards 0|1: Settings > Grass far (off, cards), for comparing shots
@@ -3443,6 +3536,10 @@ int main() {
             });
             hands.restAt = best;
             std::printf("script: rest %s\n", best ? "at a fire" : "(nothing near)");
+        } else if (w == "map") {                   // map [0|1]: open the map on a tab (0 map, 1 fish; testing)
+            int tab = 0; ls >> tab;
+            openMap(GameState::Playing);
+            mapScreen.setTab(tab);
         } else if (w == "journal") {               // journal [0|1]: open the fish journal on a tab (testing)
             int tab = 0; ls >> tab;
             journalScreen.open(&player.journal);
@@ -3670,6 +3767,8 @@ int main() {
         {
             static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle, wavesWas = gSettings.waterStyle == 2, cardsWas = gSettings.leafStyle == 2, crownWas = gSettings.crownDetail, trunkWas = gSettings.trunkStyle;
             static bool dropWas = dropCardLeaves();
+            static int threadsWas = gSettings.loadThreads;     // (Settings > Loading threads: the streamer's workers, at once)
+            if (gSettings.loadThreads != threadsWas) { threadsWas = gSettings.loadThreads; if (streamer) streamer->setWorkers(gSettings.loadThreadCount()); }
             if (gSettings.glassStyle != glassWas || gSettings.groundStyle != groundWas || (gSettings.waterStyle == 2) != wavesWas || (gSettings.leafStyle == 2) != cardsWas
                 || gSettings.crownDetail != crownWas || gSettings.trunkStyle != trunkWas || dropCardLeaves() != dropWas) {    // (and Ground, Water: Waves, Leaves: Cards, Crown blobs, Trunks, the leaf cubes' settings)
                 glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2; crownWas = gSettings.crownDetail; trunkWas = gSettings.trunkStyle; dropWas = dropCardLeaves();
@@ -3873,6 +3972,7 @@ int main() {
                 // The pad has no inventory button in combat (Select out
                 // of it first: input/PadLayout.h); the keyboard's I
                 // still opens it there
+                if (gInput.isPressed(InputAction::Map) && !remote) openMap(GameState::Playing);   // M: the map
                 if (gInput.isPressed(InputAction::Inventory)) {
                     inventoryScreen.setContext(&player);
                     inventoryScreen.onEnter();
@@ -4973,7 +5073,22 @@ int main() {
                             float flat = glm::length(glm::vec2(n->position.x - player.position.x, n->position.z - player.position.z));
                             if (flat < bestD) { bestD = flat; best = n.get(); }
                         }
-                        if (best) {
+                        const NpcType* bestType = best ? gNpcTypes.find(best->typeId) : nullptr;
+                        if (best && bestType && !bestType->trader.empty()) {
+                            // a shopkeeper (npcs.toml `trader`: the fisherman): its trade menu, not talk;
+                            // it stays put while you shop (the menu lock), and greets you
+                            const trade::Trader* tr = trade::gTraders.find(bestType->trader);
+                            if (!tr) say("no trader '" + bestType->trader + "' (traders.toml)");
+                            else if (here->sim.openMenu(best->uuid, player.uuid)) {
+                                tradeNpc = best->uuid;
+                                sound::gSounds.bark(*best, "greet");
+                                tradeScreen.open(&player.activeInventory(), tr, best->name + ": " + tr->name);
+                                tradeScreen.onEnter();
+                                gState = GameState::Trade;
+                                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+                            }
+                            else say(best->name + " won't trade now");
+                        } else if (best) {
                             if (here->sim.openMenu(best->uuid, player.uuid)) {
                                 talkingTo = best->uuid;
                                 talkCloseIn = -1.0f;
@@ -5316,6 +5431,7 @@ int main() {
                            : gState == GameState::Bank   ? bankScreen.update(*gRenderer->getUIRenderer(), dt)
                                                          : tradeScreen.update(*gRenderer->getUIRenderer(), dt);
             if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) {
+                if (tradeNpc) { here->sim.closeMenu(tradeNpc); tradeNpc = 0; }   // (a shopkeeper's: free to go)
                 gState = GameState::Playing;
                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
                 camera.firstMouse = true;
@@ -5376,6 +5492,19 @@ int main() {
             drawWorld();
             ScreenResult r = journalScreen.update(*gRenderer->getUIRenderer(), dt);
             if (r == ScreenResult::CloseMenu || menuBack()) backToMenu();
+
+        } else if (gState == GameState::Map) {
+
+            drawWorld();
+            ScreenResult r = mapScreen.update(*gRenderer->getUIRenderer(), dt);
+            if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Map)) {
+                if (mapReturn == GameState::Playing) {        // (opened with M: straight back to the game)
+                    gState = GameState::Playing;
+                    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+                    camera.firstMouse = true;
+                    gInput.resetMouseDelta(window);
+                } else backToMenu();
+            }
 
         } else if (gState == GameState::Controls) {
 

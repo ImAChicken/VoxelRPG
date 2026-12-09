@@ -113,6 +113,7 @@ struct NpcType {
     float xp = -1.0f;                  // XP for killing it (< 0: health / 4)
     int   pack = 0;                    // slots it carries (0: none; game/Container.h)
     std::string loot;                  // loot table its pack is rolled from when first searched
+    std::string trader;                // traders.toml id: talking to it opens that trade menu (a shopkeeper: the fisherman)
     std::vector<std::string> wear;     // worn items shown on it (items.toml: gear)
 
     // ── Its body (body = { … }; left out: a person) ───────
@@ -256,6 +257,7 @@ public:
                             if (auto* a = v.as_array())
                                 for (auto& x : *a) if (auto line = x.value<std::string>()) d->barks[std::string(k.str())].push_back(*line);
                     d->loot = t["loot"].value_or(std::string());
+                    d->trader = t["trader"].value_or(std::string());
                     if (auto* w = t["wear"].as_array())
                         for (auto& x : *w) if (auto v = x.value<std::string>()) d->wear.push_back(*v);
                     d->pack = std::clamp((int)t["pack"].value_or((int64_t)(d->loot.empty() ? 0 : 20)), 0, 50);

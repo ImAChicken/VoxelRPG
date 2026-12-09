@@ -235,10 +235,12 @@ public:
         char b[16]; std::snprintf(b, sizeof(b), "%d:%02d", t / 60, t % 60);
         return b;
     }
-    // ids are made here: letters, digits and '-' only (never a path)
+    // ids are made here: letters, digits, '-' and '_' only (never a path). ('_' since 2026-12-09: the ids are
+    // "<portals.toml id>-<seed>", and "vertical_slice" / "river_valley" were refused, so a game saved inside
+    // one lost the instance when it was opened again)
     static bool validId(const std::string& id) {
-        if (id.empty() || id.size() > 64) return false;
-        for (char c : id) if (!(std::isalnum((unsigned char)c) || c == '-')) return false;
+        if (id.empty() || id.size() > 64 || id == "." || id == "..") return false;
+        for (char c : id) if (!(std::isalnum((unsigned char)c) || c == '-' || c == '_')) return false;
         return true;
     }
 };

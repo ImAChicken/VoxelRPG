@@ -16,6 +16,8 @@ uniform vec3 uCamPos;          // for the distance haze
 // each plant a little off its grid spot, lit as a rounded clump,
 // swaying in the wind (render/Wind.h: uWind = way x, z, strength)
 uniform int   uPlantStyle;
+uniform int   uPlantFacing;    // Settings > Plant pictures: 1 one picture turned to face you, not two crossed (past the painted plants)
+uniform float uPlantReach;     // (as chunk.frag: the painted plants this near; 0 none)
 uniform float uTime;
 uniform vec3  uWind;
 uniform sampler3D  uLight;     // the section's baked light (sky in A): open ground feels the wind
@@ -117,17 +119,33 @@ void main() {
         float rawCu = cu;
         vec3 n = vec3(0, 1, 0);
         vSpriteLow = cv;
+        // the plant's middle: the corner, back by half its footprint
+        float halfW = float((aTile.z >> 2) & 3u) + 0.5;
+        vec2 sgn = face == 6u ? vec2(rawCu > 0.5 ? -1.0 : 1.0) : vec2(rawCu > 0.5 ? -1.0 : 1.0, rawCu > 0.5 ? 1.0 : -1.0);
+        vec2 mid = local.xz + sgn * halfW;
+        // Plant pictures: Facing: the first picture turned about the up axis to face you, as
+        // wide as it was across; the second folded to nothing (half the pixels; the mesh is
+        // the same, so the setting changes at once). Eddie, 2026-12-07: "doesn't have to be a
+        // crossed pair of billboards either. just 1 facing the camera"
+        // Near (where the grass shader paints the plants, the sprites coming back over its last
+        // 20%; or 48 voxels, plants up close as sprites) the cross stays: reeds and ferns up close
+        vec2 facingAlong = vec2(0.0);
+        float facingFrom = uPlantReach > 0.0 ? uPlantReach * 0.8 : 48.0;
+        if (uPlantFacing == 1 && length(mid + uChunkOrigin.xz - uCamPos.xz) > facingFrom) {
+            if (face == 7u) local.xz = mid;
+            else {
+                vec2 toCam = uCamPos.xz - (mid + uChunkOrigin.xz);
+                facingAlong = length(toCam) > 1e-3 ? normalize(vec2(-toCam.y, toCam.x)) : vec2(1.0, 0.0);
+                local.xz = mid + facingAlong * (rawCu * 2.0 - 1.0) * halfW * 1.4142;
+            }
+        }
         if (uPlantStyle == 1) {
-            // the plant's middle: the corner, back by half its footprint
-            float halfW = float((aTile.z >> 2) & 3u) + 0.5;
-            vec2 sgn = face == 6u ? vec2(rawCu > 0.5 ? -1.0 : 1.0) : vec2(rawCu > 0.5 ? -1.0 : 1.0, rawCu > 0.5 ? 1.0 : -1.0);
-            vec2 mid = local.xz + sgn * halfW;
             vec2 wmid = mid + uChunkOrigin.xz;
             // off its grid spot, the whole plant together
             vec2 jit = vec2(hash12(wmid), hash12(wmid + 17.3)) - 0.5;
             local.xz += jit * 0.8;
             // a rounded clump: the normal leans out toward each edge
-            vec2 along = (face == 6u ? vec2(1.0, 1.0) : vec2(1.0, -1.0)) * 0.7071;
+            vec2 along = facingAlong != vec2(0.0) ? facingAlong : (face == 6u ? vec2(1.0, 1.0) : vec2(1.0, -1.0)) * 0.7071;
             float across = rawCu * 2.0 - 1.0;
             n = normalize(vec3(along.x * across * 0.9, 1.0, along.y * across * 0.9));
             // wind: the root stays put and each corner bends by its height

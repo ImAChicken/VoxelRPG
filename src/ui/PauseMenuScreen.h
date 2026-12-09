@@ -19,6 +19,7 @@ inline std::vector<PauseButton> pauseButtons(bool remote, bool devMenuAllowed, b
         return list;
     }
     if (devMenuAllowed) list.push_back({ "Dev Menu", ScreenResult::OpenDevMenu });
+    list.push_back({ "Map",           ScreenResult::OpenMap });       // (the pad's way to it: M on the keyboard)
     list.push_back({ "Fish Journal",  ScreenResult::OpenJournal });
     list.push_back({ "Character",     ScreenResult::OpenCharacter });
     list.push_back({ "Controls",      ScreenResult::OpenControls });

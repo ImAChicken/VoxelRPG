@@ -6,6 +6,64 @@ to them as new ideas come up. More than one agent may be working at
 once: before starting an item, check HANDOFF.md "In progress" and
 mark yours there.
 
+## The Vertical Slice as a feature-complete demo (DRAFT: Claude, 2026-12-08, for Eddie to edit)
+
+Eddie, 2026-12-04: "rendering and world gen aside, assuming we have a world that renders and travels well, we want
+to turn this vertical slice into a feature complete demo. What else do we need to put in". A draft from what was
+agreed then and what's in the repo now; nothing here is decided until Eddie says so. Status: **built**, **part**
+(something stands in), **to do**.
+
+The run, start to finish: through the gate from the starter island -> the fishing shack (shop, first rod and bait)
+-> fish the starter lake -> the road out, the ATV -> the landmarks, any order -> the golden pole and its boss ->
+back through the gate, or keep fishing.
+
+**The landmarks** (SliceChart: five, numbered by road distance; stone pillars stand in, CHANGELOG "The Vertical
+Slice world")
+- **built** The fishing shack (2026-12-08): the shack, a pier and the fisherman, who trades (Tackle & Trade for
+  now). To do: his own stock (the slice's loot table only); the fish monsters on the line (built) tuned.
+- **built** The ATV park by landmark 1 (a toy, not a race). Later: soft goals (Eddie: not short term).
+- **to do** The spell shrine. Eddie: pick an offering from a random few (a spellbook or a weapon), a challenge
+  starts, win and keep it. To decide: what a challenge is (waves of mobs, a timed run, a duel), what losing costs,
+  whether a shrine can be done twice.
+- **to do** The miniboss clearing. A boss to reuse or make new (npcs.toml has Crypt Lord and Mushroom King from the
+  dungeons; their arenas are dungeon tiles, docs/dungeons.md), a clearing to fight in, a drop.
+- **built** The bandit tower (CHANGELOG, 2026-12-08): three 20-ft rooms and a roof on landmark 2, a crew of 11 with
+  an archer, a brute and the captain, his stash on the roof. Check: a play through it (too hard / too easy: the crew
+  list in GameSession::towerPlan, their health in npcs.toml); the stash's loot (bandit_stash) as the slice's reward.
+- **to do** The golden pole on a pedestal: the final landmark, starts the boss fight. To decide: the boss, whether
+  the other landmarks gate it (keys / offerings) or it's open from the start, what winning gives (the end of the
+  demo: a screen, credits, a trophy back home).
+
+**Combat and enemies**
+- **part** Mobs: roaming is off in the slice (CHANGELOG). To do: which mobs where (roaming.toml for the slice
+  type), none on the roads near the start, a few around the tower and the Hollow.
+- **built** Combos, air combat, mounted combat and ramming, parries (CHANGELOG). Check: tuned against the slice's
+  mobs.
+- **to do** Death in the slice: where you come back (the bonfires? the gate?) and what you lose.
+
+**Loot and money** (Eddie: "this map should have a limited loot table anyways. Not everything")
+- **to do** The slice's own loot table (loot.toml): which spells (18 exist), weapons (9 movesets), food and fish
+  can drop or be bought here, and nothing else.
+- **built** Fish per lake (fish.toml `lakes`), cooking (no pot in the slice: the shack's? the starter island's).
+- **check** Money in and out: fish sell at the shack; what's worth buying.
+
+**Getting a new player through it**
+- **to do** A first five minutes: what the shack's vendor says, a hint for the ATV spell and the landmarks.
+- **built** The map (2026-12-08): M, or Map in the inventory / pause menu; you and the landmarks on it, and a Fish
+  tab (what bites in each lake). Later: only the landmarks you've found; zoom.
+- **check** Controller from start to finish (menus, the build HUD, dialogue, the MP3 player).
+
+**Ending, saving, settings**
+- **to do** The ending (the golden pole's boss): what you see.
+- **built** Saving mid-run and coming back (CHANGELOG, 2026-12-09): back inside, where you stood; the instance's
+  places, its dead and its clock as they were. Only its clock, closing it, a boss or `finishInstance` end it.
+- **part** Settings: the presets and the new rows (Loading threads, Plant pictures, Grass distant ...) in one
+  sensible order; Card reach All as the default is still Eddie's call (HANDOFF).
+
+**Performance (the render / loading agents)**
+- **part** Riding at top speed on the 5060 machine: 55 fps, the low-res edge 8-13 chunks ahead (2026-12-07, before
+  the quicker meshes and Loading threads: Auto). To check on a laptop (the CPU (low) preset).
+
 ## Open issues (tabled by Eddie, 2026-11-21: look at these first)
 - **Can't close the portal on a server.** The gate menu opens there
   (also in combat now), but "Close" doesn't close the instance.

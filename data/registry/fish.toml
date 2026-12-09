@@ -37,6 +37,11 @@
 # (loot.toml) into your pack. Same 'water', 'biomes', 'tags', 'time',
 # 'weight', 'rarity'; 'fill' is how fast it comes (heavier: lower).
 #
+# [[monster]] entries come up like a fish (the reel window, its own fight) but out of the
+# water comes an NPC (npc = npcs.toml id), leaping at you: a fish monster. Same 'water',
+# 'biomes', 'tags', 'lakes', 'time', 'weight', 'rarity'; no item, no size. Without
+# `lakes` they come up in any water that fits, even a Vertical Slice lake with its own fish.
+#
 #   How it fights in the reel window (left out: [reel] below)
 #   speed      how fast it swims (pool widths a second)
 #   dart       0..1: how often it darts off in a new direction
@@ -633,3 +638,29 @@ water = ["lake", "sea", "swamp"]
 weight = 1
 rarity = "rare"
 fill = 0.13          # heavy: it comes in slowly
+
+# ── Fish monsters (Claude, 2026-12-08; Eddie: "Having a small chance of fishing one of these
+# guys up can be fun") ── weights against a lake's: a starter-lake bite is a fishling about 1 in
+# 40, a fishman about 1 in 120 (fishing_test prints the shares). They fight hard on the line
+[[monster]]
+npc = "fishling"
+name = "Fishling"
+water = ["lake", "river", "swamp", "sea"]
+weight = 2.4
+rarity = "uncommon"
+speed = 0.7
+dart = 0.4
+arc = 55
+fill = 0.2
+
+[[monster]]
+npc = "fishman"
+name = "Fishman"
+water = ["lake", "swamp", "sea"]
+weight = 0.75
+rarity = "rare"
+speed = 0.6
+dart = 0.3
+pull = 0.4
+arc = 50
+fill = 0.15

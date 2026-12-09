@@ -1,0 +1,129 @@
+# The Vertical Slice's fishing shack (Claude, 2026-12-08; Eddie: "design a fishing shack
+# and pier to spawn along the starter lake"): the small cottage's plank walls and thatch,
+# a barrel and a crate where the bed was, a tackle box. Its door (front) faces the lake;
+# GameSession::placeShack sets it down on the starter lake's shore, runs a pier from the
+# door out over the water and puts the fisherman (npcs.toml) on it.
+# Blueprint: a building made of build pieces (game/Blueprint.h).
+# Saved by the hammer's Copy tab; placed from its Blueprints tab and
+# by the village generator. Each part: its structure type, the low
+# corner of its box from the blueprint's low corner, its turn; a made
+# piece (wall, post, door) its own sizes and blocks (spec); chests
+# also keep items, or a loot table rolled when placed.
+#   front: the side the door faces, 0 north, 1 east, 2 south, 3 west
+
+name = "fishing_shack"
+display = "Fishing Shack"
+tags = ["fishing", "slice", "small"]
+size = [24, 56, 27]
+front = 2
+
+[[palette]]   # 0
+spec = ""
+
+[[palette]]   # 1
+spec = "out=plain;in=plain;base=stone_bricks;beam=timber_beam;fill=planks;glass=none;inlay=bricks;paint=plaster;panel=wainscot;post=timber_post"
+
+[[palette]]   # 2
+spec = "beam=planks;door=planks"
+
+[[palette]]   # 3
+spec = "floor=planks"
+
+[[palette]]   # 4
+spec = "roof=thatch"
+
+[[palette]]   # 5
+spec = "fill=planks"
+
+[[part]]
+type = "stone_foundation"
+at = [0, 0, 0]
+rot = 0
+palette = 0
+
+[[part]]
+type = "plank_wall_8"
+at = [0, 12, 0]
+rot = 0
+palette = 1
+
+[[part]]
+type = "plank_wall_8"
+at = [0, 12, 0]
+rot = 1
+palette = 1
+
+[[part]]
+type = "plank_window_8"
+at = [22, 12, 0]
+rot = 1
+palette = 1
+
+[[part]]
+type = "plank_doorway_8"
+at = [0, 12, 22]
+rot = 0
+palette = 1
+
+[[part]]
+type = "barrel"
+at = [2, 12, 2]
+rot = 0
+
+[[part]]
+type = "crate"
+at = [2, 12, 9]
+rot = 0
+
+[[part]]
+type = "plank_door"
+at = [7, 12, 22]
+rot = 0
+palette = 2
+
+[[part]]
+type = "wooden_chest"
+at = [12, 12, 2]
+rot = 0
+items = [["fishing_rod", 1], ["torch", 4]]
+label = "Tackle box"
+
+[[part]]
+type = "wall_lantern"
+at = [2, 27, 24]
+rot = 2
+
+[[part]]
+type = "wall_sconce"
+at = [11, 30, 2]
+rot = 2
+
+[[part]]
+type = "plank_floor_8"
+at = [0, 42, 0]
+rot = 0
+palette = 3
+
+[[part]]
+type = "thatch_roof_8x4"
+at = [0, 44, 0]
+rot = 0
+palette = 4
+
+[[part]]
+type = "thatch_roof_8x4"
+at = [0, 44, 12]
+rot = 2
+palette = 4
+
+[[part]]
+type = "plank_gable_8"
+at = [0, 44, 0]
+rot = 1
+palette = 5
+
+[[part]]
+type = "plank_gable_8"
+at = [22, 44, 0]
+rot = 1
+palette = 5

@@ -79,9 +79,106 @@ inline int groupOf(glm::vec3 n) {
     if (a.x >= 0.8f) return n.x < 0.0f ? 4 : 5;
     return 6;
 }
+// (2026-12-07, Claude: about a tenth of a column's meshing. The leaves read once into a grid;
+// buildPlain below is the way it was, for tests/smooth_test.cpp to see the same bytes)
+inline bool plain = false;     // (tests: build as buildPlain does)
+template <class LeafFn, class TileFn, class OpenFn>
+void buildPlain(int D, int wx0, int wy0, int wz0, const LeafFn& leafAt, const TileFn& tileOf, const OpenFn& open,
+           std::vector<Vertex>& out, uint32_t* starts);
 template <class LeafFn, class TileFn, class OpenFn>
 void build(int D, int wx0, int wy0, int wz0, const LeafFn& leafAt, const TileFn& tileOf, const OpenFn& open,
            std::vector<Vertex>& out, uint32_t* starts = nullptr) {
+    if (plain) { buildPlain(D, wx0, wy0, wz0, leafAt, tileOf, open, out, starts); return; }
+    out.clear();
+    // every leaf from -1 to D each way read once (the 5 x 5 x 5 round each card reads it 125 times)
+    const int W = D + 2;
+    static thread_local std::vector<int16_t> L;
+    L.resize((size_t)W * W * W);
+    auto li = [&](int x, int y, int z) { return ((size_t)(y + 1) * W + (size_t)(x + 1)) * W + (size_t)(z + 1); };
+    for (int y = -1; y <= D; y++) for (int x = -1; x <= D; x++) {
+        int16_t* row = &L[li(x, y, -1)];
+        for (int z = -1; z <= D; z++) row[z + 1] = (int16_t)leafAt(x, y, z);
+    }
+    auto leafAtG = [&](int x, int y, int z) -> int { return L[li(x, y, z)]; };
+    std::vector<Vertex> grp[GROUPS];
+    std::vector<float> key[GROUPS];           // (each card's place in a shuffled order: below)
+    for (int y = 0; y < D; y++)
+    for (int x = 0; x < D; x++)
+    for (int z = 0; z < D; z++) {
+        const int var = leafAtG(x, y, z);
+        if (var < 0) continue;
+        // the crown's outside only
+        if (!(open(x + 1, y, z) || open(x - 1, y, z) || open(x, y + 1, z) || open(x, y - 1, z) || open(x, y, z + 1) || open(x, y, z - 1))) continue;
+        const int wx = wx0 + x, wy = wy0 + y, wz = wz0 + z;
+        if (rnd(wx, wy, wz, 1) > DENSITY) continue;
+        // out of the crown: away from where the leaves round it are (2 voxels each way)
+        // (in whole numbers: the same sums as adding them as floats, every one exact)
+        int gx = 0, gy = 0, gz = 0, leaves = 0;
+        const int seen = 125;
+        if (x >= 1 && y >= 1 && z >= 1 && x <= D - 2 && y <= D - 2 && z <= D - 2) {     // (no clamping needed)
+            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) {
+                const int16_t* row = &L[li(x + dx, y + dy, z - 2)];
+                for (int dz = -2; dz <= 2; dz++)
+                    if (row[dz + 2] >= 0) { gx += dx; gy += dy; gz += dz; leaves++; }
+            }
+        } else {
+            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                const int qx = std::clamp(x + dx, -1, D), qy = std::clamp(y + dy, -1, D), qz = std::clamp(z + dz, -1, D);
+                if (leafAtG(qx, qy, qz) >= 0) { gx += dx; gy += dy; gz += dz; leaves++; }
+            }
+        }
+        const glm::vec3 g((float)gx, (float)gy, (float)gz);
+        glm::vec3 n = glm::length(g) > 0.01f ? -glm::normalize(g) : glm::vec3(0.0f, 1.0f, 0.0f);
+        n = glm::normalize(n + glm::vec3(0.0f, 0.25f, 0.0f));                 // (a crown's light leans up a little)
+        const float depth = std::clamp(((float)leaves / (float)seen - 0.2f) / 0.6f, 0.0f, 1.0f);
+        // where: the voxel's middle, a little out and about
+        const glm::vec3 c = glm::vec3((float)x, (float)y, (float)z) + 0.5f + n * 0.6f +
+                            (glm::vec3(rnd(wx, wy, wz, 2), rnd(wx, wy, wz, 3), rnd(wx, wy, wz, 4)) - 0.5f) * 0.9f;
+        // the card's face: mostly toward the outside, tipped at random, turned at random in its plane
+        glm::vec3 f = glm::normalize(n + (glm::vec3(rnd(wx, wy, wz, 5), rnd(wx, wy, wz, 6), rnd(wx, wy, wz, 7)) - 0.5f) * 1.6f);
+        glm::vec3 t = std::fabs(f.y) < 0.95f ? glm::normalize(glm::cross(glm::vec3(0, 1, 0), f)) : glm::vec3(1, 0, 0);
+        glm::vec3 b = glm::cross(f, t);
+        const float spin = rnd(wx, wy, wz, 8) * 6.2831853f;
+        const glm::vec3 tu = t * std::cos(spin) + b * std::sin(spin), tv = glm::cross(f, tu);
+        const float half = 0.5f * (CARD_MIN + (CARD_MAX - CARD_MIN) * rnd(wx, wy, wz, 9));
+        uint8_t tx = 0, ty = 0;
+        tileOf(x, y, z, tx, ty);
+        const uint8_t phase = (uint8_t)(hash3(wx, wy, wz, 10) & 255);
+        auto vert = [&](int cu, int cv) {
+            Vertex v;
+            const glm::vec3 p = (c + tu * (cu ? half : -half) + tv * (cv ? half : -half) + POS_BIAS) * POS_SCALE;
+            v.x = (uint16_t)std::clamp((int)std::lround(p.x), 0, 65535);
+            v.y = (uint16_t)std::clamp((int)std::lround(p.y), 0, 65535);
+            v.z = (uint16_t)std::clamp((int)std::lround(p.z), 0, 65535);
+            v.nx = (int8_t)std::lround(n.x * 127.0f); v.ny = (int8_t)std::lround(n.y * 127.0f); v.nz = (int8_t)std::lround(n.z * 127.0f);
+            v.corner = (uint8_t)(cu | (cv << 1) | ((var & 7) << 2));
+            v.tileX = tx; v.tileY = ty;
+            v.depth = (uint8_t)std::lround(depth * 255.0f);
+            v.phase = phase;
+            return v;
+        };
+        const Vertex a = vert(0, 0), bq = vert(1, 0), cq = vert(1, 1), d = vert(0, 1);
+        grp[groupOf(n)].insert(grp[groupOf(n)].end(), { a, bq, cq, a, cq, d });
+        key[groupOf(n)].push_back(rnd(wx, wy, wz, 11));
+    }
+    // each group's cards in a shuffled order, so the first part of it is an
+    // even thinning of the whole (Settings > Card density: fewer drawn far off,
+    // ChunkMesh::drawCards)
+    for (int g = 0; g < GROUPS; g++) {
+        if (starts) starts[g] = (uint32_t)out.size();
+        std::vector<uint32_t> order(key[g].size());
+        for (uint32_t i = 0; i < order.size(); i++) order[i] = i;
+        std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return key[g][a] < key[g][b]; });
+        for (uint32_t i : order) out.insert(out.end(), grp[g].begin() + i * 6, grp[g].begin() + i * 6 + 6);
+    }
+    if (starts) starts[GROUPS] = (uint32_t)out.size();
+}
+
+
+// The way build was before 2026-12-07 (the same bytes, slower)
+template <class LeafFn, class TileFn, class OpenFn>
+void buildPlain(int D, int wx0, int wy0, int wz0, const LeafFn& leafAt, const TileFn& tileOf, const OpenFn& open,
+           std::vector<Vertex>& out, uint32_t* starts) {
     out.clear();
     std::vector<Vertex> grp[GROUPS];
     std::vector<float> key[GROUPS];           // (each card's place in a shuffled order: below)

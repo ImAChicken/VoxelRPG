@@ -42,6 +42,8 @@ public:
         std::string world;          // the world's name ("<main>/instances/<id>" or "<main>")
         std::string here;           // realm.here once there
         bool        toEntry = false;// into an instance's portal room (else: the main world's gate)
+        bool        toSaved = false;// back where the player was when they saved (a game loaded mid-run)
+        glm::vec3   savedPos{ 0.0f }, savedFacing{ 0.0f, 0.0f, 1.0f };
         std::string thenRemove;
     } travel;
 
@@ -192,6 +194,11 @@ public:
         // in an instance: its boss beaten → the clock shortens
         realm::Instance* in = realm.current();
         if (!in) { goHome(""); return; }
+        // a world's own trigger (GameSession::finishInstance: a boss, the golden pole ...): the same as a boss
+        if (s.instanceFinished && !in->cleared) {
+            realm.beaten(in->id);
+            say(s.instanceFinishedWhy + nameOf(*in) + " closes in " + realm::Realm::clock(in->left) + ".");
+        }
         if (const dungeon::Run* r = s.dungeon()) {
             if (r->isCleared() && !in->cleared) {
                 realm.beaten(in->id);
@@ -212,6 +219,17 @@ public:
         travel.here = i.id;
         travel.toEntry = true;
     }
+    // A game saved inside an instance, opened again from the menu (Eddie, 2026-12-09: "Saving mid run should
+    // be added next. The instance should only be destroyed if the timer runs out or if the player closes it, or
+    // by some kind of boss or world trigger"): main.cpp opens the main world (the realm's root), then straight
+    // back in, where they stood. The instance itself was never touched: its clock only runs while the game does.
+    void resume(const realm::Instance& i, glm::vec3 pos, glm::vec3 facing) {
+        goInto(i);
+        travel.toEntry = false;
+        travel.toSaved = true;
+        travel.savedPos = pos;
+        travel.savedFacing = facing;
+    }
     void goHome(const std::string& thenRemove) {
         travel = Travel();
         travel.pending = true;
@@ -225,6 +243,7 @@ public:
         cooldown = 1.5f;
         realm.here = travel.here;
         realm.save();
+        if (travel.toSaved) { facing = travel.savedFacing; return travel.savedPos; }
         if (travel.toEntry) {
             if (const dungeon::Run* r = s.dungeon(); r && r->hasEntryGate()) {
                 facing = r->entryGate().arrivalFacing();

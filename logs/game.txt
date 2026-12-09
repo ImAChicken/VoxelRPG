@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-07 23:12:35, network version 12)
+Starting VoxelRPG... (2026-12-09 14:11:30, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 171 block types from data/registry/blocks.toml
@@ -9,16 +9,16 @@ Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 40 from data/models/held
-Factions: 7 from data/registry/factions.toml
+Factions: 8 from data/registry/factions.toml
 Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
-Loot tables: 13
-NPC types: 13, looks: 7
+Loot tables: 15
+NPC types: 19, looks: 8
 Dungeons: 3 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
-Monster models: 4 from data/models/monsters
+Monster models: 6 from data/models/monsters
 Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
 Structure registry: 214 types from data/registry/structures.toml
-Blueprints: 9 from data/blueprints
+Blueprints: 10 from data/blueprints
 Palettes: 8
 Default pack loaded
 Active pack: jrpg
@@ -46,11 +46,49 @@ Loading world: fsh 6
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-back through the gate
+back in the Vertical Slice (238:05 left)
 Game mode: Survival
-World streaming on 8 worker thread(s)
+World streaming on 6 worker thread(s)
+Save committed: saves/fsh 6
+world saved
+Loading world: fsh 6/instances/vertical_slice-000007-14
+Vertical Slice world, 128 x 128 chunks
+VoxelPhysics initialized
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+Game mode: Survival
+World streaming on 6 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
+stream: 122 vox/s, 6 workers, a column's mesh 215 ms, 101 waiting, 0 to upload, nearest unmeshed ahead 11.4 chunks (worst 11.0; chunk distance 13)
+stream: 135 vox/s, 6 workers, a column's mesh 224 ms, 102 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 11.0; chunk distance 13)
+stream: 118 vox/s, 6 workers, a column's mesh 313 ms, 57 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 12.0; chunk distance 13)
+stream: 137 vox/s, 6 workers, a column's mesh 259 ms, 31 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 12.0; chunk distance 13)
+stream: 134 vox/s, 6 workers, a column's mesh 267 ms, 54 waiting, 0 to upload, nearest unmeshed ahead 12.2 chunks (worst 12.0; chunk distance 13)
+stream: 131 vox/s, 6 workers, a column's mesh 259 ms, 69 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 11.0; chunk distance 13)
+stream: 139 vox/s, 6 workers, a column's mesh 260 ms, 88 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 11.0; chunk distance 13)
+stream: 136 vox/s, 6 workers, a column's mesh 284 ms, 94 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 9.5; chunk distance 13)
+stream: 141 vox/s, 6 workers, a column's mesh 176 ms, 97 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 10.2; chunk distance 13)
+stream: 142 vox/s, 6 workers, a column's mesh 208 ms, 89 waiting, 0 to upload, nearest unmeshed ahead 11.2 chunks (worst 10.3; chunk distance 13)
+stream: 120 vox/s, 6 workers, a column's mesh 296 ms, 79 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 9.0; chunk distance 13)
+stream: 124 vox/s, 6 workers, a column's mesh 369 ms, 67 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 9.0; chunk distance 13)
+Shaders loaded OK
+through to fsh 6
+Save committed: saves/fsh 6
+Saved 1 chunks
+Save committed: saves/fsh 6/instances/vertical_slice-000007-14
+world saved
+Loading world: fsh 6
+Starter Island world, 8 x 8 chunks
+VoxelPhysics initialized
+Shaders loaded OK
+welcome back
+Game mode: Survival
+World streaming on 6 worker thread(s)
+VoxelPhysics initialized
+opened fsh 6/instances/vertical_slice-000007-14
 You'll come back by this portal.
+The Vertical Slice is closed. The gate goes dark.
 The gate opens onto the Vertical Slice. Walk through. (240:00)
 VoxelPhysics initialized
 opened fsh 6/instances/vertical_slice-000007-14
@@ -58,29 +96,120 @@ Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
 through to fsh 6/instances/vertical_slice-000007-14
-Vertical Slice: the bonfire 0 at 2904 200 13482
-stream: 134 vox/s, 8 workers, a column's mesh 154 ms, 95 waiting, 0 to upload, nearest unmeshed ahead 8.0 chunks (worst 6.0; chunk distance 13)
-stream: 138 vox/s, 8 workers, a column's mesh 288 ms, 88 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 8.0; chunk distance 13)
-stream: 140 vox/s, 8 workers, a column's mesh 317 ms, 78 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 8.1; chunk distance 13)
-stream: 130 vox/s, 8 workers, a column's mesh 345 ms, 72 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 8.0; chunk distance 13)
-stream: 138 vox/s, 8 workers, a column's mesh 310 ms, 82 waiting, 0 to upload, nearest unmeshed ahead 9.5 chunks (worst 8.2; chunk distance 13)
-stream: 120 vox/s, 8 workers, a column's mesh 375 ms, 106 waiting, 0 to upload, nearest unmeshed ahead 8.9 chunks (worst 8.0; chunk distance 13)
-stream: 99 vox/s, 8 workers, a column's mesh 488 ms, 92 waiting, 0 to upload, nearest unmeshed ahead 8.0 chunks (worst 8.0; chunk distance 13)
-Thrown off!
-stream: 111 vox/s, 8 workers, a column's mesh 371 ms, 62 waiting, 0 to upload, nearest unmeshed ahead 12.2 chunks (worst 12.0; chunk distance 13)
-Bailed! The tricks are lost.
-Thrown off!
-stream: 127 vox/s, 8 workers, a column's mesh 318 ms, 32 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 12.0; chunk distance 13)
-stream: 133 vox/s, 8 workers, a column's mesh 238 ms, 40 waiting, 0 to upload, nearest unmeshed ahead 13.9 chunks (worst 12.0; chunk distance 13)
-stream: 142 vox/s, 8 workers, a column's mesh 285 ms, 65 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 12.2; chunk distance 13)
-Vertical Slice: the bonfire 4 at 8720 198 14224
-stream: 131 vox/s, 8 workers, a column's mesh 319 ms, 99 waiting, 0 to upload, nearest unmeshed ahead 12.2 chunks (worst 12.0; chunk distance 13)
-stream: 129 vox/s, 8 workers, a column's mesh 310 ms, 73 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.2; chunk distance 13)
-stream: 99 vox/s, 8 workers, a column's mesh 410 ms, 74 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.4; chunk distance 13)
-stream: 108 vox/s, 8 workers, a column's mesh 328 ms, 92 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 10.8; chunk distance 13)
-stream: 106 vox/s, 8 workers, a column's mesh 393 ms, 85 waiting, 0 to upload, nearest unmeshed ahead 11.2 chunks (worst 11.0; chunk distance 13)
+stream: 130 vox/s, 6 workers, a column's mesh 251 ms, 102 waiting, 0 to upload, nearest unmeshed ahead 8.1 chunks (worst 7.3; chunk distance 13)
+stream: 139 vox/s, 6 workers, a column's mesh 303 ms, 97 waiting, 0 to upload, nearest unmeshed ahead 8.2 chunks (worst 8.0; chunk distance 13)
+stream: 132 vox/s, 6 workers, a column's mesh 303 ms, 69 waiting, 0 to upload, nearest unmeshed ahead 8.0 chunks (worst 7.6; chunk distance 13)
+stream: 140 vox/s, 6 workers, a column's mesh 274 ms, 71 waiting, 0 to upload, nearest unmeshed ahead 7.6 chunks (worst 7.0; chunk distance 13)
+stream: 139 vox/s, 6 workers, a column's mesh 250 ms, 84 waiting, 0 to upload, nearest unmeshed ahead 7.6 chunks (worst 7.0; chunk distance 13)
+Vertical Slice: the bandit tower, 132 of 132 pieces
+Vertical Slice: the bandit_tower 2 at 4464 200 10448
+enemy killed
+enemy killed
+enemy killed
+You died
+stream: 122 vox/s, 6 workers, a column's mesh 329 ms, 37 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 12.2; chunk distance 13)
+stream: 138 vox/s, 6 workers, a column's mesh 353 ms, 66 waiting, 0 to upload, nearest unmeshed ahead 10.4 chunks (worst 10.4; chunk distance 13)
+stream: 139 vox/s, 6 workers, a column's mesh 307 ms, 67 waiting, 0 to upload, nearest unmeshed ahead 9.1 chunks (worst 9.1; chunk distance 13)
 Saved 3 chunks
 Save committed: saves/fsh 6/instances/vertical_slice-000007-14
 Saved 2 chunks
+Save committed: saves/fsh 6
+world saved
+Vertical Slice: the bonfire 3 at 6160 199 7920
+stream: 131 vox/s, 6 workers, a column's mesh 195 ms, 60 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 9.0; chunk distance 13)
+stream: 132 vox/s, 6 workers, a column's mesh 274 ms, 84 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.4; chunk distance 13)
+stream: 137 vox/s, 6 workers, a column's mesh 290 ms, 70 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.0; chunk distance 13)
+stream: 139 vox/s, 6 workers, a column's mesh 329 ms, 88 waiting, 0 to upload, nearest unmeshed ahead 10.2 chunks (worst 9.8; chunk distance 13)
+stream: 138 vox/s, 6 workers, a column's mesh 273 ms, 75 waiting, 0 to upload, nearest unmeshed ahead 9.5 chunks (worst 8.5; chunk distance 13)
+Vertical Slice: the stone_pillar 3 at 7920 203 10768
+stream: 136 vox/s, 6 workers, a column's mesh 341 ms, 85 waiting, 0 to upload, nearest unmeshed ahead 7.6 chunks (worst 7.6; chunk distance 13)
+stream: 126 vox/s, 6 workers, a column's mesh 304 ms, 76 waiting, 0 to upload, nearest unmeshed ahead 8.9 chunks (worst 7.3; chunk distance 13)
+stream: 135 vox/s, 6 workers, a column's mesh 248 ms, 74 waiting, 0 to upload, nearest unmeshed ahead 8.1 chunks (worst 7.1; chunk distance 13)
+Game mode: Spectator
+stream: 34 vox/s, 6 workers, a column's mesh 294 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+stream: 95 vox/s, 6 workers, a column's mesh 317 ms, 14 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 74 vox/s, 6 workers, a column's mesh 264 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+stream: 72 vox/s, 6 workers, a column's mesh 330 ms, 17 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 105 vox/s, 6 workers, a column's mesh 270 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+Saved 2 chunks
+Save committed: saves/fsh 6/instances/vertical_slice-000007-14
+Save committed: saves/fsh 6
+world saved
+stream: 76 vox/s, 6 workers, a column's mesh 242 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+stream: 68 vox/s, 6 workers, a column's mesh 265 ms, 9 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 69 vox/s, 6 workers, a column's mesh 265 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+stream: 75 vox/s, 6 workers, a column's mesh 327 ms, 8 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 74 vox/s, 6 workers, a column's mesh 361 ms, 5 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 75 vox/s, 6 workers, a column's mesh 327 ms, 9 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 77 vox/s, 6 workers, a column's mesh 284 ms, 31 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 73 vox/s, 6 workers, a column's mesh 299 ms, 27 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 72 vox/s, 6 workers, a column's mesh 314 ms, 21 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 12.6; chunk distance 13)
+stream: 75 vox/s, 6 workers, a column's mesh 366 ms, 45 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+Game mode: Test Play
+stream: 53 vox/s, 6 workers, a column's mesh 324 ms, 16 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 61 vox/s, 6 workers, a column's mesh 373 ms, 1 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+stream: 70 vox/s, 6 workers, a column's mesh 262 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+stream: 58 vox/s, 6 workers, a column's mesh 294 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 13.2 chunks (worst 13.0; chunk distance 13)
+stream: 59 vox/s, 6 workers, a column's mesh 292 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+stream: 60 vox/s, 6 workers, a column's mesh 222 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 13.6 chunks (worst 13.0; chunk distance 13)
+stream: 58 vox/s, 6 workers, a column's mesh 265 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+Save committed: saves/fsh 6/instances/vertical_slice-000007-14
+Save committed: saves/fsh 6
+world saved
+material: log_z
+Game mode: Survival
+stream: 98 vox/s, 6 workers, a column's mesh 278 ms, 9 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 135 vox/s, 6 workers, a column's mesh 257 ms, 43 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 12.0; chunk distance 13)
+stream: 136 vox/s, 6 workers, a column's mesh 202 ms, 55 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 12.0; chunk distance 13)
+stream: 131 vox/s, 6 workers, a column's mesh 211 ms, 73 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 12.0; chunk distance 13)
+stream: 130 vox/s, 6 workers, a column's mesh 205 ms, 82 waiting, 0 to upload, nearest unmeshed ahead 12.5 chunks (worst 11.7; chunk distance 13)
+Vertical Slice: the bonfire 0 at 2904 200 13482
+stream: 129 vox/s, 6 workers, a column's mesh 270 ms, 68 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 10.0; chunk distance 13)
+stream: 133 vox/s, 6 workers, a column's mesh 322 ms, 75 waiting, 0 to upload, nearest unmeshed ahead 10.2 chunks (worst 10.0; chunk distance 13)
+Shaders loaded OK
+through to fsh 6
+You'll come back by this portal.
+The Vertical Slice is closed. The gate goes dark.
+The gate opens onto the River Valley. Walk through. (120:00)
+VoxelPhysics initialized
+opened fsh 6/instances/river_valley-415441
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+through to fsh 6/instances/river_valley-415441
+River Valley: the bonfire (the Foothills) stands at 1083 180 2086
+River Valley: the slime_den (the Foothills) stands at 1195 193 2023
+River Valley: the bonfire (the Woods) stands at 1293 196 2120
+River Valley: the bandit_camp (the Woods) stands at 1397 204 1996
+River Valley: the slime_den (the Woods) stands at 1408 202 1916
+stream: 84 vox/s, 6 workers, a column's mesh 419 ms, 64 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 5.0; chunk distance 13)
+River Valley: the bonfire (the Highlands) stands at 1363 204 1802
+River Valley: the highland_camp (the Highlands) stands at 1321 204 1721
+stream: 59 vox/s, 6 workers, a column's mesh 355 ms, 122 waiting, 0 to upload, nearest unmeshed ahead 8.0 chunks (worst 6.0; chunk distance 13)
+River Valley: the grave (the Highlands) stands at 1260 219 1646
+River Valley: the highland_camp (the Highlands) stands at 1303 223 1607
+River Valley: the bonfire (the Headwaters) stands at 1382 247 1511
+River Valley: the grave (the Headwaters) stands at 1435 246 1471
+River Valley: the headwaters_camp (the Headwaters) stands at 1442 245 1419
+River Valley: the grave (the Headwaters) stands at 1406 243 1373
+River Valley: the lake_lookout (the Headwaters) stands at 1386 242 1350
+stream: 54 vox/s, 6 workers, a column's mesh 409 ms, 110 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 8.2; chunk distance 13)
+stream: 56 vox/s, 6 workers, a column's mesh 625 ms, 82 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 8.1; chunk distance 13)
+stream: 47 vox/s, 6 workers, a column's mesh 486 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 14.0; chunk distance 13)
+Saved 1 chunks
+Save committed: saves/fsh 6/instances/river_valley-415441
+Saved 2 chunks
+Save committed: saves/fsh 6
+world saved
+stream: 79 vox/s, 6 workers, a column's mesh 463 ms, 9 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 68 vox/s, 6 workers, a column's mesh 690 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 13.6 chunks (worst 13.0; chunk distance 13)
+stream: 59 vox/s, 6 workers, a column's mesh 400 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 12.6; chunk distance 13)
+stream: 56 vox/s, 6 workers, a column's mesh 705 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+stream: 62 vox/s, 6 workers, a column's mesh 705 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 14.0; chunk distance 13)
+stream: 60 vox/s, 6 workers, a column's mesh 705 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 14.0; chunk distance 13)
+Shaders loaded OK
+through to fsh 6
+You'll come back by this portal.
+The River Valley is closed. The gate goes dark.
 Save committed: saves/fsh 6
 world saved

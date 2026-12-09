@@ -5,6 +5,98 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Saving mid-run (2026-12-09, Claude; Eddie: "Saving mid run should be added next. The instance should only be
+  destroyed if the timer runs out or if the player closes it, or by some kind of boss or world trigger").
+  - **The bug:** an instance's id is "<portals.toml id>-<seed>", and `Realm::validId` allowed only letters, digits
+    and '-': "vertical_slice-000007" and "river_valley-..." were refused when realm.dat was read, so a game saved
+    inside the Vertical Slice or the River Valley lost the instance on opening (its folder left behind, a fresh
+    one opened next time). '_' is allowed now. (The crypt's ids had no '_': it always kept.)
+  - **Back where you were:** a game saved inside an open instance now opens back inside it, where you stood and
+    facing the same way (PortalDirector::resume; main.cpp opens the main world, the realm's root, under the fade and
+    goes straight back in). Before, you came out at the main world's gate. Everything in it stays as it was: the
+    places built (the shack, the tower), who's dead, chests opened, its clock (which only runs while the game does).
+  - **What ends an instance** (unchanged, now the only ways): its clock running out, closing it at a gate, a boss
+    (dungeons), or a world's own trigger: `GameSession::finishInstance(why)` (new; for the golden pole and the
+    like), which does what a boss does (the clock drops to portals.toml `after_boss`).
+  - Test: portal_test "saved mid-run, opened again".
+- The bandit tower (2026-12-08, Claude; Eddie: "make sure rooms in the tower have enough headroom for combat to not
+  feel clunky. Other than that, we just need a decent challenge for players").
+  - **The tower:** a cobblestone tower 24 ft square on landmark 2's site in the Vertical Slice (labelled "Bandit tower"
+    on the map), its doorway turned toward the nearest road. Three rooms one over the other, each **20 ft (60 voxels)
+    floor to ceiling** (a body is 18, a jump 15, a double jump 35, so a leap with a swing never hits the ceiling) and
+    22 x 22 ft of open floor, lit by eight lantern posts in a ring (the middle left open); tall slit windows (4 x 10 ft) on the
+    upper two, a 6 x 11 ft doorway. Stairs of plank treads up one wall of each room (3 voxels up and
+    3 along each, under a gap in the floor above), on alternate walls, so each room is crossed to reach the next. A
+    roof with a parapet and the captain's stash (bandit_stash).
+  - **Its crew (11):** 3 bandits on the ground floor; 2 bandits and an archer on the second; a brute, a bandit and an
+    archer on the third; the captain and an archer on the roof. New in npcs.toml: `bandit_archer` (short bow, keeps
+    18-60 away, a bone dagger up close, 70 health), `bandit_brute` (iron axe and wooden shield, 170 health, armour),
+    `bandit_captain` (crypt greatsword, 320 health, heavy poise, a battle cry, drops the stash table, 120 xp).
+  - **Code:** GameSession::TowerPlan / towerPlan (the pieces: four stone foundations, 60-high stone walls, doorway and
+    windows, slate floors with the stair gaps, plank treads, the parapet), planTower (where, which way), placeTower
+    (clears trees and ground in its box, pastes, places the stash, spawns the crew; once, like the slice's other
+    sites). SliceGenerator::TOWER_LANDMARK. Test: tests/shack_test.cpp (built; three floors; 60 of headroom in every
+    room; every tread 3 up and open above; the doorway open; the crew of 11; the captain standing on the roof; once).
+- The map (2026-12-08, Claude; Eddie: "We need a menu to open the map M on keyboard. Give a button in the inventory so
+  we can access it from the controller. It should show where the player is on the map as well as landmarks. We should
+  also have a tab in the map to show fish tables. We should use our world generator preview maps as a base").
+  - **Opening it:** M (InputAction::Map, keyboard.toml `map`), or Map in the pause menu's buttons, which the
+    inventory's left panel shows too (the pad's way: the inventory, then Map). M or Esc / B closes it (back to the
+    game, or to the menu it came from). Script: `map [0|1]`.
+  - **Map tab** (ui/MapScreen.h): the world from above, made once a world from its own generator (ui/WorldMap.h): the
+    Vertical Slice and the River Valley from their charts (the New World previews, the valley's river and streams
+    stamped in), the starter island from its preview, any other world sampled column by column (biome colours, water,
+    hill shading). Its places marked and named (the slice: the gate home, the fishing shack, bonfires, the ATV park
+    and landmarks 2-5, the lakes named), you as a red arrow the way you face, your x, z.
+  - **Fish tab:** the waters down the left (the slice: its six lakes, the nearest picked; elsewhere: lake, river, sea
+    …, the one you're at picked), what can come up in the one picked on the right, day or night, as the fish journal
+    shows it (caught: name, count, the biggest; not yet: "???" and its hint; junk, chests and fish monsters last),
+    with "n of m found". Your biome and the valley's climb count, so their own fish show.
+- The fishing shack, its pier and the fisherman; fish monsters on the line (2026-12-08, Claude; Eddie: "design a
+  fishing shack and pier to spawn along the starter lake. Put in a fisherman NPC type that opens the trade interface
+  when interacting"; "use these quaternius assets to create some fish monsters. Having a small chance of fishing one
+  of these guys up can be fun").
+  - **The shack:** data/blueprints/fishing_shack.toml (the small cottage's plank walls and thatch, a barrel and a crate,
+    a tackle box with a rod and torches; tags fishing / slice, so no village builds it). In the Vertical Slice it
+    replaces the fish market at the shack's site (GameSession::placeShack): moved down the shore from the site by
+    the ring road to 8 voxels short of the water, its door turned to the starter lake (the nearest of the four ways),
+    seated on the ground there. Its place is built once, as before (sky.dat `slice`).
+  - **The pier:** made in code as a blueprint of its own (placePier): one plank floor 4 ft wide at the shack's floor,
+    from the door out 12 ft past the shore (at most 40 ft), the ground cut down under it (never filled), wood posts
+    every 4 ft down to the ground or the lake's bed (the lake's water cleared from their boxes first: water blocks a
+    piece). Seed 7: 42 voxels long, 8 posts.
+  - **The fisherman** (npcs.toml `fisherman`, look `fisherman`: a straw hat): stands on the pier by the door. A new NPC
+    field, `trader` (traders.toml id): talking to him opens that trade menu, not a chat (the menu lock holds him; a
+    hit doesn't end it). He sells and buys as Tackle & Trade.
+  - **Fish monsters:** the kit's two fish (tools/import_monster.py): Blob/Fish -> data/models/monsters/fishling.vmon,
+    Big/Fish -> fishman.vmon. npcs.toml `fishling` (hops and bites, like a Mushnub; 40 health) and `fishman` (punches;
+    150), a new faction The Deep (factions.toml), loot tables `fishling` / `fishman` (loot.toml). fish.toml
+    `[[monster]]` entries (game/Fishing.h Catch::npc): reeled in like a fish, harder; landed, the NPC leaps out of
+    the water at you (main.cpp give). In any lake, river, swamp or sea, the slice's lakes too: at the starter lake
+    a fishling about 1 bite in 40, a fishman 1 in 125. In the journal as "monster_<npc>".
+  - Tests: shack_test (new: re-run CMake configure): the shack, the pier over the water, the fisherman on it, once
+    only. fishing_test: the monsters' shares, their NPC types and loot.
+- Quicker leaf cards and crown blob (2026-12-08, Claude, while Eddie was away). The leaf cards read the leaves once
+  into a grid and add up the 5 x 5 x 5 round each card in whole numbers (exactly the float sums of before), with no
+  clamping inside the section: leafcards::build 25% fewer instructions. The crowns' blob walks its density by a row
+  pointer and the corners' fixed offsets: crown::build 21% fewer. A column's meshing 11% fewer instructions in all
+  (callgrind, stream_bench 2), 181 -> 153 ms by the clock here (a busy machine; STREAM_BENCH=plain: both the old
+  way). leafcards::buildPlain kept as crown::buildPlain is: smooth_test checks the same bytes.
+- Quicker forest meshes, Loading threads, plants facing you (2026-12-07, Claude; Eddie: "frames staying at 55 on the
+  5060 while moving forward"; "We should do 1 and 2" (not building the hidden leaf cubes; fewer loading threads);
+  "Medium distance grass and folliage doesn't have to be a crossed pair of billboards either. just 1 facing the
+  camera").
+  - The leaf cubes under cards, when nothing would draw them (dropCardLeaves), are no longer built and thrown away:
+    the leaf cards and the crowns' blob are made first (they read only the voxels), and if a section has both, the
+    cubes under them show no faces in the sweep (rowBits). Meshing a column 146 -> 115 ms (the worst 281 -> 208,
+    stream_bench); smooth_test checks the mesh is the old one less those cubes, byte for byte.
+  - Settings > Loading threads: Auto (the CPU's threads less 2, at most 6; was all but one, at most 8), 2, 4, 6, 8
+    (settings.toml [view] load_threads, the count; 0 auto). Changes at once (WorldStreamer::setWorkers).
+  - Settings > Plant pictures: Facing (default) / Crossed. The plants drawn as pictures (grass tufts, flowers, reeds,
+    ferns) past the painted ones (or 48 voxels with Plants up close: Sprites) are one picture turned about the up
+    axis to face you, as wide as the cross was across; the cross's other picture folds to nothing (chunk.vert;
+    uPlantFacing). Near, reeds and ferns keep their cross. The grass cards already faced you.
+  - Script commands plantfacing 0|1, plantpaint 0|1.
 - Frame drops while streaming: forest meshes a sixth the size, background threads below the main one (2026-12-07,
   Claude; Eddie, with the slice on 8 workers: "Vast improvements. I am now getting some frame drops"; his log: a
   column's mesh 250-420 ms, the gap ahead 6-13 chunks).

@@ -13,6 +13,7 @@
 #include "game/Portals.h"
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 
 using namespace testworld;
 namespace fs = std::filesystem;
@@ -151,6 +152,42 @@ int main() {
         check(!P.inInstance() && glm::length(at - P.mainGate().arrival()) < 0.01f, "out in front of the main world's gate");
         check(P.realm.instances.empty() && !fs::exists(folder), "the closed instance is deleted (" + folder + ")");
         session.close();
+    }
+
+    std::printf("saved mid-run, opened again\n");
+    {
+        // the game saved inside an instance (realm.dat: here, its clock); opened again from the menu
+        std::string id;
+        {
+            PortalDirector A;
+            A.realm.load(NAME, false);
+            realm::Instance* i = A.realm.create("vertical_slice", 7);
+            check(i != nullptr, "  the Vertical Slice opened");
+            if (i) { id = i->id; i->left = 1234.0f; }
+            A.realm.here = id;
+            A.realm.save();
+        }
+        PortalDirector B;
+        B.realm.load(NAME, false);
+        realm::Instance* i = B.realm.find(id);
+        check(i && std::fabs(i->left - 1234.0f) < 1.0f && B.realm.here == id, "  the instance is still there, its clock where it was, you in it");
+        check(i && fs::exists(B.realm.instanceFolder(*i) + "/world.vxrp"), "  its world on disk");
+        if (i) {
+            B.realm.here.clear();                               // (main.cpp: the main world opens first)
+            B.resume(*i, glm::vec3(4400.0f, 260.0f, 10400.0f), glm::vec3(1, 0, 0));
+            check(B.travel.pending && B.travel.world == B.realm.worldName(*i) && B.travel.here == id, "  straight back in");
+            Simulation sim;
+            GameSession session(sim);
+            glm::vec3 f(0.0f);
+            glm::vec3 at = B.arrival(session, f);
+            B.arrived();
+            check(glm::length(at - glm::vec3(4400.0f, 260.0f, 10400.0f)) < 0.01f && f.x > 0.99f && B.realm.here == id,
+                  "  where you stood, facing the same way");
+            session.finishInstance("Done. ");
+            check(session.instanceFinished && session.instanceFinishedWhy == "Done. ", "  a world trigger to end it (GameSession::finishInstance)");
+            B.realm.here.clear();
+            B.removeInstance(id);
+        }
     }
 
     std::printf("the clocks\n");

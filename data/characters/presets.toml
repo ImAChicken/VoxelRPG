@@ -28,6 +28,14 @@ id = "villager"
 random = true
 
 [[preset]]
+# the Vertical Slice's fisherman: a straw hat (hair extra 4), denim and canvas
+id = "fisherman"
+random = true
+look_hair = "2 4"
+topc_choices = ["70 92 130", "84 104 120", "110 120 96"]
+bottomc_choices = ["96 84 62", "70 66 58"]
+
+[[preset]]
 id = "guard"
 random = true
 look_topc = "120 40 40"

@@ -52,7 +52,9 @@ public:
 
     // A place on the map (GameSession::tickSlice places its structure)
     struct Site { enum Kind : uint8_t { Bonfire, Shack, Landmark } kind; int index = 0; glm::ivec3 at{ 0 }; int r = 6; };
+    static constexpr int TOWER_LANDMARK = 2;     // landmark 2 (by road from the start) is the bandit tower
     static const char* siteStructure(const Site& s) {
+        if (s.kind == Site::Landmark && s.index == TOWER_LANDMARK) return "bandit_tower";   // (GameSession::placeTower)
         return s.kind == Site::Bonfire ? "bonfire" : s.kind == Site::Shack ? "fish_market" : "stone_pillar";
     }
 
@@ -70,6 +72,11 @@ public:
         landmarkScale = 0.0f;                           // (its landmarks are its own)
     }
     const slice::Chart& map() const { return chart; }
+    // The starter lake's middle (world x, z): the fishing shack faces it (GameSession::placeShack)
+    glm::vec2 starterLakeMiddle() const {
+        if (chart.lakes.empty()) return glm::vec2(0.0f);
+        return slice::Chart::world(glm::vec2(chart.lakes[0].cx, chart.lakes[0].cy));
+    }
     const atvpark::Layout& parkLayout() const { return park; }
     int parkLevel() const { return parkY; }
 

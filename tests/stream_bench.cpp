@@ -95,7 +95,8 @@ int main(int argc, char** argv) {
     // STREAM_BENCH=plain: the crowns' blobs the old way; nocards: no leaf cards (nor blobs); cubes: no round trunks
     const char* how = std::getenv("STREAM_BENCH");
     const std::string mode = how ? how : "";
-    if (mode == "plain") crown::plain = true;
+    if (mode == "plain") { crown::plain = true; leafcards::plain = true; }
+    if (mode == "plaincards") leafcards::plain = true;
     auto table  = BlockRenderTable::build(gRegistry, packs, true, true, false, mode != "nocards", 1, mode != "cubes", mode != "keepcubes");   // (keepcubes: the leaf cubes under cards kept)
     auto lights = light::LightTable::build(gRegistry);
     auto gen = makeGenerator(WorldType::Slice, 7, worldSizeFor(WorldType::Slice, 0));

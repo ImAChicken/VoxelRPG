@@ -69,6 +69,7 @@
 #   pack            slots it carries (default: 20 with a loot
 #                   table, else none). E on its body searches it
 #   wear            worn items it shows (items.toml, ones with gear)
+#   trader          traders.toml id: talking to it opens that trade menu, not a chat
 #   loot            a loot table (loot.toml) its pack is rolled
 #                   from the first time it's searched. A body that
 #                   may hold something stays 5 minutes (else 20 s)
@@ -210,6 +211,116 @@ alert_time = [0.3, 0.6]
 on_menu_attack = "protected"
 voice_vary = 0.25
 barks = { spot = ["Eek!", "Help! Bandits!"], hurt = ["Ow!", "Please, no!"], die = ["Oh..."], greet = ["Hello there!", "Lovely day, isn't it?", "Oh! A traveller!"], idle = ["Hmm hm hmm.", "Now where did I put that..."] }
+
+# ── The bandit tower's crew (Claude, 2026-12-08; Eddie: "a decent challenge for players"):
+# the Vertical Slice's bandit tower (GameSession::placeTower) puts bandits on every floor,
+# archers on the upper floors, a shielded brute up top and the captain on the roof. They
+# keep to the tower (a short leash), so you take it floor by floor
+[[npc]]
+id = "bandit_archer"
+name = "Bandit Archer"
+faction = "bandits"
+look = "bandit"
+weapon = "short_bow"
+sidearm = "bone_dagger"
+loot = "bandit"
+wear = ["leather_cap"]
+health = 70
+poise = 22
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "stand"
+territory = { radius = 30, leash = 70 }
+sight = { range = 80, fov = 160 }
+hearing = 1.2
+alert_time = [0.6, 1.1]
+style = "ranged"
+range = [18, 60]
+draw = [0.9, 1.4]
+shot_gap = [1.1, 2.2]
+slots = ["ring"]
+read_chance = 0.3
+turn_speed = 360
+aggression = 0.7
+voice = { pitch = 0.36, range = 0.45, size = 0.55, speed = 0.6, breath = 0.15, rough = 0.3, nasal = 0.2, style = "soft" }
+voice_vary = 0.12
+barks = { spot = ["Up here!", "Got you in my sights!"], hurt = ["Ow!", "Gah!"], die = ["Ugh..."] }
+
+[[npc]]
+id = "bandit_brute"
+name = "Bandit Brute"
+faction = "bandits"
+look = "bandit"
+weapon = "iron_axe"
+offhand = "wooden_shield"
+loot = "bandit"
+wear = ["leather_jerkin", "iron_helmet"]
+health = 170
+poise = 60
+armor = 1
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "stand"
+territory = { radius = 30, leash = 70 }
+sight = { range = 60, fov = 140 }
+hearing = 1.0
+alert_time = [0.8, 1.4]
+slots = ["front", "left", "right"]
+aggression = 0.6
+reaction = 0.45
+read_chance = 0.6
+turn_speed = 280
+voice = { pitch = 0.18, range = 0.3, size = 0.8, speed = 0.45, breath = 0.3, rough = 0.6, nasal = 0.1, style = "grunty" }
+voice_vary = 0.1
+barks = { spot = ["You lost?", "Wrong tower."], hurt = ["Hrng!"], die = ["Ohh..."] }
+xp = 30
+
+[[npc]]
+id = "bandit_captain"
+name = "Bandit Captain"
+faction = "bandits"
+look = "bandit"
+weapon = "crypt_greatsword"
+loot = "bandit_stash"
+wear = ["chainmail", "iron_helmet", "iron_greaves", "leather_boots"]
+health = 320
+poise = 90
+armor = 1
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "stand"
+territory = { radius = 34, leash = 60 }
+sight = { range = 70, fov = 200 }
+hearing = 1.4
+alert_time = [0.4, 0.8]
+battle_cry = { range = 120, cooldown = 30 }
+slots = ["front"]
+aggression = 0.85
+reaction = 0.3
+read_chance = 0.7
+turn_speed = 260
+voice = { pitch = 0.22, range = 0.35, size = 0.75, speed = 0.45, breath = 0.2, rough = 0.5, nasal = 0.1, style = "grunty", volume = 1.0 }
+voice_vary = 0.0
+barks = { spot = ["So you made it up here.", "This is MY tower!"], hurt = ["Hah! Is that all?", "Grr!"], die = ["The tower... is yours..."] }
+xp = 120
+
+[[npc]]
+# The fishing shack's keeper in the Vertical Slice (GameSession::placeShack puts him on the
+# pier). Talking to him opens his trade menu (`trader`: traders.toml), not a chat. He stays
+# put, and a hit doesn't make him leave the menu
+id = "fisherman"
+name = "Fisherman"
+trader = "fishing"
+faction = "villagers"
+look = "fisherman"
+health = 60
+poise = 20
+states = ["idle", "unavailable", "alert", "flee", "return", "dead"]
+idle = "stand"
+sight = { range = 40, fov = 160 }
+hearing = 1.0
+alert_time = [0.4, 0.8]
+on_menu_attack = "protected"
+voice_vary = 0.2
+voice = { pitch = 0.28, range = 0.3, size = 0.65, speed = 0.4, breath = 0.2, rough = 0.35, nasal = 0.1, style = "soft" }
+barks = { spot = ["Hey! Easy now!"], hurt = ["Ow! What's the big idea?"], die = ["My... rods..."], greet = ["Biting today!", "Need a rod? Bait? I buy fish too.", "Catch anything yet?"], idle = ["Hm. Good water today.", "Should've brought more bait."] }
 
 [[npc]]
 id = "undead"
@@ -426,6 +537,63 @@ voice = { pitch = 0.12, range = 0.3, size = 0.9, speed = 0.35, breath = 0.5, rou
 voice_vary = 0.0
 barks = { spot = ["WHO TREADS ON MY SPORES?"], hurt = ["Hrrmph!"], die = ["My... spores..."], idle = ["Hrmm."] }
 xp = 160
+
+# The fish monsters (Claude, 2026-12-08; Eddie: "We should use these quaternius assets to
+# create some fish monsters. Having a small chance of fishing one of these guys up can be
+# fun"): the kit's two fish (tools/import_monster.py: Blob/Fish -> fishling, Big/Fish ->
+# fishman). They come up on a line now and then (fish.toml [[monster]]), leap out at you,
+# and fight on the bank. The fishling hops and bites like a Mushnub; the fishman punches.
+[[npc]]
+id = "fishling"
+name = "Fishling"
+faction = "deep"
+look = ""
+loot = "fishling"
+health = 40
+poise = 999
+body = { shape = "slime", model = "fishling", height = 7, width = 6, hit_height = 9, mass = 20, color = [0.25, 0.62, 0.85], clips = { walk_speed = 13 } }
+hop = { every = 0.45, speed = 17, height = 2.5, climb = 9, lunge_speed = 19, lunge_height = 4 }
+contact = { damage = 8, poise = 10, knock = 12, every = 0.8 }
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 10
+territory = { radius = 30, leash = 90 }
+sight = { range = 40, fov = 260 }
+hearing = 1.0
+alert_time = [0.1, 0.3]
+slots = ["front", "left", "right", "front_left", "front_right", "ring"]
+aggression = 0.9
+voice = { pitch = 0.75, range = 0.7, size = 0.2, speed = 0.9, breath = 0.3, rough = 0.2, nasal = 0.6, style = "chirpy", volume = 0.6 }
+voice_vary = 0.15
+barks = { spot = ["Blub!", "Blub blub!"], hurt = ["Glk!"], die = ["Bluuub..."], idle = ["Blub.", "Glp."] }
+xp = 10
+
+[[npc]]
+id = "fishman"
+name = "Fishman"
+faction = "deep"
+look = ""
+loot = "fishman"
+health = 150
+poise = 60
+body = { shape = "monster", model = "fishman", height = 18, width = 8, hit_height = 18, mass = 90, color = [0.25, 0.62, 0.85], clips = { attack = "Punch", hit = "HitReact", walk_speed = 11, run_speed = 24 } }
+swings = [
+  { clip = "Punch",  damage = 14, poise = 25, knock = 14, reach = 10, arc = 60, hit_at = 0.33, length = 0.87, speed = 0.8 },
+  { clip = "Weapon", damage = 20, poise = 45, knock = 22, reach = 12, arc = 80, hit_at = 0.35, length = 0.87, speed = 0.7, weight = 0.5 },
+]
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 10
+territory = { radius = 40, leash = 120 }
+sight = { range = 60, fov = 200 }
+hearing = 1.2
+alert_time = [0.1, 0.3]
+turn_speed = 300
+aggression = 0.85
+voice = { pitch = 0.35, range = 0.4, size = 0.6, speed = 0.5, breath = 0.4, rough = 0.5, nasal = 0.4, style = "grunty", volume = 0.9 }
+voice_vary = 0.1
+barks = { spot = ["GLRRK!", "Grrblub!"], hurt = ["Hrlk!"], die = ["Glrrrb..."], idle = ["Hrrm. Blub."] }
+xp = 40
 
 # The Hywirl: a purple flier from the sky islands (Eddie, 2026-11-25:
 # "this purple guy ... should be the grapple flying monster"). Its own

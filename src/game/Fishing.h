@@ -83,6 +83,8 @@ struct Catch {
     bool junk = false;
     bool chest = false;               // [[chest]]: on the bottom, pulled in; rolls 'loot'
     std::string loot;                 // a chest's loot table (loot.toml)
+    std::string npc;                  // [[monster]]: reeled in like a fish, it comes out of the water as this NPC (npcs.toml)
+    bool monster() const { return !npc.empty(); }
     Fight fight;
     bool fits(const Spot& s) const {
         if (time == "day" && s.night) return false;
@@ -94,7 +96,7 @@ struct Catch {
         }
         if (!tiers.empty() && std::find(tiers.begin(), tiers.end(), s.tier) == tiers.end()) return false;
         if (!lakes.empty() && std::find(lakes.begin(), lakes.end(), s.lake) == lakes.end()) return false;
-        if (lakes.empty() && !s.lake.empty() && !junk && !chest) return false;   // (a lake with its own fish: only those)
+        if (lakes.empty() && !s.lake.empty() && !junk && !chest && npc.empty()) return false;   // (a lake with its own fish: only those)
         if (!biomes.empty()) {
             bool any = false;
             for (const std::string& b : biomes) any = any || b == s.biome || b == s.group;
@@ -127,7 +129,7 @@ public:
                 nibbles = (int)(*b)["nibbles"].value_or((int64_t)nibbles);
             }
             std::vector<Catch> out;
-            for (const char* key : { "fish", "junk", "chest" }) {
+            for (const char* key : { "fish", "junk", "chest", "monster" }) {
                 auto* arr = tbl[key].as_array();
                 if (!arr) continue;
                 for (auto& node : *arr) {
@@ -137,7 +139,8 @@ public:
                     c.junk = std::string(key) == "junk";
                     c.chest = std::string(key) == "chest";
                     c.item = (*t)["item"].value_or(std::string(c.chest ? "chest" : ""));
-                    if (c.item.empty()) continue;
+                    if (std::string(key) == "monster") c.npc = (*t)["npc"].value_or(std::string());
+                    if (c.item.empty() && c.npc.empty()) continue;
                     c.name = (*t)["name"].value_or(std::string());
                     c.family = (*t)["family"].value_or(std::string());
                     c.loot = (*t)["loot"].value_or(std::string());

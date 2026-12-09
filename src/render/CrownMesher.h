@@ -155,11 +155,6 @@ void build(int D, const LeafFn& leafAt, const TileFn& tileOf, Mesh& out, int ste
         const size_t dstride = (size_t)QX * QZ, sstride = (size_t)NX * NZ;
         line(NY, [&](int i) { return (int)sxz[base + (size_t)i * sstride]; }, [&](int i, int v) { dens[dbase + (size_t)i * dstride] = (uint8_t)v; });
     }
-    auto in = [&](int x, int y, int z) {
-        return x >= g0[0] && y >= g0[1] && z >= g0[2] && x < g0[0] + NX && y < g0[1] + NY && z < g0[2] + NZ;
-    };
-    // (inside the grid and the pad round it: no check)
-    auto D_ = [&](int x, int y, int z) -> float { return (float)dens[di(x, y, z)]; };
 
     // a vertex in every cube the surface crosses (cubes with low corner -S .. D - S,
     // on the S grid: this section's quads need the cubes just outside it too)
@@ -178,9 +173,16 @@ void build(int D, const LeafFn& leafAt, const TileFn& tileOf, Mesh& out, int ste
         if (x < c0[0] || y < c0[1] || z < c0[2] || x > c1[0] || y > c1[1] || z > c1[2]) return -1;
         return cv[ci(x, y, z)];
     };
-    for (int y = c0[1]; y <= c1[1]; y += S) for (int x = c0[0]; x <= c1[0]; x += S) for (int z = c0[2]; z <= c1[2]; z += S) {
+    // (the 8 corners as offsets from the cube's low corner in the density: one row pointer, no index sums)
+    const size_t sx = (size_t)QZ, sy = (size_t)QX * QZ;
+    size_t corner[8];
+    for (int k = 0; k < 8; k++) corner[k] = (size_t)S * ((k & 1) * sx + ((k >> 1) & 1) * sy + ((k >> 2) & 1));
+    for (int y = c0[1]; y <= c1[1]; y += S) for (int x = c0[0]; x <= c1[0]; x += S) {
+      const uint8_t* rowD = &dens[di(x, y, c0[2])];
+      for (int z = c0[2]; z <= c1[2]; z += S) {
+        const uint8_t* pd = rowD + (z - c0[2]);
         float d[8];
-        for (int k = 0; k < 8; k++) d[k] = D_(x + S * (k & 1), y + S * ((k >> 1) & 1), z + S * ((k >> 2) & 1));
+        for (int k = 0; k < 8; k++) d[k] = (float)pd[corner[k]];
         {   // (all one side: no surface; the quick test before cubeVertex's)
             bool above = d[0] > ISO, mixed = false;
             for (int k = 1; k < 8 && !mixed; k++) mixed = (d[k] > ISO) != above;
@@ -203,15 +205,24 @@ void build(int D, const LeafFn& leafAt, const TileFn& tileOf, Mesh& out, int ste
         } else tileOf(x + S * (best & 1), y + S * ((best >> 1) & 1), z + S * ((best >> 2) & 1), v.tileX, v.tileY);
         cv[ci(x, y, z)] = (int32_t)out.verts.size();
         out.verts.push_back(v);
+      }
     }
     // a quad across every edge the surface crosses, between two voxel centres
     // both in this section (or the low one in it), joining the 4 cubes round it
-    for (int y = 0; y < D; y += S) for (int x = 0; x < D; x += S) for (int z = 0; z < D; z += S) {
-        if (!in(x, y, z)) continue;
-        const bool a = D_(x, y, z) > ISO;
+    const size_t along[3] = { (size_t)S * sx, (size_t)S * sy, (size_t)S };    // (a step along x, y, z in the density)
+    // (only where the grid is: the in() test of before)
+    for (int y = 0; y < D; y += S) {
+      if (y < g0[1] || y >= g0[1] + NY) continue;
+      for (int x = 0; x < D; x += S) {
+        if (x < g0[0] || x >= g0[0] + NX) continue;
+        const int zLo = g0[2], zHi = g0[2] + NZ;
+        const uint8_t* rowD = &dens[di(x, y, zLo)];
+        for (int z = 0; z < D; z += S) {
+        if (z < zLo || z >= zHi) continue;
+        const uint8_t* pd = rowD + (z - zLo);
+        const bool a = (float)pd[0] > ISO;
         for (int ax = 0; ax < 3; ax++) {
-            const int ex = x + S * (ax == 0), ey = y + S * (ax == 1), ez = z + S * (ax == 2);
-            if ((D_(ex, ey, ez) > ISO) == a) continue;
+            if (((float)pd[along[ax]] > ISO) == a) continue;
             // the 4 cubes round the edge: low corners offset -1 / 0 in the other two axes
             int32_t q[4];
             const int u = (ax + 1) % 3, w = (ax + 2) % 3;
@@ -232,6 +243,8 @@ void build(int D, const LeafFn& leafAt, const TileFn& tileOf, Mesh& out, int ste
             if (ccw) out.idx.insert(out.idx.end(), { (uint32_t)q[0], (uint32_t)q[1], (uint32_t)q[2], (uint32_t)q[0], (uint32_t)q[2], (uint32_t)q[3] });
             else     out.idx.insert(out.idx.end(), { (uint32_t)q[0], (uint32_t)q[2], (uint32_t)q[1], (uint32_t)q[0], (uint32_t)q[3], (uint32_t)q[2] });
         }
+        }
+      }
     }
 }
 

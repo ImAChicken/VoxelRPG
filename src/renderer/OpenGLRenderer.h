@@ -248,6 +248,7 @@ public:
             f1("uTime", (float)std::fmod(now, 3600.0));
             glUniform3f(uniformLoc(p, "uWind"), w.dir.x, w.dir.y, w.strength);
             glUniform1i(uniformLoc(p, "uPlantStyle"), gSettings.plantStyle);
+            glUniform1i(uniformLoc(p, "uPlantFacing"), gSettings.plantFacing);
             glUniform1i(uniformLoc(p, "uPlantNormals"), gSettings.plantSlope);
             glUniform1i(uniformLoc(p, "uLightCurve"), gSettings.lightCurve);
             // water: moving along its flow (world/LightBake.h flow), or plain

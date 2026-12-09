@@ -120,6 +120,7 @@ private:
     double mx = 0, my = 0;
     bool mouseDown = false, mousePrev = false;
 
+public:   // (the map's Fish tab says it the same way: ui/MapScreen.h)
     static std::string list(const std::vector<std::string>& v) {
         std::string s;
         for (size_t i = 0; i < v.size(); i++) s += (i ? (i + 1 == v.size() ? " or " : ", ") : "") + v[i];
