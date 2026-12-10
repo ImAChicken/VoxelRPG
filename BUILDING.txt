@@ -58,6 +58,30 @@ COMMIT AND PUSH
   build\, saves\, your dev worlds, dist\, servercache\ and server.toml are
   ignored, so they don't go up.
 
+SWITCHING COMPUTERS (match this PC to GitHub exactly)
+------------------------------------------------------
+Pushed from the other computer and want this one the same (PowerShell or
+a Linux terminal, the same three lines):
+    git fetch origin
+    git reset --hard origin/master
+    git clean -fd
+  Then build (.\build.bat, or ./build.sh on Linux).
+  What it throws away on THIS computer, for good:
+    - every change not committed and pushed (unzipped changes too: push
+      them from wherever they are first)
+    - files git doesn't know about (new files never added)
+    - data/settings.toml and logs/ go back to the pushed ones
+  What it keeps: saves\ (your worlds), build\, dist\, servercache\ and
+  server.toml (git ignores those; git clean -fdx would delete them too:
+  don't use -x).
+  Not sure? Look first:   git status    and    git clean -nd   (-n: only
+  lists what it would delete).
+  On Linux, after it: if ./build.sh says "Permission denied", run it as
+  bash build.sh   (always works), or fix it for good from either computer:
+      git update-index --chmod=+x build.sh
+      git commit -m "build.sh executable"
+      git push
+
 IF SOMETHING GOES WRONG
 -----------------------
 Link errors mentioning ozz or RuntimeLibrary:
@@ -117,6 +141,7 @@ What build.sh runs:
 Get the latest and rebuild:
     git pull
     ./build.sh
+  (or, to make this laptop exactly match GitHub: SWITCHING COMPUTERS above)
   A new .cpp file or a CMakeLists.txt change: build.sh re-runs CMake
   itself, so nothing extra to do.
 
@@ -124,7 +149,8 @@ Logs, settings and saves are where they are on Windows: logs/game.txt,
 data/settings.toml, saves/. Send logs/game.txt when something goes wrong.
 
 If something goes wrong:
-    "Permission denied" running ./build.sh:   chmod +x build.sh
+    "Permission denied" running ./build.sh:   bash build.sh   (or chmod +x build.sh;
+                                              for good: SWITCHING COMPUTERS above)
     CMake can't find a package (X11, GL ...): the apt line above, then ./build.sh
     Anything stranger:                        ./build.sh clean && ./build.sh
     No sound:  the game uses PulseAudio / PipeWire / ALSA, whichever is there
