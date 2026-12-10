@@ -1,7 +1,9 @@
 VoxelRPG - building, running, testing, sharing
 ==============================================
-Everything is run in PowerShell from the repo root (the folder with
-CMakeLists.txt). Needs: Visual Studio (C++), CMake, git.
+Windows: everything is run in PowerShell from the repo root (the folder
+with CMakeLists.txt). Needs: Visual Studio (C++), CMake, git.
+Linux (Zorin, Ubuntu, Mint ...): see LINUX at the bottom; the same steps
+with ./build.sh, in a terminal at the repo root.
 
 EVERYDAY
 --------
@@ -66,3 +68,68 @@ Anything stranger: start clean (re-downloads the libraries, a few minutes):
     .\build.bat
 The first build downloads GLFW, GLM, toml++, ozz and ENet: it needs internet.
 "The game can't find data": start it from the repo root, as above.
+
+
+LINUX
+-----
+In a terminal, from the repo root. Programs are in build/bin/ (no
+Release folder, no .exe).
+
+Once, the tools and libraries (Ubuntu-based, e.g. Zorin; the first build
+also downloads GLFW, GLM, toml++, ozz and ENet):
+    sudo apt install build-essential cmake git libgl-dev libx11-dev libxrandr-dev \
+        libxinerama-dev libxcursor-dev libxi-dev libxkbcommon-dev libssl-dev
+  (libssl-dev: the MP3 player's https links. Without it the game still
+  builds; https links say they can't.)
+
+Build:
+    ./build.sh                 game + server (fast)
+    ./build.sh tests           also every test program
+    ./build.sh check           everything, then run every test: "ok" or
+                               "FAIL" a line, "All tests passed." at the end
+    ./build.sh package         build, then dist/VoxelRPG-Client.zip and
+                               dist/VoxelRPG-Server.zip (Linux builds: give
+                               them to Linux friends; Windows friends need
+                               the zips from package.bat)
+    ./build.sh clean           delete build/ (start clean)
+
+Run the game:
+    ./build/bin/VoxelRPG
+
+Run a server on this PC, then join it from the game:
+    ./build/bin/VoxelRPG-Server                    (world "server" in saves/, made if missing)
+    ./build/bin/VoxelRPG-Server showroom --dev     (a dev world by name)
+  A Windows PC and this laptop can play together on one server, as long
+  as both were built from the same commit (the network version must match).
+
+A fake second player:
+    ./build/bin/net_bot 127.0.0.1 bot1 600
+
+One test, with every line:
+    ./build/bin/net_test
+
+What build.sh runs:
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVOXELRPG_TESTS=ON
+    cmake --build build -j$(nproc)
+  (it adds -DGLFW_BUILD_WAYLAND=OFF when wayland-scanner isn't installed;
+  the game still runs on a Wayland desktop through XWayland)
+
+Get the latest and rebuild:
+    git pull
+    ./build.sh
+  A new .cpp file or a CMakeLists.txt change: build.sh re-runs CMake
+  itself, so nothing extra to do.
+
+Logs, settings and saves are where they are on Windows: logs/game.txt,
+data/settings.toml, saves/. Send logs/game.txt when something goes wrong.
+
+If something goes wrong:
+    "Permission denied" running ./build.sh:   chmod +x build.sh
+    CMake can't find a package (X11, GL ...): the apt line above, then ./build.sh
+    Anything stranger:                        ./build.sh clean && ./build.sh
+    No sound:  the game uses PulseAudio / PipeWire / ALSA, whichever is there
+    The window won't open, "GL 4.6": the graphics driver is too old for
+               OpenGL 4.6. Check with:  glxinfo -B   (sudo apt install mesa-utils)
+               Intel and AMD: Mesa's driver (Zorin's own). NVIDIA: the
+               driver from Software & Updates > Additional Drivers.
+    Controller rumble: Windows only for now (the controller itself works).

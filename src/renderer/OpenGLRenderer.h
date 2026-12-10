@@ -262,6 +262,7 @@ public:
             glUniform1i(uniformLoc(p, "uBark"), 12);     // (unit 12 is the water's reflection later in the frame; the world's solids come first)
             // the painted ground (shaders/paint.glsl; Settings > Ground look)
             glUniform1i(uniformLoc(p, "uGroundPaint"), gSettings.groundPaint);
+            glUniform1i(uniformLoc(p, "uBlockTint"), gSettings.blockTint);
             glUniform1iv(uniformLoc(p, "uPaintClass"), 256, paintClass);
             // the ground's patterns (Settings > Ground detail): each atlas tile's (setGroundLooks)
             glUniform1i(uniformLoc(p, "uGround"), 17);

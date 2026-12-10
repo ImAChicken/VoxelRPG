@@ -2858,6 +2858,25 @@ int main() {
                     for (int f = 0; f < 6; f++) mark(b.tileX[f], b.tileY[f], pc);
                 }
                 for (int& c : cls) if (c < 0) c = 0;
+                // the tiles the shaders colour (Settings > Block colours; chunk.frag), in bits 8+: 1 a grass
+                // top, 2 a grass block's side (its turf), 3 leaves, 4 water
+                {
+                    std::vector<int> tint(256, 0);
+                    auto tintTile = [&](int tx, int ty, int c) { const int i = ty * cols + tx; if (i >= 0 && i < 256 && tint[(size_t)i] == 0) tint[(size_t)i] = c; };
+                    for (size_t id = 1; id < gRegistry.size() && id < T.blocks.size(); id++) {
+                        const BlockRenderInfo& b = T.get((uint16_t)id);
+                        if (b.sprite) continue;
+                        const VoxelTypeDef& d = gRegistry.get((uint16_t)id);
+                        const std::string& n = d.name;
+                        if (n == "water" || (d.isFluid() && n.find("water") != std::string::npos)) { for (int f = 0; f < 6; f++) tintTile(b.tileX[f], b.tileY[f], 4); }
+                        else if (n.find("leaves") != std::string::npos) { for (int f = 0; f < 6; f++) tintTile(b.tileX[f], b.tileY[f], 3); }
+                        else if (n == "grass" || n.find("grass_block") != std::string::npos || n == "meadow" || n == "lawn") {
+                            tintTile(b.tileX[FACE_TOP], b.tileY[FACE_TOP], 1);
+                            for (int f = 0; f < 6; f++) if (f != FACE_TOP && f != FACE_BOTTOM) tintTile(b.tileX[f], b.tileY[f], 2);
+                        }
+                    }
+                    for (int i = 0; i < 256; i++) cls[(size_t)i] |= tint[(size_t)i] << 8;
+                }
                 glr->setGroundPaint(cls);
                 // the ground's patterns (blocks.toml `ground`): each smooth block's top tile, its pattern
                 // and tint (shaders/smooth.frag groundPattern; Settings > Ground detail)
@@ -3182,12 +3201,15 @@ int main() {
     // world (ui/WorldMap.h); you, and the waters for its Fish tab (the
     // Vertical Slice: its lakes; else the kinds of water), each time
     GameState mapReturn = GameState::Playing;
+    bool mapOpenedFrame = false;                      // the same M press must not close it (opened earlier this frame)
     auto openMap = [&](GameState from) {
         if (!here || !here->gen || !here->world) return;
         const std::string key = here->folder() + "#" + here->name();
         if (!mapScreen.hasMap(key)) {
             const float vox = (float)here->world->sizeX() * (float)VOXEL_DIM;
+            const auto t0 = std::chrono::steady_clock::now();
             mapScreen.setMap(key, worldmap::forWorld(*here->gen, vox, here->name().empty() ? std::string("Map") : here->name()));
+            std::cout << "map: made in " << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() << " ms\n";
         }
         std::vector<MapScreen::Water> waters;
         int nearest = 0;
@@ -3223,6 +3245,7 @@ int main() {
         mapScreen.open(me, std::atan2(camera.front.z, camera.front.x), &player.journal, std::move(waters), nearest);
         mapScreen.onEnter();
         mapReturn = from;
+        mapOpenedFrame = true;
         gState = GameState::Map;
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
     };
@@ -3436,6 +3459,8 @@ int main() {
         } else if (w == "look") {
             float y = 0, pt = 0; ls >> y >> pt;
             camera.setLook(y, pt);
+        } else if (w == "blocktint") {             // blocktint 0|1: Settings > Block colours (the tiles', the shaders'), for comparing shots
+            int t = 1; ls >> t; gSettings.blockTint = std::clamp(t, 0, 1);
         } else if (w == "ground") {                // ground 0|1: Settings > Ground (blocky / smooth), for comparing shots
             int g = 1; ls >> g; gSettings.groundStyle = std::clamp(g, 0, 1);
         } else if (w == "shadows") {               // shadows 0|1|2: Settings > Shadows, for comparing shots
@@ -3536,10 +3561,11 @@ int main() {
             });
             hands.restAt = best;
             std::printf("script: rest %s\n", best ? "at a fire" : "(nothing near)");
-        } else if (w == "map") {                   // map [0|1]: open the map on a tab (0 map, 1 fish; testing)
-            int tab = 0; ls >> tab;
+        } else if (w == "map") {                   // map [0|1] [layer]: open the map on a tab (0 map, 1 fish) and layer (0 places, 1 altitude, 2 biomes, 3 forest, 4 water; testing)
+            int tab = 0, layer = 0; ls >> tab >> layer;
             openMap(GameState::Playing);
             mapScreen.setTab(tab);
+            mapScreen.setLayer(layer);
         } else if (w == "journal") {               // journal [0|1]: open the fish journal on a tab (testing)
             int tab = 0; ls >> tab;
             journalScreen.open(&player.journal);
@@ -3550,11 +3576,15 @@ int main() {
         } else if (w == "journallog") {            // journallog <item> <inches> <water>: log a catch as if landed (testing)
             std::string item, water = "lake"; float in = 0.0f; ls >> item >> in >> water;
             for (const fishing::Catch& c : fishing::gFish.all) if (c.item == item) { player.journal.log(c, in, water); break; }
-        } else if (w == "set") {                  // set <far_forest|grass_far_look|trunks> <n>: a look setting (before / after shots)
+        } else if (w == "set") {                  // set <far_forest|grass_far_look|trunks|leaves|grass_cards|grass_distant|plant_paint> <n>: a look setting (before / after shots)
             std::string k; int v = 0; ls >> k >> v;
             if (k == "far_forest") gSettings.farForest = v;
             else if (k == "grass_far_look") gSettings.grassFarLook = v;
             else if (k == "trunks") gSettings.trunkStyle = v;
+            else if (k == "leaves") gSettings.leafStyle = v;
+            else if (k == "grass_cards") gSettings.grassCards = v;
+            else if (k == "grass_distant") gSettings.grassDistant = v;
+            else if (k == "plant_paint") gSettings.plantPaint = v;
             else std::cout << "script: set what? " << k << "\n";
             gSettings.clamp();
         } else if (w == "settings") {             // settings <page> [scroll]: the Settings screen open on a tab (looking at it)
@@ -5497,7 +5527,9 @@ int main() {
 
             drawWorld();
             ScreenResult r = mapScreen.update(*gRenderer->getUIRenderer(), dt);
-            if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Map)) {
+            const bool justOpened = mapOpenedFrame;   // (Eddie, 2026-12-09: "m key ... to open the map is buggy": the
+            mapOpenedFrame = false;                   //  press that opened it closed it again in the same frame)
+            if (!justOpened && (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Map))) {
                 if (mapReturn == GameState::Playing) {        // (opened with M: straight back to the game)
                     gState = GameState::Playing;
                     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);

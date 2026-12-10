@@ -82,7 +82,9 @@ uniform sampler2DArray uTiles;        // the tiles one a layer, mipmapped (Setti
 uniform int   uTexFilter;
 uniform int   uShadowPass;
 uniform int   uAtlasCols;
-uniform int   uPaintClass[256];   // each atlas tile's painted class (OpenGLRenderer::setGroundPaint: 6 grass plant, 8 + c a flower of colour c)
+uniform int   uPaintClass[256];   // each atlas tile's painted class (OpenGLRenderer::setGroundPaint: 6 grass plant, 8 + c a flower of colour c),
+                                  // bits 8+ its tint (Settings > Block colours): 1 grass top, 2 grass side, 3 leaves, 4 water
+uniform int   uBlockTint;         // Settings > Block colours: 0 the tiles' own, 1 from the shaders
 uniform float uPlantReach;        // placed grass and flowers drawn by the grass shader this near (0: off)
 uniform vec2  uTileUV;          // size of one tile in atlas UVs
 uniform vec3  uCamPos;
@@ -185,18 +187,40 @@ void main() {
     else
         color = texture(uAtlas, uv);
     if (leafCore) color = vec4(textureLod(uTiles, vec3(0.5, 0.5, vTile.y * float(uAtlasCols) + vTile.x), 12.0).rgb * 0.42, 1.0);
+    // ── Block colours from the shaders (Settings > Block colours; Eddie, 2026-12-09: "Leaf and grass blocks
+    // may want to be in greyscale so color can be applied. Same with water so it can match the color of our
+    // shader") ── A tinted tile's own colours are kept only as light and shade (its brightness against its
+    // average: a tile drawn in greys works the same), coloured by what the rest of the world uses: grass by
+    // the biomes' grass (paint.glsl, as the blades and the painted ground), a grass block's side only where
+    // its picture is green (the turf, not the earth), leaves by their tile's average (as the leaf cards and
+    // crowns), water by the water's own colour
+    if (uBlockTint == 1 && vSprite < 0.5 && !leafCore) {
+        int ti = int(vTile.y) * uAtlasCols + int(vTile.x);
+        int tc = ti >= 0 && ti < 256 ? (uPaintClass[ti] >> 8) : 0;
+        if (tc > 0) {
+            vec3 avg = textureLod(uTiles, vec3(0.5, 0.5, vTile.y * float(uAtlasCols) + vTile.x), 12.0).rgb;
+            const vec3 LUM = vec3(0.299, 0.587, 0.114);
+            float d = clamp(dot(color.rgb, LUM) / max(dot(avg, LUM), 0.02), 0.35, 1.8);
+            vec3 tint = avg;
+            if (tc <= 2 && uGroundPaint == 1) tint = grassGround(grassAt(vWorld.xz));
+            if (tc == 4) tint = vec3(0.22, 0.46, 0.52);                 // (the waves' body: shallow, toward deep)
+            vec3 t = tint * mix(1.0, d, 0.85);
+            if (tc == 2) color.rgb = mix(color.rgb, t, smoothstep(0.01, 0.08, color.g - max(color.r, color.b)));
+            else color.rgb = t;
+        }
+    }
 
     // placed grass and flowers near the camera: the grass shader draws them
     // (Settings > Plants up close); across the last fifth of its reach the
     // sprite's shape grows back in as the painted one thins out
     if (vSprite > 0.5 && uPlantLook == 1) {
         int ti = int(vTile.y) * uAtlasCols + int(vTile.x);
-        int pc = ti >= 0 && ti < 256 ? uPaintClass[ti] : 0;
+        int pc = ti >= 0 && ti < 256 ? (uPaintClass[ti] & 255) : 0;
         if (pc == 6 || pc >= 8) color = paintedPlant(pc, vSpriteUV, vSpriteInfo, vWorld);
     }
     if (vSprite > 0.5 && uPlantReach > 0.0 && uShadowPass == 0) {
         int ti = int(vTile.y) * uAtlasCols + int(vTile.x);
-        int pc = ti >= 0 && ti < 256 ? uPaintClass[ti] : 0;
+        int pc = ti >= 0 && ti < 256 ? (uPaintClass[ti] & 255) : 0;
         if (pc == 6 || pc >= 7) {
             float back = smoothstep(uPlantReach * 0.8, uPlantReach, length(vWorld.xz - uCamPos.xz));   // (across the ground, as the grass shader counts it)
             if (color.a < mix(1.01, 0.1, back)) discard;

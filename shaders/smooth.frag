@@ -72,7 +72,7 @@ vec4 tile(vec2 t, vec2 pos) {
 
 // a material from three sides: the top tile from above, the under tile
 // from below and the sides (grass on the flat, dirt as it steepens)
-int paintOf(ivec2 t) { int i = t.y * uAtlasCols + t.x; return i >= 0 && i < 256 ? uPaintClass[i] : 0; }
+int paintOf(ivec2 t) { int i = t.y * uAtlasCols + t.x; return i >= 0 && i < 256 ? (uPaintClass[i] & 255) : 0; }   // (bits 8+: the tile's tint, chunk.frag)
 vec3 tileAverage(ivec2 t) { return textureLod(uTiles, vec3(0.5, 0.5, float(t.y * uAtlasCols + t.x)), 12.0).rgb; }
 // painted: the top's material on the flat, the under's as it steepens (a
 // grass slope shows its earth), rock on the steepest

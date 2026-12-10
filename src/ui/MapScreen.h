@@ -41,8 +41,12 @@ public:
         if (key == mapKey && map.ok()) return;
         mapKey = key;
         map = std::move(m);
+        layer = std::clamp(layer, 0, std::max(0, (int)map.layers.size() - 1));
         upload();
     }
+    // Which layer the Map tab shows (worldmap::Map::layers: Places, Altitude, Biomes, Forest, Water)
+    void setLayer(int l) { if (!map.layers.empty() && std::clamp(l, 0, (int)map.layers.size() - 1) != layer) { layer = std::clamp(l, 0, (int)map.layers.size() - 1); upload(); } }
+    int layerCount() const { return (int)map.layers.size(); }
     bool hasMap(const std::string& key) const { return key == mapKey && map.ok(); }
     // You, this frame: where (world x, z), which way (radians, 0 = +x, as Camera's yaw), and
     // the waters to list on the Fish tab with the one to pick first (-1: the first)
@@ -103,7 +107,7 @@ private:
     float yaw = 0.0f;
     const journal::Journal* j = nullptr;
     std::vector<Water> waters;
-    int tab = 0, water = 0, page = 0;
+    int tab = 0, water = 0, page = 0, layer = 0;
     double mx = 0, my = 0;
     bool mouseDown = false, mousePrev = false, click = false;
 
@@ -113,18 +117,24 @@ private:
         return mx >= x && mx <= x + w && my >= y && my <= y + h;
     }
 
+    // the layer showing, onto the texture
+    const worldmap::Layer* shown() const { return layer >= 0 && layer < (int)map.layers.size() ? &map.layers[(size_t)layer] : nullptr; }
     void upload() {
         if (!map.ok()) return;
-        std::vector<uint8_t> px((size_t)map.n * map.n * 4);
-        for (size_t i = 0; i < map.cols.size(); i++) {
-            const uint32_t c = map.cols[i];
+        const worldmap::Layer* L = shown();
+        const bool own = L && L->n > 0 && !L->cols.empty();
+        const int n = own ? L->n : map.n;
+        const std::vector<uint32_t>& cols = own ? L->cols : map.cols;
+        std::vector<uint8_t> px((size_t)n * n * 4);
+        for (size_t i = 0; i < cols.size(); i++) {
+            const uint32_t c = cols[i];
             px[i * 4 + 0] = (uint8_t)((c >> 16) & 255); px[i * 4 + 1] = (uint8_t)((c >> 8) & 255);
             px[i * 4 + 2] = (uint8_t)(c & 255);         px[i * 4 + 3] = 255;
         }
         if (!tex) glGenTextures(1, &tex);
         glBindTexture(GL_TEXTURE_2D, tex);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, map.n, map.n, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, n, n, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -136,7 +146,23 @@ private:
     void drawMapTab(UIRenderer& ui, float x, float y, float w, float h) {
         const auto& theme = gResourcePacks.getTheme();
         if (!map.ok()) { ui.drawText("no map of this world", x, y, theme.textDim, 2); return; }
-        const float side = std::min(w, h - 30.0f);
+        // the layers: a row of buttons over the map
+        if (map.layers.size() > 1) {
+            float lx = x;
+            for (int l = 0; l < (int)map.layers.size(); l++) {
+                const std::string& nm = map.layers[(size_t)l].name;
+                const float lw = (float)ui.textWidth(nm, 1) + 24.0f;
+                const bool hv = hovered(lx, y, lw);
+                drawButton(ui, l == layer ? "[" + nm + "]" : nm, lx, y, hv, 1, lw);
+                if (click && hv) setLayer(l);
+                lx += lw + 6.0f;
+            }
+            const float dy = (float)theme.buttonH + 8.0f;
+            y += dy; h -= dy;
+        }
+        const worldmap::Layer* L = shown();
+        const bool keys = L && !L->keys.empty();
+        const float side = std::min(w, h - (keys ? 52.0f : 30.0f));
         const float mx0 = x + (w - side) * 0.5f, my0 = y;
         const glm::vec2 p[4] = { { mx0, my0 }, { mx0 + side, my0 }, { mx0 + side, my0 + side }, { mx0, my0 + side } };
         const glm::vec2 uv[4] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
@@ -144,6 +170,17 @@ private:
         ui.drawBorder(mx0, my0, side, side, theme.border, 1.0f);
         auto toScreen = [&](glm::vec2 world) { const glm::vec2 t = map.toMap(world); return glm::vec2(mx0 + t.x * side, my0 + t.y * side); };
         auto inside = [&](glm::vec2 s) { return s.x >= mx0 && s.y >= my0 && s.x <= mx0 + side && s.y <= my0 + side; };
+        // the layer's arrows (the way water runs): a short dark line with a head
+        if (L) for (const worldmap::Arrow& a : L->arrows) {
+            const glm::vec2 s = toScreen(a.at);
+            if (!inside(s)) continue;
+            const float len = 5.0f + 7.0f * std::clamp(glm::length(a.dir), 0.0f, 1.0f);
+            const glm::vec2 f = glm::normalize(a.dir), r(-f.y, f.x);
+            float c[4] = { 10, 30, 60, 230 };
+            const glm::vec2 tip = s + f * len, tail = s - f * len;
+            ui.drawTriangle(tail + r * 0.8f, tail - r * 0.8f, tip - f * 3.0f, c);
+            ui.drawTriangle(tip, tip - f * 5.0f + r * 3.5f, tip - f * 5.0f - r * 3.5f, c);
+        }
         // the lakes' names
         for (const worldmap::Label& l : map.labels) {
             const glm::vec2 s = toScreen(l.at);
@@ -176,7 +213,21 @@ private:
         }
         char buf[96];
         std::snprintf(buf, sizeof buf, "you: %d, %d", (int)you.x, (int)you.y);
-        ui.drawText(std::string("red arrow: you   ") + map.legend, x, my0 + side + 8, theme.textDim, 1);
+        ui.drawText(std::string("red arrow: you   ") + (L && layer > 0 ? L->legend : map.legend), x, my0 + side + 8, theme.textDim, 1);
+        // the layer's key: swatches with names
+        if (keys) {
+            float kx = x, ky = my0 + side + 26;
+            float edge[4] = { 20, 20, 24, 255 };
+            for (const worldmap::Key& k : L->keys) {
+                float c[4]; worldmap::setCol(c, k.col);
+                const float tw = k.text.empty() ? 0.0f : (float)ui.textWidth(k.text, 1) + 6.0f;
+                if (kx + 16 + tw > x + w) { kx = x; ky += 16; }
+                ui.drawRect(kx - 1, ky - 1, 14, 14, edge);
+                ui.drawRect(kx, ky, 12, 12, c);
+                if (!k.text.empty()) ui.drawText(k.text, kx + 16, ky + 1, theme.textDim, 1);
+                kx += 16 + tw + (k.text.empty() ? 0.0f : 10.0f);
+            }
+        }
         ui.drawText(buf, x + w - (float)ui.textWidth(buf, 1), my0 + side + 8, theme.textDim, 1);
     }
 

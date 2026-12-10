@@ -86,6 +86,7 @@ struct GameSettings {
     int grassDistant  = 1;   // the distant grass: low cards over the land past the grass cards (shaders/grassfar.vert): 0 off, 1 on
     int grassCards    = 1;   // grass cards past the blades (Kenney's clumps): 0 off, 1 on (render/GrassField.h gGrassFar, shaders/grasscard.*)
     int plantPaint    = 1;   // placed grass and flowers near the camera: 0 their sprites, 1 drawn by the grass shader (blades, flower dots: render/GrassField.h)
+    int blockTint     = 1;   // grass, leaf and water blocks: 0 their tiles' own colours, 1 coloured by the shaders (the biomes' grass, the leaves' own, the water's): chunk.frag, tiles marked in main.cpp
     int groundPaint   = 1;   // the smooth ground's look: 0 its block textures, 1 painted (shaders/paint.glsl: big soft masses, the palette)
     int grassStyle    = 1;   // grass blades over grass blocks near the camera: 0 off, 1 short (32 voxels round), 2 full (48 round, denser): render/GrassField.h
     int leafStyle     = 2;   // leaves: 0 plain cubes, 1 soft (bigger leaf pictures, rounded light, swaying), 2 cards (a green cloud of leaf clusters: render/LeafCards.h)
@@ -136,7 +137,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; grassDistant = 1; groundPaint = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; plantFacing = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; grassDistant = 1; groundPaint = 1; blockTint = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; plantFacing = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -168,6 +169,7 @@ struct GameSettings {
         leafStyle     = std::clamp(leafStyle, 0, 2);
         grassStyle    = std::clamp(grassStyle, 0, 2);
         groundPaint   = std::clamp(groundPaint, 0, 1);
+        blockTint     = std::clamp(blockTint, 0, 1);
         plantPaint    = std::clamp(plantPaint, 0, 1);
         grassCards    = std::clamp(grassCards, 0, 1);
         grassDistant  = std::clamp(grassDistant, 0, 1);
@@ -266,6 +268,7 @@ struct GameSettings {
             leafStyle     = (int)t["world"]["leaves"].value_or((int64_t)leafStyle);
             grassStyle    = (int)t["world"]["grass"].value_or((int64_t)grassStyle);
             groundPaint   = (int)t["world"]["ground_look"].value_or((int64_t)groundPaint);
+            blockTint     = (int)t["world"]["block_colours"].value_or((int64_t)blockTint);
             plantPaint    = (int)t["world"]["plants_close"].value_or((int64_t)plantPaint);
             grassCards    = (int)t["world"]["grass_far"].value_or((int64_t)grassCards);
             grassDistant  = (int)t["world"]["grass_distant"].value_or((int64_t)grassDistant);
@@ -355,6 +358,7 @@ struct GameSettings {
           << "sky    = " << skyStyle << "   # 0 a gradient, 1 painted (Kenney's skyboxes)\n"
           << "glow   = " << glowStyle << "   # 0 off, 1 bloom on bright things and soft highlights\n"
           << "ground_look = " << groundPaint << "   # the smooth ground: 0 block textures, 1 painted\n"
+          << "block_colours = " << blockTint << "   # grass, leaf and water blocks: 0 their tiles' own colours, 1 from the shaders\n"
           << "plants_close = " << plantPaint << "   # placed grass and flowers near the camera: 0 sprites, 1 painted by the grass shader\n"
           << "grass = " << grassStyle << "   # grass blades near the camera: 0 off, 1 short, 2 full\n"
           << "grass_far = " << grassCards << "   # grass cards past the blades: 0 off, 1 Kenney's clumps (with grass on)\n"

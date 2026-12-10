@@ -376,7 +376,8 @@ git access to public GitHub. What worked (2026-11-15):
 
 ## Packaging and downloads (added with server phase 3)
 
-- `build.bat` builds game + server + tests (Release). `package.bat` builds, then runs
+- `build.bat` builds game + server + tests (Release); on Linux `./build.sh` (same, plus `check` to run every test,
+  `package`, `clean`; Eddie's Zorin laptop is a Linux test machine since 2026-12-09). `package.bat` builds, then runs
   `cmake -P tools/package.cmake`, which writes `dist/VoxelRPG-Client.zip` (game, data/, shaders/,
   README) and `dist/VoxelRPG-Server.zip` (server, data/ without controls and resource packs,
   Start-Server.bat, README). Both carry `version.txt` (build time + `net::VERSION`).

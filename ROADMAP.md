@@ -50,7 +50,8 @@ Slice world")
 **Getting a new player through it**
 - **to do** A first five minutes: what the shack's vendor says, a hint for the ATV spell and the landmarks.
 - **built** The map (2026-12-08): M, or Map in the inventory / pause menu; you and the landmarks on it, and a Fish
-  tab (what bites in each lake). Later: only the landmarks you've found; zoom.
+  tab (what bites in each lake). Layers (2026-12-09): places, altitude, biomes, forest, water. Later: only the
+  landmarks you've found; zoom; a baked wind layer for worlds that get one.
 - **check** Controller from start to finish (menus, the build HUD, dialogue, the MP3 player).
 
 **Ending, saving, settings**

@@ -5,6 +5,37 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Linux build script (2026-12-09, Claude; Eddie, after building on his Zorin OS laptop: "lets have a build.sh and
+  probably update our build text files for notes on how to run the other linux based commands"). `build.sh`: the
+  Linux build.bat and package.bat (`./build.sh`, `tests`, `check` builds and runs every test, `package`, `clean`;
+  `VOXELRPG_BUILD_DIR` for another folder). BUILDING.txt has a LINUX section (packages, run, server, tests,
+  troubleshooting); AGENTS and HANDOFF point to it.
+- Block colours from the shaders (2026-12-09, Claude; Eddie: "We may want to start creating new block textures so
+  our change between our shaders and blocks are less jarring. Leaf and grass blocks may want to be in greyscale so
+  color can be applied. Same with water so it can match the color of our shader").
+  - Settings > Block colours: **Shaders** (default) / Textures (the plain way back). With Shaders, a grass block's
+    top, its sides' turf, every leaf block and water keep only their tile's light and shade (each pixel's brightness
+    against the tile's average), coloured as the shaders colour the rest: grass by the biomes' grass (paint.glsl
+    `grassAt`, the same as the blades, the cards and the painted ground; with Ground look: Textured, the tile's own
+    average), a grass side only where its picture is green (the earth below stays), leaves by their tile's average
+    (as the leaf cards and crowns: red and yellow maples stay theirs), water by the waves' body colour.
+  - So new textures for these can be drawn in greys: the shader only reads their light and shade. Tiles marked in
+    main.cpp (with the paint classes, bits 8+ of `uPaintClass`): blocks named grass / *grass_block* / meadow / lawn,
+    *leaves*, water. chunk.frag (cube faces; the smooth ground was painted already). Script: `blocktint 0|1`.
+- Map layers (2026-12-09, Claude; Eddie: "what other map layers are available ... an altitude map, water flow map
+  ... Biome maps"; "for worlds with simpler features the map can have substitutes ... No wind maps yet").
+  - A row of buttons over the map: **Places** (the map as it was), **Altitude** (low to high, shaded, contour lines
+    every 16/32/64 voxels by the land's range, the lowest and highest in feet), **Biomes** (flat colours, a key of
+    the ones on this map), **Forest** (the generator's `forestCover`: open to deep woods), **Water** (still water by
+    depth; running water by its speed from the generator's `flowAt`, with arrows the way it runs; the River Valley's
+    river and streams stamped in by their width, arrows down the river). The Vertical Slice has no rivers: its
+    Water layer is its lakes by depth, named. The places, the lakes' names and you are drawn over every layer.
+  - Made from the world's own generator, column by column (128 x 128) when the map is first opened in a world
+    (main.cpp logs "map: made in N ms"). worldmap::Layer / addLayers / sampleOf (ui/WorldMap.h); MapScreen setLayer.
+    Script: `map 0 <layer>` (0 places, 1 altitude, 2 biomes, 3 forest, 4 water).
+  - No wind layer: the wind is one over the whole world (render/Wind.h); a baked wind map is for later.
+  - Fix (Eddie: "m key on the keyboard to open the map is buggy"): the M press that opened the map closed it again
+    in the same frame (the gameplay keys run before the screens). `mapOpenedFrame` in main.cpp, as the inventory's I.
 - Saving mid-run (2026-12-09, Claude; Eddie: "Saving mid run should be added next. The instance should only be
   destroyed if the timer runs out or if the player closes it, or by some kind of boss or world trigger").
   - **The bug:** an instance's id is "<portals.toml id>-<seed>", and `Realm::validId` allowed only letters, digits
