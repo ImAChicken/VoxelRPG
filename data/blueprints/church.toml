@@ -16,136 +16,136 @@ front = 2
 spec = ""
 
 [[palette]]   # 1
-spec = "out=plain;in=plain;base=stone_bricks;beam=timber_beam;fill=cobblestone;glass=stained_glass_blue;inlay=bricks;paint=plaster;panel=wainscot;post=timber_post"
+spec = "out=plain;in=plain;base=grey_ashlar;beam=timber_beam;fill=limestone_blocks;glass=stained_glass_blue;inlay=red_brick;paint=cream_plaster;panel=wainscot;post=timber_post"
 
 [[palette]]   # 2
-spec = "out=plain;in=plain;base=stone_bricks;beam=timber_beam;fill=cobblestone;glass=none;inlay=bricks;paint=plaster;panel=wainscot;post=timber_post"
+spec = "out=plain;in=plain;base=grey_ashlar;beam=timber_beam;fill=limestone_blocks;glass=none;inlay=red_brick;paint=cream_plaster;panel=wainscot;post=timber_post"
 
 [[palette]]   # 3
-spec = "floor=planks"
+spec = "floor=pale_flagstone"
 
 [[palette]]   # 4
-spec = "roof=slate"
+spec = "roof=blue_shingles"
 
 [[palette]]   # 5
-spec = "fill=cobblestone"
+spec = "fill=limestone_blocks"
 
 [[palette]]   # 6
 spec = "beam=timber_beam;door=dark_planks"
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [0, 0, 0]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [24, 0, 0]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [0, 0, 24]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [24, 0, 24]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [0, 0, 48]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [48, 0, 0]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [48, 0, 24]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [24, 0, 48]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [48, 0, 48]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [0, 0, 72]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [24, 0, 72]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [48, 0, 72]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [0, 0, 96]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [24, 0, 96]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "grey_ashlar_foundation"
 at = [48, 0, 96]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_lancet_8"
+type = "limestone_blocks_lancet_8"
 at = [0, 12, 24]
 rot = 1
 spec = "h=48;oh=33;sill=9"
 palette = 1
 
 [[part]]
-type = "stone_lancet_8"
+type = "limestone_blocks_lancet_8"
 at = [0, 12, 0]
 rot = 1
 spec = "h=48;oh=33;sill=9"
 palette = 1
 
 [[part]]
-type = "stone_lancet_8"
+type = "limestone_blocks_lancet_8"
 at = [24, 12, 0]
 rot = 0
 spec = "h=48;ow=12;oh=36;sill=6"
 palette = 1
 
 [[part]]
-type = "stone_wall_8"
+type = "limestone_blocks_wall_8"
 at = [0, 12, 0]
 rot = 0
 spec = "h=48"
@@ -157,14 +157,14 @@ at = [12, 12, 2]
 rot = 0
 
 [[part]]
-type = "stone_lancet_8"
+type = "limestone_blocks_lancet_8"
 at = [0, 12, 48]
 rot = 1
 spec = "h=48;oh=33;sill=9"
 palette = 1
 
 [[part]]
-type = "stone_wall_8"
+type = "limestone_blocks_wall_8"
 at = [48, 12, 0]
 rot = 0
 spec = "h=48"
@@ -206,7 +206,7 @@ at = [45, 12, 44]
 rot = 0
 
 [[part]]
-type = "stone_lancet_8"
+type = "limestone_blocks_lancet_8"
 at = [0, 12, 72]
 rot = 1
 spec = "h=48;oh=33;sill=9"
@@ -228,63 +228,63 @@ at = [3, 12, 71]
 rot = 0
 
 [[part]]
-type = "stone_arched_doorway_8"
+type = "limestone_blocks_arched_doorway_8"
 at = [24, 12, 118]
 rot = 0
 spec = "h=48;ow=16;oh=36"
 palette = 2
 
 [[part]]
-type = "stone_wall_8"
+type = "limestone_blocks_wall_8"
 at = [70, 12, 96]
 rot = 1
 spec = "h=48"
 palette = 2
 
 [[part]]
-type = "stone_wall_8"
+type = "limestone_blocks_wall_8"
 at = [0, 12, 96]
 rot = 1
 spec = "h=48"
 palette = 2
 
 [[part]]
-type = "stone_lancet_8"
+type = "limestone_blocks_lancet_8"
 at = [70, 12, 72]
 rot = 1
 spec = "h=48;oh=33;sill=9"
 palette = 1
 
 [[part]]
-type = "stone_lancet_8"
+type = "limestone_blocks_lancet_8"
 at = [70, 12, 48]
 rot = 1
 spec = "h=48;oh=33;sill=9"
 palette = 1
 
 [[part]]
-type = "stone_lancet_8"
+type = "limestone_blocks_lancet_8"
 at = [70, 12, 24]
 rot = 1
 spec = "h=48;oh=33;sill=9"
 palette = 1
 
 [[part]]
-type = "stone_lancet_8"
+type = "limestone_blocks_lancet_8"
 at = [70, 12, 0]
 rot = 1
 spec = "h=48;oh=33;sill=9"
 palette = 1
 
 [[part]]
-type = "stone_wall_8"
+type = "limestone_blocks_wall_8"
 at = [0, 12, 118]
 rot = 0
 spec = "h=48"
 palette = 2
 
 [[part]]
-type = "stone_wall_8"
+type = "limestone_blocks_wall_8"
 at = [48, 12, 118]
 rot = 0
 spec = "h=48"
@@ -393,34 +393,34 @@ at = [32, 52, 26]
 rot = 0
 
 [[part]]
-type = "plank_floor_8"
+type = "pale_flagstone_floor_8"
 at = [0, 60, 0]
 rot = 0
 spec = "w=72;d=120"
 palette = 3
 
 [[part]]
-type = "slate_roof_8x12"
+type = "blue_shingles_roof_8x12"
 at = [0, 62, 0]
 rot = 3
 spec = "w=120"
 palette = 4
 
 [[part]]
-type = "slate_roof_8x12"
+type = "blue_shingles_roof_8x12"
 at = [36, 62, 0]
 rot = 1
 spec = "w=120"
 palette = 4
 
 [[part]]
-type = "stone_gable_24"
+type = "limestone_blocks_gable_24"
 at = [0, 62, 0]
 rot = 0
 palette = 5
 
 [[part]]
-type = "stone_gable_24"
+type = "limestone_blocks_gable_24"
 at = [0, 62, 118]
 rot = 0
 palette = 5

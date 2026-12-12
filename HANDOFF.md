@@ -37,6 +37,30 @@ notes are in docs/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Claude (2026-12-12): the Flaming Fist (starter kit), trees thin with height (`treeLift`), the medium grass counts height** done (CHANGELOG). The fist's model is only drawn (`hits = "reach"`); its burn is the spells' Burn status.
+- **Claude (2026-12-12): the near grass in a circle (twice the old square's area), drawn in culled 8 x 8 tiles** done (CHANGELOG). Later: grass distances count the eye's height over the ground (`grassLift`), and the maps read further down (near 140, mid/cards 200).
+- **Claude (2026-12-12): resting, the material picker, icons, blueprints on the new materials** done (CHANGELOG).
+  Open: resting on a server (local only: the sit isn't sent); a spells menu at the fire (RestScreen::rows());
+  beds sit on the ground too (a lie-down clip later); the blueprints' look wants a walk through a village.
+
+- **Claude (2026-12-11): detailed building blocks** done (CHANGELOG): 24 hand-painted blocks from the Sunichawa
+  pack, in the hammer (437 new pieces) and the dev menu's Detailed Blocks tab. **Eddie: unzip the pack on each
+  computer** (BUILDING.txt "THE HAND-PAINTED BUILDING TEXTURES"). Open: the hammer menu's material cycling is long
+  now (walls: 20 materials); the tall ThinWall strips with brick bases (BrickWall05/06, ConcreteWall03, Wall_K01)
+  aren't used (a full-height wall material); props (furniture) and icons use the `like` tiles; the blueprints
+  (shack, tower) still use the old materials.
+
+- **Claude (2026-12-11): walking any way; Surface depth** done (CHANGELOG). Open: the depth's cost on Eddie's
+  machines (High: up to 31 texture reads a pixel near); the red bricks' and other pixel-art tiles' look (heights.png
+  is a start to paint over: tools/make_heights.py); the default pack (data/resourcepacks/default) has no heights.png
+  (guessed from colours); the smooth ground and the far terrain are unchanged. Next toward "the Crimson Desert
+  look": new block textures drawn with their heights (and greys for the tinted grass, leaves and water).
+
+- **Claude (2026-12-09): the Restless Dead on the zombie clips** done (CHANGELOG): bare hands, the zombie walk / run /
+  idle, rising out of the ground. Open: their numbers untried in the crypt (claws damage 9 x 1.0 / 1.6, items.toml and
+  movesets.toml); the rise isn't sent to a server's clients; the 8-way strafes and the backwards walks (UAL2 has
+  them) aren't used: the animator has no sideways blend for anyone yet.
+
 - **Claude (2026-12-09): saving mid-run** done (CHANGELOG "Saving mid-run"). Old saves made while the slice or the
   valley was open may have an orphan folder under saves/<world>/instances/ (dropped by the old id check): safe to
   delete by hand. Not done: a player who leaves a server while inside an instance (the server's side, RealmServer).

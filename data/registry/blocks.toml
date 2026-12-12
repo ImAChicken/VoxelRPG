@@ -1949,3 +1949,248 @@ flags = ["solid", "destructible"]
 on_destroy = 4
 color = [0.62, 0.43, 0.27]   # (its tones average near the painted dirt's brown, so it meets the far land's)
 ground = "path"
+
+# ── Detailed blocks (Claude, 2026-12-11; Eddie: the Sunichawa hand-painted textures "for the buildings
+# made with the hammer"). Their pictures: data/registry/detailed.toml (hi-res, with depth); the hammer's
+# materials in structures.toml; the dev menu's Detailed Blocks tab. Without the pack installed they draw
+# with the block named by detailed.toml `like` ──
+
+[[block]]
+id = 171
+name = "grey_ashlar"
+material = "stone"
+hardness = 7
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.41, 0.41, 0.42]
+
+[[block]]
+id = 172
+name = "rubble_stone"
+material = "stone"
+hardness = 6
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.39, 0.36, 0.30]
+
+[[block]]
+id = 173
+name = "limestone_blocks"
+material = "stone"
+hardness = 6
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.69, 0.67, 0.55]
+
+[[block]]
+id = 174
+name = "bluestone_blocks"
+material = "stone"
+hardness = 7
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.31, 0.36, 0.38]
+
+[[block]]
+id = 175
+name = "dark_fieldstone"
+material = "stone"
+hardness = 7
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.35, 0.35, 0.33]
+
+[[block]]
+id = 176
+name = "pale_flagstone"
+material = "stone"
+hardness = 6
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.60, 0.57, 0.53]
+
+[[block]]
+id = 177
+name = "red_brick"
+material = "stone"
+hardness = 5
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.44, 0.31, 0.22]
+
+[[block]]
+id = 178
+name = "brown_brick"
+material = "stone"
+hardness = 5
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.32, 0.27, 0.19]
+
+[[block]]
+id = 179
+name = "dark_brick"
+material = "stone"
+hardness = 5
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.25, 0.22, 0.22]
+
+[[block]]
+id = 180
+name = "cream_brick"
+material = "stone"
+hardness = 5
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.80, 0.76, 0.62]
+
+[[block]]
+id = 181
+name = "cream_plaster"
+material = "stone"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.83, 0.78, 0.64]
+
+[[block]]
+id = 182
+name = "ochre_plaster"
+material = "stone"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.74, 0.67, 0.45]
+
+[[block]]
+id = 183
+name = "white_plaster"
+material = "stone"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.81, 0.80, 0.78]
+
+[[block]]
+id = 184
+name = "weathered_boards"
+material = "wood"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.35, 0.31, 0.27]
+
+[[block]]
+id = 185
+name = "oak_boards"
+material = "wood"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.39, 0.30, 0.24]
+
+[[block]]
+id = 186
+name = "red_boards"
+material = "wood"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.36, 0.25, 0.20]
+
+[[block]]
+id = 187
+name = "herringbone_floor"
+material = "wood"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.42, 0.26, 0.18]
+
+[[block]]
+id = 188
+name = "red_shingles"
+material = "stone"
+hardness = 4
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.55, 0.25, 0.27]
+
+[[block]]
+id = 189
+name = "blue_shingles"
+material = "stone"
+hardness = 4
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.28, 0.40, 0.50]
+
+[[block]]
+id = 190
+name = "wood_shingles"
+material = "wood"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.34, 0.32, 0.34]
+
+[[block]]
+id = 191
+name = "straw_thatch"
+material = "wood"
+hardness = 1
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.58, 0.51, 0.37]
+
+[[block]]
+id = 192
+name = "grey_pavers"
+material = "stone"
+hardness = 7
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.33, 0.33, 0.33]
+
+[[block]]
+id = 193
+name = "cobble_paving"
+material = "stone"
+hardness = 6
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.31, 0.31, 0.31]
+
+[[block]]
+id = 194
+name = "river_stone"
+material = "stone"
+hardness = 6
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.25, 0.27, 0.29]

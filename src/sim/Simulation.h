@@ -219,6 +219,19 @@ public:
 
     // ── Spells (game/Spells.h, sim/SpellSystem.h) ─────────
     SpellSystem& spells() { return spellSys; }
+    // Where a posed body's fists are (a little past each wrist, along the forearm), for the Flaming Fist's
+    // flames (main.cpp). false: not posed this tick (too far, or no skeleton)
+    bool fists(EntityId id, glm::vec3& left, glm::vec3& right) {
+        hitshape::Posed p;
+        if (!poses.posed(id, p) || !p.now) return false;
+        auto at = [&](int wrist, int elbow) {
+            const glm::vec3 w((*p.now)[wrist][3]), e((*p.now)[elbow][3]);
+            return w + (w - e) * 0.3f;
+        };
+        left = at(B_WRIST_L, B_ELBOW_L);
+        right = at(B_WRIST_R, B_ELBOW_R);
+        return true;
+    }
     const SpellSystem& spells() const { return spellSys; }
     // A spell cast from a body now, by id (the console's 'cast'; tests)
     bool castNow(Human& c, const std::string& id, float power = 1.0f) {
@@ -575,6 +588,10 @@ public:
                 continue;
             }
             hitConsequences(h.attacker, h.target, h.point);
+            // a burning weapon (items.toml burn: the Flaming Fist) sets what it hits alight
+            if (h.damage > 0.0f && !h.blocked && !h.parried && !h.killed)
+                if (Human* att = find(h.attacker); att && att->weaponBurn > 0.0f)
+                    if (Human* tgt = find(h.target)) SpellSystem::giveStatus(*tgt, spell::Status::Burn, att->weaponBurnTime, att->weaponBurn, h.attacker);
             fights.hit(h.attacker, h.target, h.damage);
             if (h.killed) fights.killed(h.attacker, h.target, xpFor(h.target));
             SimEvent e;
@@ -708,7 +725,8 @@ public:
 
     // What a body holds in its right hand (held model id) and
     // whether it stands ready to fight, for its pose
-    static void handsOf(const Human& h, std::string& held, bool& combat) {
+    // forHits: for the hits' poses (BodyPoses): a model only drawn (items.toml hits = "reach") isn't a blade
+    static void handsOf(const Human& h, std::string& held, bool& combat, bool forHits = false) {
         held.clear();
         if (h.isPlayer()) {
             const Player& p = static_cast<const Player&>(h);
@@ -724,6 +742,12 @@ public:
             held = id ? gItems.get(id).heldModel : std::string();
             combat = true;
         }
+        // a model that's only drawn (items.toml hits = "reach"): no blade for the hits
+        if (!forHits) return;
+        const ItemDef* w = nullptr;
+        if (h.isPlayer()) w = static_cast<const Player&>(h).wielded();
+        else if (uint16_t id = gItems.find(static_cast<const Npc&>(h).weaponItem)) w = &gItems.get(id);
+        if (w && w->reachHits && w->heldModel == held) held.clear();
     }
 
     // What its left hand holds (a held model id): in combat the
@@ -1703,13 +1727,13 @@ private:
         bool combat = false;
         for (auto& p : playerList) {
             if (!p->rules().hasBody) continue;
-            handsOf(*p, held, combat);
+            handsOf(*p, held, combat, true);
             poses.update(*p, p->appearance, held, combat, dt);
         }
         for (auto& n : npcList.all()) {
             if (n->tier != (uint8_t)NpcManager::Tier::Full) continue;
             if (n->type && !n->type->person()) continue;          // no skeleton: its hit box is its body (a slime)
-            handsOf(*n, held, combat);
+            handsOf(*n, held, combat, true);
             poses.update(*n, n->appearance, held, combat, dt);
         }
         poses.endTick();

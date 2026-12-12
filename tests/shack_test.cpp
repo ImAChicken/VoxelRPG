@@ -65,7 +65,7 @@ int main() {
     check(fisher && sim.npcs().all().size() == npcsBefore + 1, "  the fisherman on the pier");
 
     // the pier: plank floor under the fisherman's feet, the shack's floor level, over the water at its end
-    const uint16_t planks = gRegistry.getIDByName("planks");
+    const uint16_t planks = gRegistry.getIDByName("weathered_boards");   // (the pier and shack in the detailed boards since 2026-12-12)
     const glm::ivec2 end = P.door + P.out * (P.pierLen - 3);
     const glm::ivec2 mid = P.door + P.out * (P.pierLen / 2);
     auto at = [&](glm::ivec2 c, int y) { return session.world->typeAtVoxel(c.x, y, c.y); };

@@ -78,6 +78,46 @@ int main() {
         check(sw && total == sw->voxels.size(), "and nothing else (" + std::to_string(total) + " voxels)");
     }
 
+    // STRIDE_PROFILE=ClipA,ClipB: a moving loop's speed (vox/s) from its feet: how far each ankle slides back
+    // along the body while low (on the ground), over the loop (for anim_map.toml [speeds] / [sets])
+    if (const char* list = std::getenv("STRIDE_PROFILE")) {
+        CharacterModel model = CharacterModel::build(Appearance{});
+        std::string all = list; size_t at = 0;
+        while (at <= all.size()) {
+            size_t comma = all.find(',', at);
+            std::string name = all.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+            at = comma == std::string::npos ? all.size() + 1 : comma + 1;
+            int c = gAnims.find(name);
+            if (c < 0) { std::printf("    %s: no such clip\n", name.c_str()); continue; }
+            const float dur = gAnims.info(c).duration;
+            const int N = 400;
+            float back = 0.0f;
+            glm::vec2 slide(0.0f);                  // the planted feet's slide (x, z): the body goes the other way
+            for (int foot = 0; foot < 2; foot++) {
+                std::vector<glm::vec3> P;
+                float lowest = 1e9f;
+                for (int i = 0; i <= N; i++) {
+                    Pose p; p.bodyYaw = 90.0f;      // model +Z forward → world +Z (yaw 90)
+                    gAnims.sample(c, dur * i / N, model, p.rot, p.rootOffset);
+                    std::array<glm::mat4, BONE_COUNT> M;
+                    worldBoneMatrices(model, p, glm::vec3(0.0f), M);
+                    glm::vec3 a(M[foot ? B_ANKLE_L : B_ANKLE_R][3]);
+                    P.push_back(a); lowest = std::min(lowest, a.y);
+                }
+                for (int i = 1; i <= N; i++)
+                    if (P[i].y < lowest + 0.6f && P[i - 1].y < lowest + 0.6f) {
+                        const float dz = P[i].z - P[i - 1].z;
+                        if (dz < 0.0f) back += -dz;            // (the planted foot slides back as the body goes on)
+                        slide += glm::vec2(P[i].x - P[i - 1].x, dz);
+                    }
+            }
+            // the way it walks, against the body facing +Z (yaw 90): degrees, + to its right (-X)
+            const float way = glm::degrees(std::atan2(slide.x, -slide.y));
+            std::printf("    %-26s %.2f s  about %.1f vox/s  goes %+.0f deg (+ right)\n", name.c_str(), dur, back / dur, way);   // (speed reads low for runs: a foot in the air; scale by a known clip: Walk_Loop 9.6, Jog_Fwd_Loop 52.7)
+        }
+        return 0;
+    }
+
     // STRIKE_PROFILE=ClipA,ClipB: where in each clip the sword's tip
     // moves fastest (for marking 'strike' in anim_map.toml): the peak
     // and the stretch above half of it, as fractions of the clip
@@ -105,6 +145,12 @@ int main() {
                 glm::vec3 tip(0.0f); float far = -1.0f;
                 for (auto& o : wb) { glm::vec3 cc[8]; hitshape::corners(o, cc);
                     for (auto& x : cc) { float d = glm::length(x - glm::vec3(M[B_WRIST_R][3])); if (d > far) { far = d; tip = x; } } }
+                // STRIKE_BONE=wrist_r|wrist_l|head|knee_r|knee_l|ankle_r|ankle_l: an unarmed strike (claws, a bite, a punch, a kick): that bone, not the sword's tip
+                if (const char* bn = std::getenv("STRIKE_BONE")) {
+                    const std::string b = bn;
+                    tip = glm::vec3(M[b == "head" ? B_HEAD : b == "wrist_l" ? B_WRIST_L : b == "knee_r" ? B_KNEE_R : b == "knee_l" ? B_KNEE_L
+                                  : b == "ankle_r" ? B_ANKLE_R : b == "ankle_l" ? B_ANKLE_L : B_WRIST_R][3]);
+                }
                 if (std::getenv("STRIKE_PATH") && i % 10 == 0) { glm::vec3 w3(M[B_WRIST_R][3]); glm::vec3 hd(M[B_HEAD][3]); std::printf("      %.2f tip (%5.1f %5.1f %5.1f) wrist (%5.1f %5.1f %5.1f) head (%5.1f %5.1f %5.1f)\n", (float)i / N, tip.x, tip.y, tip.z, w3.x, w3.y, w3.z, hd.x, hd.y, hd.z); }
                 v.push_back(have ? glm::length(tip - last) / (dur / N) : 0.0f);
                 last = tip; have = true;
@@ -147,8 +193,17 @@ int main() {
                 for (auto* x : ms->specials) has = has || x == a;
                 if (has || id.rfind(gItems.get(i).moveset + "_", 0) == 0) item = i;
             }
+            // bare hands (the Restless Dead's grave_claws: no model in the hand): no blade to sweep, the
+            // hit is reach and arc (CombatHits.h); their marks are set from the hands' and head's speed
+            if (!item && id.rfind("claws_", 0) == 0) continue;
+            // the Flaming Fist (hits = "reach": its model isn't a blade): the bone that strikes must be fastest
+            // in the window instead (the jab's left hand, the knee, the kick's foot, else the right hand)
+            int bone = -1;
+            if (id.rfind("fist_", 0) == 0)
+                bone = id.find("jab") != std::string::npos ? B_WRIST_L : id.find("knee") != std::string::npos ? B_KNEE_R
+                     : id.find("kick") != std::string::npos ? B_ANKLE_R : B_WRIST_R;
             const HeldModelDef* hm = item ? gHeldModels.find(gItems.get(item).heldModel) : nullptr;
-            if (!hm) { check(false, id + ": a weapon model to swing"); continue; }
+            if (!hm && bone < 0) { check(false, id + ": a weapon model to swing"); continue; }
             CharacterAnimator an;
             AnimInput in; in.facingYawDeg = -90.0f; in.combat = true;
             in.grounded = a->id.find("air") == std::string::npos;
@@ -163,8 +218,8 @@ int main() {
                 std::array<glm::mat4, BONE_COUNT> M;
                 worldBoneMatrices(model, p, glm::vec3(0.0f), M);
                 std::vector<hitshape::OBB> wb;
-                hitshape::weaponBoxes(*hm, model, M[B_WRIST_R] * hm->turn(model, p.heldTurn), wb);
-                glm::vec3 tip(0.0f); float far = -1.0f;
+                if (hm && bone < 0) hitshape::weaponBoxes(*hm, model, M[B_WRIST_R] * hm->turn(model, p.heldTurn), wb);
+                glm::vec3 tip = bone >= 0 ? glm::vec3(M[bone][3]) : glm::vec3(0.0f); float far = -1.0f;
                 for (auto& o : wb) {
                     glm::vec3 c[8]; hitshape::corners(o, c);
                     for (auto& x : c) { float d = glm::length(x - glm::vec3(M[B_WRIST_R][3])); if (d > far) { far = d; tip = x; } }
@@ -678,6 +733,54 @@ int main() {
         p.attack.t = 0.1f;
         check(fx.glowFor(p).a == 0.0f, "a quick light attack doesn't glow");
         p.attack.kind = AttackKind::None; p.attack.d = nullptr;
+    }
+
+    std::printf("the Flaming Fist (items.toml flaming_fist, movesets.toml fist)\n");
+    {
+        const uint16_t fid = gItems.find("flaming_fist");
+        check(fid != 0, "the Flaming Fist is an item");
+        if (fid) {
+            const ItemDef& f = gItems.get(fid);
+            check(f.is(IC_WEAPON) && f.canFight() && f.reachHits && f.burnDps > 0.0f && f.burnTime > 0.0f,
+                  "a weapon that fights, hits by reach and burns");
+            check(gHeldModels.find(f.heldModel) != nullptr, "its model (the charred wrap) loads");
+            const Moveset* ms = gMovesets.find(f.moveset);
+            check(ms && ms->light.size() == 3 && ms->heavy && ms->airLight && ms->airHeavy,
+                  "its moveset: three lights, a heavy, air attacks (the sword's pattern)");
+        }
+        // a jab on a dummy just ahead lands and sets it burning; jab then heavy: an uppercut that launches
+        auto fight = [&](bool thenHeavy, bool* launched) {
+            World w;
+            glm::vec3 at(64.5f, (float)GROUND, 64.5f);
+            Player& p = w.player(at);
+            p.facing = glm::vec3(0, 0, -1);
+            p.inventory.setSlot(Inventory::FIRST_MAIN, fid, 1);
+            p.inventory.select(Inventory::FIRST_MAIN);
+            Npc* d = w.sim.npcs().spawn("dummy", at + glm::vec3(0, 0, -6), glm::vec3(0, 0, 1));
+            w.run(0.4f);
+            w.sim.takeEvents();
+            float dealt = 0.0f;
+            bool burning = false;
+            for (int i = 0; i < 120; i++) {
+                HumanIntent in; in.attackLight = i == 0; in.attackHeavy = thenHeavy && i == 14;
+                w.sim.setIntent(p.uuid, in);
+                p.facing = glm::vec3(0, 0, -1);
+                w.sim.step(DT);
+                for (const SimEvent& e : w.sim.takeEvents())
+                    if (e.kind == SimEvent::Kind::Hit && e.a == p.uuid) {
+                        dealt += e.amount;
+                        if (launched && e.react == React::Launch) *launched = true;
+                    }
+                if (d) for (const auto& x : d->statuses) if (x.kind == spell::Status::Burn) burning = true;
+            }
+            return std::make_pair(dealt, burning);
+        };
+        auto [dealt, burning] = fight(false, nullptr);
+        check(dealt > 0.0f, "a jab lands on a dummy just ahead (" + std::to_string(dealt) + ")");
+        check(burning, "and sets it burning");
+        bool launched = false;
+        fight(true, &launched);
+        check(launched, "jab, then heavy: the uppercut launches");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

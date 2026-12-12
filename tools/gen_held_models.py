@@ -221,6 +221,26 @@ def dagger():
     m.write("dagger", "Dagger")
 
 
+def flaming_fist():
+    """The Flaming Fist: a charred wrap round the fist, ember bands glowing through it (the flames are particles:
+    data/registry/particles.toml fist_flame). Only drawn: items.toml hits = "reach", so punches and kicks alike
+    hit by the moveset's reach and arc, not by these voxels."""
+    m = Model("Flaming Fist: a charred wrap with ember bands", grip_back=2.25)
+    CHAR, EMBER, GLOW = 11, 12, 13
+    m.palette[CHAR] = (46, 34, 30)
+    m.palette[EMBER] = (232, 96, 28)
+    m.palette[GLOW] = (255, 196, 84)
+    m.rod(0, 8, 4.0, CHAR)                        # 4.5 inches of wrap, 4 thick: over the closed hand (a thinner one hides in it)
+    for i in (1, 4, 7):                           # three glowing bands
+        for (ii, jj, kk), c in list(m.vox.items()):
+            if ii == i and ((jj - CJ) ** 2 + (kk - CK) ** 2) > 3.0 ** 2:
+                m.vox[(ii, jj, kk)] = EMBER
+    for i in range(1, 8):                         # the knuckles' ridge, brightest
+        m.put(i, int(CJ) + 5, int(CK), GLOW)
+        m.put(i, int(CJ) + 5, int(CK) + 1, GLOW)
+    m.write("flaming_fist", "Flaming Fist")
+
+
 def greatsword():
     """The Crypt Lord's: a 44-inch blade, a long two-hand grip, a heavy guard."""
     m = Model("Crypt greatsword: a 44-inch black-iron blade on a long grip", grip_back=7)
@@ -449,6 +469,7 @@ if __name__ == "__main__":
     staff()
     bow()
     dagger()
+    flaming_fist()
     greatsword()
     grappling_hook()
     watering_can()

@@ -17,6 +17,7 @@ uniform vec3 uCamPos;          // for the distance haze
 // swaying in the wind (render/Wind.h: uWind = way x, z, strength)
 uniform int   uPlantStyle;
 uniform int   uPlantFacing;    // Settings > Plant pictures: 1 one picture turned to face you, not two crossed (past the painted plants)
+uniform float uGrassLift;          // the eye over the ground past standing height (OpenGLRenderer grassLift): grass distances count it
 uniform float uPlantReach;     // (as chunk.frag: the painted plants this near; 0 none)
 uniform float uTime;
 uniform vec3  uWind;
@@ -131,7 +132,7 @@ void main() {
         // 20%; or 48 voxels, plants up close as sprites) the cross stays: reeds and ferns up close
         vec2 facingAlong = vec2(0.0);
         float facingFrom = uPlantReach > 0.0 ? uPlantReach * 0.8 : 48.0;
-        if (uPlantFacing == 1 && length(mid + uChunkOrigin.xz - uCamPos.xz) > facingFrom) {
+        if (uPlantFacing == 1 && length(vec2(length(mid + uChunkOrigin.xz - uCamPos.xz), uGrassLift)) > facingFrom) {
             if (face == 7u) local.xz = mid;
             else {
                 vec2 toCam = uCamPos.xz - (mid + uChunkOrigin.xz);

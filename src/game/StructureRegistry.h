@@ -1001,11 +1001,19 @@ public:
         return out;
     }
 
+    // a material key as shown: "grey_ashlar" → "Grey Ashlar"
+    static std::string materialName(const std::string& m) { return fillMaterial("{M}", m, true); }
 private:
     // "{m}_wall_4" → "plank_wall_4"; display "{M} Wall" → "Plank Wall"
     static std::string fillMaterial(std::string s, const std::string& m, bool display) {
         std::string mm = m;
-        if (display && !mm.empty()) mm[0] = (char)std::toupper((unsigned char)mm[0]);
+        if (display && !mm.empty()) {
+            // "grey_ashlar" → "Grey Ashlar" (each word capitalised)
+            for (size_t i = 0; i < mm.size(); i++) {
+                if (mm[i] == '_') mm[i] = ' ';
+                if (i == 0 || mm[i - 1] == ' ') mm[i] = (char)std::toupper((unsigned char)mm[i]);
+            }
+        }
         for (const char* key : { "{m}", "{M}" }) {
             size_t at;
             while ((at = s.find(key)) != std::string::npos) {

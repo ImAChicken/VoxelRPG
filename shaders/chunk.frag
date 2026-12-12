@@ -79,16 +79,53 @@ layout(location = 0, index = 1) out vec4 outFilter;
 
 uniform sampler2D uAtlas;
 uniform sampler2DArray uTiles;        // the tiles one a layer, mipmapped (Settings > Textures)
+uniform sampler2DArray uHeights;      // a pack's drawn heights, one a layer (heights.png; Surface depth)
+// The detailed blocks (game/DetailedBlocks.h; render/DetailTextures.h): hi-res pictures and their
+// depth, one a layer; a face's tile x past the atlas's columns says one (layer y * 240 + x - 16)
+uniform sampler2DArray uDetail;
+uniform sampler2DArray uDetailH;
+uniform vec4  uDetailSpan[64];        // each layer: voxels it covers (across, up), its depth, -
 uniform int   uTexFilter;
 uniform int   uShadowPass;
 uniform int   uAtlasCols;
 uniform int   uPaintClass[256];   // each atlas tile's painted class (OpenGLRenderer::setGroundPaint: 6 grass plant, 8 + c a flower of colour c),
                                   // bits 8+ its tint (Settings > Block colours): 1 grass top, 2 grass side, 3 leaves, 4 water
 uniform int   uBlockTint;         // Settings > Block colours: 0 the tiles' own, 1 from the shaders
+                                  // bits 12+ of uPaintClass: the tile's depth (0..15), Settings > Surface depth
+uniform float uVoxelsPerTile;   // voxels one tile stretches over
+uniform int   uRelief;            // Settings > Surface depth: 0 flat, 1 on, 2 high (more steps, its own shadows)
+const float RELIEF_FAR   = 44.0;  // voxels: past this the faces are flat (faded out from 60% of it)
+const float RELIEF_DEPTH = 0.55;  // voxels: the deepest groove (a mortar line, a gap between planks) at full depth
+
+// ── Surface depth (Eddie, 2026-12-11: "Screenspace displacement mapping textures on our buildings ...
+// Want to try to recreate the crimson desert look. Cheap voxel terrain, but make it look nice") ──
+// Parallax occlusion: each pixel of a face walks along the view ray into the face, against a height
+// read from the tile's own picture (its brightness against the tile's average: mortar and the gaps
+// between planks and stones are dark, so they're the grooves), and shows the texture where the ray
+// meets it. The same heights bend the face's normal (the light) and shade the grooves; High also
+// walks toward the sun for the stones' own shadows. Only near (RELIEF_FAR), only tiles marked with a
+// depth (main.cpp: building stone, brick, planks, rock ...), never sprites, water, leaves or glass
+// (avgL < 0: the tile's grooves are its light pixels, mortar lighter than the bricks: AtlasTexture lightGrooves;
+// avgL > 9: drawn, heights.png; avgL > 19: a detailed block's, uDetailH. sc: voxels the picture covers)
+float reliefH(vec2 fp, float layer, float lod, float avgL, vec2 sc) {
+    if (avgL > 19.0) return textureLod(uDetailH, vec3(fp / sc, layer), lod).r;           // (a detailed block)
+    if (avgL > 9.0) return textureLod(uHeights, vec3(fp / sc, layer), lod).r;            // (drawn: heights.png)
+    float l = dot(textureLod(uTiles, vec3(fp / sc, layer), lod).rgb, vec3(0.299, 0.587, 0.114));
+    float k = (l / abs(avgL) - 1.0) * 1.6;
+    return clamp(0.5 + (avgL < 0.0 ? -k : k), 0.0, 1.0);
+}
+// the face's two directions in the world, as chunk.vert lays the texture (facePos x, y)
+void faceAxes(vec3 n, out vec3 T, out vec3 B) {
+    if (abs(n.y) > 0.5)  { T = vec3(1, 0, 0); B = vec3(0, 0, 1); }
+    else if (n.z > 0.5)  { T = vec3(1, 0, 0); B = vec3(0, -1, 0); }
+    else if (n.z < -0.5) { T = vec3(-1, 0, 0); B = vec3(0, -1, 0); }
+    else if (n.x < -0.5) { T = vec3(0, 0, 1); B = vec3(0, -1, 0); }
+    else                 { T = vec3(0, 0, -1); B = vec3(0, -1, 0); }
+}
+uniform float uGrassLift;          // the eye over the ground past standing height (OpenGLRenderer grassLift): grass distances count it
 uniform float uPlantReach;        // placed grass and flowers drawn by the grass shader this near (0: off)
 uniform vec2  uTileUV;          // size of one tile in atlas UVs
 uniform vec3  uCamPos;
-uniform float uVoxelsPerTile;   // voxels one tile stretches over
 uniform usampler2D uCanopy;     // leaves over each cell column: count, lowest and highest leaf cell
 uniform sampler3D uLight;       // the baked light layer for this section (66³ cells, RGB = block light, A = sky)
 
@@ -164,6 +201,75 @@ void main() {
             waterGlint = 0.06;
         }
     }
+    // a detailed block's face (game/DetailedBlocks.h): its layer and the voxels its picture covers
+    bool detailed = vSprite < 0.5 && vTile.x >= float(uAtlasCols);
+    int  dLayer = detailed ? int(vTile.y) * 240 + int(vTile.x) - 16 : 0;
+    vec2 detailSc = detailed ? uDetailSpan[clamp(dLayer, 0, 63)].xy : vec2(uVoxelsPerTile);
+    // ── Surface depth: walk the view ray into the face (see reliefH) ──
+    vec3 reliefN = vec3(0.0);           // the bent normal (0: none)
+    // (out here: derivatives in step for every pixel)
+    float reliefLod = max(detailed ? textureQueryLod(uDetail, facePos / detailSc).x : textureQueryLod(uTiles, facePos / uVoxelsPerTile).x, 0.0);
+    float reliefShade = 1.0;            // the grooves' own shade, and High's self-shadow
+    {
+        int rti = int(vTile.y) * uAtlasCols + int(vTile.x);
+        float depth = detailed ? uDetailSpan[clamp(dLayer, 0, 63)].z
+                    : rti >= 0 && rti < 256 ? float((uPaintClass[rti] >> 12) & 15) / 15.0 : 0.0;
+        if (uRelief > 0 && uShadowPass == 0 && depth > 0.0 && vSprite < 0.5 && vWave < 0.5 && vLeaf < 0.5 && vOnSkin < 0.5 && vDist < RELIEF_FAR) {
+            float fade = 1.0 - smoothstep(RELIEF_FAR * 0.6, RELIEF_FAR, vDist);
+            float D = RELIEF_DEPTH * depth * fade;
+            float layer = detailed ? float(dLayer) : vTile.y * float(uAtlasCols) + vTile.x;
+            vec2 sc = detailSc;
+            float avgL = 20.0;                                          // (a detailed block: its own heights)
+            if (!detailed) {
+                avgL = max(dot(textureLod(uTiles, vec3(0.5, 0.5, layer), 12.0).rgb, vec3(0.299, 0.587, 0.114)), 0.03);
+                if (((uPaintClass[rti] >> 16) & 1) == 1) avgL = -avgL;     // (light grooves)
+                if (((uPaintClass[rti] >> 17) & 1) == 1) avgL = 10.0;      // (its heights drawn)
+            }
+            float lod = reliefLod;
+            vec3 T, B; faceAxes(vNormal, T, B);
+            vec3 V = normalize(uCamPos - vWorld);
+            vec3 vt = vec3(dot(V, T), dot(V, B), dot(V, vNormal));
+            vec2 dir = -vt.xy / max(vt.z, 0.3) * D;            // facePos across the full depth (steep looks: held back)
+            int steps = uRelief == 2 ? 20 : 10;
+            float stepD = 1.0 / float(steps);
+            float rayD = 0.0;                                   // 0 the surface .. 1 the deepest
+            vec2 fp = facePos;
+            float h = reliefH(fp, layer, lod, avgL, sc), prevH = h, prevRay = 0.0;
+            for (int i = 0; i < 20; i++) {
+                if (i >= steps || 1.0 - h <= rayD) break;
+                prevH = h; prevRay = rayD;
+                rayD += stepD;
+                fp = facePos + dir * rayD;
+                h = reliefH(fp, layer, lod, avgL, sc);
+            }
+            // between the last two steps, where the ray crossed
+            float a = (1.0 - prevH) - prevRay, b = rayD - (1.0 - h);
+            float t = a / max(a + b, 1e-4);
+            float hitD = mix(prevRay, rayD, t);
+            facePos = facePos + dir * hitD;
+            // the bent normal from the heights around it (a texel apart)
+            vec2 e = detailed ? sc * (2.0 / 256.0) : vec2(uVoxelsPerTile / 16.0);   // (a texel or two)
+            float hx = reliefH(facePos + vec2(e.x, 0.0), layer, lod, avgL, sc) - reliefH(facePos - vec2(e.x, 0.0), layer, lod, avgL, sc);
+            float hy = reliefH(facePos + vec2(0.0, e.y), layer, lod, avgL, sc) - reliefH(facePos - vec2(0.0, e.y), layer, lod, avgL, sc);
+            float hHere = reliefH(facePos, layer, lod, avgL, sc);
+            reliefN = normalize(vNormal - (T * hx * (D / (2.0 * e.x)) + B * hy * (D / (2.0 * e.y))));
+            reliefShade = mix(1.0, 0.55 + 0.45 * hHere, depth * fade * 0.8);   // the grooves darker (light gets in less)
+            // High: the face's own shadows, walking toward the sun
+            if (uRelief == 2) {
+                vec3 Ls = vec3(dot(uLightDir, T), dot(uLightDir, B), dot(uLightDir, vNormal));
+                if (Ls.z > 0.05) {
+                    vec2 sdir = Ls.xy / max(Ls.z, 0.2) * D;
+                    float lit = 1.0, sd = 1.0 - hHere;
+                    for (int i = 1; i <= 6; i++) {
+                        float r = sd * float(i) / 6.0;
+                        float hs = reliefH(facePos + sdir * r, layer, lod, avgL, sc);
+                        lit = min(lit, 1.0 - clamp(((hs - hHere) - r) * 2.5, 0.0, 1.0) * 0.38);
+                    }
+                    reliefShade *= mix(1.0, lit, fade);
+                }
+            }
+        }
+    }
     vec2 inTile = fract(facePos / uVoxelsPerTile);
     vec2 uv     = (vTile + inTile) * uTileUV;
     if (vSprite > 0.5) uv = (vTile + vSpriteUV) * uTileUV;      // sprites: the whole picture once
@@ -182,7 +288,9 @@ void main() {
         inTile = fract(facePos / uVoxelsPerTile);
         uv = (vTile + inTile) * uTileUV;
     }
-    if (uTexFilter == 1 && vSprite < 0.5)                         // Settings > Textures: Smooth far (mipmaps; AtlasTexture tile array)
+    if (detailed)                                                 // a detailed block: its own picture (render/DetailTextures.h)
+        color = texture(uDetail, vec3(facePos / detailSc, float(dLayer)));
+    else if (uTexFilter == 1 && vSprite < 0.5)                    // Settings > Textures: Smooth far (mipmaps; AtlasTexture tile array)
         color = texture(uTiles, vec3(facePos / uVoxelsPerTile, vTile.y * float(uAtlasCols) + vTile.x));
     else
         color = texture(uAtlas, uv);
@@ -194,7 +302,7 @@ void main() {
     // the biomes' grass (paint.glsl, as the blades and the painted ground), a grass block's side only where
     // its picture is green (the turf, not the earth), leaves by their tile's average (as the leaf cards and
     // crowns), water by the water's own colour
-    if (uBlockTint == 1 && vSprite < 0.5 && !leafCore) {
+    if (uBlockTint == 1 && vSprite < 0.5 && !leafCore && !detailed) {
         int ti = int(vTile.y) * uAtlasCols + int(vTile.x);
         int tc = ti >= 0 && ti < 256 ? (uPaintClass[ti] >> 8) : 0;
         if (tc > 0) {
@@ -222,7 +330,7 @@ void main() {
         int ti = int(vTile.y) * uAtlasCols + int(vTile.x);
         int pc = ti >= 0 && ti < 256 ? (uPaintClass[ti] & 255) : 0;
         if (pc == 6 || pc >= 7) {
-            float back = smoothstep(uPlantReach * 0.8, uPlantReach, length(vWorld.xz - uCamPos.xz));   // (across the ground, as the grass shader counts it)
+            float back = smoothstep(uPlantReach * 0.8, uPlantReach, length(vec2(length(vWorld.xz - uCamPos.xz), uGrassLift)));   // (as the grass shader counts it: across the ground, with the lift)
             if (color.a < mix(1.01, 0.1, back)) discard;
         }
     }
@@ -264,6 +372,7 @@ void main() {
     vec3 nrm = vNormal;
     if (vSprite > 0.5 && uPlantStyle == 1) nrm = normalize(vSpriteNormal);    // a rounded clump
     if (vOnSkin > 0.5) nrm = normalize(mix(normalize(nrm + vNormal - vec3(0.0, 1.0, 0.0)), vNormal, 0.4));  // tipped with the slope it grows on, and closer to it
+    if (dot(reliefN, reliefN) > 0.5) nrm = reliefN;              // Surface depth: the stones' and boards' own slopes
     // leaves, soft: lit as a rounded mass, not as cubes. Out from the canopy:
     // up near its top, down near its bottom (the column's leaves, uCanopy),
     // and outward where it thins toward its edge (the next columns')
@@ -293,7 +402,7 @@ void main() {
     if (leafCore) lit = uSkyLight * skyTint * sky * 0.72 + block + uAmbient;
     if (vGlow > 0.5) lit = vec3(1.15);           // glowing blocks show at full brightness
 
-    vec3 rgb = color.rgb * lit;
+    vec3 rgb = color.rgb * lit * reliefShade;
     rgb += waterGlint * lit;                     // light on the moving water
     vec3 viewDir = normalize(vWorld - uCamPos);
     float alpha = color.a;

@@ -134,7 +134,7 @@ bool loadData() {
     gKits.load("data/registry/kits.toml");
     gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml");
     gAnims.load("data/animations", "data/animations/retarget.toml");     // poses for hits (sim/BodyPoses.h)
-    gAnimMap.load("data/animations/anim_map.toml");
+    gAnimMap.load("data/animations/anim_map.toml"); gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
     decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
     gItems.addDecor(*decor::current());
     gStructures.load("data/registry/structures.toml");

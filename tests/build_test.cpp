@@ -75,6 +75,49 @@ int main() {
     sm.forEachInstance([&](const StructureInstance& si) { n += si.type == F && (si.origin.x - A.x) % 24 == 0 && si.origin.z == A.z; });
     check(n == 4, "four in a row, edges flush");
 
+    // ── The detailed blocks (game/DetailedBlocks.h, data/registry/detailed.toml) ──
+    std::printf("the detailed blocks (hand-painted, in the hammer)\n");
+    {
+        gDetailed.ensureLoaded();
+        check(gDetailed.list.size() == 24, "24 listed (" + std::to_string(gDetailed.list.size()) + ")");
+        bool blocks = true, items = true, likes = true, names = true;
+        for (const DetailedBlock& d : gDetailed.list) {
+            const uint16_t id = gRegistry.getIDByName(d.block);
+            if (!id) { blocks = false; std::printf("    no block %s\n", d.block.c_str()); continue; }
+            const ItemDef& it = gItems.get(gItems.itemForBlock(id));
+            items &= it.is(IC_BLOCK) && it.is(IC_DETAILED);
+            likes &= gRegistry.getIDByName(d.like) != 0 && gDetailed.find(d.like) < 0;
+            names &= gDetailed.find(d.block) >= 0;
+        }
+        check(blocks, "each is a block");
+        check(items, "each block's item: placeable, in the Detailed Blocks tab (IC_DETAILED)");
+        check(likes, "each stands in for an existing block without its picture");
+        int plainBlocks = 0;
+        for (uint16_t i : gItems.inCategory(IC_BLOCK)) plainBlocks += !gItems.get(i).is(IC_DETAILED);
+        check(plainBlocks > 100, "the old blocks are still in Blocks (" + std::to_string(plainBlocks) + ")");
+        // in the hammer: every family has its detailed materials, each built of its own block
+        auto type = [&](const char* n) -> const StructureType* { const uint16_t t = gStructures.find(n); return t ? gStructures.get(t) : nullptr; };
+        const StructureType* w = type("grey_ashlar_wall_8");
+        check(w && w->inBuildMenu && w->displayName.find("Grey Ashlar") == 0, "a Grey Ashlar wall, in the build menu (" + (w ? w->displayName : std::string("none")) + ")");
+        check(type("red_shingles_roof_8x8") && type("straw_thatch_roof_8x8"), "shingle and thatch roofs");
+        check(type("herringbone_floor_floor_8") && type("grey_pavers_floor_8"), "herringbone and paver floors");
+        check(type("river_stone_foundation") && type("cream_plaster_timber_wall_8") && type("oak_boards_plinth_wall_8"), "foundations, timber and plinth walls");
+        check(type("planks_wall_8") == nullptr && type("plank_wall_8") != nullptr, "the old materials keep their names");
+        // built of its own block
+        if (w) {
+            const uint16_t ash = gRegistry.getIDByName("grey_ashlar");
+            int own = 0;
+            for (uint16_t b : w->shape(0, 0).data) own += b == ash;
+            check(own > 100, "a Grey Ashlar wall is built of grey_ashlar (" + std::to_string(own) + " voxels)");
+        }
+        // drawn: a code past the atlas's columns, its layer back out of it
+        for (int layer : { 0, 7, 23, 239, 240, 300 }) {
+            uint8_t tx = 0, ty = 0;
+            detailTile(layer, tx, ty);
+            check(tx >= 16 && ty * 240 + tx - 16 == layer, "layer " + std::to_string(layer) + " in a vertex's tile and back");
+        }
+    }
+
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

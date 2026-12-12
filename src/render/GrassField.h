@@ -31,7 +31,7 @@
 // Three maps (Eddie, 2026-12-03: "the close grass blades probably need to be
 // drawn 3x or 4x further. And the lower res panels probably need to go twice
 // as far as that"):
-//   gGrass      a cell a voxel, 160 wide: the near blades (and the plants up close)
+//   gGrass      a cell a voxel, 240 wide: the near blades, in a circle (and the plants up close)
 //   gGrassMid   a cell every 2 voxels, 192 wide: the blades further out, fewer
 //               and wider (OpenGLRenderer::drawGrass, its rings), and the
 //               plants up close past the near map (a plant on any of a cell's columns)
@@ -43,7 +43,7 @@
 
 struct GrassField {
     static constexpr int N = 96;             // the near map's width (cells)
-    static constexpr int SCAN_UP = 24, SCAN_DOWN = 48;   // how far above / below the camera a column is read
+    static constexpr int SCAN_UP = 24, SCAN_DOWN = 140;   // (down: as far as an eye can rise and still have near blades, Full: 115 + 24)   // how far above / below the camera a column is read
     static constexpr int REFRESH_ROWS = 3;   // rows re-read each frame (edits, chunks arriving)
 
     struct Col { float top = 0.0f, flags = 0.0f, wx = 1e9f, wz = 1e9f; };   // (as the texture: RGBA32F)
@@ -54,12 +54,13 @@ struct GrassField {
     bool dirty = true;                       // (any row)
     int refreshRow = 0;
     glm::ivec2 centre{ 0, 0 };               // (in cells: voxels / step)
+    int scanY = 0;                           // the height the columns were last read from (the renderer's tiles: their height span)
     int scanUp = SCAN_UP, scanDown = SCAN_DOWN, refreshRows = REFRESH_ROWS;
     int budget = 1 << 30;                    // cells read a frame, at most (refreshed rows aside)
 
     explicit GrassField(int cellStep = 1, int width = N) : size(width), step(cellStep),
         cols((size_t)width * width), rowDirty((size_t)width, 1) {
-        if (step > 1) { scanUp = 16 + 8 * step; scanDown = 40 + 12 * step; refreshRows = 1; budget = 6000; }
+        if (step > 1) { scanUp = 16 + 8 * step; scanDown = 200; refreshRows = 1; budget = 6000; }   // (down: the mid blades and the cards, seen from up high)
         else if (width > N) { refreshRows = 2; budget = 12000; }
     }
 
@@ -77,6 +78,7 @@ struct GrassField {
         centre = glm::ivec2((int)std::floor(cam.x / (float)step), (int)std::floor(cam.z / (float)step));
         const int x0 = centre.x - size / 2, z0 = centre.y - size / 2;
         const int camY = (int)std::floor(cam.y);
+        scanY = camY;
         int left = budget;
         // rows outward from the camera's: the near ones first when the budget runs out
         for (int r = 0; r < size; r++) {
@@ -155,6 +157,6 @@ struct GrassField {
 
 };
 
-inline GrassField gGrass(1, 160);
+inline GrassField gGrass(1, 240);           // the near map: 240 wide (the circle of every blade, 115 at Full)
 inline GrassField gGrassMid(2, 192);         // the further blades' map: a cell every 2 voxels, 192 round
 inline GrassField gGrassFar(4, 192);         // the grass cards' map: a cell every 4 voxels, 384 round

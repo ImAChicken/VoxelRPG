@@ -64,6 +64,8 @@ struct SpellWorld {
 
 class SpellSystem {
 public:
+    // a status from outside a spell (a burning weapon's hit: sim/Simulation.h)
+    static void giveStatus(Human& t, spell::Status s, float time, float amount, uint64_t from) { addStatus(t, s, time, amount, from); }
     enum Stage : uint8_t { Cast, Hit, Tick, Expire, AuraOn, AuraOff, Light };
     static constexpr int MAX_DEPTH = 4;            // triggers starting triggers, at most
     static constexpr float TOUCH_REACH = 9.0f;     // vox: a touch's reach when its range is longer

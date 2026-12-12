@@ -16,46 +16,46 @@ front = 2
 spec = ""
 
 [[palette]]   # 1
-spec = "out=plain;in=plain;base=stone_bricks;beam=timber_beam;fill=planks;glass=none;inlay=bricks;paint=plaster;panel=wainscot;post=timber_post"
+spec = "out=plain;in=plain;base=river_stone;beam=timber_beam;fill=weathered_boards;glass=none;inlay=red_brick;paint=cream_plaster;panel=wainscot;post=timber_post"
 
 [[palette]]   # 2
 spec = "beam=planks;door=planks"
 
 [[palette]]   # 3
-spec = "floor=planks"
+spec = "floor=oak_boards"
 
 [[palette]]   # 4
-spec = "roof=thatch"
+spec = "roof=straw_thatch"
 
 [[palette]]   # 5
-spec = "fill=planks"
+spec = "fill=weathered_boards"
 
 [[part]]
-type = "stone_foundation"
+type = "river_stone_foundation"
 at = [0, 0, 0]
 rot = 0
 palette = 0
 
 [[part]]
-type = "plank_wall_8"
+type = "weathered_boards_wall_8"
 at = [0, 12, 0]
 rot = 0
 palette = 1
 
 [[part]]
-type = "plank_wall_8"
+type = "weathered_boards_wall_8"
 at = [0, 12, 0]
 rot = 1
 palette = 1
 
 [[part]]
-type = "plank_window_8"
+type = "weathered_boards_window_8"
 at = [22, 12, 0]
 rot = 1
 palette = 1
 
 [[part]]
-type = "plank_doorway_8"
+type = "weathered_boards_doorway_8"
 at = [0, 12, 22]
 rot = 0
 palette = 1
@@ -89,31 +89,31 @@ at = [11, 30, 2]
 rot = 2
 
 [[part]]
-type = "plank_floor_8"
+type = "oak_boards_floor_8"
 at = [0, 42, 0]
 rot = 0
 palette = 3
 
 [[part]]
-type = "thatch_roof_8x4"
+type = "straw_thatch_roof_8x4"
 at = [0, 44, 0]
 rot = 0
 palette = 4
 
 [[part]]
-type = "thatch_roof_8x4"
+type = "straw_thatch_roof_8x4"
 at = [0, 44, 12]
 rot = 2
 palette = 4
 
 [[part]]
-type = "plank_gable_8"
+type = "weathered_boards_gable_8"
 at = [0, 44, 0]
 rot = 1
 palette = 5
 
 [[part]]
-type = "plank_gable_8"
+type = "weathered_boards_gable_8"
 at = [22, 44, 0]
 rot = 1
 palette = 5

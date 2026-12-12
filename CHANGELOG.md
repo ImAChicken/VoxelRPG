@@ -5,6 +5,148 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The Flaming Fist, trees thinning with height, the medium grass's height (2026-12-12, Claude)
+  - **The Flaming Fist** (Eddie: "A flaming fist item. We should use our animations to create a melee combat set in
+    the same style as our sword. Players should start with it on the starter Island from now on."): items.toml
+    flaming_fist (id 1108), a weapon on the moveset "fist" in the sword's pattern, on UAL's melee clips. Light:
+    Jab, Cross, Hook (drives back). Heavy after a light: Jab > Uppercut (launches), Cross > Knee Strike, Hook > Fire
+    Kick (knocks down). Heavy from a stand: Blazing Haymaker (charges) > Knee Strike > Fire Kick. Air: Air Jab > Air
+    Cross, either > Meteor Drop. Running: Dash Punch (tap), Flying Knee (held). Quicker and lighter than the sword,
+    less a hit (damage 7, 0.6 kg). Every hit that lands sets the target burning (items.toml `burn = { dps, time }`:
+    the fire spells' Burn status, fire resistance counts; SpellSystem::giveStatus) with fire sparks at the contact,
+    and both fists flame while it's held (particles.toml fist_flame, at the posed wrists: Simulation::fists). Its
+    model (data/models/held/flaming_fist.vxm, tools/gen_held_models.py) is a charred wrap with ember bands, only
+    drawn: items.toml `hits = "reach"` keeps it out of the hits' poses (Simulation::handsOf forHits), so knees and
+    kicks land by the moveset's reach and arc like punches. Strike marks measured by the striking bone (hit_test's
+    STRIKE_BONE now takes knee_r/l and ankle_r/l; its mark check takes the fist's bones). In the Starter Island kit
+    (loadout 2, the sword in 1) and the Test Play kit. Test: hit_test "the Flaming Fist" (a jab lands and burns,
+    jab-heavy launches). Script: `attack light|heavy`.
+  - **Trees from above** (Eddie: "We need to do the same thing with the trees too. From above and high up, they
+    don't need full detail"): the leaf cards' reach and share count the eye's height over the treetops (OpenGLRenderer
+    `treeLift`: the eye over the ground past 48, `cardDist`): high over a forest the cards thin as they do far off,
+    and past the Card reach the crowns' blobs take over. Before, a section's box (128 tall) was the only height
+    counted, so an eye over a forest in the same section counted as among the trees. The eye's height is now worked
+    out with grass off too.
+  - **The medium grass's height** (Eddie: "the medium distance grass probably needs some vertical lod as well"): the
+    ground's grass-far colour (smooth.frag), the placed plants' sprites coming back (chunk.frag) and the facing
+    pictures (chunk.vert) count the eye's height too, in step with the cards and blades (before, from high up the
+    placed grass and flowers could vanish: the grass shader let them go, their sprites stayed hidden).
+- The nearest grass in a circle, culled, and handed on with height (2026-12-12, Claude; Eddie: "The closest lod for grass is drawn in a
+  square around the player. I think the effect would be more subtle if it was a circle. Circle might want to be twice
+  the area of the square. Naturally, we need culling so grass out of view isn't drawn.")
+  - **A circle:** every blade (the near map) now out to a circle, 83 voxels on Short and 115 on Full, twice the area of
+    the old square (52 / 72 from the middle to a side); the mid map's fewer, wider blades from there on. Which map draws
+    a voxel is decided by the middle of its mid cell, the same test on both sides: no seam, nothing drawn twice. The
+    near map is 240 wide (was 160) to hold it.
+  - **Culling:** both maps drawn in tiles of 8 x 8 cells; a tile out of view (the frustum, its height the span the map
+    was read over, GrassField `scanY`) or wholly on the other side of the circle or past the reach is skipped. The tiles
+    left are grouped by the most blades a cell can have at their nearest point (one draw each), their corners in a
+    texture buffer (unit 22). Behind the camera nothing is drawn now (before: the whole square every frame).
+  - **Height counts too** (Eddie: "Maybe near grass should start to be replaced with the far grass based on vertical
+    distance as well?"): past an eye 24 over the ground under it, every grass distance (the blades' density and reach,
+    the near circle, the cards' fade in and out, the distant grass's rings) is measured with the extra height as its
+    vertical side. Rising, the near blades give way to the mid map's, those to the cards, the cards to the distant
+    grass, as they do walking away. One height for the frame (OpenGLRenderer `grassLift`, from the ground under the eye:
+    the near map, the mid map or the world's height map), so every border stays shared; a valley seen from a cliff top
+    is still drawn as if near. The maps now read the ground further down (near 140, mid and cards 200: was 48 / 64 /
+    88), so flying high in spectator no longer loses the near grass.
+  - Where: OpenGLRenderer `drawGrass`, `nearBladeRadius`, `GRASS_TILE`, `grassLift`; shaders/grass.vert (`uTiles`,
+    `uRingKind`, `uNearR`, `uGrassLift`), grasscard.vert, grassfar.vert; render/GrassField.h; main.cpp (the eye's height). docs/lod.md updated.
+- Resting at bonfires, the hammer's material picker, the detailed blocks everywhere (2026-12-12, Claude; Eddie:
+  "the material list, furniture and icons, switch the structures to new materials. Also do we have sitting or
+  resting animations? I think we should have players hold interact to rest at a bonfire. While sitting, this is
+  where they get the option to roast fish. Maybe in the future we may also add a menu to memorize spells").
+  - **Resting:** hold E on a bonfire or bed (half a second; the label shows the hold filling,
+    game/PlayerInteraction.h `restHold`). Healed and it's where you come back (as before); the body sits down
+    facing it (UAL2's GroundSit_Enter, then GroundSit_Idle_Loop: its activity clip, as fishing's), the camera
+    behind a shoulder looking down at you and the fire, no moving (PlayerController `seated`). Once sat: the Rest
+    menu (ui/RestScreen.h, GameState::Rest, a panel on the right): **Roast fish** (the roast menu; closing it comes
+    back to the Rest menu), **Get up** (or back, or jump: GroundSit_Exit). Being hit or dying stands you up at
+    once. More things to do at a fire (memorising spells) are a Choice and a row in RestScreen::rows().
+    main.cpp `rest`, sitDown / standUp / restFrame. Script: `rest` (as before) now sits.
+  - **The material picker:** the hammer's pieces show each shape once, in the chosen material; a row of material
+    swatches (block icons) over them picks it, its name under them (BuildTool::pieceMaterial by group; a family
+    without that material shows its first). Walls went from 200 tiles to 10. StructureRegistry::materialName.
+    Script: `buildgroup <group>`.
+  - **Icons:** the detailed blocks' icons are corners of their pictures (render/DetailTextures.h's icon sheet;
+    ui/ItemIcon.h), following Settings > Building textures. **Props and the hammer's ghost** draw their pictures too
+    (PropRenderer, prop.frag). (Furniture pieces are pasted into the world as blocks: drawn like any wall.)
+  - **The blueprints on the new materials:** the church (limestone, a grey ashlar foundation, blue shingles, pale
+    flagstone floor), the cottage and the fishing shack (weathered boards, straw thatch, river stone), the family
+    home (oak boards, herringbone floor, straw thatch), the workshop hut (cream plaster, oak boards), the longhouse
+    (rubble stone, red shingles), the smithy (dark fieldstone, wood shingles, grey pavers), the storehouse (red
+    brick, red shingles), the townhouse (cream plaster, blue shingles), the village square (grey ashlar). Doors and
+    stairs have no materials: as they were. Both the pieces' names and the [[palette]] roles changed (a palette's
+    fill/floor/roof/base/paint/inlay beats the piece's own material, so the palettes had to follow; beams, posts,
+    doors, panels and glass kept theirs; the smithy keeps its log posts). The bandit tower: grey ashlar, grey pavers, weathered board treads, a
+    river stone foundation; the pier's deck weathered boards (shack_test checks those).
+- Detailed building blocks (2026-12-11, Claude; Eddie: the Sunichawa hand-painted textures "for the buildings
+  made with the hammer", "new material blocks as we import these ... keep from overlapping anything that already
+  exists", "a separate category in the dev menu", "Let's put them in the hammer").
+  - **24 new blocks** (blocks.toml 171-194): stone (grey ashlar, rubble stone, limestone blocks, bluestone blocks,
+    dark fieldstone, pale flagstone), brick (red, brown, dark, cream), plaster (cream, ochre, white), wood (weathered,
+    oak, red boards, herringbone floor), roofs (red, blue, wood shingles, straw thatch), floors and foundations
+    (grey pavers, cobble paving, river stone). data/registry/detailed.toml: each one's picture, the existing block it
+    stands in for without it (`like`: its icon, the far view, props, and its faces when the pack isn't there), the
+    voxels its picture covers (12 = 4 ft; the tall wall strips 12 x 36) and its depth.
+  - **Their pictures:** the pack isn't in git (its terms: free in games, not to be re-shared as files);
+    data/textures/sunichawa/ is git-ignored, BUILDING.txt says where to unzip it. The game reads them at start
+    (render/DetailTextures.h): each scaled to 256 px into a mipmapped texture array (unit 20), its depth from its
+    painted outlines (smoothed brightness, stretched: unit 21). Drawn on block faces (the mesher writes a tile code
+    past the atlas's columns: layer y * 240 + x - 16; chunk.frag's detailed path, with Surface depth) and on roofs
+    (RoofRenderer style 4: the painted shingles, lips down the slope).
+  - **In the hammer:** each piece family's materials gain the detailed ones that fit (walls, doorways, windows,
+    arches and gables: the stones, bricks, plasters and boards; timber, plinth and inlay walls theirs; floors the
+    boards, herringbone, pavers, cobble and flagstone; roofs the shingles and thatch; foundations river stone, rubble,
+    fieldstone, ashlar): 437 new pieces, named by the block ("Grey Ashlar Wall": StructureRegistry fillMaterial
+    capitalises each word). The old materials are unchanged.
+  - **Dev menu:** a Detailed Blocks tab (item category IC_DETAILED); the Blocks tab leaves them out.
+  - **Settings > Building textures:** Detailed (default) / Plain (their `like` tiles). Script: `detailblocks 0|1`.
+  - Test: build_test "the detailed blocks".
+- Walking any way (2026-12-11, Claude; Eddie: "Can we try to do the sideways walk blending system?").
+  - Bodies walk, jog and crouch the way they go, not only forward: the animator plays the two of a gait's 8
+    clips either side of the way it moves against the way it means to face, weighted by how near (strafing with
+    A / D and backing off with S, the body facing where the camera looks; NPCs circling you in a fight).
+    anim_map.toml `[directions]`: each forward loop's 8 (ahead, then clockwise), UAL1 / UAL2's Walk, Jog, Crouch,
+    Zombie_Walk and Zombie_Run; sprint has none (sideways it's the run's). Keyed by the forward clip, so an
+    animation set (the zombie) finds its own. Measured: each clip goes the way its name says, each gait's are one
+    length (the feet stay in step). The way is smoothed and read against where it means to face, not the body's
+    turning yaw, so one facing where it goes turns round without backpedalling.
+  - AnimMap::dirs / directions, CharacterAnimator `gait`, `way`; hit_test STRIDE_PROFILE prints the way each clip
+    goes. Test: anim_test "walking any way".
+- Surface depth (2026-12-11, Claude; Eddie: "Screenspace displacement mapping textures on our buildings. We may want
+  to start creating new block textures so our change between our shaders and blocks are less jarring. Want to try
+  to recreate the crimson desert look. Cheap voxel terrain, but make it look nice").
+  - Settings > Surface depth: Flat / **On** (default) / High (in the graphics presets: CPU Flat, Recommended On,
+    Real-time High). Parallax occlusion on block faces (chunk.frag): each pixel walks the view ray into the face
+    against a height and shows the texture where it meets it; the same heights bend the face's light and shade the
+    grooves; High also walks toward the sun for the stones' own shadows. Near only (to 44 voxels, docs/lod.md).
+  - Which tiles and how deep (main.cpp, bits 12-15 of `uPaintClass`): built things deepest (brick, cobble, planks,
+    slate, roof tiles, fieldstone, timber, logs, thatch), rock and plaster next, loose ground a little; never
+    sprites, glass, lights, fluids, plants, leaves or what the shaders colour.
+  - The heights: drawn ones from a pack's **heights.png** (beside atlas.png, the same layout; grey the height, a
+    tile with any opaque pixel is drawn: render/AtlasTexture.h `loadHeights`), else guessed from the tile's colours
+    (its brightness against its average; whichever of lighter and darker is the fewer pixels are the grooves:
+    AtlasTexture `lightGrooves`). **tools/make_heights.py** draws a start from where each tile's mortar or gaps are
+    (the mortar low, each stone bevelled up, stones a little uneven): jrpg's bricks, stone bricks, slate, planks,
+    dark planks, herringbone, fieldstone, roof tiles and cobblestone, in data/resourcepacks/jrpg/heights.png. New
+    block textures can come with their heights. Script: `relief 0|1|2`.
+- The Restless Dead on the zombie clips (2026-12-09, Claude; Eddie: "Did we ever update the zombies to use the new
+  animations?" ... "keep the zombies barehanded if that is what the animation is suited for").
+  - **Bare hands:** npcs.toml `undead` holds `grave_claws` (items.toml 1964: no model in the hand, no category: not in menus or kits), moveset
+    `claws` (movesets.toml): a two-handed rake (claws_scratch, Zombie_Scratch) and a lunging bite (claws_bite,
+    Zombie_Bite: a stumble). Slow wind-ups and recoveries: the horde's threat is numbers. With no blade they hit by
+    reach and arc (CombatHits.h). Strike marks from the hands' and the head's speed (hit_test `STRIKE_BONE`).
+  - **Their own clips:** animation sets, anim_map.toml `[sets.<name>]`: a kind's own idle, walk, run, sprint,
+    combat idle, reactions and speeds over the shared map (character/AnimMap.h `AnimSets`, `gAnimSets`); an NPC type
+    picks one with `anim_set`. `[sets.zombie]`: Zombie_Idle_Loop, Zombie_Walk_Fwd_Loop (9.9 vox/s), Zombie_Run_Fwd_Loop
+    (43). Speeds from the feet (hit_test `STRIDE_PROFILE`, scaled by the known walk and jog). Human::animSet → AnimInput
+    `set`; CharacterAnimator plays a body's set (`map_`). Puppets on a server's clients get it too.
+  - **Rising out of the ground:** a set's `spawn` clip (Zombie_Spawn). NpcManager::rise: the crypt's spawns
+    (dungeon/Run.h), spawners (sim/Spawners.h) and the console's `spawn` start one rising (about 2.4 s); it can't act
+    meanwhile (npc/Brain.h) and a hit stops it. Not NPCs loaded from a save. Not sent to a server's clients yet (their
+    puppets just stand up).
+  - Tests: anim_test "animation sets (the zombie)", npc_test "the Restless Dead".
 - Linux build script (2026-12-09, Claude; Eddie, after building on his Zorin OS laptop: "lets have a build.sh and
   probably update our build text files for notes on how to run the other linux based commands"). `build.sh`: the
   Linux build.bat and package.bat (`./build.sh`, `tests`, `check` builds and runs every test, `package`, `clean`;

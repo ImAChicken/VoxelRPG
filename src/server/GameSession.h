@@ -741,7 +741,7 @@ public:
         const bool alongX = P.out.x != 0;
         const int floorLen = L, floorW = W;
         {   BlueprintPart f;
-            f.type = "plank_floor_8";
+            f.type = "weathered_boards_floor_8";   // (the detailed boards, as the shack)
             PieceSpec ps; ps.w = alongX ? floorLen : floorW; ps.d = alongX ? floorW : floorLen;
             f.spec = ps.text();
             f.at = glm::ivec3(0, top - 2, 0); f.rot = 0;
@@ -800,6 +800,8 @@ public:
         TowerPlan T;
         using P = TowerPlan;
         Blueprint& b = T.bp;
+        // (2026-12-12: the detailed materials: grey ashlar walls, paver floors, weathered board treads,
+        // a river stone foundation; Eddie: "switch the structures to new materials")
         b.name = "bandit_tower"; b.display = "Bandit Tower"; b.front = 2;
         b.size = glm::ivec3(P::S, P::FOUND + P::STORIES * P::STORY + 2 + P::PARAPET, P::S);
         auto part = [&](const std::string& type, glm::ivec3 at, int rot, PieceSpec ps = PieceSpec()) {
@@ -809,7 +811,7 @@ public:
         // the foundation: its top the ground floor
         const int half = P::S / 2;                              // (36: two wall pieces a side)
         for (int k = 0; k < 4; k++)                             // (a foundation is at most 60 a side: four)
-            part("stone_foundation", { (k & 1) * half, 0, (k >> 1) * half }, 0, spec(half, P::FOUND, half));
+            part("river_stone_foundation", { (k & 1) * half, 0, (k >> 1) * half }, 0, spec(half, P::FOUND, half));
         for (int s = 0; s < P::STORIES; s++) {
             const int F = P::FOUND + s * P::STORY;              // this room's floor top
             for (int k = 0; k < 2; k++) {
@@ -819,11 +821,11 @@ public:
                 // a wide doorway; tall slit windows (archers shoot out of them), sills at 6 ft
                 auto win = [&]() { PieceSpec ps = spec(half, P::WALL); ps.openW = 12; ps.openH = 30; ps.sill = 15; return ps; };
                 auto doorway = [&]() { PieceSpec ps = spec(half, P::WALL); ps.openW = 18; ps.openH = 33; return ps; };
-                part(door ? "stone_doorway_8" : s > 0 ? "stone_window_8" : "stone_wall_8", { a, F, P::S - 2 }, 0,
+                part(door ? "grey_ashlar_doorway_8" : s > 0 ? "grey_ashlar_window_8" : "grey_ashlar_wall_8", { a, F, P::S - 2 }, 0,
                      door ? doorway() : s > 0 ? win() : spec(half, P::WALL));
-                part(s > 0 && k == 1 ? "stone_window_8" : "stone_wall_8", { a, F, 0 }, 0, s > 0 && k == 1 ? win() : spec(half, P::WALL));       // north
-                part(s > 0 && k == 0 ? "stone_window_8" : "stone_wall_8", { 0, F, a }, 1, s > 0 && k == 0 ? win() : spec(half, P::WALL));       // west
-                part(s > 0 && k == 1 ? "stone_window_8" : "stone_wall_8", { P::S - 2, F, a }, 1, s > 0 && k == 1 ? win() : spec(half, P::WALL)); // east
+                part(s > 0 && k == 1 ? "grey_ashlar_window_8" : "grey_ashlar_wall_8", { a, F, 0 }, 0, s > 0 && k == 1 ? win() : spec(half, P::WALL));       // north
+                part(s > 0 && k == 0 ? "grey_ashlar_window_8" : "grey_ashlar_wall_8", { 0, F, a }, 1, s > 0 && k == 0 ? win() : spec(half, P::WALL));       // west
+                part(s > 0 && k == 1 ? "grey_ashlar_window_8" : "grey_ashlar_wall_8", { P::S - 2, F, a }, 1, s > 0 && k == 1 ? win() : spec(half, P::WALL)); // east
             }
             // lit: eight lantern posts in a ring, the middle left open to fight in (a light reaches 30 voxels,
             // LightBake.h: one on the ceiling would leave the floor dark)
@@ -835,28 +837,28 @@ public:
             const int top = F + P::WALL, sx = TowerPlan::stripX(s);
             const int r0 = P::STRIP_LO, r1 = P::STRIP_LO + P::STRIP_LEN;     // (the gap along z)
             if (sx == P::STRIP_LO) {          // west: the wall's top, the gap, the rest
-                part("slate_floor_8", { 0, top, r0 }, 0, spec(3, 0, P::STRIP_LEN));
-                part("slate_floor_8", { sx + P::STRIP_W, top, 0 }, 0, spec(P::S - sx - P::STRIP_W, 0, P::S));
-                part("slate_floor_8", { 0, top, 0 }, 0, spec(sx + P::STRIP_W, 0, r0));
-                part("slate_floor_8", { 0, top, r1 }, 0, spec(sx + P::STRIP_W, 0, P::S - r1));
+                part("grey_pavers_floor_8", { 0, top, r0 }, 0, spec(3, 0, P::STRIP_LEN));
+                part("grey_pavers_floor_8", { sx + P::STRIP_W, top, 0 }, 0, spec(P::S - sx - P::STRIP_W, 0, P::S));
+                part("grey_pavers_floor_8", { 0, top, 0 }, 0, spec(sx + P::STRIP_W, 0, r0));
+                part("grey_pavers_floor_8", { 0, top, r1 }, 0, spec(sx + P::STRIP_W, 0, P::S - r1));
             } else {                           // east, mirrored
-                part("slate_floor_8", { P::S - 3, top, r0 }, 0, spec(3, 0, P::STRIP_LEN));
-                part("slate_floor_8", { 0, top, 0 }, 0, spec(sx, 0, P::S));
-                part("slate_floor_8", { sx, top, 0 }, 0, spec(P::S - sx, 0, r0));
-                part("slate_floor_8", { sx, top, r1 }, 0, spec(P::S - sx, 0, P::S - r1));
+                part("grey_pavers_floor_8", { P::S - 3, top, r0 }, 0, spec(3, 0, P::STRIP_LEN));
+                part("grey_pavers_floor_8", { 0, top, 0 }, 0, spec(sx, 0, P::S));
+                part("grey_pavers_floor_8", { sx, top, 0 }, 0, spec(P::S - sx, 0, r0));
+                part("grey_pavers_floor_8", { sx, top, r1 }, 0, spec(P::S - sx, 0, P::S - r1));
             }
             // the stair: plank treads from the floor's far end up to the gap's near end
             for (int t = 1; t <= P::TREADS; t++)
-                part("plank_floor_8", { sx, F + 3 * t - 2, r1 - 3 * t }, 0, spec(P::STRIP_W, 0, 3));
+                part("weathered_boards_floor_8", { sx, F + 3 * t - 2, r1 - 3 * t }, 0, spec(P::STRIP_W, 0, 3));
         }
         // the roof's parapet: a low wall round its edge
         const int R = P::FOUND + P::STORIES * P::STORY;          // the roof's top
         for (int k = 0; k < 2; k++) {
             const int a = k * half;
-            part("stone_wall_8", { a, R, 0 }, 0, spec(half, P::PARAPET));
-            part("stone_wall_8", { a, R, P::S - 2 }, 0, spec(half, P::PARAPET));
-            part("stone_wall_8", { 0, R, a }, 1, spec(half, P::PARAPET));
-            part("stone_wall_8", { P::S - 2, R, a }, 1, spec(half, P::PARAPET));
+            part("grey_ashlar_wall_8", { a, R, 0 }, 0, spec(half, P::PARAPET));
+            part("grey_ashlar_wall_8", { a, R, P::S - 2 }, 0, spec(half, P::PARAPET));
+            part("grey_ashlar_wall_8", { 0, R, a }, 1, spec(half, P::PARAPET));
+            part("grey_ashlar_wall_8", { P::S - 2, R, a }, 1, spec(half, P::PARAPET));
         }
         T.stash = glm::ivec3(P::S / 2 + 8, R, 8);
         // the crew: away from the stairs and the posts, facing the way in

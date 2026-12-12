@@ -211,6 +211,7 @@ inline void think(Npc& n, NpcWorld& w, float dt) {
     n.intent.crouch = false;
     n.intent.guard = false;
     n.intent.speedScale = 1.0f;
+    if (n.rising > 0.0f) { n.rising = std::max(0.0f, n.rising - dt); return; }   // rising out of the ground: nothing else yet
     if (n.state && !n.ragdoll.controlsLocked()) n.state->tick(n, w, dt);
 }
 

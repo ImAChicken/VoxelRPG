@@ -24,6 +24,7 @@
 
 uniform mat4  uView, uProjection;
 uniform vec3  uCamPos;
+uniform float uGrassLift;        // the eye over the ground past standing height (voxels): the distances' vertical side
 uniform float uTime;
 uniform vec3  uWind;
 uniform sampler2D uTerrainH;      // (terrainlight.glsl) r: the ground per cell; g: its top is grass (0 / 1)
@@ -77,7 +78,7 @@ void main() {
     ivec2 w = centre + xy - uRingOut;
     vec2 ck = vec2(w) + vec2(float(k) * 1.618, float(k) * 2.414);
     vec2 p = (vec2(w) + 0.08 + 0.84 * vec2(hash12(ck), hash12(ck + 7.31))) * uFarStep;
-    float d = length(p - uCamPos.xz);
+    float d = length(vec2(length(p - uCamPos.xz), uGrassLift));   // (the eye's height over the ground counted: OpenGLRenderer grassLift)
     if (d < uRingD.x || d >= uRingD.y) { nothing(); return; }
     if (uPass != 0) {
         ivec2 c = ivec2(floor(p / 128.0));

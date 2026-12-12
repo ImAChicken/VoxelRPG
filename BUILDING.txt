@@ -58,6 +58,26 @@ COMMIT AND PUSH
   build\, saves\, your dev worlds, dist\, servercache\ and server.toml are
   ignored, so they don't go up.
 
+THE HAND-PAINTED BUILDING TEXTURES (once per computer)
+-------------------------------------------------------
+The hammer's detailed materials (Grey Ashlar, Red Shingles ...: the dev
+menu's Detailed Blocks tab) use Sunichawa's "Free Handpainted Seamless
+Texture Pack" (sunichawa.itch.io/seamless-texture-pack). Its terms let
+the game use it but not re-share the pictures as files, so it isn't in
+git. On each computer, once:
+  1. Download SeamlessPack1.zip from that page (pay what you want; $0 is fine).
+  2. Unzip it into data/textures/sunichawa/ so this file exists:
+       data/textures/sunichawa/SeamlessPack1/Wall01.png
+     Windows (PowerShell, repo root):
+       Expand-Archive SeamlessPack1.zip -DestinationPath data\textures\sunichawa
+     Linux (repo root):
+       unzip SeamlessPack1.zip -d data/textures/sunichawa
+  The log says "Detailed blocks: 24 pictures from ..." when it's right.
+  Without it the game still runs: those blocks draw with plain tiles.
+  git ignores that folder, and git clean -fd leaves it alone.
+  (package.bat / ./build.sh package put it in the release zips: that's
+  the pictures inside a game, which its terms allow.)
+
 SWITCHING COMPUTERS (match this PC to GitHub exactly)
 ------------------------------------------------------
 Pushed from the other computer and want this one the same (PowerShell or
@@ -71,7 +91,8 @@ a Linux terminal, the same three lines):
       them from wherever they are first)
     - files git doesn't know about (new files never added)
     - data/settings.toml and logs/ go back to the pushed ones
-  What it keeps: saves\ (your worlds), build\, dist\, servercache\ and
+  What it keeps: saves\ (your worlds), build\, dist\, servercache\,
+  data\textures\sunichawa\ (the hand-painted textures) and
   server.toml (git ignores those; git clean -fdx would delete them too:
   don't use -x).
   Not sure? Look first:   git status    and    git clean -nd   (-n: only

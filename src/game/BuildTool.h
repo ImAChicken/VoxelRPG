@@ -65,6 +65,9 @@ struct BuildTool {
     std::string blueprint;            // the chosen blueprint's name
     BlueprintStyle style;             // how blueprints are dressed when placed
     std::string group = "foundation"; // the build menu's piece filter
+    // the material chosen in the build menu, by group (ui/BuildMenuScreen.h: the swatches over the pieces;
+    // each piece shows in that material). "" none chosen yet (the selected piece's, or the first)
+    std::unordered_map<std::string, std::string> pieceMaterial;
 
     uint16_t   selected = 0;      // structure type (0 = none chosen)
     int        rot      = 0;      // quarter turns (T)

@@ -84,6 +84,7 @@
 #include "ui/BuildMenuScreen.h"
 #include "ui/StationScreen.h"
 #include "ui/RoastScreen.h"
+#include "ui/RestScreen.h"
 #include "ui/CookScreen.h"
 #include "ui/ItemList.h"
 #include "game/Hands.h"
@@ -150,6 +151,7 @@ enum class GameState {
     Inventory,      // the inventory screen (I)
     Station,        // a crafting station's menu (E on a workbench …)
     Roast,          // roasting at a bonfire or campfire (ui/RoastScreen.h)
+    Rest,           // sat resting by a fire: what to do there (ui/RestScreen.h)
     Cook,           // the cooking pot's menu (ui/CookScreen.h)
     Market,         // selling at a fish market (ui/MarketScreen.h)
     Bank,           // your bank, at a bank chest (ui/BankScreen.h)
@@ -347,7 +349,7 @@ int main() {
     gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml"); gVillagers.load(); dialogue::gDialogue.load();
     realm::gDungeonKinds.load();
     gAnims.load("data/animations", "data/animations/retarget.toml");
-    gAnimMap.load("data/animations/anim_map.toml");
+    gAnimMap.load("data/animations/anim_map.toml"); gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
     std::cout << "Monster models: " << gMonsters.load("data/models/monsters") << " from data/models/monsters\n";
     gOutlineFx.load("data/registry/outline.toml");
     gParticles.load("data/registry/particles.toml");
@@ -389,7 +391,7 @@ int main() {
     // What the mesher needs to know about each block:
     // which atlas tiles it uses and whether it is see-through
     std::shared_ptr<const BlockRenderTable> blockTable =
-        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves());
+        BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves(), gSettings.detailBlocks == 1);
 
     // ── Characters ────────────────────────────────────────
     // The player's body (drawn in third person) and the one
@@ -474,6 +476,7 @@ int main() {
     BuildMenuScreen buildMenu(window);
     StationScreen   stationScreen(window);
     RoastScreen     roastScreen(window);
+    RestScreen      restScreen(window);
     CookScreen      cookScreen(window);
     MarketScreen    marketScreen(window);
     BankScreen      bankScreen(window);
@@ -740,6 +743,66 @@ int main() {
         sound::gAudio.play(sound::gSfx.get(k, sound::MaterialTable::nameFor(BLOCK_WATER), fishSound++, size), d);
     };
     // One frame with the rod in hand
+    // ── Resting by a fire (Eddie, 2026-12-12: "players hold interact to rest at a bonfire. While
+    // sitting, this is where they get the option to roast fish") ──
+    // Hold E on a bonfire or bed (game/PlayerInteraction.h): healed, it's where you come back (as
+    // before), and the body sits down facing it (UAL2's GroundSit_Enter, then its idle loop), the
+    // camera behind them; once sat, the Rest menu (ui/RestScreen.h: roast fish, get up). Leaving it,
+    // being hit or dying stands them up (GroundSit_Exit). The body's clip is its activity clip, as
+    // fishing's and the ATV's are.
+    struct Rest { int phase = 0; float t = 0.0f; glm::vec3 face{ 0, 0, 1 }; bool wasThird = false; std::string where; bool fire = true; } rest;
+    auto sitDown = [&](glm::vec3 at, const std::string& where, bool fire) {
+        glm::vec3 d = at - player.position; d.y = 0.0f;
+        rest.face = glm::length(d) > 0.01f ? glm::normalize(d) : player.facing;
+        rest.phase = 1; rest.t = 0.0f; rest.where = where; rest.fire = fire;
+        rest.wasThird = controller.thirdPersonWanted;
+        controller.thirdPersonWanted = true;               // (see yourself sat by it)
+        controller.seated = true;
+        player.facing = rest.face;
+        camera.setLook(glm::degrees(std::atan2(rest.face.z, rest.face.x)) + 35.0f, -24.0f);   // (from behind a shoulder, down at them and the fire)
+    };
+    auto standUp = [&]() { if (rest.phase == 1 || rest.phase == 2) { rest.phase = 3; rest.t = 0.0f; } };
+    auto restFrame = [&](float dt) {
+        if (!rest.phase) return;
+        static int cIn = -2, cIdle = -2, cOut = -2;
+        if (cIn == -2) { cIn = gAnims.find("GroundSit_Enter"); cIdle = gAnims.find("GroundSit_Idle_Loop"); cOut = gAnims.find("GroundSit_Exit"); }
+        auto len = [&](int c) { return c >= 0 ? gAnims.info(c).duration : 0.5f; };
+        rest.t += dt;
+        if ((player.dead() || player.sinceHurt < 0.15f) && rest.phase != 3) {
+            // hit or dead: up at once (no menu, no slow standing)
+            rest.phase = 0; player.activityClip = -1; controller.seated = false; controller.thirdPersonWanted = rest.wasThird;
+            if (gState == GameState::Rest || gState == GameState::Roast) {
+                gState = GameState::Playing;
+                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+                camera.firstMouse = true;
+                gInput.resetMouseDelta(window);
+            }
+            return;
+        }
+        int clip = -1; float at = 0.0f;
+        if (rest.phase == 1) {
+            clip = cIn; at = rest.t;
+            if (rest.t >= len(cIn)) {
+                rest.phase = 2; rest.t = 0.0f;
+                restScreen.open(&player.activeInventory(), rest.where, rest.fire);
+                restScreen.onEnter();
+                gState = GameState::Rest;
+                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+            }
+        }
+        if (rest.phase == 2) { clip = cIdle; at = std::fmod(rest.t, std::max(0.1f, len(cIdle))); }
+        if (rest.phase == 3) {
+            clip = cOut; at = rest.t;
+            if (rest.t >= len(cOut)) {
+                rest.phase = 0; clip = -1;
+                controller.seated = false;
+                controller.thirdPersonWanted = rest.wasThird;
+            }
+        }
+        player.activityClip = clip;
+        player.activityTime = at;
+        if (rest.phase) player.facing = rest.face;
+    };
     auto fishingFrame = [&](float dt) {
         fishing::World w;
         w.water = [&](glm::ivec3 c) { return here->editor->typeAt(c) == BLOCK_WATER; };
@@ -881,6 +944,7 @@ int main() {
                 made->puppet = made->untouchable = true;
                 made->typeId = body.info.type;
                 made->type = gNpcTypes.find(body.info.type);
+                if (made->type) made->animSet = gAnimSets.find(made->type->animSet);   // (a puppet: its kind's clips too)
                 made->name = body.info.name;
                 made->appearance = body.look;
                 if (made->appearance.scale != 1.0f) made->setScale(made->appearance.scale);   // a giant
@@ -2876,6 +2940,41 @@ int main() {
                         }
                     }
                     for (int i = 0; i < 256; i++) cls[(size_t)i] |= tint[(size_t)i] << 8;
+                    // each tile's depth (Settings > Surface depth; chunk.frag reliefH), bits 12-15: 0 flat ..
+                    // 15 the deepest. Built things deepest (mortar, boards, set stones), rock next, loose
+                    // ground a little; never glass, light, fluids, plants or what the shaders colour
+                    std::vector<int> depth(256, -1);
+                    for (size_t id = 1; id < gRegistry.size() && id < T.blocks.size(); id++) {
+                        const BlockRenderInfo& b = T.get((uint16_t)id);
+                        const VoxelTypeDef& d = gRegistry.get((uint16_t)id);
+                        const std::string& n = d.name;
+                        auto has = [&](const char* w) { return n.find(w) != std::string::npos; };
+                        int k = 0;
+                        if (b.sprite || d.pane || d.isFluid() || d.isPlant() || d.emitsLight() || d.filters() || !d.isSolid() ||
+                            has("glass") || has("leaves") || has("marker") || has("portal") || has("wool") || has("rug") || has("ice"))
+                            k = 0;
+                        else if (has("brick") || has("cobble") || has("plank") || has("slate") || has("roof_tiles") || has("fieldstone") ||
+                                 has("timber") || has("wainscot") || has("bookshelf") || has("chest") || has("log") || has("thatch"))
+                            k = 15;
+                        else if (has("stone") || has("rock") || has("sandstone") || has("limestone") || has("obsidian") || has("pumice") ||
+                                 has("plaster") || has("whitewash") || has("driftwood") || has("workbench"))
+                            k = 10;
+                        else if (has("dirt") || has("gravel") || has("mud") || has("sand") || has("farmland") || has("cinder") || has("ash") ||
+                                 has("rubble") || has("mycelium") || has("path"))
+                            k = 5;
+                        for (int f = 0; f < 6; f++) {
+                            const int i = b.tileY[f] * cols + b.tileX[f];
+                            if (i < 0 || i >= 256) continue;
+                            if (tint[(size_t)i] != 0) k = 0;              // (the shaders' own colours: flat)
+                            depth[(size_t)i] = depth[(size_t)i] < 0 ? k : std::min(depth[(size_t)i], k);   // (a tile two blocks share: the flatter)
+                        }
+                    }
+                    for (int i = 0; i < 256; i++) if (depth[(size_t)i] <= 0 && glr->getAtlas().hasHeight(i % cols, i / cols)) depth[(size_t)i] = 12;   // (drawn heights: deep, whatever the block)
+                    for (int i = 0; i < 256; i++) if (depth[(size_t)i] > 0) {
+                        cls[(size_t)i] |= depth[(size_t)i] << 12;
+                        if (glr->getAtlas().lightGrooves(i % cols, i / cols)) cls[(size_t)i] |= 1 << 16;   // (its grooves are the light pixels)
+                        if (glr->getAtlas().hasHeight(i % cols, i / cols)) cls[(size_t)i] |= 1 << 17;     // (its heights drawn: heights.png)
+                    }
                 }
                 glr->setGroundPaint(cls);
                 // the ground's patterns (blocks.toml `ground`): each smooth block's top tile, its pattern
@@ -2911,6 +3010,19 @@ int main() {
         }
         // Grass blades round the camera, over grass blocks (render/GrassField.h;
         // Settings > Grass): the field's map follows the camera a column at a time
+        {   // the eye over the ground under it (the near grass map's column there; else the mid map's; else the
+            // world's height map): the grass's and the trees' distances count it (OpenGLRenderer grassLift, treeLift)
+            const glm::vec3 eye = glr->viewPosition();
+            const bool maps = gSettings.grassStyle > 0;
+            const int ex = (int)std::floor(eye.x), ez = (int)std::floor(eye.z);
+            const GrassField::Col& c1 = gGrass.at(ex, ez);
+            const GrassField::Col& c2 = gGrassMid.at(ex >> 1, ez >> 1);
+            float ground = -1.0f;
+            if (maps && c1.wx == (float)ex && c1.wz == (float)ez && c1.top > 0.0f) ground = c1.top;
+            else if (maps && c2.wx == (float)(ex >> 1) && c2.wz == (float)(ez >> 1) && c2.top > 0.0f) ground = c2.top;
+            else if (gFrameLight.terrain && gFrameLight.terrain->ready()) ground = gFrameLight.terrain->groundAt(eye.x, eye.z);
+            glr->setGrassEye(ground >= 0.0f ? eye.y - ground : 0.0f);
+        }
         if (gSettings.grassStyle > 0 && blockTable && here->world) {
             static const ChunkManager* grassWorld = nullptr;
             if (grassWorld != here->world.get()) { gGrass.reset(); gGrassMid.reset(); gGrassFar.reset(); grassWorld = here->world.get(); }
@@ -3406,6 +3518,7 @@ int main() {
     size_t scriptAt = 0;
     int scriptWait = 0;
     std::string pendingShot;
+    int scriptAttack = 0;                     // attack light|heavy: one press next frame (1 light, 2 heavy)
     int scriptWalk = 0;                       // frames left walking (walk <frames>: the way the camera faces)
     bool scriptGrapple = false;               // grapple <frames>: throw it, held that many frames
     int scriptGrappleHold = 0;
@@ -3459,6 +3572,10 @@ int main() {
         } else if (w == "look") {
             float y = 0, pt = 0; ls >> y >> pt;
             camera.setLook(y, pt);
+        } else if (w == "detailblocks") {          // detailblocks 0|1: Settings > Building textures (plain tiles, detailed pictures)
+            int t = 1; ls >> t; gSettings.detailBlocks = std::clamp(t, 0, 1);
+        } else if (w == "relief") {                // relief 0|1|2: Settings > Surface depth (flat, on, high), for comparing shots
+            int t = 1; ls >> t; gSettings.relief = std::clamp(t, 0, 2);
         } else if (w == "blocktint") {             // blocktint 0|1: Settings > Block colours (the tiles', the shaders'), for comparing shots
             int t = 1; ls >> t; gSettings.blockTint = std::clamp(t, 0, 1);
         } else if (w == "ground") {                // ground 0|1: Settings > Ground (blocky / smooth), for comparing shots
@@ -3516,6 +3633,9 @@ int main() {
             PortalEnd e; std::string why;
             if (here->world && PortalGun::aim(*here->world, camera.position, camera.front, e, why)) portalGun.place(which & 1, e, here->portals);
             else std::cout << "script: gun: " << why << "\n";
+        } else if (w == "attack") {               // attack light|heavy: one attack press, as a click would
+            std::string k; ls >> k;
+            scriptAttack = k == "heavy" ? 2 : 1;
         } else if (w == "walk") {
             ls >> scriptWalk;
             scriptWait = scriptWalk;
@@ -3711,6 +3831,8 @@ int main() {
             if (here->plans) here->plans->refreshAll();
         } else if (w == "buildmenu") {             // buildmenu: open the hammer's menu (as a right click would)
             hands.wantBuildMenu = true;
+        } else if (w == "buildgroup") {            // buildgroup <group>: the build menu's piece filter (wall, floor, roof …; screenshots)
+            std::string g; ls >> g; build.group = g;
         } else if (w == "camat") {                 // camat <x> <y> <z> | camat off: the camera held there (screenshots)
             std::string a; ls >> a;
             if (a == "off") scriptCamOn = false;
@@ -3793,16 +3915,19 @@ int main() {
         padglyph::choose(gSettings.padGlyphs, gInput.padName());   // the button pictures' style (Settings > Button pictures)
         combat::gChaseJump = gSettings.chaseJump != 0;              // Settings > Chase jump
         Ragdoll::hitPhysics = (Ragdoll::HitPhysics)gSettings.hitPhysics;   // Settings > Hit physics
+        gDetailOn = gSettings.detailBlocks == 1;                    // (the detailed blocks' icons follow Settings > Building textures)
+        if (here) restFrame(dt);                                    // (sat resting by a fire: its clip, in any state)
         // Settings → Glass changed: glass is meshed differently (panes or cubes)
         {
             static int glassWas = gSettings.glassStyle, groundWas = gSettings.groundStyle, wavesWas = gSettings.waterStyle == 2, cardsWas = gSettings.leafStyle == 2, crownWas = gSettings.crownDetail, trunkWas = gSettings.trunkStyle;
             static bool dropWas = dropCardLeaves();
+            static int detailWas = gSettings.detailBlocks;      // (Settings > Building textures: the detailed blocks' pictures or their 'like' tiles)
             static int threadsWas = gSettings.loadThreads;     // (Settings > Loading threads: the streamer's workers, at once)
             if (gSettings.loadThreads != threadsWas) { threadsWas = gSettings.loadThreads; if (streamer) streamer->setWorkers(gSettings.loadThreadCount()); }
             if (gSettings.glassStyle != glassWas || gSettings.groundStyle != groundWas || (gSettings.waterStyle == 2) != wavesWas || (gSettings.leafStyle == 2) != cardsWas
-                || gSettings.crownDetail != crownWas || gSettings.trunkStyle != trunkWas || dropCardLeaves() != dropWas) {    // (and Ground, Water: Waves, Leaves: Cards, Crown blobs, Trunks, the leaf cubes' settings)
-                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2; crownWas = gSettings.crownDetail; trunkWas = gSettings.trunkStyle; dropWas = dropCardLeaves();
-                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves());
+                || gSettings.crownDetail != crownWas || gSettings.trunkStyle != trunkWas || dropCardLeaves() != dropWas || gSettings.detailBlocks != detailWas) {    // (and Ground, Water: Waves, Leaves: Cards, Crown blobs, Trunks, the leaf cubes' settings)
+                glassWas = gSettings.glassStyle; groundWas = gSettings.groundStyle; wavesWas = gSettings.waterStyle == 2; cardsWas = gSettings.leafStyle == 2; crownWas = gSettings.crownDetail; trunkWas = gSettings.trunkStyle; dropWas = dropCardLeaves(); detailWas = gSettings.detailBlocks;
+                blockTable = BlockRenderTable::build(gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves(), gSettings.detailBlocks == 1);
                 if (streamer) streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
                 dropWoodMeshes();
@@ -4066,7 +4191,7 @@ int main() {
                 gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml"); gVillagers.load(); dialogue::gDialogue.load(); gRoaming.load();
                 realm::gDungeonKinds.load();
                 gAnims.load("data/animations", "data/animations/retarget.toml");
-                gAnimMap.load("data/animations/anim_map.toml");
+                gAnimMap.load("data/animations/anim_map.toml"); gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
                 gOutlineFx.load("data/registry/outline.toml");
                 gParticles.load("data/registry/particles.toml");
                 decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
@@ -4075,7 +4200,7 @@ int main() {
                 gStructures.load("data/registry/structures.toml"); gStructures.addDecorTrees(*decor::current()); gBlueprints.load(); gBuildPalettes.load();
                 buildItemIcons();   // tools, weapons and gear drawn from their models (ui/ItemIcon.h)
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves());
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves(), gSettings.detailBlocks == 1);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
@@ -4094,7 +4219,7 @@ int main() {
                 // Blocks may use different tiles now —
                 // rebuild every mesh in the background
                 blockTable = BlockRenderTable::build(
-                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves());
+                    gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves(), gSettings.detailBlocks == 1);
                 if (streamer)
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
@@ -4613,6 +4738,10 @@ int main() {
                         controller.intent.grappleSwing = grappleAim.swingable;
                     }
                 }
+                if (scriptAttack) {                    // a test script's attack press (VOXELRPG_SCRIPT attack)
+                    if (scriptAttack == 2) controller.intent.attackHeavy = true; else controller.intent.attackLight = true;
+                    scriptAttack = 0;
+                }
                 if (scriptWalk > 0) {                  // a test script walking (VOXELRPG_SCRIPT walk)
                     scriptWalk--;
                     glm::vec2 f(camera.front.x, camera.front.z);
@@ -4693,6 +4822,20 @@ int main() {
                     return std::clamp(lit / 15.0f, 0.0f, 1.0f);
                 };
                 gParticles.watch(here->sim.bodies());
+                {   // a burning weapon's flames on both fists (items.toml burn: the Flaming Fist), 30 times a second
+                    static float flameClock = 0.0f;
+                    flameClock += frameDt;
+                    if (flameClock >= 1.0f / 30.0f) {
+                        flameClock = std::fmod(flameClock, 1.0f / 30.0f);
+                        for (Human* h : here->sim.bodies()) {
+                            if (h->weaponBurn <= 0.0f || h->dead()) continue;
+                            glm::vec3 l, r;
+                            if (!here->sim.fists(h->uuid, l, r)) continue;
+                            gParticles.burst("fist_flame", l, glm::vec3(0, 1, 0));
+                            gParticles.burst("fist_flame", r, glm::vec3(0, 1, 0));
+                        }
+                    }
+                }
                 gCamShake.update(frameDt);
                 // slash trails: each blade in (or just around) its hit window
                 trails.update(frameDt);
@@ -5219,7 +5362,9 @@ int main() {
                     hands.aim(camera, eyes, *here->physics,
                               player.mode == GameMode::Dev);
                     hands.plans = remote ? nullptr : here->plans.get();
-                    if (rules.worldInteraction) hands.update(player, *here->editor, dev, *here->structs, build, dt);
+                    hands.frameScale = dt * 60.0f;               // (holding E to rest counts in real time)
+                    if (rest.phase) { hands.aimLabel.clear(); }      // (sat resting: the hands are still)
+                    else if (rules.worldInteraction) hands.update(player, *here->editor, dev, *here->structs, build, dt);
                     else hands.interactOnly(player, *here->editor, *here->structs);
                     // ── Fishing (game/Fishing.h): the rod in hand ──
                     {
@@ -5231,7 +5376,7 @@ int main() {
                         } else {
                             fishingFrame(dt);
                         }
-                        if (!rod.active()) { player.activityClip = -1; reelMouse = glm::vec2(0.0f); }
+                        if (!rod.active()) { if (!rest.phase) player.activityClip = -1; reelMouse = glm::vec2(0.0f); }
                     }
                     // ── The MP3 player in hand: use brings up its menu ──
                     {
@@ -5316,13 +5461,9 @@ int main() {
                             restSpots[here->name()] = player.position;
                             const StructureType* rt = gStructures.get(rs->type);
                             say(std::string("You rest by the ") + (rt ? rt->displayName : std::string("fire")) + ". You'll come back here.");
-                            // a fire: roast what you carry (if there's anything)
-                            if (rt && rt->hasTag("light") && RoastScreen::anything(player.activeInventory())) {
-                                roastScreen.open(&player.activeInventory(), rt->displayName);
-                                roastScreen.onEnter();
-                                gState = GameState::Roast;
-                                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-                            }
+                            // sit down by it (restFrame: then the Rest menu: roast fish, get up)
+                            if (rod.active()) rod.cancel();
+                            sitDown(glm::vec3(rs->origin) + glm::vec3(0.5f), rt ? rt->displayName : std::string("fire"), rt && rt->hasTag("light"));
                         }
                     }
                     // E on a station → its menu
@@ -5468,12 +5609,33 @@ int main() {
                 gInput.resetMouseDelta(window);
             }
 
+        } else if (gState == GameState::Rest) {
+
+            // sat by a fire (restFrame): roast fish, or get up
+            drawWorld();
+            restScreen.update(*gRenderer->getUIRenderer(), dt);
+            const RestScreen::Choice c = restScreen.taken();
+            if (c == RestScreen::Choice::Roast) {
+                roastScreen.open(&player.activeInventory(), rest.where);
+                roastScreen.onEnter();
+                gState = GameState::Roast;                       // (closing it comes back here)
+            } else if (c == RestScreen::Choice::GetUp || menuBack() || gInput.isPressed(InputAction::Jump)) {
+                standUp();
+                gState = GameState::Playing;
+                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+                camera.firstMouse = true;
+                gInput.resetMouseDelta(window);
+            }
+
         } else if (gState == GameState::Roast || gState == GameState::Cook) {
 
             drawWorld();
             ScreenResult r = gState == GameState::Cook ? cookScreen.update(*gRenderer->getUIRenderer(), dt)
                                                        : roastScreen.update(*gRenderer->getUIRenderer(), dt);
-            if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) {
+            if ((r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) && gState == GameState::Roast && rest.phase == 2) {
+                restScreen.onEnter();                            // (roasting while sat: back to the Rest menu)
+                gState = GameState::Rest;
+            } else if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) {
                 gState = GameState::Playing;
                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
                 camera.firstMouse = true;

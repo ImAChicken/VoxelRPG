@@ -12,6 +12,7 @@
 
 uniform mat4  uView, uProjection;
 uniform vec3  uCamPos;
+uniform float uGrassLift;        // the eye over the ground past standing height (voxels): the distances' vertical side
 uniform float uTime;
 uniform vec3  uWind;              // way x, z, strength (render/Wind.h)
 uniform sampler2D uCardMap;       // per cell: top, flags (1 grass, 2 under leaves, 4 x plant, 128 sparse), the cell's x, z
@@ -70,7 +71,7 @@ void main() {
     float st = float(uCardStep);
     vec2 ck = vec2(cc) + vec2(float(k) * 1.618, float(k) * 2.414);
     vec2 p = (vec2(cc) + 0.08 + 0.84 * vec2(hash12(ck), hash12(ck + 7.31))) * st;
-    float d = length(p - uCamPos.xz);
+    float d = length(vec2(length(p - uCamPos.xz), uGrassLift));   // (the eye's height over the ground counted: OpenGLRenderer grassLift)
     // thinning in past the blades and out at the far edge: a card kept if its own number is under the fade
     float fade = smoothstep(uCardInner.x, uCardInner.y, d) * (1.0 - smoothstep(uCardOuter.x, uCardOuter.y, d));
     float r1 = hash12(ck + 3.7), r2 = hash12(ck + 11.9), r3 = hash12(ck + 5.3);

@@ -4,6 +4,7 @@
 //
 // Run from the repo root.
 #include "TestWorld.h"
+#include "character/AnimMap.h"
 #include <cmath>
 
 using namespace testworld;
@@ -325,6 +326,33 @@ int main() {
         p.position = glm::vec3(300, GROUND, 300); p.resetMotion();
         w.run(3.0f);
         check(far->tier != 2 && glm::length(far->position - at) > 1.0f, "and wakes when a player comes closer");
+    }
+
+    std::printf("the Restless Dead: bare hands, their own clips, rising\n");
+    {
+        gAnims.load("data/animations", "data/animations/retarget.toml");
+        gAnimMap.load("data/animations/anim_map.toml");
+        gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
+        World w;
+        Player& p = w.player(glm::vec3(200, GROUND, 180));
+        Npc* z = w.sim.npcs().spawn("undead", glm::vec3(200, GROUND, 200), glm::vec3(0, 0, -1));
+        check(z && z->weaponItem == "grave_claws" && z->moveset == gMovesets.find("claws"), "bare-handed: the claws moveset");
+        check(z && z->animSet == gAnimSets.find("zombie") && z->animSet >= 0, "the zombie animation set");
+        if (z) {
+            NpcManager::rise(*z);
+            check(z->rising > 1.0f, "made by the crypt: it rises first (" + std::to_string(z->rising) + " s)");
+            const glm::vec3 at = z->position;
+            w.run(z->riseFor * 0.8f);
+            check(flat(z->position, at) < 0.5f && !z->attack.active(), "it doesn't move or strike while rising");
+            w.until(3.0f, [&] { return z->rising <= 0.0f; });
+            float hp = p.health;
+            w.until(10.0f, [&] { return p.health < hp; });
+            check(p.health < hp, "then it comes for you and claws (" + std::to_string((int)(hp - p.health)) + " damage)");
+            Npc* z2 = w.sim.npcs().spawn("undead", glm::vec3(240, GROUND, 240), glm::vec3(0, 0, -1));
+            NpcManager::rise(*z2);
+            z2->hurt(glm::vec3(240, GROUND + 8, 240), glm::vec3(1, 0, 0), 1.0f);
+            check(z2->rising == 0.0f, "a hit while it rises: it's up");
+        }
     }
 
     std::printf("dead\n");

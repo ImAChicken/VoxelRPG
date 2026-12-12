@@ -157,17 +157,26 @@ inline bool drawItemIcon(UIRenderer& ui, const ItemDef& d, float x, float y, flo
             return true;
         }
         // a cube seen from above: top, left side, right side
+        // (a detailed block, its picture there: render/DetailTextures.h's icons)
+        const int dk = gDetailOn && gDetailTex && gDetailTex->iconTex ? gDetailed.drawn(b.name) : -1;
         float cx = x + s * 0.5f;
         glm::vec2 T(cx, y + s * 0.04f), R(x + s * 0.94f, y + s * 0.27f), B(cx, y + s * 0.50f),
                   L(x + s * 0.06f, y + s * 0.27f), BL(x + s * 0.06f, y + s * 0.73f),
                   BB(cx, y + s * 0.96f), BR(x + s * 0.94f, y + s * 0.73f);
         glm::vec2 top[4] = { T, R, B, L };
+        glm::vec2 left[4] = { L, B, BB, BL };
+        glm::vec2 right[4] = { B, R, BR, BB };
+        if (dk >= 0) {
+            gDetailTex->iconUV(dk, uv);
+            ui.drawTexturedQuad(gDetailTex->iconTex, top, uv, 1.0f, alpha);
+            ui.drawTexturedQuad(gDetailTex->iconTex, left, uv, 0.78f, alpha);
+            ui.drawTexturedQuad(gDetailTex->iconTex, right, uv, 0.60f, alpha);
+            return true;
+        }
         tile(f.topX, f.topY, 1, 1, uv);
         ui.drawTexturedQuad(gIconAtlas.tex, top, uv, 1.0f, alpha);
-        glm::vec2 left[4] = { L, B, BB, BL };
         tile(f.sideX, f.sideY, 1, 1, uv);
         ui.drawTexturedQuad(gIconAtlas.tex, left, uv, 0.78f, alpha);
-        glm::vec2 right[4] = { B, R, BR, BB };
         ui.drawTexturedQuad(gIconAtlas.tex, right, uv, 0.60f, alpha);
         return true;
     }

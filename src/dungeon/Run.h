@@ -247,7 +247,7 @@ public:
                 glm::vec3 face = room - at; face.y = 0.0f;
                 face = glm::length(face) > 1e-3f ? glm::normalize(face) : glm::vec3(0, 0, 1);
                 if (Npc* npc = sim.npcs().spawn(type, at, face)) {
-                    (void)npc;
+                    NpcManager::rise(*npc);                 // (out of the ground, if its kind does: the Restless Dead)
                     fx.push_back({ at + glm::vec3(0, 3, 0), k == "coffin" ? "wall_dust" : "death_dust", k == "boss" ? 2.0f : 1.0f, "" });
                 }
             }

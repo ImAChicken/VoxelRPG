@@ -1,5 +1,6 @@
 #pragma once
 #include "CharacterAnimator.h"
+#include "AnimMap.h"
 #include "../entity/Human.h"
 #include <cmath>
 
@@ -53,6 +54,8 @@ inline AnimInput animInputFor(const Human& h, bool combat, float pitch) {
         in.getUp = h.ragdoll.recoverProgress();
         in.facingYawDeg = h.ragdoll.upYawDeg();          // the clip lies feet first, head behind
     }
+    in.set = gAnimSets.get(h.animSet);
+    if (h.rising > 0.0f && h.riseFor > 0.0f) in.rise = 1.0f - h.rising / h.riseFor;
     if (h.runCharge >= 0.0f && h.moveset) in.runCharge = h.moveset->runHeavyCharged ? h.moveset->runHeavyCharged : h.moveset->runHeavy;
     switch (h.move) {
     case Human::Move::Roll:

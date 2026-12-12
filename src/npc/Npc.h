@@ -257,9 +257,11 @@ inline glm::vec3 grappleAnchor(const Npc& n) {
 inline bool wield(Npc& n, const std::string& item) {
     uint16_t wid = item.empty() ? 0 : gItems.find(item);
     n.weaponItem = wid ? item : std::string();
-    if (!wid) { n.weaponDamage = 0.0f; n.moveset = nullptr; return false; }
+    if (!wid) { n.weaponDamage = 0.0f; n.moveset = nullptr; n.weaponBurn = n.weaponBurnTime = 0.0f; return false; }
     const ItemDef& w = gItems.get(wid);
     n.weaponDamage = w.damage;
+    n.weaponBurn = w.burnDps;
+    n.weaponBurnTime = w.burnTime;
     n.moveset = gMovesets.find(w.moveset);
     n.weaponWeight = w.weight;
     return true;

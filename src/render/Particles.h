@@ -191,6 +191,7 @@ public:
                 burst("hit_puff", at, dir, L, heavy ? 1.5f : 1.0f);
             }
             if (ev.poiseBroken || ev.knockedDown) burst("poise_break", at, glm::vec3(0, 1, 0), L);
+            if (a && a->weaponBurn > 0.0f) burst("spell_fire_hit", at, dir + glm::vec3(0, 0.4f, 0), 1.0f, heavy ? 1.4f : 1.0f);   // (a burning weapon: the Flaming Fist)
         }
     }
 

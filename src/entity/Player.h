@@ -111,6 +111,8 @@ public:
         weaponDamage = w ? w->damage : 0.0f;
         moveset = w ? gMovesets.find(w->moveset) : nullptr;
         weaponWeight = w ? w->weight : 0.0f;
+        weaponBurn = w ? w->burnDps : 0.0f;
+        weaponBurnTime = w ? w->burnTime : 0.0f;
         infiniteStamina = (mode == GameMode::Dev);
         // a shield in this loadout's off hand (combat stance): the
         // guard is the shield's

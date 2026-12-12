@@ -17,6 +17,7 @@
 #include "../game/Settings.h"
 #include "../render/ChunkMesh.h"
 #include "../render/AtlasTexture.h"
+#include "../render/DetailTextures.h"
 #include "../render/BoxRenderer.h"
 #include "../ui/UIRenderer.h"
 #include "../render/Camera.h"
@@ -212,7 +213,7 @@ public:
         shader.use();
         frameUniforms(shader.id);
         atlas.bind(0);
-        atlas.bindTiles(5);
+        atlas.bindTiles(5); atlas.bindHeights(19); detail.bind(20, 21);
         glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex); glActiveTexture(GL_TEXTURE0);
         glActiveTexture(GL_TEXTURE12); glBindTexture(GL_TEXTURE_2D_ARRAY, barkTex); glActiveTexture(GL_TEXTURE0);
         glActiveTexture(GL_TEXTURE17); glBindTexture(GL_TEXTURE_2D_ARRAY, groundTex); glActiveTexture(GL_TEXTURE0);
@@ -259,10 +260,15 @@ public:
                 glUniform4f(uniformLoc(p, "uWaterTiles"), (float)wf.topX, (float)wf.topY, (float)wf.sideX, (float)wf.sideY);
             }
             glUniform1i(uniformLoc(p, "uTiles"), 5);
+            glUniform1i(uniformLoc(p, "uHeights"), 19);   // a pack's drawn heights (AtlasTexture::loadHeights; Surface depth)
+            glUniform1i(uniformLoc(p, "uDetail"), 20);    // the detailed blocks' pictures and depth (render/DetailTextures.h)
+            glUniform1i(uniformLoc(p, "uDetailH"), 21);
+            detail.uniforms(p);
             glUniform1i(uniformLoc(p, "uBark"), 12);     // (unit 12 is the water's reflection later in the frame; the world's solids come first)
             // the painted ground (shaders/paint.glsl; Settings > Ground look)
             glUniform1i(uniformLoc(p, "uGroundPaint"), gSettings.groundPaint);
             glUniform1i(uniformLoc(p, "uBlockTint"), gSettings.blockTint);
+            glUniform1i(uniformLoc(p, "uRelief"), gSettings.relief);
             glUniform1iv(uniformLoc(p, "uPaintClass"), 256, paintClass);
             // the ground's patterns (Settings > Ground detail): each atlas tile's (setGroundLooks)
             glUniform1i(uniformLoc(p, "uGround"), 17);
@@ -276,6 +282,9 @@ public:
                 if (gSettings.grassFarLook == 1 && gSettings.groundPaint == 1) glUniform2f(uniformLoc(p, "uGrassFar"), reach * 0.7f, std::max(reach, 1.0f));
                 else glUniform2f(uniformLoc(p, "uGrassFar"), -1.0f, -1.0f);
             }
+            // the eye over the ground past standing height: the grass's distances count it (grassLift; chunk.frag's
+            // placed plants coming back, chunk.vert's facing pictures, smooth.frag's far colour, as the grass shaders)
+            glUniform1f(uniformLoc(p, "uGrassLift"), grassLift);
             // placed grass and flowers drawn by the grass shader this near (0: their sprites)
             glUniform1f(uniformLoc(p, "uPlantReach"), gSettings.plantPaint == 1 && gSettings.grassStyle > 0 ? plantReach(gSettings.grassStyle) : 0.0f);
             // past it, the sprites in the grass shader's look (chunk.frag paintedPlant): the clumps on unit 15
@@ -335,7 +344,7 @@ public:
 
         // leaf cards: their own shader for a moment, two-sided; only within
         // their reach (past it the leaf blocks are the trees: shaders/chunk.frag)
-        const float near = nearestTo(origin, cameraPos);
+        const float near = cardDist(origin);
         const bool cardsHere = mesh.hasCards() && cardShader.id && cardTex && near < cardRange();
         // first the crowns' soft middles (they hide what's behind them: the
         // cards on the crowns' far sides, the trunks, the ground)
@@ -442,7 +451,7 @@ public:
             }
         }
         auto cardsHereOf = [&](const ChunkMesh& mesh, glm::vec3 origin) {
-            return mesh.hasCards() && cardShader.id && cardTex && nearestTo(origin, cameraPos) < cardRange();
+            return mesh.hasCards() && cardShader.id && cardTex && cardDist(origin) < cardRange();
         };
         auto farBlobOf = [&](const ChunkMesh& mesh, bool cardsHere) {
             return !cardsHere && gSettings.farTrees == 1 && gSettings.leafStyle == 2 && mesh.hasCrown() && crownShader.id;
@@ -470,7 +479,7 @@ public:
                 if (!cardsHereOf(mesh, q->origin)) continue;
                 bindSectionTextures(q->light, q->canopy, q->flow, q->tint);
                 glUniform3f(cLocOrigin, q->origin.x, q->origin.y, q->origin.z);
-                stats.cards += (int)mesh.drawCards(cameraPos - q->origin, cardShare(nearestTo(q->origin, cameraPos))); stats.calls++;
+                stats.cards += (int)mesh.drawCards(cameraPos - q->origin, cardShare(cardDist(q->origin))); stats.calls++;
             }
         }
         // the cut-outs (leaves, plants; the leaf cubes under cards as drawMesh decides)
@@ -538,7 +547,7 @@ public:
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(1.5f, 2.0f);
         atlas.bind(0);
-        atlas.bindTiles(5);
+        atlas.bindTiles(5); atlas.bindHeights(19); detail.bind(20, 21);
         glActiveTexture(GL_TEXTURE9); glBindTexture(GL_TEXTURE_2D_ARRAY, cardTex); glActiveTexture(GL_TEXTURE0);
         return true;
     }
@@ -592,6 +601,16 @@ public:
     static float nearestTo(glm::vec3 origin, glm::vec3 p) {     // a section's nearest point to p
         const glm::vec3 q = glm::clamp(p, origin, origin + glm::vec3((float)VOXEL_DIM));
         return glm::length(q - p);
+    }
+    // How far a section's trees count for their cards (reach, share): its box's nearest point, or across the ground
+    // with the eye's height over the treetops (treeLift) as the vertical side, whichever is further. The box alone
+    // is coarse up and down (a section is 128 tall: an eye high over a forest in the same section counted as among
+    // the trees). Eddie, 2026-12-12: "We need to do the same thing with the trees too. From above and high up, they
+    // don't need full detail"
+    float cardDist(glm::vec3 origin) const {
+        const glm::vec2 c(cameraPos.x, cameraPos.z), lo(origin.x, origin.z);
+        const float across = glm::length(glm::clamp(c, lo, lo + glm::vec2((float)VOXEL_DIM)) - c);
+        return std::max(nearestTo(origin, cameraPos), std::hypot(across, treeLift));
     }
     int shadowLayer = 0;
     // A map is drawn in parts, each part over every section, so each program
@@ -786,14 +805,38 @@ public:
     // placed grass and flowers drawn by the grass shader out to here (a chunk at Full, half at Short;
     // past the near map the mid map carries them)
     static float plantReach(int style) { return style == 2 ? 128.0f : 64.0f; }
-    static int nearBladeHalf(int style) { return style == 2 ? 72 : 52; }
+    // the near map's circle (voxels): every blade inside, the mid map's fewer, wider ones outside. Twice the area of
+    // the old square (52 / 72 from the middle to its side): pi r^2 = 2 (2 half)^2 (Eddie, 2026-12-12: "The closest lod
+    // for grass is drawn in a square around the player. I think the effect would be more subtle if it was a circle.
+    // Circle might want to be twice the area of the square")
+    static float nearBladeRadius(int style) { return (style == 2 ? 72.0f : 52.0f) * 2.0f * 0.79788f; }   // (115 / 83)
     static float grassCardReach(int style) { return 2.0f * grassReach(style); }
     // the distant grass: from where the cards thin out to here (voxels); about 8 times the cards' reach
     static float grassDistantReach(int style) { return 8.0f * grassCardReach(style); }
 
-    // The blades in three rings: the near map (a cell a voxel, every blade) out to
-    // 44 voxels (Short 32), then the mid map (a cell every 2) in two rings to the
-    // reach, fewer and wider with distance (grass.vert: the same cover on screen)
+    // The blades: the near map (a cell a voxel, every blade) inside a circle (nearBladeRadius), the mid map (a cell
+    // every 2) from there to the reach, fewer and wider with distance (grass.vert: the same cover on screen).
+    // Drawn in tiles of 8 x 8 cells: a tile out of view (the frustum; its height the map's scan, GrassField scanY),
+    // or wholly on the other side of the circle or past the reach, isn't drawn. The tiles left are grouped by the
+    // most blades a cell can have at the tile's nearest point (one draw each), their corners in a texture buffer
+    // (grassTileTex, unit 22). Which map draws a voxel: the near one if its mid cell's middle is inside the
+    // circle, else the mid one (the same test both sides: no seam, nothing twice)
+    static constexpr int GRASS_TILE = 8;
+    // How high the eye is over the ground under it, past a standing (or third-person) eye's height (voxels;
+    // set each frame by main.cpp): every grass distance is measured with it as the vertical side, so rising
+    // hands the near blades to the mid map's, those to the cards, the cards to the distant grass, as walking
+    // away does (Eddie, 2026-12-12: "Maybe near grass should start to be replaced with the far grass based on
+    // vertical distance as well?"). One number for the frame, not each cell's own: the maps' and rings' borders
+    // stay shared (no seams), at the cost of ignoring a valley seen from a cliff top
+    float grassLift = 0.0f;
+    static constexpr float GRASS_EYE = 24.0f;    // (an eye this far over the ground counts as standing on it)
+    // the trees': the eye over the ground past a tall tree's top (render: cardDist)
+    float treeLift = 0.0f;
+    static constexpr float TREE_EYE = 48.0f;
+    void setGrassEye(float eyeOverGround) {
+        grassLift = std::max(0.0f, eyeOverGround - GRASS_EYE);
+        treeLift = std::max(0.0f, eyeOverGround - TREE_EYE);
+    }
     void drawGrass(GrassField& nearF, GrassField& midF, int style, glm::vec3 tint) {
         if (style <= 0 || !grassShader.id) return;
         sendField(nearF, grassTex);
@@ -801,7 +844,7 @@ public:
         const bool full = style == 2;
         const float dens = full ? 12.0f : 7.0f, d0 = full ? 32.0f : 24.0f, densMin = full ? 0.6f : 0.45f;
         const float reach = grassReach(style);
-        const int nearHalf = std::min(nearBladeHalf(style), nearF.size / 2 - 2);   // voxels (the near map's cells)
+        const float nearR = std::min(nearBladeRadius(style), (float)(nearF.size / 2 - 3));   // voxels
         const GLuint p = grassShader.id;
         grassShader.use();
         frameUniforms(p);
@@ -812,39 +855,83 @@ public:
         glUniform1f(uniformLoc(p, "uGrassHeight"), full ? 2.2f : 1.8f);
         glUniform3f(uniformLoc(p, "uGrassTint"), tint.x, tint.y, tint.z);
         glUniform1i(uniformLoc(p, "uGrassMap"), 14);
+        glUniform1f(uniformLoc(p, "uNearR"), nearR);
+        glUniform1f(uniformLoc(p, "uGrassLift"), grassLift);
+        glUniform1i(uniformLoc(p, "uMidStep"), midF.step);
+        glUniform1i(uniformLoc(p, "uTiles"), 22);
+        glUniform1i(uniformLoc(p, "uTileSize"), GRASS_TILE);
+        extractFrustum(projMatrix * viewMatrix);
+        // the most blades a cell can have at this distance (grass.vert's falloff)
+        auto perCell = [&](float dNear, int st) {
+            if (st == 1 && dNear <= d0) return (int)dens;
+            const float dn = std::max(dNear, 1.0f);
+            const float de = std::max(dens * std::min(1.0f, std::pow(d0 / dn, 1.5f)), densMin);
+            return std::clamp((int)std::ceil(de * (float)(st * st)) + 1, 1, 24);
+        };
+        // each map's tiles kept, by blades a cell: [map][per] -> tile corners (world cells)
+        std::vector<int32_t> corners;
+        struct Group { int map, per, first, count; };
+        std::vector<Group> groups;
+        const glm::vec2 cam(cameraPos.x, cameraPos.z);
+        for (int m = 0; m < 2; m++) {
+            GrassField& f = m == 0 ? nearF : midF;
+            const int st = f.step;
+            const float lo = m == 0 ? 0.0f : nearR - 2.0f, hi = m == 0 ? nearR + 2.0f : reach + 2.0f;   // voxels
+            const int half = std::min((int)std::ceil(hi / (float)st) + 1, f.size / 2 - 1);            // cells
+            const float yLo = (float)(f.scanY - f.scanDown - 2), yHi = (float)(f.scanY + f.scanUp + 4);   // (read round the player's height)
+            std::vector<std::vector<int32_t>> byPer(25);
+            const int t0x = (int)std::floor((float)(f.centre.x - half) / GRASS_TILE), t1x = (int)std::floor((float)(f.centre.x + half - 1) / GRASS_TILE);
+            const int t0z = (int)std::floor((float)(f.centre.y - half) / GRASS_TILE), t1z = (int)std::floor((float)(f.centre.y + half - 1) / GRASS_TILE);
+            for (int tz = t0z; tz <= t1z; tz++)
+                for (int tx = t0x; tx <= t1x; tx++) {
+                    const glm::vec2 a((float)(tx * GRASS_TILE * st), (float)(tz * GRASS_TILE * st));
+                    const glm::vec2 b = a + glm::vec2((float)(GRASS_TILE * st));
+                    const glm::vec2 c = glm::clamp(cam, a, b);
+                    const float dNear = std::hypot(glm::length(cam - c), grassLift);   // (with the lift: grass.vert's distance)
+                    const glm::vec2 far(std::max(std::abs(cam.x - a.x), std::abs(cam.x - b.x)), std::max(std::abs(cam.y - a.y), std::abs(cam.y - b.y)));
+                    if (dNear > hi || std::hypot(glm::length(far), grassLift) < lo) continue;
+                    if (!boxInFrustum(glm::vec3(a.x - 3.0f, yLo, a.y - 3.0f), glm::vec3(b.x + 3.0f, yHi, b.y + 3.0f))) continue;
+                    auto& v = byPer[(size_t)perCell(dNear, st)];
+                    v.push_back(tx * GRASS_TILE); v.push_back(tz * GRASS_TILE);
+                }
+            for (int per = 1; per <= 24; per++) {
+                auto& v = byPer[(size_t)per];
+                if (v.empty()) continue;
+                groups.push_back({ m, per, (int)corners.size() / 2, (int)v.size() / 2 });
+                corners.insert(corners.end(), v.begin(), v.end());
+            }
+        }
+        if (groups.empty()) { shader.use(); return; }
+        if (!grassTileBuf) {
+            glGenBuffers(1, &grassTileBuf);
+            glGenTextures(1, &grassTileTex);
+        }
+        glBindBuffer(GL_TEXTURE_BUFFER, grassTileBuf);
+        glBufferData(GL_TEXTURE_BUFFER, (GLsizeiptr)(corners.size() * sizeof(int32_t)), corners.data(), GL_STREAM_DRAW);
+        glActiveTexture(GL_TEXTURE22);
+        glBindTexture(GL_TEXTURE_BUFFER, grassTileTex);
+        glTexBuffer(GL_TEXTURE_BUFFER, GL_RG32I, grassTileBuf);
+        glBindBuffer(GL_TEXTURE_BUFFER, 0);
+        glActiveTexture(GL_TEXTURE0);
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_TRUE);
         glDisable(GL_CULL_FACE);
         glBindVertexArray(grassVao);
-        // the most blades a cell of a ring can have: at its nearest point (placed grass: all of them)
-        auto perCell = [&](float dNear, int st) {
-            const float dn = std::max(dNear, 1.0f);
-            const float de = std::max(dens * std::min(1.0f, std::pow(d0 / dn, 1.5f)), densMin);   // (grass.vert's falloff)
-            int per = std::clamp((int)std::ceil(de * (float)(st * st)) + 1, 1, 24);
-            return per;
-        };
-        auto ring = [&](GrassField& f, GLuint tex, int in, int out) {   // (in, out: cells)
-            if (out <= in) return;
-            glActiveTexture(GL_TEXTURE14); glBindTexture(GL_TEXTURE_2D, tex); glActiveTexture(GL_TEXTURE0);
-            const int per = in == 0 ? (int)dens : perCell((float)(in * f.step) - (float)f.step, f.step);
-            glUniform1i(uniformLoc(p, "uGrassN"), f.size);
-            glUniform1i(uniformLoc(p, "uGrassStep"), f.step);
-            glUniform2i(uniformLoc(p, "uGrassCentre"), f.centre.x, f.centre.y);
-            glUniform1i(uniformLoc(p, "uRingIn"), in);
-            glUniform1i(uniformLoc(p, "uRingOut"), out);
-            glUniform1i(uniformLoc(p, "uGrassPer"), per);
-            const int cells = (2 * out) * (2 * out) - (2 * in) * (2 * in);
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 5, cells * per);
-        };
-        const int midOut = std::min((int)std::ceil(reach / (float)midF.step) + 1, midF.size / 2 - 1);
-        const int midIn = nearHalf / midF.step;
-        const int midSplit = std::min(midIn * 2, midOut);
-        const int n1 = (int)d0, n2 = std::max(n1 + 1, nearHalf * 2 / 3);
-        ring(nearF, grassTex, 0, n1);
-        ring(nearF, grassTex, n1, n2);
-        ring(nearF, grassTex, n2, nearHalf);
-        ring(midF, grassMidTex, midIn, midSplit);
-        ring(midF, grassMidTex, midSplit, midOut);
+        int boundMap = -1;
+        for (const Group& g : groups) {
+            GrassField& f = g.map == 0 ? nearF : midF;
+            if (g.map != boundMap) {
+                glActiveTexture(GL_TEXTURE14); glBindTexture(GL_TEXTURE_2D, g.map == 0 ? grassTex : grassMidTex); glActiveTexture(GL_TEXTURE0);
+                glUniform1i(uniformLoc(p, "uGrassN"), f.size);
+                glUniform1i(uniformLoc(p, "uGrassStep"), f.step);
+                glUniform1i(uniformLoc(p, "uRingKind"), g.map);
+                boundMap = g.map;
+            }
+            glUniform1i(uniformLoc(p, "uTileFirst"), g.first);
+            glUniform1i(uniformLoc(p, "uGrassPer"), g.per);
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 5, g.count * GRASS_TILE * GRASS_TILE * g.per);
+            stats.calls++;
+        }
         glBindVertexArray(0);
         glEnable(GL_CULL_FACE);
         shader.use();
@@ -878,6 +965,7 @@ public:
         glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_2D_ARRAY, grassCardTex); glActiveTexture(GL_TEXTURE0);
         glUniform1i(uniformLoc(p, "uCardTex"), 15);
         glUniform1i(uniformLoc(p, "uCardsPer"), 2);
+        glUniform1f(uniformLoc(p, "uGrassLift"), grassLift);
         glUniform1i(uniformLoc(p, "uPass"), pass);
         if (pass != 0) {
             glActiveTexture(GL_TEXTURE18); glBindTexture(GL_TEXTURE_2D, nearMask); glActiveTexture(GL_TEXTURE0);
@@ -899,7 +987,9 @@ public:
             // a ring's own band of distance (each card drawn by the one ring whose band it's in), and
             // the square of cells that holds it (from the square inside its inner circle to its outer)
             const float rOut = std::min(rIn * 2.0f, reach);
-            const int in = std::max(0, (int)std::floor(rIn / 1.4143f / st) - 1), out = (int)std::ceil(rOut / st) + 1;
+            // (the band is in distance with the lift: across the ground its inside is nearer)
+            const float rInH = std::sqrt(std::max(rIn * rIn - grassLift * grassLift, 0.0f));
+            const int in = std::max(0, (int)std::floor(rInH / 1.4143f / st) - 1), out = (int)std::ceil(rOut / st) + 1;
             glUniform2f(uniformLoc(p, "uRingD"), rIn, rOut);
             glUniform1f(uniformLoc(p, "uFarStep"), st);
             glUniform1i(uniformLoc(p, "uRingIn"), in);
@@ -924,6 +1014,7 @@ public:
         const GLuint p = grassCardShader.id;
         grassCardShader.use();
         frameUniforms(p);
+        glUniform1f(uniformLoc(p, "uGrassLift"), grassLift);
         glActiveTexture(GL_TEXTURE13); glBindTexture(GL_TEXTURE_2D, grassFarTex);
         glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_2D_ARRAY, grassCardTex); glActiveTexture(GL_TEXTURE0);
         glUniform1i(uniformLoc(p, "uCardMap"), 13);
@@ -959,7 +1050,7 @@ public:
         }
         extractFrustum(projMatrix * viewMatrix);
         atlas.bind(0);
-        atlas.bindTiles(5);
+        atlas.bindTiles(5); atlas.bindHeights(19); detail.bind(20, 21);
         glEnable(GL_DEPTH_TEST);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -1059,6 +1150,9 @@ public:
             return false;
         }
         atlasLoaded = true;
+        // the detailed blocks' pictures (game/DetailedBlocks.h; the pack isn't in git: BUILDING.txt)
+        detail.load("data/textures/sunichawa/SeamlessPack1");
+        gDetailTex = &detail;
         return true;
     }
 
@@ -1296,6 +1390,7 @@ private:
     GLuint      grassCardTex = 0;             // the clumps, a layer each (data/textures/grass_cards.png)
     int         grassCardLayers = 0;
     GLuint      grassFarTex = 0;              // the cards' coarse map (gGrassFar), texture unit 13
+    GLuint      grassTileBuf = 0, grassTileTex = 0;   // the blade tiles drawn this frame (drawGrass), unit 22
     GLuint      grassMidTex = 0;              // the further blades' map (gGrassMid), texture unit 14 for its rings
     GLuint      grassTex = 0;
     GLint       paintClass[256] = {};         // each atlas tile's painted material (setGroundPaint)                 // the field's map (RGBA32F: top, flags, its world x, z)
@@ -1331,6 +1426,7 @@ private:
     }
     GLint       sLocOrigin = -1, sLocSlots = -1, sLocProjection = -1;
     AtlasTexture atlas;
+    DetailTextures detail;          // the detailed blocks' pictures (game/DetailedBlocks.h)
     UIRenderer  uiRenderer;
     BoxRenderer boxRenderer;
 

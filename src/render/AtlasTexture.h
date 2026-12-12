@@ -2,6 +2,7 @@
 #include <glad/glad.h>
 #include <string>
 #include <vector>
+#include <filesystem>
 #include <glm/glm.hpp>
 #include <iostream>
 #include "../vendor/stb_image.h"
@@ -14,6 +15,9 @@ public:
     int    tileSize   = 16;
     int    atlasCols  = 16;
     std::vector<glm::u8vec3> tileAverage;   // per tile, row-major
+    // per tile: its lighter pixels are the fewer (mortar lighter than the bricks): for Surface depth
+    // (chunk.frag reliefH) the light ones are then the grooves, not the dark ones
+    std::vector<uint8_t> tileLightGrooves;
 
     // How many pixels of a tile one voxel face shows.
     // 4 → a 16px tile stretches over 4 voxels, then repeats.
@@ -59,6 +63,7 @@ public:
         // like from far away (render/FarTerrain.h)
         int rows = tileSize > 0 ? height / tileSize : 0;
         tileAverage.assign((size_t)atlasCols * std::max(rows, 0), glm::u8vec3(128));
+        tileLightGrooves.assign(tileAverage.size(), 0);
         for (int ty = 0; ty < rows; ty++)
         for (int tx = 0; tx < atlasCols; tx++) {
             double r = 0, g = 0, b = 0, n = 0;
@@ -73,10 +78,27 @@ public:
             if (n > 0)
                 tileAverage[(size_t)ty * atlasCols + tx] =
                     glm::u8vec3((uint8_t)(r / n), (uint8_t)(g / n), (uint8_t)(b / n));
+            // which side of the tile's brightness is the fewer pixels (the grooves: mortar, gaps): counted
+            // against its middle brightness, only clearly lighter or darker pixels
+            if (n > 0) {
+                const double avgL = (0.299 * r + 0.587 * g + 0.114 * b) / n;
+                int lighter = 0, darker = 0;
+                for (int y = 0; y < tileSize; y++)
+                for (int x = 0; x < tileSize; x++) {
+                    int px = tx * tileSize + x, py = ty * tileSize + y;
+                    if (px >= width || py >= height) continue;
+                    const unsigned char* p = data + ((size_t)py * width + px) * 4;
+                    if (p[3] < 128) continue;
+                    const double l = 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+                    if (l > avgL + 12.0) lighter++; else if (l < avgL - 12.0) darker++;
+                }
+                tileLightGrooves[(size_t)ty * atlasCols + tx] = lighter > 0 && lighter < darker ? 1 : 0;
+            }
         }
 
         buildTileArray(data, rows);
         stbi_image_free(data);
+        loadHeights(path, rows);
         glBindTexture(GL_TEXTURE_2D, 0);
 
         std::cout << "Atlas loaded: " << path
@@ -84,6 +106,10 @@ public:
         return true;
     }
 
+    bool lightGrooves(int tx, int ty) const {
+        size_t i = (size_t)ty * atlasCols + tx;
+        return i < tileLightGrooves.size() && tileLightGrooves[i];
+    }
     glm::u8vec3 averageColor(int tx, int ty) const {
         size_t i = (size_t)ty * atlasCols + tx;
         return i < tileAverage.size() ? tileAverage[i] : glm::u8vec3(128);
@@ -159,6 +185,62 @@ public:
             glTexParameterf(GL_TEXTURE_2D_ARRAY, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY */, std::min(maxAniso, 8.0f));
         while (glGetError() != GL_NO_ERROR) {}
         glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+    }
+    // ── Drawn heights (Settings > Surface depth; chunk.frag reliefH) ──
+    // (Claude, 2026-12-11.) A pack's heights.png beside its atlas.png, the same layout: grey is the
+    // height (black the bottom of a groove, white the top of a stone), and a tile drawn there (any
+    // pixel not see-through) uses it instead of the guess from its colours. Tiles left see-through
+    // keep the guess. tools/make_heights.py makes a start for a pack (the bricks' mortar, the boards'
+    // gaps, the stones' bevels) to paint over
+    std::vector<uint8_t> tileHasHeight;
+    GLuint heightId = 0;
+    void loadHeights(const std::string& atlasPath, int rows) {
+        if (heightId) { glDeleteTextures(1, &heightId); heightId = 0; }
+        tileHasHeight.assign((size_t)atlasCols * std::max(rows, 0), 0);
+        const size_t slash = atlasPath.find_last_of("/\\");
+        const std::string hp = (slash == std::string::npos ? std::string() : atlasPath.substr(0, slash + 1)) + "heights.png";
+        int w = 0, h = 0, ch = 0;
+        unsigned char* hd = std::filesystem::exists(hp) ? stbi_load(hp.c_str(), &w, &h, &ch, 4) : nullptr;
+        const int L = std::max(layers, 1);
+        std::vector<unsigned char> px((size_t)std::max(tileSize, 1) * std::max(tileSize, 1) * L, 128);
+        int drawn = 0;
+        if (hd && w == width && h == height) {
+            for (int ty = 0; ty < rows; ty++)
+            for (int tx = 0; tx < atlasCols; tx++) {
+                const size_t T = (size_t)ty * atlasCols + tx;
+                bool any = false;
+                for (int y = 0; y < tileSize; y++)
+                for (int x = 0; x < tileSize; x++) {
+                    const unsigned char* p = hd + ((size_t)(ty * tileSize + y) * w + tx * tileSize + x) * 4;
+                    px[(T * tileSize + y) * tileSize + x] = p[0];
+                    if (p[3] >= 128) any = true;
+                }
+                tileHasHeight[T] = any;
+                drawn += any;
+            }
+        } else if (hd) std::cerr << hp << ": not the atlas's size (" << w << "x" << h << ", the atlas " << width << "x" << height << "): not used\n";
+        if (hd) stbi_image_free(hd);
+        if (drawn) std::cout << "Heights: " << drawn << " tiles drawn in " << hp << "\n";
+        glGenTextures(1, &heightId);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, heightId);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_R8, std::max(tileSize, 1), std::max(tileSize, 1), L, 0, GL_RED, GL_UNSIGNED_BYTE, px.data());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);   // (smooth between the drawn pixels: rounded stones)
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+    }
+    bool hasHeight(int tx, int ty) const {
+        size_t i = (size_t)ty * atlasCols + tx;
+        return i < tileHasHeight.size() && tileHasHeight[i];
+    }
+    void bindHeights(int unit) const {
+        glActiveTexture(GL_TEXTURE0 + unit);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, heightId);
+        glActiveTexture(GL_TEXTURE0);
     }
     void bindTiles(int unit) const {
         glActiveTexture(GL_TEXTURE0 + unit);

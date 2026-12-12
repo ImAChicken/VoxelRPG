@@ -17,6 +17,9 @@ in      float vShade;
 out vec4 outColor;
 
 uniform sampler2D uAtlas;
+// a detailed block's picture (game/DetailedBlocks.h): tile x past 16, layer y * 240 + x - 16
+uniform sampler2DArray uDetail;
+uniform vec4  uDetailSpan[64];
 uniform vec2  uTileUV;
 uniform vec3  uCamPos;
 uniform float uVoxelsPerTile;
@@ -40,6 +43,10 @@ vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.
 void main() {
     vec2 inTile = fract(vFacePos / uVoxelsPerTile);
     vec4 color = texture(uAtlas, (vTile + inTile) * uTileUV);
+    if (vTile.x >= 16.0) {                            // a detailed block (the hammer's ghost of a Grey Ashlar wall …)
+        int layer = int(vTile.y) * 240 + int(vTile.x) - 16;
+        color = texture(uDetail, vec3(vFacePos / uDetailSpan[clamp(layer, 0, 63)].xy, float(layer)));
+    }
     if (color.a < 0.1) discard;
 
     vec3 n = normalize(vNormal);

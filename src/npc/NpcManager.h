@@ -5,6 +5,7 @@
 #include "Routine.h"
 #include "Factions.h"
 #include "NpcTypes.h"
+#include "../character/AnimMap.h"
 #include "../physics/IPhysics.h"
 #include "../game/ItemRegistry.h"
 #include "../game/Combat.h"
@@ -30,6 +31,15 @@ public:
     static constexpr float KEEP_LOOT_BODY    = 300.0f;   // a body that may still hold items stays this long
     static constexpr float ALLY_DEATH_RANGE  = 60.0f;
 
+    // A newly made NPC rises out of the ground, if its kind's animation set has a spawn clip (a
+    // zombie: anim_map.toml [sets.zombie] spawn): it can't act until it's up (npc/Brain.h), and
+    // a hit stops it rising. For the crypt's spawners and coffins (dungeon/Run.h, sim/Spawners.h),
+    // not NPCs loaded from a save
+    static void rise(Npc& n) {
+        const AnimMap* m = gAnimSets.get(n.animSet);
+        if (!m || m->spawn < 0) return;
+        n.riseFor = n.rising = std::max(0.5f, gAnims.info(m->spawn).duration * 0.85f);   // (a little quicker than the clip)
+    }
     // A new NPC of a type at a spot; nullptr if the type is unknown
     Npc* spawn(const std::string& typeId, glm::vec3 at, glm::vec3 facing, uint32_t seed = 0) {
         registerBuiltinStates();
@@ -39,6 +49,7 @@ public:
         auto n = std::make_unique<Npc>();
         n->type = t;
         n->typeId = typeId;
+        n->animSet = gAnimSets.find(t->animSet);
         n->position = n->prevPosition = n->home = at;
         glm::vec2 f(facing.x, facing.z);
         f = glm::length(f) > 1e-4f ? glm::normalize(f) : glm::vec2(0, 1);

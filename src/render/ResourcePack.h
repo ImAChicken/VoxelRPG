@@ -3,6 +3,7 @@
 #include <string>
 #include <unordered_map>
 #include <filesystem>
+#include "../game/DetailedBlocks.h"
 #include <iostream>
 #include <fstream>
 #include <toml++/toml.hpp>
@@ -220,6 +221,11 @@ public:
         auto it = defaultAtlas.faceMaps.find(name);
         if (it != defaultAtlas.faceMaps.end())
             return it->second;
+        // a detailed block (game/DetailedBlocks.h) no pack maps: its `like` block's tiles (its icon,
+        // the far view, and its faces when its own picture isn't there)
+        gDetailed.ensureLoaded();
+        if (const int k = gDetailed.find(name); k >= 0 && gDetailed.list[(size_t)k].like != name)
+            return getFaceUV(gDetailed.list[(size_t)k].like);
         return FaceUV{0,0,0,0,0,0,1,1};
     }
 

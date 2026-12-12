@@ -16,28 +16,28 @@ front = 2
 spec = ""
 
 [[palette]]   # 1
-spec = "out=plain;in=plain;base=stone_bricks;beam=timber_beam;fill=cobblestone;glass=none;inlay=bricks;paint=plaster;panel=wainscot;post=timber_post"
+spec = "out=plain;in=plain;base=river_stone;beam=timber_beam;fill=rubble_stone;glass=none;inlay=red_brick;paint=cream_plaster;panel=wainscot;post=timber_post"
 
 [[palette]]   # 2
 spec = "beam=planks;door=planks"
 
 [[palette]]   # 3
-spec = "floor=planks"
+spec = "floor=weathered_boards"
 
 [[palette]]   # 4
-spec = "roof=roof_tiles"
+spec = "roof=red_shingles"
 
 [[palette]]   # 5
-spec = "fill=cobblestone"
+spec = "fill=rubble_stone"
 
 [[part]]
-type = "stone_foundation"
+type = "river_stone_foundation"
 at = [0, 0, 0]
 rot = 0
 palette = 0
 
 [[part]]
-type = "stone_foundation"
+type = "river_stone_foundation"
 at = [24, 0, 0]
 rot = 0
 palette = 0
@@ -48,31 +48,31 @@ at = [6, 12, 6]
 rot = 0
 
 [[part]]
-type = "stone_wall_8"
+type = "rubble_stone_wall_8"
 at = [0, 12, 0]
 rot = 0
 palette = 1
 
 [[part]]
-type = "stone_window_8"
+type = "rubble_stone_window_8"
 at = [24, 12, 0]
 rot = 0
 palette = 1
 
 [[part]]
-type = "stone_wall_8"
+type = "rubble_stone_wall_8"
 at = [0, 12, 0]
 rot = 1
 palette = 1
 
 [[part]]
-type = "stone_window_8"
+type = "rubble_stone_window_8"
 at = [0, 12, 22]
 rot = 0
 palette = 1
 
 [[part]]
-type = "stone_doorway_8"
+type = "rubble_stone_doorway_8"
 at = [24, 12, 22]
 rot = 0
 palette = 1
@@ -88,7 +88,7 @@ at = [27, 12, 5]
 rot = 0
 
 [[part]]
-type = "stone_wall_8"
+type = "rubble_stone_wall_8"
 at = [46, 12, 0]
 rot = 1
 palette = 1
@@ -116,49 +116,49 @@ at = [26, 27, 24]
 rot = 2
 
 [[part]]
-type = "plank_floor_8"
+type = "weathered_boards_floor_8"
 at = [0, 42, 0]
 rot = 0
 palette = 3
 
 [[part]]
-type = "plank_floor_8"
+type = "weathered_boards_floor_8"
 at = [24, 42, 0]
 rot = 0
 palette = 3
 
 [[part]]
-type = "tile_roof_8x4"
+type = "red_shingles_roof_8x4"
 at = [24, 44, 12]
 rot = 2
 palette = 4
 
 [[part]]
-type = "tile_roof_8x4"
+type = "red_shingles_roof_8x4"
 at = [24, 44, 0]
 rot = 0
 palette = 4
 
 [[part]]
-type = "stone_gable_8"
+type = "rubble_stone_gable_8"
 at = [0, 44, 0]
 rot = 1
 palette = 5
 
 [[part]]
-type = "tile_roof_8x4"
+type = "red_shingles_roof_8x4"
 at = [0, 44, 0]
 rot = 0
 palette = 4
 
 [[part]]
-type = "tile_roof_8x4"
+type = "red_shingles_roof_8x4"
 at = [0, 44, 12]
 rot = 2
 palette = 4
 
 [[part]]
-type = "stone_gable_8"
+type = "rubble_stone_gable_8"
 at = [46, 44, 0]
 rot = 1
 palette = 5

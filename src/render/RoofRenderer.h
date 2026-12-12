@@ -4,6 +4,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include "PropRenderer.h"
 #include "Shader.h"
+#include "DetailTextures.h"
 #include "Sky.h"
 #include "AtlasTexture.h"
 #include "../world/StructureManager.h"
@@ -92,6 +93,11 @@ public:
         f1("uFogDensity", fl.fogDensity); f1("uNight", fl.sky.night);
         terrainlight::bindFrame(p);
         atlas.bind(0);
+        if (gDetailTex) {                                  // the detailed blocks' pictures (render/DetailTextures.h)
+            gDetailTex->bind(20, 21);
+            glUniform1i(glGetUniformLocation(p, "uDetail"), 20);
+            gDetailTex->uniforms(p);
+        }
         const float far2 = 900.0f * 900.0f;
         for (auto* all : { &meshes, &planMeshes })
             for (auto& [id, m] : *all) {
@@ -235,12 +241,13 @@ private:
         const glm::vec3 lo = cornerOf(s, t);
         const uint16_t block = gStructures.roleBlock(t, s.spec, "roof");   // the palette's roof, if it has one
         const std::string bname = gRegistry.get(block).name;
-        const uint8_t style = styleOf(bname);
+        uint8_t style = styleOf(bname);
         uint8_t tx = 0, ty = 0, ex = 0, ey = 0;
         if (table) {
             const BlockRenderInfo& b = table->get(block);
             tx = b.tileX[0]; ty = b.tileY[0];             // the top tile for the courses
             ex = b.tileX[2]; ey = b.tileY[2];             // the side tile for the edges
+            if (b.detail >= 0) { detailTile(b.detail, tx, ty); ex = tx; ey = ty; style = 4; }   // (a detailed block: its painted shingles, roof.frag)
         }
         const float eps = 0.04f;
         auto top = [&](float z) { return k * z + 1.0f + eps; };
@@ -351,11 +358,12 @@ private:
         const float upTop = 1.0f + kmax * 0.5f + eps, downUnder = (float)r.thick - 1.0f + std::max(1.0f, kmax) + eps;
         const glm::vec2 lo = glm::vec2(r.lo() - glm::ivec2(r.overhang)), hi = glm::vec2(r.hi() + glm::ivec2(r.overhang + 1));
         const std::string bname = gRegistry.get(block).name;
-        const uint8_t style = styleOf(bname);
+        uint8_t style = styleOf(bname);
         uint8_t tx = 0, ty = 0, ex = 0, ey = 0;
         if (table) {
             const BlockRenderInfo& b = table->get(block);
             tx = b.tileX[0]; ty = b.tileY[0]; ex = b.tileX[2]; ey = b.tileY[2];
+            if (b.detail >= 0) { detailTile(b.detail, tx, ty); ex = tx; ey = ty; style = 4; }   // (a detailed block)
         }
         std::vector<Vert>& out = m.verts;
         out.clear();

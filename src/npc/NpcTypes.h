@@ -45,6 +45,7 @@ struct NpcType {
     std::string id, name;
     std::string faction;
     std::string look;
+    std::string animSet;               // anim_map.toml [sets.<name>]: its own walk, run, idle … (a zombie's); "" the shared clips
     std::string weapon;
     std::string offhand;               // left hand: a shield (items.toml shield = …) it guards with
     // A second weapon it switches to when an enemy is on top of it
@@ -239,6 +240,7 @@ public:
                     d->name = t["name"].value_or(d->id);
                     d->faction = t["faction"].value_or(std::string());
                     d->look = t["look"].value_or(std::string());
+                    d->animSet = t["anim_set"].value_or(std::string());
                     d->weapon = t["weapon"].value_or(std::string());
                     d->offhand = t["offhand"].value_or(std::string());
                     if (auto* vt = t["voice"].as_table()) {

@@ -123,6 +123,11 @@ public:
         f1("uFogDensity", fl.fogDensity); f1("uNight", fl.sky.night);
         terrainlight::bindFrame(p);
         atlas.bind(0);
+        if (gDetailTex) {                                      // the detailed blocks' pictures (render/DetailTextures.h)
+            gDetailTex->bind(20, 21);
+            glUniform1i(glGetUniformLocation(p, "uDetail"), 20);
+            gDetailTex->uniforms(p);
+        }
         glUniform1f(glGetUniformLocation(p, "uAlpha"), 1.0f);
         locAlpha = glGetUniformLocation(p, "uAlpha");
         locModel = glGetUniformLocation(p, "uModel");
@@ -194,6 +199,7 @@ private:
         if (table) {
             const BlockRenderInfo& b = table->get(id);
             tx = b.tileX[f]; ty = b.tileY[f]; glow = b.glow ? 1 : 0;
+            if (b.detail >= 0) detailTile(b.detail, tx, ty);   // (its picture: prop.frag)
         }
         auto v = [&](int k) {
             glm::vec3 p = lo + glm::vec3(C[f][k][0], C[f][k][1], C[f][k][2]);

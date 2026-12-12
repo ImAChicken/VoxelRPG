@@ -867,7 +867,7 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
         });
 
     reg.add("spawn", "spawn <type> [count] [distance]",
-        "spawn NPCs of a type (npcs.toml) in front of you; no type: list them",
+        "spawn NPCs of a type (npcs.toml) in front of you (the Restless Dead rise out of the ground); no type: list them",
         [](C& c, const Args& a) {
             if (!c.npcs) { c.log("no world"); return; }
             if (a.empty() || !gNpcTypes.find(a[0])) {
@@ -883,7 +883,7 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
             glm::vec3 side(f.z, 0.0f, -f.x);
             for (int i = 0; i < n; i++) {
                 glm::vec3 at = c.player.position + f * dist + side * (float)((i - (n - 1) * 0.5f) * 8.0f) + glm::vec3(0, 2, 0);
-                c.npcs->spawn(a[0], at, -f);
+                if (Npc* made = c.npcs->spawn(a[0], at, -f)) NpcManager::rise(*made);   // (rising, if its kind does: the Restless Dead)
             }
             c.log("spawned " + std::to_string(n) + " " + a[0]);
         });

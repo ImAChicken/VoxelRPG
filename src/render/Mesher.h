@@ -11,6 +11,7 @@
 #include <vector>
 #include "chunk/Chunk.h"
 #include "voxel/VoxelRegistry.h"
+#include "game/DetailedBlocks.h"
 #include "render/ResourcePack.h"
 #include "render/SmoothMesher.h"
 #include "render/LeafCards.h"
@@ -105,6 +106,7 @@ struct BlockRenderInfo {
     uint16_t cubeTwin = 0;      // a tube's stand-in drawn as the plain cube (a built log: no leaves on it), past the registry's ids
     uint8_t spriteW  = 1;       // voxels wide
     uint8_t spanW    = 1, spanH = 1;   // atlas tiles the picture covers
+    int8_t  detail   = -1;      // its detailed picture's layer (game/DetailedBlocks.h; Settings > Building textures), -1 its tiles
 };
 
 struct BlockRenderTable {
@@ -143,7 +145,8 @@ struct BlockRenderTable {
             bool                       leafCards = false,
             int                        crownStep = 1,
             bool                       roundTrunks = false,
-            bool                       dropCardLeaves = false) {
+            bool                       dropCardLeaves = false,
+            bool                       detailed = true) {      // Settings > Building textures: the detailed blocks' own pictures
         auto table = std::make_shared<BlockRenderTable>();
         table->dropCardLeaves = dropCardLeaves;
         table->crownStep = crownStep == 2 ? 2 : 1;
@@ -175,6 +178,7 @@ struct BlockRenderTable {
                 info.tileY[f] = (uint8_t)uv.sideY;
             }
             info.smooth = smoothGround && def.smooth && info.opaque;
+            if (detailed && info.opaque && !info.sprite) info.detail = (int8_t)gDetailed.drawn(def.name);
             info.card = leafCards && info.cutout ? def.leafCard : (int8_t)-1;
             if (info.card >= 0) table->leafCards = true;
             // a log (log_y, log_x, log_z, dark_log, ...): drawn round, its neighbours'
@@ -808,11 +812,13 @@ private:
                     i += w;
                     continue;
                 }
+                uint8_t ftx = info.tileX[face], fty = info.tileY[face];
+                if (info.detail >= 0) detailTile(info.detail, ftx, fty);      // (its own picture: chunk.frag's detailed path)
                 if (!(s.skipCardLeaves && info.cutout && info.card >= 0))     // (the cards and blob stand in for them: dropCardLeaves)
                 emitQuad(info.cutout ? (info.card >= 0 ? s.cardLeaves : s.cutout) : opaqueOut,
                          n, u, v, sign, face,
                          slice, i, j, w, h,
-                         info.tileX[face], info.tileY[face],
+                         ftx, fty,
                          (uint8_t)((info.glow ? 1 : 0) | (info.cutout ? 128 : 0) | (info.card >= 0 ? 64 : 0)));   // (bit 7: leaves, bit 6: under cards: Settings > Leaves)
 
                 // Mark the merged area as done

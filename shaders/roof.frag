@@ -24,6 +24,9 @@ in      float vShade;
 out vec4 outColor;
 
 uniform sampler2D uAtlas;
+// a detailed block's painted picture (style 4; game/DetailedBlocks.h): tile x past 16, layer y * 240 + x - 16
+uniform sampler2DArray uDetail;
+uniform vec4  uDetailSpan[64];
 uniform vec2  uTileUV;
 uniform vec3  uCamPos;
 uniform float uVoxelsPerTile;
@@ -84,11 +87,15 @@ void main() {
         tone *= mix(0.72, 1.0, smoothstep(0.0, 0.35, 1.0 - f));      // under the next row's lip
         tone *= f < 0.08 ? 1.12 : 1.0;                               // the lip's edge
     } else {
-        tone = 0.82;
+        tone = vStyle == 4u ? 1.0 : 0.82;            // (4: a detailed block, its own painted rows)
     }
 
     vec2 inTile = fract((uv + texShift) / uVoxelsPerTile);
     vec4 color = texture(uAtlas, (vTile + inTile) * uTileUV);
+    if (vTile.x >= 16.0) {                            // a detailed block: its picture, rows along the eave, lips down the slope
+        int layer = int(vTile.y) * 240 + int(vTile.x) - 16;
+        color = texture(uDetail, vec3(vec2(uv.x, -uv.y) / uDetailSpan[clamp(layer, 0, 63)].xy, float(layer)));
+    }
     color.a = 1.0;
 
     float sky = vLight.a * vLight.a;

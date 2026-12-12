@@ -62,6 +62,19 @@ lean         = 1.0
 # its normal speed (measured from the packs' root-motion
 # versions). A clip plays faster or slower to match the real
 # speed, so feet don't slide (within 0.5×–2×).
+# Walking any way (CharacterAnimator: the two nearest of 8 by the way it moves against where it
+# faces: strafing while locked on, backing off, an NPC circling you). Each forward loop's 8, from
+# ahead clockwise: ahead, ahead-right, right, back-right, back, back-left, left, ahead-left.
+# "" a way it hasn't. Checked with STRIDE_PROFILE=… hit_test ("goes … deg"); each gait's are one
+# length, so the feet stay in step blending. A set (the zombie) finds its own by its forward clip.
+# Sprint has none: sideways it's the run's.
+[directions]
+Walk_Loop            = ["Walk_Loop", "Walk_Fwd_R_Loop", "Walk_R_Loop", "Walk_Bwd_R_Loop", "Walk_Bwd_Loop", "Walk_Bwd_L_Loop", "Walk_L_Loop", "Walk_Fwd_L_Loop"]
+Jog_Fwd_Loop         = ["Jog_Fwd_Loop", "Jog_Fwd_R_Loop", "Jog_Right_Loop", "Jog_Bwd_R_Loop", "Jog_Bwd_Loop", "Jog_Bwd_L_Loop", "Jog_Left_Loop", "Jog_Fwd_L_Loop"]
+Crouch_Fwd_Loop      = ["Crouch_Fwd_Loop", "Crouch_Fwd_R_Loop", "Crouch_Right_Loop", "Crouch_Bwd_R_Loop", "Crouch_Bwd_Loop", "Crouch_Bwd_L_Loop", "Crouch_Left_Loop", "Crouch_Fwd_L_Loop"]
+Zombie_Walk_Fwd_Loop = ["Zombie_Walk_Fwd_Loop", "Zombie_Walk_Fwd_R_Loop", "Zombie_Walk_R_Loop", "Zombie_Walk_Bwd_R_Loop", "Zombie_Walk_Bwd_Loop", "Zombie_Walk_Bwd_L_Loop", "Zombie_Walk_L_Loop", "Zombie_Walk_Fwd_L_Loop"]
+Zombie_Run_Fwd_Loop  = ["Zombie_Run_Fwd_Loop", "Zombie_Run_Fwd_R_Loop", "Zombie_Run_R_Loop", "Zombie_Run_Bwd_R_Loop", "Zombie_Run_Bwd_Loop", "Zombie_Run_Bwd_L_Loop", "Zombie_Run_L_Loop", "Zombie_Run_Fwd_L_Loop"]
+
 [speeds]
 walk        = 9.6
 run         = 52.7
@@ -112,6 +125,23 @@ staff_light1    = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }
 staff_light2    = { clip = "Sword_Regular_B", strike = [0.36, 0.57] }
 staff_light3    = { clip = "Sword_Regular_C", strike = [0.30, 0.38] }
 staff_sweep     = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }   # low and wide (band 0-8)
+# the Restless Dead's hands (movesets "claws"): strikes from the hands' speed (scratch: STRIKE_BONE=wrist_r)
+# and the head's (bite: STRIKE_BONE=head) with STRIKE_PROFILE=… hit_test
+claws_scratch   = { clip = "Zombie_Scratch", strike = [0.28, 0.38] }
+claws_bite      = { clip = "Zombie_Bite",    strike = [0.24, 0.31] }
+# the Flaming Fist (movesets "fist"): strikes from the fastest bone (STRIKE_BONE=wrist_l for the jab, wrist_r
+# for the cross / hook / uppercut, knee_r for the knee, ankle_r for the kick; STRIKE_PROFILE=… hit_test)
+fist_jab        = { clip = "Punch_Jab",      strike = [0.12, 0.22] }
+fist_cross      = { clip = "Punch_Cross",    strike = [0.13, 0.24] }
+fist_hook       = { clip = "Melee_Hook",     strike = [0.46, 0.60], rec = "Melee_Hook_Rec" }
+fist_heavy      = { clip = "Melee_Hook",     strike = [0.46, 0.60], rec = "Melee_Hook_Rec" }
+fist_rising     = { clip = "Melee_Uppercut", strike = [0.19, 0.30] }
+fist_knee       = { clip = "Melee_Knee",     strike = [0.26, 0.35], rec = "Melee_Knee_Rec" }
+fist_kick       = { clip = "Kick",           strike = [0.21, 0.30] }
+fist_dash       = { clip = "Punch_Cross",    strike = [0.13, 0.24] }
+fist_flying_knee = { clip = "Melee_Knee",    strike = [0.26, 0.35], rec = "Melee_Knee_Rec" }
+fist_air_jab    = { clip = "Punch_Jab",      strike = [0.12, 0.22] }
+fist_air_cross  = { clip = "Punch_Cross",    strike = [0.13, 0.24] }
 drink           = "Drink"           # stretched over the drink: the gulp near 0.6 (game/Drinks.h)
 throw_can       = "OverhandThrow"   # an Empty Can thrown
 bow_quick       = { clip = "Spell_Simple_Shoot", strike = [0.35, 0.55] }   # stand-in: no bow clip in the packs yet
@@ -148,3 +178,19 @@ throw    = { clip = "OverhandThrow",      strike = [0.40, 0.55] }
 channel  = { clip = "Spell_Simple_Shoot", strike = [0.35, 0.55] }
 sweep    = { clip = "Sword_Regular_A",    strike = [0.45, 0.65] }
 place    = { clip = "Farm_PlantSeed",     strike = [0.45, 0.65] }
+
+# ── Animation sets (character/AnimMap.h AnimSets) ─────────
+# A kind of body's own clips over the shared ones above, picked by
+# npcs.toml anim_set = "<name>". Speeds: vox/s each clip moves at
+# (STRIDE_PROFILE=… hit_test reads them from the feet, low for runs:
+# scaled by Walk_Loop's and Jog_Fwd_Loop's known speeds)
+[sets.zombie]                 # the Restless Dead (Eddie, 2026-12-09)
+idle         = "Zombie_Idle_Loop"
+combat_idle  = "Zombie_Idle_Loop"
+walk         = "Zombie_Walk_Fwd_Loop"
+run          = "Zombie_Run_Fwd_Loop"
+sprint       = "Zombie_Run_Fwd_Loop"
+walk_speed   = 9.9
+run_speed    = 43.0
+sprint_speed = 43.0
+spawn        = "Zombie_Spawn"   # out of the ground when the crypt makes one (NpcManager::rise)

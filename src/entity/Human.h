@@ -206,6 +206,11 @@ public:
     // An activity played as a clip (fishing: game/Fishing.h): the clip
     // (AnimClips id, -1 none) and the time into it (s; the caller wraps
     // a loop). Drawn and posed for hits alike (character/HumanAnim.h)
+    // its kind's own animation set (character/AnimMap.h gAnimSets: a zombie's walk …), -1: the shared clips
+    int   animSet = -1;
+    // rising as it first appears (a zombie out of the ground; NpcManager::rise): s left of riseFor.
+    // It can't act meanwhile (npc/Brain.h)
+    float rising = 0.0f, riseFor = 0.0f;
     int   activityClip = -1;
     float activityTime = 0.0f;
     std::string lastPortalFrom;
@@ -357,6 +362,7 @@ public:
     float       aimPitch = 0.0f;
     const Moveset* moveset = nullptr;      // the weapon's (game/Combat.h); nullptr: can't attack
     float       weaponWeight = 0.0f;       // kg, bends the moveset (combat::weightScales)
+    float       weaponBurn = 0.0f, weaponBurnTime = 0.0f;   // the weapon's burn (items.toml burn): dps, s; 0 none
     // poise: hits wear it down; broken = stagger / knockdown
     float       poise = combat::POISE_BASE, maxPoise = combat::POISE_BASE;
     float       sincePoiseHit = 99.0f;
@@ -401,6 +407,7 @@ public:
     void hurt(glm::vec3 point, glm::vec3 dir, float size) {
         if (size <= 0.0f) return;
         hurtCount++; hurtPoint = point; hurtDir = dir; hurtSize = size;
+        rising = 0.0f;                     // (hit while rising: it's up, and reacts)
     }
     float       pendingLift = 0.0f;        // vox/s up, given with the shove (a launch, a juggle pop, a slam)
     float       pendingSlide = 0.0f;       // s the shove slides before control returns to the legs

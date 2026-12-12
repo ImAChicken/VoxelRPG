@@ -5,6 +5,7 @@
 // Run from the repo root (it reads data/animations).
 #include "character/AnimClips.h"
 #include "character/CharacterAnimator.h"
+#include "character/AnimMap.h"
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -155,6 +156,103 @@ int main() {
             std::printf("    getting up: head %.1f in -> %.1f in\n", lowY, highY);
             check(lowY < model.heightIn * 0.35f, "it starts lying down");
             check(highY > model.heightIn * 0.75f, "and ends on its feet");
+        }
+    }
+
+    // ── Walking any way (AnimMap::dirs, CharacterAnimator gait) ──
+    std::printf("\nwalking any way (strafing, backing off)\n");
+    {
+        check(gAnimMap.directions(gAnimMap.walk) && gAnimMap.directions(gAnimMap.run) && gAnimMap.directions(gAnimMap.crouchWalk),
+              "the walk, the jog and the crouch have their 8 ways");
+        const float DT = 1.0f / 60.0f;
+        // a pose walking at 8 vox/s the way 'deg' (+ right) of facing +X (yaw 0)
+        auto walking = [&](float deg, float& way) {
+            CharacterAnimator an; AnimInput in; in.facingYawDeg = 0.0f;
+            const float r = glm::radians(deg);
+            in.velocity = glm::vec3(std::cos(r) * 8.0f, 0.0f, std::sin(r) * 8.0f);
+            for (int i = 0; i < 120; i++) an.update(model, in, DT);
+            way = an.walkWay();
+            return an.current();
+        };
+        auto apart = [&](const Pose& a, const Pose& b) { float d = 0; for (int k = 0; k < BONE_COUNT; k++) d += glm::length(a.rot[k] - b.rot[k]); return d; };
+        float w0, w90, w180, w270, w45;
+        const Pose ahead = walking(0.0f, w0), right = walking(90.0f, w90), back = walking(180.0f, w180), left = walking(-90.0f, w270);
+        walking(45.0f, w45);
+        std::printf("    the way it reads: ahead %.0f, right %.0f, back %.0f, left %.0f, ahead-right %.0f deg\n", w0, w90, w180, w270, w45);
+        check(std::fabs(w0) < 2 && std::fabs(w90 - 90) < 3 && std::fabs(std::fabs(w180) - 180) < 3 && std::fabs(w270 + 90) < 3 && std::fabs(w45 - 45) < 3,
+              "it reads the way it walks against where it faces (+ right)");
+        check(apart(ahead, right) > 40.0f && apart(ahead, back) > 40.0f && apart(right, left) > 40.0f,
+              "ahead, sideways and backwards walk differently (" + std::to_string((int)apart(ahead, right)) + ", " +
+              std::to_string((int)apart(ahead, back)) + ", " + std::to_string((int)apart(right, left)) + " deg over the joints)");
+        // its feet: sideways the legs swing across the body (the hips roll), ahead they swing along it
+        auto hipSwing = [&](float deg, int axis) {
+            CharacterAnimator an; AnimInput in; in.facingYawDeg = 0.0f;
+            const float r = glm::radians(deg);
+            in.velocity = glm::vec3(std::cos(r) * 8.0f, 0.0f, std::sin(r) * 8.0f);
+            float lo = 1e9f, hi = -1e9f;
+            for (int i = 0; i < 200; i++) { an.update(model, in, DT); if (i > 80) { float v = an.current().rot[B_HIP_L][axis]; lo = std::min(lo, v); hi = std::max(hi, v); } }
+            return hi - lo;
+        };
+        const float fwdPitch = hipSwing(0.0f, 0), sidePitch = hipSwing(90.0f, 0), sideRoll = hipSwing(90.0f, 2), fwdRoll = hipSwing(0.0f, 2);
+        std::printf("    the left hip's swing: ahead %.0f pitch / %.0f roll, sideways %.0f pitch / %.0f roll (deg)\n", fwdPitch, fwdRoll, sidePitch, sideRoll);
+        check(sideRoll > fwdRoll * 1.5f, "sideways the legs swing out to the side");
+        // facing where it goes: no sideways at all, even while the body turns
+        {
+            CharacterAnimator an; AnimInput in;
+            for (int i = 0; i < 60; i++) { in.facingYawDeg = i < 30 ? 0.0f : 180.0f; const float r = glm::radians(in.facingYawDeg);
+                in.velocity = glm::vec3(std::cos(r) * 8.0f, 0.0f, std::sin(r) * 8.0f); an.update(model, in, DT); }
+            check(std::fabs(an.walkWay()) < 5.0f, "turning to go back the way it came: it turns, it doesn't backpedal");
+        }
+    }
+
+    // ── Animation sets (AnimMap.h AnimSets): the Restless Dead's zombie clips ──
+    std::printf("\nanimation sets (the zombie)\n");
+    {
+        gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
+        const int zi = gAnimSets.find("zombie");
+        const AnimMap* Z = gAnimSets.get(zi);
+        check(Z != nullptr, "anim_map.toml [sets.zombie] loads");
+        if (Z) {
+            check(Z->walk == gAnims.find("Zombie_Walk_Fwd_Loop") && Z->run == gAnims.find("Zombie_Run_Fwd_Loop") &&
+                  Z->idle == gAnims.find("Zombie_Idle_Loop") && Z->spawn == gAnims.find("Zombie_Spawn"),
+                  "its walk, run, idle and rise are the zombie clips");
+            check(gAnimMap.walk == gAnims.find("Walk_Loop") && gAnimMap.spawn < 0, "the shared map is left as it was");
+            check(Z->stagger == gAnimMap.stagger && Z->getUp == gAnimMap.getUp, "what it leaves out is the shared map's (reactions)");
+            check(gAnimMap.attackClip("claws_scratch") == gAnims.find("Zombie_Scratch") && gAnimMap.attackClip("claws_bite") == gAnims.find("Zombie_Bite"),
+                  "its claws scratch and bite with the zombie clips");
+            const float DT = 1.0f / 60.0f;
+            auto walkPose = [&](const AnimMap* set) {
+                CharacterAnimator an; AnimInput in; in.set = set; in.velocity = glm::vec3(8.0f, 0.0f, 0.0f);
+                for (int i = 0; i < 90; i++) an.update(model, in, DT);
+                return an.current();
+            };
+            const Pose a = walkPose(nullptr), b = walkPose(Z);
+            float diff = 0.0f;
+            for (int k = 0; k < BONE_COUNT; k++) diff += glm::length(a.rot[k] - b.rot[k]);
+            check(diff > 30.0f, "a body with the set walks differently (" + std::to_string((int)diff) + " deg over the joints)");
+            // rising: early in it the head is low (out of the ground), at the end it stands
+            CharacterAnimator an; AnimInput in; in.set = Z;
+            float early = 1e9f, late = -1e9f;
+            for (int i = 0; i <= 60; i++) {
+                in.rise = (float)i / 60.0f;
+                an.update(model, in, DT);
+                std::array<glm::mat4, BONE_COUNT> M;
+                worldBoneMatrices(model, an.current(), glm::vec3(0.0f), M);
+                const float hy = M[B_HEAD][3].y;
+                if (i == 6) early = hy;
+                if (i == 60) late = hy;
+            }
+            float standing = 0.0f;
+            {
+                CharacterAnimator an2; AnimInput in2; in2.set = Z;
+                for (int i = 0; i < 90; i++) an2.update(model, in2, DT);
+                std::array<glm::mat4, BONE_COUNT> M;
+                worldBoneMatrices(model, an2.current(), glm::vec3(0.0f), M);
+                standing = M[B_HEAD][3].y;
+            }
+            std::printf("    rising: head at %.1f early, %.1f at the end, %.1f standing idle (voxels over the feet)\n", early, late, standing);
+            check(std::fabs(late - standing) < standing * 0.25f, "it ends about as tall as it stands (no pop)");
+            check(early < late * 0.7f, "rising: low at first, standing at the end");
         }
     }
 

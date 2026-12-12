@@ -1,0 +1,183 @@
+# Detailed blocks: hi-res hand-painted pictures, with depth (Claude, 2026-12-11; Eddie: the Sunichawa
+# "Free Handpainted Seamless Texture Pack" (sunichawa.itch.io/seamless-texture-pack) for the buildings
+# made with the hammer, "a separate category in the dev menu for these new blocks").
+#
+# The pack's pictures are NOT in git (its terms: free in games, not to be re-distributed as files):
+# unzip SeamlessPack1.zip into data/textures/sunichawa/ (BUILDING.txt). The game reads them from there
+# when it starts (render/DetailTextures.h): each scaled to 256 px, its depth (Settings > Surface depth)
+# worked out from its painted outlines. A picture that isn't there: the block draws with its `like`
+# block's tile instead (and the icon, the far view, props always do).
+#
+#   block    the block (blocks.toml), its item in the dev menu's Detailed Blocks tab
+#   image    the picture, in data/textures/sunichawa/SeamlessPack1/
+#   like     an existing block it stands in for without the picture (its tile)
+#   span     voxels the picture covers [across, up] (12 = 4 ft; the tall wall strips 12 x 36)
+#   depth    how deep its grooves (0..1; Surface depth)
+
+[[detailed]]
+block = "grey_ashlar"
+image = "Brick_Pavement/Brick_1_5.png"
+like  = "stone_bricks"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "rubble_stone"
+image = "Brick_Pavement/Brick_2_1.png"
+like  = "cobblestone"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "limestone_blocks"
+image = "Brick_Pavement/Brick_2_2.png"
+like  = "stone_bricks"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "bluestone_blocks"
+image = "Brick_Pavement/Brick_2_3.png"
+like  = "stone_bricks"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "dark_fieldstone"
+image = "Brick_Pavement/Brick_6.png"
+like  = "fieldstone"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "pale_flagstone"
+image = "Brick_Pavement/Brick_3_2.png"
+like  = "stone_bricks"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "red_brick"
+image = "Brick_Pavement/Brick_1_3.png"
+like  = "bricks"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "brown_brick"
+image = "Brick_Pavement/Brick_1_4.png"
+like  = "bricks"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "dark_brick"
+image = "Brick_Pavement/Brick_1_1.png"
+like  = "bricks"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "cream_brick"
+image = "ThinWall/BrickWall11.png"
+like  = "bricks"
+span  = [12, 36]
+depth = 1.0
+
+[[detailed]]
+block = "cream_plaster"
+image = "Wall01.png"
+like  = "plaster"
+span  = [12, 12]
+depth = 0.45
+
+[[detailed]]
+block = "ochre_plaster"
+image = "ThinWall/ConcreteWall02.png"
+like  = "plaster"
+span  = [12, 36]
+depth = 0.45
+
+[[detailed]]
+block = "white_plaster"
+image = "ThinWall/Wall_K02.png"
+like  = "plaster"
+span  = [12, 36]
+depth = 0.45
+
+[[detailed]]
+block = "weathered_boards"
+image = "WoodenPlank/WoodPlank04.png"
+like  = "planks"
+span  = [12, 12]
+depth = 0.8
+
+[[detailed]]
+block = "oak_boards"
+image = "WoodenPlank/WoodPlank06.png"
+like  = "planks"
+span  = [12, 12]
+depth = 0.8
+
+[[detailed]]
+block = "red_boards"
+image = "WoodenPlank/WoodPlank03.png"
+like  = "dark_planks"
+span  = [12, 12]
+depth = 0.8
+
+[[detailed]]
+block = "herringbone_floor"
+image = "WoodenPlank/WoodenFloor01.png"
+like  = "planks"
+span  = [12, 12]
+depth = 0.8
+
+[[detailed]]
+block = "red_shingles"
+image = "Roof/Roof_1.png"
+like  = "roof_tiles"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "blue_shingles"
+image = "Roof/Roof_2.png"
+like  = "roof_tiles"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "wood_shingles"
+image = "Roof/Wooden_Roof_1.png"
+like  = "roof_tiles"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "straw_thatch"
+image = "Roof/Thatch_2.png"
+like  = "thatch"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "grey_pavers"
+image = "Brick_Pavement/CobbleStoneSquare_1_1.png"
+like  = "stone_bricks"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "cobble_paving"
+image = "Brick_Pavement/Cobblestone_1_2.png"
+like  = "cobblestone"
+span  = [12, 12]
+depth = 1.0
+
+[[detailed]]
+block = "river_stone"
+image = "Stone_Cliff/Cliff11.png"
+like  = "cobblestone"
+span  = [12, 12]
+depth = 1.0

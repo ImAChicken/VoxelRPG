@@ -34,7 +34,8 @@
 class DevMenuScreen : public UIScreen {
 public:
     explicit DevMenuScreen(GLFWwindow* win) : window(win) {
-        addItemPage("Blocks",       IC_BLOCK);
+        addItemPage("Blocks",       IC_BLOCK, IC_DETAILED);
+        addItemPage("Detailed Blocks", IC_DETAILED);   // (game/DetailedBlocks.h: hi-res pictures with depth; Eddie, 2026-12-11)
         addItemPage("Player Tools", IC_TOOL);
         addItemPage("Weapons",      IC_WEAPON);
         addItemPage("Gear",         IC_WORN);
@@ -190,9 +191,12 @@ private:
     }
 
     // ── A grid of every item in one category ──────────────
-    void addItemPage(const std::string& title, uint32_t category) {
-        addPage(title, [this, category](UIRenderer& ui, const PageArea& a) {
-            drawItemGrid(ui, a, gItems.inCategory(category));
+    // (but: those also in 'except': the Blocks page leaves the detailed ones to their own)
+    void addItemPage(const std::string& title, uint32_t category, uint32_t except = 0) {
+        addPage(title, [this, category, except](UIRenderer& ui, const PageArea& a) {
+            std::vector<uint16_t> ids = gItems.inCategory(category);
+            if (except) ids.erase(std::remove_if(ids.begin(), ids.end(), [&](uint16_t i) { return gItems.get(i).is(except); }), ids.end());
+            drawItemGrid(ui, a, ids);
         });
     }
 

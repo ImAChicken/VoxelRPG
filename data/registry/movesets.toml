@@ -429,6 +429,292 @@ knockdown = true
 cancel_from = 0.65
 armor_from = 0.0
 
+# ── Fist: the Flaming Fist's punches, knees and kicks, in the sword's pattern ──
+# (Eddie, 2026-12-12: "use our animations to create a melee combat set in the same style as our sword".)
+# On UAL's melee clips (anim_map.toml; strikes measured by the fastest bone: STRIKE_BONE=wrist_l/wrist_r/
+# knee_r/ankle_r STRIKE_PROFILE=… hit_test). Quicker and shorter than the sword, less per hit; every hit
+# that lands burns (items.toml burn). Light: Jab, Cross, Hook, round again. Heavy after a light: Jab >
+# Uppercut (launches: jump after it), Cross > Knee Strike, Hook > Fire Kick (knocks down). Heavy from a
+# stand: Blazing Haymaker (charges) > Knee Strike > Fire Kick. In the air: Air Jab > Air Cross, either >
+# Meteor Drop. Running: tap heavy for a Dash Punch, hold for a Flying Knee. Hits by reach and arc (the
+# item's hits = "reach"), so the kicks land too.
+[[moveset]]
+id = "fist"
+ref_weight = 0.6
+light = ["fist_jab", "fist_cross", "fist_hook"]
+heavy = "fist_heavy"
+air_light = "fist_air_jab"
+air_heavy = "fist_meteor"
+run_heavy = "fist_dash"
+run_heavy_charged = "fist_flying_knee"
+
+[[attack]]
+id = "fist_jab"
+display = "Jab"
+desc = "A quick left. Light carries on into the cross; heavy: an uppercut."
+pose = "fist_jab"
+duration = 0.50
+active = [0.08, 0.15]
+damage = 1.0
+poise = 7
+stamina = 9
+reach = 8
+arc = [-25, 30]
+band = [6, 17]
+knock = 10
+lift = 0.10
+lunge = 10
+lunge_time = [0.02, 0.15]
+step = 4
+combo_from = 0.18
+cancel_from = 0.18
+next_light = "fist_cross"
+next_heavy = "fist_rising"
+
+[[attack]]
+id = "fist_cross"
+display = "Cross"
+desc = "A straight right behind the jab. Light: the hook; heavy: a knee."
+pose = "fist_cross"
+duration = 0.58
+active = [0.10, 0.18]
+damage = 1.2
+poise = 9
+stamina = 10
+reach = 8
+arc = [-30, 25]
+band = [6, 17]
+knock = 12
+lift = 0.10
+lunge = 12
+lunge_time = [0.02, 0.18]
+step = 5
+combo_from = 0.22
+cancel_from = 0.22
+next_light = "fist_hook"
+next_heavy = "fist_knee"
+
+[[attack]]
+id = "fist_hook"
+display = "Hook"
+desc = "A wide right hook that drives them back. Heavy: a fire kick."
+pose = "fist_hook"
+duration = 0.80
+active = [0.28, 0.40]
+react = "stumble"
+damage = 1.5
+poise = 15
+stamina = 14
+reach = 9
+arc = [-70, 40]
+band = [6, 17]
+knock = 18
+lift = 0.12
+lunge = 14
+lunge_time = [0.06, 0.40]
+step = 8
+combo_from = 0.44
+cancel_from = 0.44
+next_heavy = "fist_kick"
+
+[[attack]]
+id = "fist_heavy"
+display = "Blazing Haymaker"
+desc = "A big swinging right. Hold to charge; heavy again: a knee."
+pose = "fist_hook"
+duration = 1.00
+active = [0.46, 0.58]
+react = "stumble"
+damage = 2.2
+poise = 26
+stamina = 22
+reach = 9
+arc = [-60, 35]
+band = [4, 17]
+knock = 22
+lift = 0.20
+lunge = 16
+lunge_time = [0.36, 0.58]
+step = 12
+charge = [0.36, 1.0]
+combo_from = 0.62
+cancel_from = 0.80
+armor_from = 0.20
+next_heavy = "fist_knee"
+
+[[attack]]
+id = "fist_rising"
+display = "Uppercut"
+desc = "Up under the chin: throws them into the air. Jump after it and keep hitting."
+pose = "fist_rising"
+duration = 0.75
+active = [0.15, 0.27]
+react = "launch"
+damage = 1.4
+poise = 16
+stamina = 16
+reach = 8
+arc = [-25, 25]
+band = [2, 18]
+knock = 20
+lift = 0.85
+lunge = 10
+lunge_time = [0.02, 0.20]
+step = 5
+cancel_from = 0.28         # (a jump cancels it from here: follow them up)
+armor_from = 0.05
+
+[[attack]]
+id = "fist_knee"
+display = "Knee Strike"
+desc = "A driving knee to the body. Heavy again: a fire kick."
+pose = "fist_knee"
+duration = 0.85
+active = [0.24, 0.34]
+react = "stumble"
+damage = 1.9
+poise = 24
+stamina = 20
+reach = 8
+arc = [-30, 30]
+band = [3, 14]
+knock = 22
+lift = 0.30
+lunge = 14
+lunge_time = [0.08, 0.34]
+step = 9
+combo_from = 0.40
+cancel_from = 0.70
+armor_from = 0.12
+next_heavy = "fist_kick"
+
+[[attack]]
+id = "fist_kick"
+display = "Fire Kick"
+desc = "The finisher: a flaming kick that knocks them off their feet."
+pose = "fist_kick"
+duration = 1.05
+active = [0.26, 0.36]
+react = "knockdown"
+damage = 2.6
+poise = 40
+stamina = 26
+reach = 10
+arc = [-35, 35]
+band = [3, 15]
+knock = 32
+lift = 0.35
+knockdown = true
+lunge = 14
+lunge_time = [0.08, 0.36]
+step = 10
+cancel_from = 0.85
+armor_from = 0.10
+
+[[attack]]
+id = "fist_dash"
+display = "Dash Punch"
+desc = "Running, tap heavy: a straight right out of the run."
+pose = "fist_cross"
+duration = 0.60
+active = [0.10, 0.19]
+react = "stumble"
+damage = 1.4
+poise = 16
+stamina = 15
+reach = 8
+arc = [-35, 35]
+band = [5, 17]
+knock = 18
+lift = 0.15
+lunge = 18
+lunge_time = [0.00, 0.19]
+step = 12
+cancel_from = 0.34
+
+[[attack]]
+id = "fist_flying_knee"
+display = "Flying Knee"
+desc = "Running, hold heavy to charge as you go; let go to leap in knee first. The longer held, the harder."
+pose = "fist_knee"
+duration = 1.00
+active = [0.26, 0.38]
+react = "stumble"
+damage = 2.1
+poise = 30
+stamina = 26
+reach = 9
+arc = [-35, 35]
+band = [3, 16]
+knock = 30
+lift = 0.35
+lunge = 26
+lunge_time = [0.04, 0.38]
+step = 22
+charge = [0.0, 0.8]
+charge_damage = 1.8
+charge_poise = 1.8
+cancel_from = 0.80
+armor_from = 0.05
+
+[[attack]]
+id = "fist_air_jab"
+display = "Air Jab"
+desc = "In the air. Light again: Air Cross; heavy: Meteor Drop."
+pose = "fist_jab"
+duration = 0.50
+active = [0.08, 0.16]
+damage = 1.1
+poise = 12
+stamina = 12
+reach = 8
+arc = [-40, 40]
+band = [-4, 14]
+knock = 16
+lift = 0.20
+combo_from = 0.22
+cancel_from = 0.32
+next_light = "fist_air_cross"
+next_heavy = "fist_meteor"
+
+[[attack]]
+id = "fist_air_cross"
+display = "Air Cross"
+desc = "The second punch in the air. Heavy: Meteor Drop."
+pose = "fist_cross"
+duration = 0.58
+active = [0.10, 0.19]
+damage = 1.2
+poise = 13
+stamina = 12
+reach = 8
+arc = [-40, 40]
+band = [-4, 14]
+knock = 18
+lift = 0.25
+combo_from = 0.26
+cancel_from = 0.40
+next_heavy = "fist_meteor"
+
+[[attack]]
+id = "fist_meteor"
+display = "Meteor Drop"
+desc = "Drop fist first and slam the ground around you."
+pose = "sword_plunge"
+duration = 0.85
+active = [0.20, 0.30]
+damage = 2.0
+poise = 36
+stamina = 22
+reach = 11
+arc = [-180, 180]
+band = [-3, 7]
+knock = 28
+lift = 0.45
+knockdown = true
+cancel_from = 0.65
+armor_from = 0.0
+
 # ── Club: slow, heavy blunt blows that break guards and poise ──
 [[moveset]]
 id = "club"
@@ -694,6 +980,52 @@ charge_poise = 2.0
 cancel_from = 0.0
 
 # ── Dagger: quick, short, the archer's sidearm ────────────
+# The Restless Dead, bare-handed (Eddie, 2026-12-09: "keep the zombies barehanded if that is what the
+# animation is suited for"): UAL2's Zombie_Scratch (a two-handed rake) and Zombie_Bite (a lunge with the
+# head). Slow to wind up, slow to recover: a horde's threat is how many, not how fast. No model in the
+# hand, so reach / arc / band are the hit (game/CombatHits.h)
+[[moveset]]
+id = "claws"
+ref_weight = 0.0
+light = ["claws_scratch"]
+heavy = "claws_bite"
+
+[[attack]]
+id = "claws_scratch"
+pose = "sword_light1"
+duration = 1.20
+active = [0.40, 0.56]
+damage = 1.0
+poise = 10
+stamina = 10
+reach = 8
+arc = [-55, 55]
+band = [4, 17]
+knock = 10
+lift = 0.1
+step = 4
+lunge_time = [0.25, 0.50]
+track = 360
+cancel_from = 0.9
+
+[[attack]]
+id = "claws_bite"
+pose = "sword_heavy"
+duration = 1.15
+active = [0.38, 0.48]
+react = "stumble"
+damage = 1.6
+poise = 24
+stamina = 16
+reach = 7
+arc = [-25, 25]
+band = [8, 19]
+knock = 18
+lift = 0.15
+step = 9
+lunge_time = [0.20, 0.46]
+track = 300
+
 [[moveset]]
 id = "dagger"
 ref_weight = 0.5

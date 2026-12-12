@@ -1,7 +1,7 @@
 #version 330 core
 // Grass blades round the camera (render/GrassField.h; Settings > Grass).
 // No vertices kept anywhere: each instance is a blade, made here from its
-// number. The instance picks a voxel column in the square round the camera
+// number. The instance picks a voxel column in one of the tiles round the camera
 // and a blade in it; the map says where the grass block's top is and
 // whether blades grow there. A blade is 5 points (a strip: two at the root,
 // two halfway, the tip), tapering, leaning its own way and with the wind.
@@ -9,13 +9,18 @@
 
 uniform mat4  uView, uProjection;
 uniform vec3  uCamPos;
+uniform float uGrassLift;        // the eye over the ground past standing height (voxels): the distances' vertical side
 uniform float uTime;
 uniform vec3  uWind;              // way x, z, strength (render/Wind.h)
 uniform sampler2D uGrassMap;      // per column: top, flags (1 blades, 2 under leaves), its world x, z
 uniform int   uGrassN;
 uniform ivec2 uGrassCentre;
 uniform int   uGrassStep;         // voxels a cell of this map (1 near, 2 the mid map: render/GrassField.h)
-uniform int   uRingIn, uRingOut;  // this draw's ring: cells from the camera's, a square annulus (in 0: the whole square)
+uniform isamplerBuffer uTiles;    // the tiles drawn (their corners: world cells), from uTileFirst on (OpenGLRenderer::drawGrass)
+uniform int   uTileFirst, uTileSize;
+uniform int   uRingKind;          // 0 the near map: inside the circle; 1 the mid map: outside it
+uniform float uNearR;             // the circle (voxels)
+uniform int   uMidStep;           // the mid map's cell (voxels): a voxel's side of the circle is its mid cell's
 uniform int   uGrassPer;          // instances a cell (the most blades a cell of this ring can have)
 uniform float uGrassDens;         // blades a voxel near
 uniform float uGrassD0;           // that many out to here (voxels); then fewer as the square of the distance, each wider
@@ -57,17 +62,17 @@ vec4 colAt(ivec2 w) {
 void nothing() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vWorld = vec3(0.0); vNormal = vec3(0, 1, 0); vT = 0.0; vShade = 0.0; vDist = 0.0; vTone = 0.0; vPush = 0.0; vRoot = vec3(0.0); vTip = vec3(0.0); vDot = 0.0; vUV = vec2(0.0); }
 
 void main() {
-    // the cell: this ring's square annulus counted out (two full bands, then the middle rows' two sides)
+    // the cell: its tile (a list kept for this draw) and the cell in it
     int cell = gl_InstanceID / uGrassPer, k = gl_InstanceID % uGrassPer;
-    int so = uRingOut * 2, si = uRingIn * 2, wb = uRingOut - uRingIn;
-    ivec2 xy;
-    if (cell < wb * so) xy = ivec2(cell % so, cell / so);
-    else if (cell < 2 * wb * so) { int i = cell - wb * so; xy = ivec2(i % so, so - wb + i / so); }
-    else { int i = cell - 2 * wb * so; int j = i % (2 * wb); xy = ivec2(j < wb ? j : j + si, wb + i / (2 * wb)); }
-    ivec2 w = uGrassCentre + xy - uRingOut;
+    int tt = uTileSize * uTileSize;
+    ivec2 w = texelFetch(uTiles, uTileFirst + cell / tt).xy + ivec2((cell % tt) % uTileSize, (cell % tt) / uTileSize);
     float st = float(uGrassStep);
     vec2 cellMid = (vec2(w) + 0.5) * st;
-    float d = length(cellMid - uCamPos.xz);
+    // which side of the circle: the mid cell's middle decides, for both maps
+    ivec2 mc = uRingKind == 0 ? ivec2(floor(vec2(w) / float(uMidStep))) : w;
+    bool inside = length(vec2(length((vec2(mc) + 0.5) * float(uMidStep) - uCamPos.xz), uGrassLift)) < uNearR;
+    if (inside != (uRingKind == 0)) { nothing(); return; }
+    float d = length(vec2(length(cellMid - uCamPos.xz), uGrassLift));   // (the eye's height over the ground counted: OpenGLRenderer grassLift)
     // how many here: all of them near, then fewer as the square of the distance
     // (each wider: the same cover on screen), a floor, thinning out at the reach;
     // thicker on the sunny swells of the ground's masses, thinner in the troughs

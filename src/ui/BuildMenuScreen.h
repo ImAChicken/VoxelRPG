@@ -152,10 +152,59 @@ private:
             cx += w + 6;
         }
 
-        std::vector<uint16_t> list;
+        std::vector<uint16_t> inGroup;
         for (uint16_t id : all) {
             const StructureType* t = gStructures.get(id);
-            if (t && (build->group.empty() ? !known(t->group) : t->group == build->group)) list.push_back(id);
+            if (t && (build->group.empty() ? !known(t->group) : t->group == build->group)) inGroup.push_back(id);
+        }
+        // ── Materials: one swatch each, the pieces below in the chosen one (Eddie, 2026-12-12: "the
+        // material list"; with the detailed blocks a wall came in 20 materials, 200 tiles) ──
+        std::vector<std::pair<std::string, uint16_t>> mats;          // (material, a block it's built of)
+        for (uint16_t id : inGroup) {
+            const StructureType* t = gStructures.get(id);
+            if (t->family.empty() || t->material.empty()) continue;
+            if (std::none_of(mats.begin(), mats.end(), [&](auto& m) { return m.first == t->material; })) mats.push_back({ t->material, t->block });
+        }
+        std::string& want = build->pieceMaterial[build->group];
+        if (want.empty() || std::none_of(mats.begin(), mats.end(), [&](auto& m) { return m.first == want; })) {
+            const StructureType* sel = build->type();
+            want = sel && sel->group == build->group && !sel->material.empty() ? sel->material : mats.empty() ? std::string() : mats[0].first;
+        }
+        if (mats.size() > 1) {
+            const float sw = 40.0f, sg = 6.0f;
+            float mx0 = px + 16, my0 = cy + 40;
+            std::string hoverName;
+            ui.drawText("Material", mx0, my0 + 10, theme.textDim, 2);
+            mx0 += (float)ui.textWidth("Material", 2) + 16;
+            float mx = mx0;
+            for (const auto& [m, blk] : mats) {
+                if (mx + sw > px + pw - 16) { mx = mx0; my0 += sw + sg; }
+                const bool on = m == want, hv = hovered(mx, my0, sw, sw);
+                ui.drawRect(mx, my0, sw, sw, hv ? theme.bgHover : theme.inputBg);
+                if (uint16_t it = gItems.itemForBlock(blk)) drawItemIcon(ui, gItems.get(it), mx + 4, my0 + 4, sw - 8);
+                ui.drawBorder(mx, my0, sw, sw, on ? theme.accent : theme.border, on ? 3.0f : 1.0f);
+                if (hv) { hoverName = m; if (clicked()) { want = m; scroll = 0.0f; } }
+                mx += sw + sg;
+            }
+            // the chosen one's name (or the one under the mouse)
+            std::string nm = StructureRegistry::materialName(hoverName.empty() ? want : hoverName);
+            ui.drawText(nm, mx0, my0 + sw + 6, hoverName.empty() ? theme.text : theme.textHover, 2);
+            cy = my0 + sw + 26 - 40;          // (the pieces start under the swatches)
+        }
+        // each piece once: in the chosen material, else (a family without it) its first
+        std::vector<uint16_t> list;
+        std::vector<std::string> families;
+        for (uint16_t id : inGroup) {
+            const StructureType* t = gStructures.get(id);
+            if (t->family.empty() || t->material.empty()) { list.push_back(id); continue; }
+            if (std::find(families.begin(), families.end(), t->family) != families.end()) continue;
+            families.push_back(t->family);
+            uint16_t pick = id;
+            for (uint16_t o : inGroup) {
+                const StructureType* u = gStructures.get(o);
+                if (u->family == t->family && u->material == want) { pick = o; break; }
+            }
+            list.push_back(pick);
         }
         // the chosen piece's sizes, on the right
         const StructureType* chosen = build->mode == HammerMode::Piece ? build->type() : nullptr;

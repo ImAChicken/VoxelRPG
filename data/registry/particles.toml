@@ -44,6 +44,8 @@
 #                         (a boss's slam), a few puffs a frame
 #   fall_spray            where a waterfall lands, a few times a second
 #                         (Settings > Waterfalls; bigger for a longer drop)
+#   fist_flame            on both fists of anyone holding a burning weapon
+#                         (items.toml burn: the Flaming Fist), 30 a second
 
 [[emitter]]
 id = "hit_spark"
@@ -296,6 +298,23 @@ additive = true
 # Per school: _cast at the hands as it goes, _trail along a bolt's or
 # beam's way, _hit where it reaches a body or the ground, _tick an
 # area's / aura's / rune's pulse. A spell's look can name others.
+[[emitter]]
+id = "fist_flame"
+count = [2, 3]
+speed = [2, 6]
+spread = 45
+up = 7
+gravity = -10
+drag = 3
+life = [0.25, 0.45]
+size = [1.7, 0.25]
+shape = "puff"
+jitter = 0.8
+color = [1.90, 0.95, 0.30, 0.9]
+color_end = [1.00, 0.22, 0.04, 0.0]
+color_vary = [0.1, 0.1, 0.0]
+additive = true
+
 [[emitter]]
 id = "spell_fire_cast"
 count = [8, 12]

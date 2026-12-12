@@ -72,6 +72,8 @@ public:
         addChoice("Trunks", &gSettings.trunkStyle, { "Cubes", "Round" });
         addChoice("Ground look", &gSettings.groundPaint, { "Textured", "Painted" });
         addChoice("Block colours", &gSettings.blockTint, { "Textures", "Shaders" });
+        addChoice("Surface depth", &gSettings.relief, { "Flat", "On", "High" });
+        addChoice("Building textures", &gSettings.detailBlocks, { "Plain", "Detailed" });
         addChoice("Grass", &gSettings.grassStyle, { "Off", "Short", "Full" });
         addChoice("Grass far", &gSettings.grassCards, { "Off", "Cards" });
         addChoice("Grass distant", &gSettings.grassDistant, { "Off", "Cards" });

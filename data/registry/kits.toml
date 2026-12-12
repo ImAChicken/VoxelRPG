@@ -12,11 +12,12 @@
 # Weapons equip into the first weapon slot, armour is worn.
 
 # The Starter Island world's own kit (in place of [player] there;
-# Eddie, 2026-11-29): a sword, a fishing rod, the healing spell, Fire
+# Eddie, 2026-11-29): a sword, the Flaming Fist (2026-12-12), a fishing rod, the healing spell, Fire
 # Bolt and the grappling hook. No building tools: the home is built.
 [starter]
 items = [
   "iron_sword",
+  "flaming_fist",     # punches, knees and kicks that burn (Eddie, 2026-12-12: "Players should start with it on the starter Island")
   "fishing_rod",
   "book_mending",     # the healing spell
   "book_firebolt",
@@ -40,6 +41,7 @@ items = [
   "book_shocking_grasp", "book_spore_cloud", "book_stone_wall", "book_call_mushnubs",
   "book_mending", "book_bark_skin", "book_blink", "book_ember_aura", "book_spectral_atv",
   "iron_sword",
+  "flaming_fist",
   "wooden_shield",    # the off hand of both loadouts: Q / LT guards with it
   "iron_axe",
   "spear",

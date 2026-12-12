@@ -74,6 +74,9 @@ struct AnimInput {
     float down  = -1.0f;               // s knocked down (the ragdoll lying limp), < 0: not
     bool  dead  = false;
     float getUp = -1.0f;               // 0..1 getting up off its back (the get-up clip), < 0: not
+    // its kind's own clips (AnimMap.h AnimSets: a zombie's walk …), nullptr: the shared map
+    const AnimMap* set = nullptr;
+    float rise = -1.0f;                // 0..1 rising out of the ground as it first appears (the set's spawn clip), < 0: not
 };
 
 struct Pose {
@@ -130,6 +133,7 @@ public:
     // Advance one frame and return the pose to draw
     const Pose& update(const CharacterModel& model, const AnimInput& in, float dt) {
         dt = std::clamp(dt, 0.0f, 0.1f);
+        map_ = in.set ? in.set : &gAnimMap;                    // (this body's clips: its set's, or the shared ones)
         if (in.stopped && !firstFrame) return current();     // a hit's stop: held still
         plantedValid = false;                                  // (plantFeet again for this frame)
         time += dt;
@@ -290,7 +294,7 @@ public:
         // (data/animations/anim_map.toml; a state without a
         // clip keeps the procedural pose above)
         bool clipRoll = false;
-        if (gAnimMap.useClips && gAnims.count() > 0) clipTargets(model, in, dt, speed, t, rootOff, clipRoll);
+        if ((*map_).useClips && gAnims.count() > 0) clipTargets(model, in, dt, speed, t, rootOff, clipRoll);
         if (clipRoll) spin = 0.0f;                       // the clip somersaults by itself
         // Lying down: the body tipped onto its back about the hips,
         // head toward where it faces from (Routine sets the feet)
@@ -331,7 +335,7 @@ public:
         guardW += ((in.guard ? 1.0f : 0.0f) - guardW) * (1.0f - std::exp(-dt * 16.0f));
         shown = pose;
         if (in.swing >= 0.0f) axeswing::apply(in.swing, shown.rot, in.lookPitchDeg);
-        int guardClip = !gAnimMap.useClips ? -1 : (in.shield && gAnimMap.guardShield >= 0) ? gAnimMap.guardShield : gAnimMap.guard;
+        int guardClip = !(*map_).useClips ? -1 : (in.shield && (*map_).guardShield >= 0) ? (*map_).guardShield : (*map_).guard;
         if (guardW > 0.01f && guardClip >= 0) {
             std::array<glm::vec3, BONE_COUNT> g = shown.rot; glm::vec3 ro(0.0f);
             gAnims.sample(guardClip, gAnims.info(guardClip).duration * 0.5f, model, g, ro);
@@ -352,11 +356,11 @@ public:
         runW += ((in.runCharge ? 1.0f : 0.0f) - runW) * (1.0f - std::exp(-dt * 14.0f));
         if (in.runCharge) runChargeDef = in.runCharge;
         if (runW > 0.01f && runChargeDef && !in.attack) {
-            const std::string& key = gAnimMap.attackKey(runChargeDef->id, runChargeDef->pose);
-            const int c = gAnimMap.attackClip(key);
+            const std::string& key = (*map_).attackKey(runChargeDef->id, runChargeDef->pose);
+            const int c = (*map_).attackClip(key);
             if (c >= 0) {
-                auto st = gAnimMap.strikes.find(key);
-                const float u = st != gAnimMap.strikes.end() ? st->second.from * 0.85f : 0.4f;
+                auto st = (*map_).strikes.find(key);
+                const float u = st != (*map_).strikes.end() ? st->second.from * 0.85f : 0.4f;
                 std::array<glm::vec3, BONE_COUNT> g = shown.rot; glm::vec3 ro(0.0f);
                 gAnims.sample(c, gAnims.info(c).duration * u, model, g, ro);
                 for (int b = B_SPINE; b < BONE_COUNT; b++)
@@ -374,15 +378,15 @@ public:
             shown.heldTurn = w * w * (3 - 2 * w);
         }
         static const std::string noKey;
-        const std::string& atkKey = in.attack ? gAnimMap.attackKey(in.attack->id, in.attack->pose) : noKey;
-        int atkClip = in.attack ? gAnimMap.attackClip(atkKey) : -1;
+        const std::string& atkKey = in.attack ? (*map_).attackKey(in.attack->id, in.attack->pose) : noKey;
+        int atkClip = in.attack ? (*map_).attackClip(atkKey) : -1;
         if (in.attack && atkClip >= 0) {
             // the clip over the attack's duration, its marked strike
             // on the attack's hit window (AnimMap::attackClipAt),
             // eased in and out of the base pose
             float d = std::max(in.attack->duration, 1e-3f);
             float u = 0.0f; int useClip = atkClip;
-            gAnimMap.attackSample(atkKey, atkClip, in.attackT, d, in.attack->activeStart, in.attack->activeEnd, useClip, u);
+            (*map_).attackSample(atkKey, atkClip, in.attackT, d, in.attack->activeStart, in.attack->activeEnd, useClip, u);
             std::array<glm::vec3, BONE_COUNT> a = shown.rot; glm::vec3 ro(0.0f);
             gAnims.sample(useClip, u * gAnims.info(useClip).duration, model, a, ro);
             auto ss = [](float a0, float b0, float x) { float v = std::clamp((x - a0) / (b0 - a0), 0.0f, 1.0f); return v * v * (3 - 2 * v); };
@@ -566,7 +570,7 @@ private:
     // air, rolling. Bones the clips don't drive keep t[].
     void clipTargets(const CharacterModel& model, const AnimInput& in, float dt, float speed,
                      std::array<glm::vec3, BONE_COUNT>& t, glm::vec3& rootOff, bool& rolling) {
-        const AnimMap& M = gAnimMap;
+        const AnimMap& M = (*map_);
         struct Part { int clip; float w; float time; };
         std::vector<Part> parts;
         auto cycle = [&](int clip) { return clip >= 0 ? cycleT * gAnims.info(clip).duration : 0.0f; };
@@ -610,9 +614,30 @@ private:
                 cycleT = std::fmod(cycleT + dt * r, 1.0f);
             }
             if (idle >= 0 && moving < 1.0f) parts.push_back({ idle, 1.0f - moving, idleT += dt });
+            // ── Walking any way (Eddie, 2026-12-11: "the sideways walk blending system") ──
+            // The way it moves against the way it means to face (in.facingYawDeg, not the body's
+            // turning yaw: one that faces where it goes never backpedals through a turn): 0 ahead,
+            // + to its right. Each gait's clip becomes the two of its 8 (AnimMap::dirs) either side
+            // of that way, weighted by how near; smoothed so a sudden change of way eases over.
+            if (moving > 0.0f && speed > 0.5f) {
+                const float want = std::remainder(glm::degrees(std::atan2(in.velocity.z, in.velocity.x)) - in.facingYawDeg, 360.0f);
+                way = std::remainder(way + std::remainder(want - way, 360.0f) * (1.0f - std::exp(-dt * 10.0f)), 360.0f);
+            }
+            auto gait = [&](int c, float w) {
+                if (c < 0 || w <= 1e-4f) return;
+                const std::array<int, 8>* d = M.directions(c);
+                if (!d && c == M.sprint && std::fabs(way) > 30.0f) d = M.directions(M.run);   // (a sprint has no sideways: the run's)
+                if (!d || std::fabs(way) < 0.5f) { parts.push_back({ c, w, cycle(c) }); return; }
+                const float sector = (way < 0.0f ? way + 360.0f : way) / 45.0f;
+                const int i0 = (int)std::floor(sector) % 8, i1 = (i0 + 1) % 8;
+                const float f = sector - std::floor(sector);
+                const int c0 = (*d)[(size_t)i0] >= 0 ? (*d)[(size_t)i0] : c, c1 = (*d)[(size_t)i1] >= 0 ? (*d)[(size_t)i1] : c;
+                parts.push_back({ c0, w * (1.0f - f), cycle(c0) });
+                if (f > 1e-3f) parts.push_back({ c1, w * f, cycle(c1) });
+            };
             if (moving > 0.0f) {
-                parts.push_back({ a, moving * (1.0f - blend), cycle(a) });
-                if (b >= 0 && blend > 0.0f) parts.push_back({ b, moving * blend, cycle(b) });
+                gait(a, moving * (1.0f - blend));
+                if (b >= 0 && blend > 0.0f) gait(b, moving * blend);
             }
             if (parts.empty()) return;
         }
@@ -647,7 +672,7 @@ private:
     //     shape the ragdoll's limbs reach for; getting up off the back
     // Returns true when a clip places the hips itself (no foot planting)
     bool reactions(const CharacterModel& model, const AnimInput& in, float dt) {
-        const AnimMap& M = gAnimMap;
+        const AnimMap& M = (*map_);
         // ── 1. the lean spring ──
         if (!haveHurt) { lastHurt = in.hurtCount; haveHurt = true; }
         if (in.hurtCount != lastHurt) {
@@ -686,7 +711,10 @@ private:
         int clip = -1; float ct = 0.0f, w = 0.0f; bool upperOnly = false, withRoot = false;
         auto ss = [](float a0, float b0, float x) { float v = std::clamp((x - a0) / std::max(b0 - a0, 1e-4f), 0.0f, 1.0f); return v * v * (3 - 2 * v); };
         if (M.useClips && gAnims.count() > 0) {
-            if (in.getUp >= 0.0f && M.getUp >= 0) {
+            if (in.rise >= 0.0f && M.spawn >= 0) {
+                // rising as it first appears (a zombie out of the ground): the set's spawn clip, all of it
+                clip = M.spawn; ct = std::clamp(in.rise, 0.0f, 1.0f) * gAnims.info(M.spawn).duration; w = 1.0f; withRoot = true;
+            } else if (in.getUp >= 0.0f && M.getUp >= 0) {
                 // off its back: the get-up clip, all of it, the hips too
                 float D = gAnims.info(M.getUp).duration, from = std::min(M.getUpFrom, D * 0.5f);
                 clip = M.getUp; ct = from + in.getUp * (D - from); w = 1.0f; withRoot = true;
@@ -765,6 +793,7 @@ private:
     static constexpr float LEAN_KICK = 230.0f;   // deg/s a size-1 hit starts the lean at (peaks near 11°)
     static constexpr float LEAN_MAX  = 35.0f;    // deg it never leans past
     glm::vec3 leanA{0.0f}, leanV{0.0f}, headA{0.0f}, headV{0.0f};
+    const AnimMap* map_ = &gAnimMap;           // this frame's clips (update: the input's set, or the shared map)
     int   lastHurt = 0;
     bool  haveHurt = false;
     React lastReact = React::None;
@@ -775,6 +804,10 @@ private:
     bool  lastExposed = false;
 
     float cycleT = 0.0f, idleT = 0.0f, airT = 0.0f;
+    float way = 0.0f;                          // the way it walks against the way it faces, smoothed (deg, + right)
+public:
+    float walkWay() const { return way; }      // (tests)
+private:
     // inertialization (update): what was drawn last, the offset fading out
     static constexpr float INERT_TIME = 0.2f;
     std::array<glm::vec3, BONE_COUNT> lastOut{}, inertOff{};

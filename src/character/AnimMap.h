@@ -3,7 +3,9 @@
 #include <toml++/toml.hpp>
 #include <iostream>
 #include <string>
+#include <array>
 #include <unordered_map>
+#include <vector>
 
 // ══════════════════════════════════════════════════════════
 // AnimMap — which clip plays for which state
@@ -29,6 +31,18 @@ struct AnimMap {
     // the right, falling (looped)
     int launch = -1, airHitL = -1, airHitR = -1, airFall = -1;
     float getUpFrom = 0.1f;            // s into the get-up clip it starts (the clip's first moment just lies there)
+    // A set's (below) rising out of the ground as it first appears (a zombie's), -1: none
+    int spawn = -1;
+    // Walking any way, not only forward (Eddie, 2026-12-11: "the sideways walk blending system"):
+    // a forward loop's 8 clips by the way it goes against where the body faces, from ahead clockwise
+    // (ahead, ahead-right, right, back-right, back, back-left, left, ahead-left); -1 a way it hasn't
+    // (that way blends from its neighbours). anim_map.toml [directions]. A set (below) shares them:
+    // they're keyed by the forward clip, so the zombie's walk finds its own
+    std::unordered_map<int, std::array<int, 8>> dirs;
+    const std::array<int, 8>* directions(int forward) const {
+        auto it = dirs.find(forward);
+        return it == dirs.end() ? nullptr : &it->second;
+    }
     float lean = 1.0f;                 // × how far hits lean the body (the lean spring; 0: off)
     std::unordered_map<std::string, int> attacks;      // moveset attack id → clip
     // Where each attack clip strikes (fractions of the clip): the
@@ -53,6 +67,20 @@ struct AnimMap {
                 if (!n.empty() && c < 0) std::cerr << path << ": no clip '" << n << "' (" << key << ")\n";
                 return c;
             };
+            if (auto* d = t["directions"].as_table())
+                for (auto& [k, v] : *d) {
+                    const int fwd = gAnims.find(std::string(k.str()));
+                    auto* arr = v.as_array();
+                    if (fwd < 0 || !arr || arr->size() != 8) { std::cerr << path << ": [directions] " << k.str() << ": a known clip and 8 names\n"; continue; }
+                    std::array<int, 8> ways{};
+                    for (size_t i = 0; i < 8; i++) {
+                        const std::string n = (*arr)[i].value_or(std::string());
+                        ways[i] = n.empty() ? -1 : gAnims.find(n);
+                        if (!n.empty() && ways[i] < 0) std::cerr << path << ": [directions] " << k.str() << ": no clip '" << n << "'\n";
+                    }
+                    ways[0] = fwd;
+                    dirs[fwd] = ways;
+                }
             idle = clip("idle"); walk = clip("walk"); run = clip("run"); sprint = clip("sprint");
             crouchIdle = clip("crouch_idle"); crouchWalk = clip("crouch_walk"); combatIdle = clip("combat_idle");
             airUp = clip("air_up"); airDown = clip("air_down"); roll = clip("roll"); guard = clip("guard"); guardShield = clip("guard_shield");
@@ -165,3 +193,54 @@ struct AnimMap {
     }
 };
 inline AnimMap gAnimMap;
+
+// ── Animation sets: a kind of body's own walk, run, idle … ──────────
+// anim_map.toml [sets.<name>]: the shared map with some of its clips
+// swapped (Eddie, 2026-12-09: the zombies on UAL2's zombie clips). An
+// NPC type picks one with npcs.toml anim_set = "<name>"; everything a
+// set leaves out stays the shared map's. Keys, all optional:
+//   idle walk run sprint combat_idle      clips (locomotion)
+//   walk_speed run_speed sprint_speed     vox/s each clip moves at
+//   get_up death knockdown stagger        clips (reactions)
+//   spawn                                 a clip it rises with when it
+//                                         first appears (npc rise)
+// Attacks aren't per set: they're the moveset's (anim_map [attacks]).
+struct AnimSets {
+    std::vector<std::string> names;
+    std::vector<AnimMap> maps;
+    int find(const std::string& n) const {
+        for (size_t i = 0; i < names.size(); i++) if (names[i] == n) return (int)i;
+        return -1;
+    }
+    const AnimMap* get(int i) const { return i >= 0 && i < (int)maps.size() ? &maps[(size_t)i] : nullptr; }
+    void load(const char* path, const AnimMap& base) {
+        names.clear(); maps.clear();
+        try {
+            auto t = toml::parse_file(path);
+            auto* sets = t["sets"].as_table();
+            if (!sets) return;
+            for (auto& [k, v] : *sets) {
+                auto* st = v.as_table();
+                if (!st) continue;
+                AnimMap m = base;
+                const std::string name(k.str());
+                auto clip = [&](const char* key, int& out) {
+                    std::string n = (*st)[key].value_or(std::string());
+                    if (n.empty()) return;
+                    const int c = gAnims.find(n);
+                    if (c < 0) std::cerr << path << ": set " << name << ": no clip '" << n << "' (" << key << ")\n";
+                    else out = c;
+                };
+                clip("idle", m.idle); clip("walk", m.walk); clip("run", m.run); clip("sprint", m.sprint);
+                clip("combat_idle", m.combatIdle); clip("get_up", m.getUp); clip("death", m.death);
+                clip("knockdown", m.knockdown); clip("stagger", m.stagger); clip("spawn", m.spawn);
+                m.walkSpeed = (float)(*st)["walk_speed"].value_or((double)m.walkSpeed);
+                m.runSpeed = (float)(*st)["run_speed"].value_or((double)m.runSpeed);
+                m.sprintSpeed = (float)(*st)["sprint_speed"].value_or((double)m.sprintSpeed);
+                names.push_back(name);
+                maps.push_back(std::move(m));
+            }
+        } catch (const toml::parse_error&) {}     // (AnimMap::load has said what's wrong)
+    }
+};
+inline AnimSets gAnimSets;

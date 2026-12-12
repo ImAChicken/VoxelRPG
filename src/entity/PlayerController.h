@@ -84,6 +84,7 @@ public:
     // intent's throw, then clears this. Held: intent.grappleHeld
     bool grappleWanted = false;
     bool kitGrappleHeld = false;
+    bool seated = false;                 // sat resting by a fire (main.cpp restFrame): no moving, the body faces the fire
     bool rodOut = false;                 // the fishing rod's line is in the water (main.cpp sets it): the rod has its buttons
 
     // Set by the game while a prompt is using the number
@@ -118,7 +119,7 @@ public:
         float yaw = glm::radians(camera.yaw);
         glm::vec2 forward(std::cos(yaw), std::sin(yaw));
         glm::vec2 right(-forward.y, forward.x);
-        player.facing = glm::vec3(forward.x, 0.0f, forward.y);
+        if (!seated) player.facing = glm::vec3(forward.x, 0.0f, forward.y);   // (sat: main.cpp keeps it toward the fire)
 
         float ahead = 0.0f, side = 0.0f;
         if (gInput.isHeld(InputAction::MoveForward))  ahead += 1.0f;
@@ -156,6 +157,7 @@ public:
             intent.rideHop = (gInput.isHeld(InputAction::Jump) && !(onPad && pn.down[pad::A])) || (onPad && pn.down[pad::LB]);
             intent.move = glm::vec2(0.0f);
         }
+        if (seated) intent.move = glm::vec2(0.0f);       // (sat resting: main.cpp stands them up)
         // L3 (crouch) is a toggle on the controller; the key is held
         bool l3 = gInput.padConnected() && gInput.padNow().down[pad::L3];
         if (l3 && !padCrouchWas) padCrouch = !padCrouch;
@@ -168,10 +170,10 @@ public:
         // One-shots stay set until a physics tick has used
         // them (afterTick clears), so a press is never lost
         // on a frame that happens to run no tick
-        if (gInput.isPressed(InputAction::Jump))
+        if (gInput.isPressed(InputAction::Jump) && !seated)
             intent.jump = true;
 
-        readRollButton(player, frameDt);
+        if (!seated) readRollButton(player, frameDt);
 
         kitGrappleHeld = false;
         readModeButtons(player, rules, frameDt);

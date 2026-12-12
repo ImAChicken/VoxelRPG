@@ -3,6 +3,7 @@
 #include "../world/Decorations.h"
 #include "../entity/BodyMass.h"
 #include "../character/GearLook.h"
+#include "DetailedBlocks.h"
 #include <toml++/toml.hpp>
 #include <algorithm>
 #include <cctype>
@@ -45,6 +46,7 @@ constexpr uint32_t IC_SHIELD = 1 << 8;   // a shield: the off hand's guard (shie
 constexpr uint32_t IC_CHARM  = 1 << 7;   // a charm: goes in a loadout's charm slots (game/CombatKit.h)
 constexpr uint32_t IC_SPELLBOOK = 1 << 6;   // a spellbook (a weapon type): used from an X / Y / B slot or the off hand, casts 'cast', held while it does
 constexpr uint32_t IC_SPELL  = IC_SPELLBOOK;    // (the old name)
+constexpr uint32_t IC_DETAILED = 1 << 9; // a detailed block (data/registry/detailed.toml: hi-res, with depth): the dev menu's own tab, not Blocks
 
 // IDs below this belong to block items
 constexpr uint16_t FIRST_NON_BLOCK_ITEM = 1000;
@@ -87,6 +89,12 @@ struct ItemDef {
     std::string moveset;                    // weapons: how it fights (movesets.toml)
     std::string damageType;                 // "slash", "pierce", "blunt" (resistances later)
     float       poiseDamage = 0.0f;         // tools that hit bodies (the axe): poise damage of a full-speed hit
+    // burn = { dps = 3, time = 3 }: a landed hit sets the target burning (spell::Status::Burn, fire resist counts),
+    // and the wielder's hands flame (the Flaming Fist)
+    float       burnDps     = 0.0f, burnTime = 0.0f;
+    // hits = "reach": its held model is only drawn; hits go by the moveset's reach and arc (a fist that kicks:
+    // the model isn't a blade, game/CombatHits.h)
+    bool        reachHits   = false;
 
     DevToolKind devTool     = DevToolKind::None;
 
@@ -263,6 +271,11 @@ private:
             d.displayName = prettify(shown);
             d.categories  = IC_BLOCK;
             d.description = "A building block. Place it from the hotbar.";
+            gDetailed.ensureLoaded();
+            if (gDetailed.find(b.name) >= 0) {
+                d.categories |= IC_DETAILED;
+                d.description = "A detailed building block (a hand-painted picture, with depth). Place it from the hotbar, or build with it from the hammer.";
+            }
             d.maxStack    = 999;
             d.blockID     = (uint16_t)id;
             for (int k = 0; k < 3; k++) d.color[k] = b.color[k];
@@ -361,6 +374,11 @@ private:
                 d.moveset     = (*t)["moveset"].value_or(std::string());
                 d.damageType  = (*t)["damage_type"].value_or(std::string());
                 d.poiseDamage = (float)(*t)["poise_damage"].value_or(0.0);
+                if (auto* b = (*t)["burn"].as_table()) {
+                    d.burnDps  = (float)(*b)["dps"].value_or(3.0);
+                    d.burnTime = (float)(*b)["time"].value_or(3.0);
+                }
+                d.reachHits = (*t)["hits"].value_or(std::string()) == "reach";
 
                 d.weight = (float)(*t)["weight"].value_or(0.0);
                 d.heldModel = (*t)["held_model"].value_or(std::string());

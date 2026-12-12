@@ -86,11 +86,17 @@ costs = false
 # of another must line up with it on the 1 ft module (side by side,
 # edges flush, or stacked). They sink into earth and stone to level
 # uneven ground.
+# Detailed materials (Claude, 2026-12-11; Eddie: "Let's put them in the hammer"): the detailed blocks
+# (data/registry/detailed.toml: the Sunichawa hand-painted pictures, with depth) added to the pieces'
+# materials, keyed by their block names ("grey_ashlar" shows as "Grey Ashlar"): walls, gables, timber,
+# plinth and inlay walls take the stones, bricks, plasters and boards; floors the boards, herringbone,
+# pavers and flagstones; roofs the shingles and thatch; foundations the river stone, rubble, fieldstone
+# and ashlar.
 [[structure]]
 name = "{m}_foundation_2"
 display = "{M} Foundation 2 ft"
 part = "foundation"
-materials = { stone = "stone", slate = "slate" }
+materials = { stone = "stone", slate = "slate", river_stone = "river_stone", rubble_stone = "rubble_stone", dark_fieldstone = "dark_fieldstone", grey_ashlar = "grey_ashlar" }
 kind = "build"
 menu = false             # kept for saved worlds and blueprints: the one foundation resizes
 size = [6, 12, 6]
@@ -101,7 +107,7 @@ cost = { stone = 6 }
 name = "{m}_foundation_4"
 display = "{M} Foundation 4 ft"
 part = "foundation"
-materials = { stone = "stone", slate = "slate" }
+materials = { stone = "stone", slate = "slate", river_stone = "river_stone", rubble_stone = "rubble_stone", dark_fieldstone = "dark_fieldstone", grey_ashlar = "grey_ashlar" }
 kind = "build"
 menu = false             # kept for saved worlds and blueprints: the one foundation resizes
 size = [12, 12, 12]
@@ -112,7 +118,7 @@ cost = { stone = 24 }
 name = "{m}_foundation_6"
 display = "{M} Foundation 6 ft"
 part = "foundation"
-materials = { stone = "stone", slate = "slate" }
+materials = { stone = "stone", slate = "slate", river_stone = "river_stone", rubble_stone = "rubble_stone", dark_fieldstone = "dark_fieldstone", grey_ashlar = "grey_ashlar" }
 kind = "build"
 menu = false             # kept for saved worlds and blueprints: the one foundation resizes
 size = [18, 12, 18]
@@ -125,7 +131,7 @@ name = "{m}_foundation"
 display = "{M} Foundation"
 family = "foundation_8"
 part = "foundation"
-materials = { stone = "stone", slate = "slate" }
+materials = { stone = "stone", slate = "slate", river_stone = "river_stone", rubble_stone = "rubble_stone", dark_fieldstone = "dark_fieldstone", grey_ashlar = "grey_ashlar" }
 kind = "build"
 menu = true
 size = [24, 12, 24]
@@ -136,7 +142,7 @@ cost = { stone = 96 }
 name = "{m}_foundation_10"
 display = "{M} Foundation 10 ft"
 part = "foundation"
-materials = { stone = "stone", slate = "slate" }
+materials = { stone = "stone", slate = "slate", river_stone = "river_stone", rubble_stone = "rubble_stone", dark_fieldstone = "dark_fieldstone", grey_ashlar = "grey_ashlar" }
 kind = "build"
 menu = false             # kept for saved worlds and blueprints: the one foundation resizes
 size = [30, 12, 30]
@@ -148,7 +154,7 @@ cost = { stone = 150 }
 name = "{m}_wall_2"
 display = "{M} Wall 2 ft"
 part = "wall"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 shape = "wall"            # plain both sides (an inner wall)
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
@@ -160,7 +166,7 @@ cost = { planks = 6 }
 name = "{m}_wall_4"
 display = "{M} Wall 4 ft"
 part = "wall"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 shape = "wall"            # plain both sides (an inner wall)
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
@@ -172,7 +178,7 @@ cost = { planks = 12 }
 name = "{m}_wall_8"
 display = "{M} Wall"
 part = "wall"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 shape = "wall"            # plain both sides (an inner wall)
 menu = true
@@ -184,7 +190,7 @@ cost = { planks = 24 }
 name = "{m}_doorway_4"
 display = "{M} Doorway 4 ft"
 part = "wall_door"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 shape = "wall"            # plain both sides (an inner wall)
 opening = "door"
@@ -197,7 +203,7 @@ cost = { planks = 6 }
 name = "{m}_doorway_8"
 display = "{M} Doorway"
 part = "wall_door"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 shape = "wall"            # plain both sides (an inner wall)
 opening = "door"
@@ -210,7 +216,7 @@ cost = { planks = 18 }
 name = "{m}_window_4"
 display = "{M} Window Wall 4 ft"
 part = "wall_window"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 shape = "wall"            # plain both sides (an inner wall)
 opening = "window"
@@ -223,7 +229,7 @@ cost = { planks = 10 }
 name = "{m}_window_8"
 display = "{M} Window Wall"
 part = "wall_window"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 shape = "wall"            # plain both sides (an inner wall)
 opening = "window"
@@ -251,7 +257,7 @@ cost = { planks = 20 }
 name = "{m}_timber_wall_4"
 display = "{M} Timber Wall 4 ft"
 part = "wall"
-materials = { plaster = "plaster", brick = "bricks" }
+materials = { plaster = "plaster", brick = "bricks", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick" }
 kind = "build"
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
 shape = "wall"
@@ -265,7 +271,7 @@ cost = { planks = 16 }
 name = "{m}_timber_wall_8"
 display = "{M} Timber Wall"
 part = "wall"
-materials = { plaster = "plaster", brick = "bricks" }
+materials = { plaster = "plaster", brick = "bricks", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -279,7 +285,7 @@ cost = { planks = 32 }
 name = "{m}_timber_window_4"
 display = "{M} Timber Window Wall 4 ft"
 part = "wall_window"
-materials = { plaster = "plaster", brick = "bricks" }
+materials = { plaster = "plaster", brick = "bricks", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick" }
 kind = "build"
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
 shape = "wall"
@@ -295,7 +301,7 @@ cost = { planks = 16 }
 name = "{m}_timber_window_8"
 display = "{M} Timber Window Wall"
 part = "wall_window"
-materials = { plaster = "plaster", brick = "bricks" }
+materials = { plaster = "plaster", brick = "bricks", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -311,7 +317,7 @@ cost = { planks = 32 }
 name = "{m}_timber_doorway_4"
 display = "{M} Timber Doorway 4 ft"
 part = "wall_door"
-materials = { plaster = "plaster", brick = "bricks" }
+materials = { plaster = "plaster", brick = "bricks", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick" }
 kind = "build"
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
 shape = "wall"
@@ -326,7 +332,7 @@ cost = { planks = 12 }
 name = "{m}_timber_doorway_8"
 display = "{M} Timber Doorway"
 part = "wall_door"
-materials = { plaster = "plaster", brick = "bricks" }
+materials = { plaster = "plaster", brick = "bricks", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -342,7 +348,7 @@ cost = { planks = 24 }
 name = "{m}_plinth_wall_4"
 display = "{M} Stone-based Wall 4 ft"
 part = "wall"
-materials = { plank = "planks", plaster = "plaster" }
+materials = { plank = "planks", plaster = "plaster", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
 shape = "wall"
@@ -356,7 +362,7 @@ cost = { planks = 16 }
 name = "{m}_plinth_wall_8"
 display = "{M} Stone-based Wall"
 part = "wall"
-materials = { plank = "planks", plaster = "plaster" }
+materials = { plank = "planks", plaster = "plaster", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -370,7 +376,7 @@ cost = { planks = 32 }
 name = "{m}_plinth_window_4"
 display = "{M} Stone-based Window Wall 4 ft"
 part = "wall_window"
-materials = { plank = "planks", plaster = "plaster" }
+materials = { plank = "planks", plaster = "plaster", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
 shape = "wall"
@@ -386,7 +392,7 @@ cost = { planks = 16 }
 name = "{m}_plinth_window_8"
 display = "{M} Stone-based Window Wall"
 part = "wall_window"
-materials = { plank = "planks", plaster = "plaster" }
+materials = { plank = "planks", plaster = "plaster", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -402,7 +408,7 @@ cost = { planks = 32 }
 name = "{m}_plinth_doorway_4"
 display = "{M} Stone-based Doorway 4 ft"
 part = "wall_door"
-materials = { plank = "planks", plaster = "plaster" }
+materials = { plank = "planks", plaster = "plaster", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
 shape = "wall"
@@ -417,7 +423,7 @@ cost = { planks = 12 }
 name = "{m}_plinth_doorway_8"
 display = "{M} Stone-based Doorway"
 part = "wall_door"
-materials = { plank = "planks", plaster = "plaster" }
+materials = { plank = "planks", plaster = "plaster", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -433,7 +439,7 @@ cost = { planks = 24 }
 name = "{m}_inlay_wall_4"
 display = "{M} Inlaid Wall 4 ft"
 part = "wall"
-materials = { stone = "stone_bricks", plank = "planks" }
+materials = { stone = "stone_bricks", plank = "planks", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
 shape = "wall"
@@ -447,7 +453,7 @@ cost = { planks = 16 }
 name = "{m}_inlay_wall_8"
 display = "{M} Inlaid Wall"
 part = "wall"
-materials = { stone = "stone_bricks", plank = "planks" }
+materials = { stone = "stone_bricks", plank = "planks", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -461,7 +467,7 @@ cost = { planks = 32 }
 name = "{m}_inlay_window_4"
 display = "{M} Inlaid Window Wall 4 ft"
 part = "wall_window"
-materials = { stone = "stone_bricks", plank = "planks" }
+materials = { stone = "stone_bricks", plank = "planks", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
 shape = "wall"
@@ -477,7 +483,7 @@ cost = { planks = 16 }
 name = "{m}_inlay_window_8"
 display = "{M} Inlaid Window Wall"
 part = "wall_window"
-materials = { stone = "stone_bricks", plank = "planks" }
+materials = { stone = "stone_bricks", plank = "planks", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -493,7 +499,7 @@ cost = { planks = 32 }
 name = "{m}_inlay_doorway_4"
 display = "{M} Inlaid Doorway 4 ft"
 part = "wall_door"
-materials = { stone = "stone_bricks", plank = "planks" }
+materials = { stone = "stone_bricks", plank = "planks", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = false             # one of each in the menu, resized there (the _8); kept for saves
 shape = "wall"
@@ -508,7 +514,7 @@ cost = { planks = 12 }
 name = "{m}_inlay_doorway_8"
 display = "{M} Inlaid Doorway"
 part = "wall_door"
-materials = { stone = "stone_bricks", plank = "planks" }
+materials = { stone = "stone_bricks", plank = "planks", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -525,7 +531,7 @@ cost = { planks = 24 }
 name = "{m}_gable_8"
 display = "{M} Gable 8 ft"
 part = "gable"
-materials = { plank = "planks", stone = "cobblestone", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "gable"
@@ -537,7 +543,7 @@ cost = { planks = 8 }
 name = "{m}_gable_12"
 display = "{M} Gable 12 ft"
 part = "gable"
-materials = { plank = "planks", stone = "cobblestone", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "gable"
@@ -549,7 +555,7 @@ cost = { planks = 16 }
 name = "{m}_gable_16"
 display = "{M} Gable 16 ft"
 part = "gable"
-materials = { plank = "planks", stone = "cobblestone", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "gable"
@@ -561,7 +567,7 @@ cost = { planks = 28 }
 name = "{m}_gable_20"
 display = "{M} Gable 20 ft"
 part = "gable"
-materials = { plank = "planks", stone = "cobblestone", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "gable"
@@ -573,7 +579,7 @@ cost = { planks = 44 }
 name = "{m}_gable_24"
 display = "{M} Gable 24 ft"
 part = "gable"
-materials = { plank = "planks", stone = "cobblestone", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "gable"
@@ -625,7 +631,7 @@ cost = { planks = 4 }
 name = "{m}_floor_2"
 display = "{M} Floor 2 ft"
 part = "floor"
-materials = { plank = "planks", brick = "stone_bricks", slate = "slate" }
+materials = { plank = "planks", brick = "stone_bricks", slate = "slate", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards", herringbone_floor = "herringbone_floor", grey_pavers = "grey_pavers", cobble_paving = "cobble_paving", pale_flagstone = "pale_flagstone" }
 kind = "build"
 menu = true
 size = [6, 2, 6]
@@ -636,7 +642,7 @@ cost = { planks = 2 }
 name = "{m}_floor_4"
 display = "{M} Floor 4 ft"
 part = "floor"
-materials = { plank = "planks", brick = "stone_bricks", slate = "slate" }
+materials = { plank = "planks", brick = "stone_bricks", slate = "slate", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards", herringbone_floor = "herringbone_floor", grey_pavers = "grey_pavers", cobble_paving = "cobble_paving", pale_flagstone = "pale_flagstone" }
 kind = "build"
 menu = true
 size = [12, 2, 12]
@@ -647,7 +653,7 @@ cost = { planks = 6 }
 name = "{m}_floor_8"
 display = "{M} Floor 8 ft"
 part = "floor"
-materials = { plank = "planks", brick = "stone_bricks", slate = "slate" }
+materials = { plank = "planks", brick = "stone_bricks", slate = "slate", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards", herringbone_floor = "herringbone_floor", grey_pavers = "grey_pavers", cobble_paving = "cobble_paving", pale_flagstone = "pale_flagstone" }
 kind = "build"
 menu = true
 size = [24, 2, 24]
@@ -660,7 +666,7 @@ cost = { planks = 24 }
 name = "{m}_roof_4x4"
 display = "{M} Roof 4 ft, 4 ft run"
 part = "roof"
-materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate" }
+materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate", red_shingles = "red_shingles", blue_shingles = "blue_shingles", wood_shingles = "wood_shingles", straw_thatch = "straw_thatch" }
 kind = "build"
 menu = true
 shape = "slope"
@@ -672,7 +678,7 @@ cost = { thatch = 8 }
 name = "{m}_roof_8x4"
 display = "{M} Roof 8 ft, 4 ft run"
 part = "roof"
-materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate" }
+materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate", red_shingles = "red_shingles", blue_shingles = "blue_shingles", wood_shingles = "wood_shingles", straw_thatch = "straw_thatch" }
 kind = "build"
 menu = true
 shape = "slope"
@@ -684,7 +690,7 @@ cost = { thatch = 16 }
 name = "{m}_roof_8x6"
 display = "{M} Roof 8 ft, 6 ft run"
 part = "roof"
-materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate" }
+materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate", red_shingles = "red_shingles", blue_shingles = "blue_shingles", wood_shingles = "wood_shingles", straw_thatch = "straw_thatch" }
 kind = "build"
 menu = true
 shape = "slope"
@@ -696,7 +702,7 @@ cost = { thatch = 24 }
 name = "{m}_roof_8x8"
 display = "{M} Roof 8 ft, 8 ft run"
 part = "roof"
-materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate" }
+materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate", red_shingles = "red_shingles", blue_shingles = "blue_shingles", wood_shingles = "wood_shingles", straw_thatch = "straw_thatch" }
 kind = "build"
 menu = true
 shape = "slope"
@@ -708,7 +714,7 @@ cost = { thatch = 32 }
 name = "{m}_roof_8x10"
 display = "{M} Roof 8 ft, 10 ft run"
 part = "roof"
-materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate" }
+materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate", red_shingles = "red_shingles", blue_shingles = "blue_shingles", wood_shingles = "wood_shingles", straw_thatch = "straw_thatch" }
 kind = "build"
 menu = true
 shape = "slope"
@@ -720,7 +726,7 @@ cost = { thatch = 40 }
 name = "{m}_roof_8x12"
 display = "{M} Roof 8 ft, 12 ft run"
 part = "roof"
-materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate" }
+materials = { thatch = "thatch", tile = "roof_tiles", slate = "slate", red_shingles = "red_shingles", blue_shingles = "blue_shingles", wood_shingles = "wood_shingles", straw_thatch = "straw_thatch" }
 kind = "build"
 menu = true
 shape = "slope"
@@ -753,7 +759,7 @@ cost = { planks = 20 }
 name = "{m}_arched_window_8"
 display = "{M} Arched Window Wall"
 part = "wall_window"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -771,7 +777,7 @@ cost = { planks = 30 }
 name = "{m}_lancet_8"
 display = "{M} Stained Glass Wall"
 part = "wall_window"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "wall"
@@ -790,7 +796,7 @@ cost = { planks = 30 }
 name = "{m}_arched_doorway_8"
 display = "{M} Arched Doorway"
 part = "wall_door"
-materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster" }
+materials = { plank = "planks", stone = "cobblestone", brick = "stone_bricks", plaster = "plaster", grey_ashlar = "grey_ashlar", rubble_stone = "rubble_stone", limestone_blocks = "limestone_blocks", bluestone_blocks = "bluestone_blocks", dark_fieldstone = "dark_fieldstone", pale_flagstone = "pale_flagstone", red_brick = "red_brick", brown_brick = "brown_brick", dark_brick = "dark_brick", cream_brick = "cream_brick", cream_plaster = "cream_plaster", ochre_plaster = "ochre_plaster", white_plaster = "white_plaster", weathered_boards = "weathered_boards", oak_boards = "oak_boards", red_boards = "red_boards" }
 kind = "build"
 menu = true
 shape = "wall"

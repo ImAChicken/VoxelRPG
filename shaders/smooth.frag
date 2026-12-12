@@ -80,6 +80,8 @@ vec3 tileAverage(ivec2 t) { return textureLod(uTiles, vec3(0.5, 0.5, float(t.y *
 // start thinning out to where they end, the ground takes on the grass's colour
 // as seen from afar, so it meets the far land's (far.frag) the same. x < 0: off
 uniform vec2 uGrassFar;
+uniform float uGrassLift;          // the eye over the ground past standing height (OpenGLRenderer grassLift): grass distances count it
+
 // the ground's patterns (Settings > Ground detail; Claude, 2026-12-07; Eddie: "The paths
 // currently look very flat"): a block with `ground` (blocks.toml) shows its pattern
 // (data/textures/ground.png, tools/gen_ground_textures.py) on the flat, lying across
@@ -116,7 +118,7 @@ vec3 paintedMaterial(int s, vec3 wp, vec3 n, inout vec3 bump, float weight) {
     int look = groundLookOf(t.xy);
     vec3 top = look > 0 ? groundPattern(look, wp, bump, weight * flatness) : paintColor(paintOf(t.xy), wp, tileAverage(t.xy));
     if (uGrassFar.x >= 0.0 && paintOf(t.xy) == 1) {
-        float far = smoothstep(uGrassFar.x, uGrassFar.y, length(wp.xz - uCamPos.xz));
+        float far = smoothstep(uGrassFar.x, uGrassFar.y, length(vec2(length(wp.xz - uCamPos.xz), uGrassLift)));
         if (far > 0.0) top = mix(top, paintGrassFar(wp), far);           // (only where it shows: it's a second gather)
     }
     vec3 under = paintColor(paintOf(t.zw), wp, tileAverage(t.zw));

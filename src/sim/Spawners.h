@@ -126,6 +126,7 @@ private:
             if (!n) return false;
             n->position = n->prevPosition = spot;
             n->spawner = s.id;
+            NpcManager::rise(*n);                           // (out of the ground, if its kind does)
             return true;
         }
         return false;

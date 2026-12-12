@@ -126,6 +126,18 @@ public:
     // A bonfire or bed E was pressed on (tag "rest" or "bed"):
     // main.cpp heals the player and makes it their spawn point
     uint32_t restAt = 0;
+    // Resting is held, not pressed (Eddie, 2026-12-12: "players hold interact to rest at a
+    // bonfire"): how long E has been held on the same fire or bed, and which
+    static constexpr float REST_HOLD = 0.5f;
+    float restHold = 0.0f;
+    uint32_t restHoldOn = 0;
+    float frameScale = 1.0f;         // this frame's length in 60ths of a second (main.cpp sets it: the hold counts in real time)
+    // the hold's progress, after the label: "  [####----]"
+    std::string holdBar() const {
+        if (restHold <= 0.0f) return "";
+        const int n = std::clamp((int)(restHold / REST_HOLD * 8.0f), 0, 8);
+        return "  [" + std::string((size_t)n, '#') + std::string((size_t)(8 - n), '-') + "]";
+    }
 
     // Look for the block under the crosshair. Call every
     // frame a body exists, before update().
@@ -174,6 +186,17 @@ public:
     // ── E: doors, chests, stations ────────────────────────
     // (also in a fight: interactOnly, the hands' other uses off)
     void interactAimed(Player& player, WorldEditor& editor, StructureManager& structs, StructureInstance* aimed) {
+        const StructureType* rt = aimed ? structs.typeOf(*aimed) : nullptr;
+        // a bonfire or bed: hold E to sit and rest there (main.cpp)
+        if (rt && (rt->hasTag("rest") || rt->hasTag("bed")) && rt->kind != StructureKind::Door && rt->slots == 0 && rt->kind != StructureKind::Station) {
+            if (gInput.isHeld(InputAction::Interact)) {
+                if (restHoldOn != aimed->id) { restHoldOn = aimed->id; restHold = 0.0f; }
+                restHold += 1.0f / 60.0f * frameScale;
+                if (restHold >= REST_HOLD) { restAt = aimed->id; restHold = -1e9f; }   // (once a hold)
+            } else { restHold = 0.0f; restHoldOn = 0; }
+            return;
+        }
+        restHold = 0.0f; restHoldOn = 0;
         if (!gInput.isPressed(InputAction::Interact) || !aimed) return;
         const StructureType* t = structs.typeOf(*aimed);
         if (t && t->kind == StructureKind::Door) submit(request(WorldRequest::Op::Door, 0), player, editor, structs);
@@ -577,9 +600,9 @@ private:
                                          t->station == "campfire" ? "   {interact}: roast" :
                                          t->station == "pot" ? "   {interact}: cook" : "   {interact}: use");
         else if (t->hasTag("rest") && t->hasTag("light"))
-            aimLabel = t->displayName + "   {interact}: rest, roast";
+            aimLabel = t->displayName + "   hold {interact}: sit and rest" + holdBar();
         else if (t->hasTag("rest") || t->hasTag("bed"))
-            aimLabel = t->displayName + "   {interact}: rest";
+            aimLabel = t->displayName + "   hold {interact}: rest" + holdBar();
         else if (t->kind == StructureKind::Chest) {
             char b[112];
             std::string name = t->displayName;

@@ -37,6 +37,7 @@ Slice world")
 **Combat and enemies**
 - **part** Mobs: roaming is off in the slice (CHANGELOG). To do: which mobs where (roaming.toml for the slice
   type), none on the roads near the start, a few around the tower and the Hollow.
+- **built** The Flaming Fist: punches, knees and kicks in the sword's pattern, burning hits; in the Starter Island kit (CHANGELOG 2026-12-12).
 - **built** Combos, air combat, mounted combat and ramming, parries (CHANGELOG). Check: tuned against the slice's
   mobs.
 - **to do** Death in the slice: where you come back (the bonfires? the gate?) and what you lose.
@@ -184,6 +185,8 @@ identity, where/when, rarity, size, fight, value, the roasted version, legendary
   lasts, fading near the end. **4 food slots**; the same food can't be eaten twice while active.
   A row of food icons with timers by the health bar. Fields: `food = { health, stamina, regen,
   time }` (the farm foods' `heal` reads as regen).
+- **built** Resting at a bonfire (2026-12-12): hold E to sit; the Rest menu: roast fish, get up. Later: memorise
+  spells there (RestScreen::rows()).
 - **Roasting at a bonfire** (and a campfire): the simplest food crafting, "an easy way to get
   food from a menu at a bonfire". Interact: a menu of the raw fish you carry; roast one or all,
   no timing, no burning. Every fish has a roasted version (`roasted_<fish>`, made from fish.toml:

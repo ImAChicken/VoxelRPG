@@ -210,6 +210,28 @@ damage_type = "slash"
 held_model = "sword"      # drawn in the hand: data/models/held/sword.vxm
 color = [0.85, 0.85, 0.90]
 
+# The Flaming Fist (Eddie, 2026-12-12: "A flaming fist item. We should use our animations to create a melee
+# combat set in the same style as our sword. Players should start with it on the starter Island"). Punches,
+# knees and kicks (movesets.toml "fist", the UAL melee clips in anim_map.toml). Its model is a charred wrap,
+# only drawn (hits = "reach": the kicks hit too, by reach and arc); every landed hit sets the target burning
+# (burn: fire damage a second for that long, fire resistance counts: the fire spells' Burn), and both fists flame
+[[item]]
+id = 1108
+name = "flaming_fist"
+display = "Flaming Fist"
+description = "Fists wreathed in fire. Quick punches, knees and kicks; every blow sets them burning."
+value = 40
+weight = 0.6              # kg (light: quick, cheap on stamina)
+categories = ["weapon"]
+weapon_class = "fist"
+moveset = "fist"
+damage = 7.0              # a jab; the moveset's attacks multiply it (and the burn adds on)
+damage_type = "blunt"
+held_model = "flaming_fist"
+hits = "reach"
+burn = { dps = 3.0, time = 3.0 }
+color = [0.95, 0.45, 0.15]
+
 [[item]]
 id = 1101
 name = "wooden_club"
@@ -281,6 +303,24 @@ moveset = "dagger"
 damage = 7.0
 damage_type = "pierce"
 color = [0.85, 0.82, 0.72]
+
+# The Restless Dead's hands (npcs.toml undead): no weapon, no model in the hand: they claw and bite
+# (movesets.toml "claws", the zombie clips in anim_map.toml). Hits by reach and arc (game/CombatHits.h:
+# no blade to sweep). No category (not a weapon in menus, kits or the icon list: its moveset is enough to
+# fight with, ItemDef::canFight); never dropped, so its price is a token one (every item has one)
+[[item]]
+id = 1964
+name = "grave_claws"
+display = "Grave Claws"
+description = "The dead's bare hands. Only the dead have these."
+value = 1
+weight = 0.0              # kg
+categories = []
+weapon_class = "claws"
+moveset = "claws"
+damage = 9.0
+damage_type = "slash"
+color = [0.55, 0.60, 0.48]
 
 [[item]]
 id = 1107

@@ -16,13 +16,13 @@ front = 2
 spec = ""
 
 [[palette]]   # 1
-spec = "out=plain;in=plain;base=stone_bricks;beam=timber_beam;fill=plaster;glass=none;inlay=bricks;paint=plaster;panel=wainscot;post=timber_post"
+spec = "out=plain;in=plain;base=river_stone;beam=timber_beam;fill=cream_plaster;glass=none;inlay=red_brick;paint=cream_plaster;panel=wainscot;post=timber_post"
 
 [[palette]]   # 2
-spec = "floor=planks"
+spec = "floor=oak_boards"
 
 [[part]]
-type = "stone_foundation_6"
+type = "river_stone_foundation_6"
 at = [0, 0, 0]
 rot = 0
 palette = 0
@@ -33,79 +33,79 @@ at = [5, 12, 2]
 rot = 1
 
 [[part]]
-type = "plaster_wall_4"
+type = "cream_plaster_wall_4"
 at = [0, 12, 0]
 rot = 0
 palette = 1
 
 [[part]]
-type = "plaster_wall_2"
+type = "cream_plaster_wall_2"
 at = [12, 12, 0]
 rot = 0
 palette = 1
 
 [[part]]
-type = "plaster_wall_4"
+type = "cream_plaster_wall_4"
 at = [0, 12, 0]
 rot = 1
 palette = 1
 
 [[part]]
-type = "plaster_wall_2"
+type = "cream_plaster_wall_2"
 at = [0, 12, 12]
 rot = 1
 palette = 1
 
 [[part]]
-type = "plaster_wall_4"
+type = "cream_plaster_wall_4"
 at = [16, 12, 0]
 rot = 1
 palette = 1
 
 [[part]]
-type = "plaster_wall_2"
+type = "cream_plaster_wall_2"
 at = [16, 12, 12]
 rot = 1
 palette = 1
 
 [[part]]
-type = "plaster_wall_2"
+type = "cream_plaster_wall_2"
 at = [12, 12, 16]
 rot = 0
 palette = 1
 
 [[part]]
-type = "plank_floor_4"
+type = "oak_boards_floor_4"
 at = [0, 42, 0]
 rot = 0
 palette = 2
 
 [[part]]
-type = "plank_floor_2"
+type = "oak_boards_floor_2"
 at = [12, 42, 0]
 rot = 0
 palette = 2
 
 [[part]]
-type = "plank_floor_2"
+type = "oak_boards_floor_2"
 at = [0, 42, 12]
 rot = 0
 palette = 2
 
 [[part]]
-type = "plank_floor_2"
+type = "oak_boards_floor_2"
 at = [12, 42, 12]
 rot = 0
 palette = 2
 
 [[part]]
-type = "plank_floor_2"
+type = "oak_boards_floor_2"
 at = [12, 42, 6]
 rot = 0
 palette = 2
 
 [[part]]
-type = "plank_floor_2"
+type = "oak_boards_floor_2"
 at = [6, 42, 12]
 rot = 0
 palette = 2
