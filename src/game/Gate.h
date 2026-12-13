@@ -1,6 +1,6 @@
 #pragma once
 // ══════════════════════════════════════════════════════════
-// A gate: a portal's frame in the world (docs/dungeons.md "Portals")
+// A gate: a portal's frame in the world (docs/world/dungeons.md "Portals")
 // ══════════════════════════════════════════════════════════
 // An obsidian arch standing on a little cobblestone footing, its
 // opening INNER_W wide and INNER_H tall. Open, the opening is filled

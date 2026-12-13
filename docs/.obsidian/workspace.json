@@ -11,14 +11,10 @@
             "id": "64056d1e79d988cc",
             "type": "leaf",
             "state": {
-              "type": "markdown",
-              "state": {
-                "file": "lod.md",
-                "mode": "source",
-                "source": false
-              },
+              "type": "empty",
+              "state": {},
               "icon": "lucide-file",
-              "title": "lod"
+              "title": "New tab"
             }
           }
         ]
@@ -99,7 +95,6 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "lod.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -118,7 +113,6 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "lod.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -161,7 +155,6 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "lod.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -189,5 +182,27 @@
     }
   },
   "active": "64056d1e79d988cc",
-  "lastOpenFiles": []
+  "lastOpenFiles": [
+    "lod.md",
+    "world/world-generation.md",
+    "world/dungeons.md",
+    "world",
+    "tools/tools-and-tests.md",
+    "tools",
+    "rendering/trees.md",
+    "rendering/overview.md",
+    "rendering/lod.md",
+    "rendering/grass-and-ground.md",
+    "rendering",
+    "project/working-on-the-docs.md",
+    "project/handoff-history.md",
+    "project",
+    "getting-started/building-and-running.md",
+    "getting-started",
+    "engine/overview.md",
+    "engine",
+    "data/registries.md",
+    "data",
+    "index.md"
+  ]
 }

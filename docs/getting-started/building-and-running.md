@@ -1,0 +1,74 @@
+# Building and running
+
+The short version. `BUILDING.txt` at the repo root is the full command list
+(packaging zips for friends, switching computers, what to do when a build goes
+wrong); keep the two in step.
+
+## What you need
+
+- **Windows:** Visual Studio (C++), CMake, git. Everything runs in PowerShell
+  from the repo root (the folder with `CMakeLists.txt`).
+- **Linux** (Ubuntu-based, e.g. Zorin): once,
+  ```
+  sudo apt install build-essential cmake git libgl-dev libx11-dev libxrandr-dev \
+      libxinerama-dev libxcursor-dev libxi-dev libxkbcommon-dev libssl-dev
+  ```
+- A GPU with **OpenGL 4.6**.
+- Internet for the first build: CMake downloads GLFW, GLM, toml++, ozz
+  (animation) and ENet (networking).
+
+## Build
+
+| | Windows | Linux |
+|---|---|---|
+| Game + server | `.\build.bat` | `./build.sh` |
+| Also every test | `.\build.bat tests` | `./build.sh tests` |
+| Everything, then run every test | | `./build.sh check` |
+| Zips for friends (`dist/`) | `.\package.bat` | `./build.sh package` |
+| Start clean | delete `build\` | `./build.sh clean` |
+
+Underneath, that's:
+
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVOXELRPG_TESTS=ON
+cmake --build build -j8
+```
+
+**Adding a `.cpp` file or changing `CMakeLists.txt` means re-running CMake's
+configure step** (the sources are a glob). Most of the engine is header-only,
+so this is rare.
+
+## Run
+
+Always from the repo root: the game loads `data/` and `shaders/` relative to it.
+
+| | Windows | Linux |
+|---|---|---|
+| The game | `.\build\bin\Release\VoxelRPG.exe` | `build/bin/VoxelRPG` |
+| A server | `.\build\bin\Release\VoxelRPG-Server.exe` | `build/bin/VoxelRPG-Server` |
+| A fake second player | `net_bot.exe 127.0.0.1 bot1 600` | `build/bin/net_bot ...` |
+
+The server makes a world called `server` in `saves/` if it's missing
+(`VoxelRPG-Server showroom --dev` opens a dev world by name). In the game:
+Join Server, leave the address empty for this computer.
+
+## Test
+
+The tests are headless programs, one per system (`build/bin/*_test`). Run them
+from the repo root; each ends with **`all passed`**. `./build.sh check` runs
+them all. See [tools and tests](../tools/tools-and-tests.md) for what each covers.
+
+## Where things are written
+
+- `saves/`: worlds (not in git).
+- `data/settings.toml`: the settings (the game rewrites it; it is in git with
+  the owner's values).
+- `logs/game.txt`: the last run's log; `crash-*.txt` after a crash. Pushed on
+  purpose, so a bug report comes with its log.
+
+## The hand-painted building textures
+
+The hammer's detailed materials use Sunichawa's free texture pack, which can't
+be re-shared as files, so it isn't in git. Once per computer, unzip
+`SeamlessPack1.zip` into `data/textures/sunichawa/` (BUILDING.txt has the
+steps). Without it those blocks draw with plain tiles; everything else works.

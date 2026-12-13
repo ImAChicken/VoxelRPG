@@ -26,7 +26,7 @@ Slice world")
   starts, win and keep it. To decide: what a challenge is (waves of mobs, a timed run, a duel), what losing costs,
   whether a shrine can be done twice.
 - **to do** The miniboss clearing. A boss to reuse or make new (npcs.toml has Crypt Lord and Mushroom King from the
-  dungeons; their arenas are dungeon tiles, docs/dungeons.md), a clearing to fight in, a drop.
+  dungeons; their arenas are dungeon tiles, docs/world/dungeons.md), a clearing to fight in, a drop.
 - **built** The bandit tower (CHANGELOG, 2026-12-08): three 20-ft rooms and a roof on landmark 2, a crew of 11 with
   an archer, a brute and the captain, his stash on the roof. Check: a play through it (too hard / too easy: the crew
   list in GameSession::towerPlan, their health in npcs.toml); the stash's loot (bandit_stash) as the slice's reward.
@@ -83,7 +83,7 @@ Slice world")
   a server the watched world streaming round the far end.
 - **The canyon village** (island generator, older): check its look in
   game (seed 42, world 5056, 9280); its plaza was a grey disc with a
-  river through it. See docs/handoff-history.md "In progress when this
+  river through it. See docs/project/handoff-history.md "In progress when this
   session stopped".
 - Interacting with a gate in combat on a server: Eddie saw it fail
   once, then work. Couldn't reproduce here (single player, pad and
@@ -757,7 +757,7 @@ inside each part as listed.
   cheap, for weak machines or the far ring past the island impostors.
 - Its own sky (Eddie: "we may have a very different sky for our
   mushroom world"): skies as data, `data/registry/skies.toml`, as
-  proposed in docs/dungeons.md "Skybox blocks" (colours by time of
+  proposed in docs/world/dungeons.md "Skybox blocks" (colours by time of
   day, suns and moons or none, stars, clouds, fixed time or the day
   cycle, the light it gives); each world names its sky. Everything
   that shows another world draws that world's sky, live (its clock,
@@ -914,7 +914,7 @@ Eddie, 2026-11-21: combat next; minor visual issues can wait.
      world looked into before you've been there has no map yet (lit
      plain).
 
-## Portals, still open (docs/dungeons.md step 7)
+## Portals, still open (docs/world/dungeons.md step 7)
 - **Bug, fix untested in game:** at a grazing angle the far side
   showed in a sliver beside a gate's arch (Eddie's screenshot from the
   crypt, third-person camera). The deep stencil box behind the opening

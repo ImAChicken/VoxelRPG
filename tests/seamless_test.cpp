@@ -1,5 +1,5 @@
 // Headless checks for seamless portals (world/PortalLinks.h,
-// game/PortalGun.h; docs/dungeons.md step 7): the way through (a body
+// game/PortalGun.h; docs/world/dungeons.md step 7): the way through (a body
 // in front of one end comes out in front of the other, turned), the
 // portal gun putting ends on walls, a body walking into a wall where a
 // portal is and out of another wall facing another way, still moving;

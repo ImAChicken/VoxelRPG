@@ -3,7 +3,7 @@
 Current status for a Claude session picking this project up. AGENTS.md is
 the map of the code (read it first); this file is what's happening now;
 ROADMAP.md is what's ahead and CHANGELOG.md what's built. Older session
-notes are in docs/handoff-history.md.
+notes are in docs/project/handoff-history.md.
 
 ## The project
 
@@ -37,6 +37,11 @@ notes are in docs/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Claude (2026-12-12): the engine docs as a wiki** done (CHANGELOG "The engine docs as a wiki"). `docs/` is the
+  wiki (home `docs/index.md`, nav in `mkdocs.yml`; `zensical serve`). AGENTS.md rule 8: keep pages current. Pages still
+  to write: networking (server, client, the wire protocol, id maps), combat and movesets, NPCs and their brains,
+  building and blueprints, villages, fishing and the economy, sound, the UI and controls, characters and animation,
+  saves. `AGENTS.md`'s "Key files by topic" and CHANGELOG.md are the sources; screenshots from test scripts (`shot`).
 - **Claude (2026-12-12): the Flaming Fist (starter kit), trees thin with height (`treeLift`), the medium grass counts height** done (CHANGELOG). The fist's model is only drawn (`hits = "reach"`); its burn is the spells' Burn status.
 - **Claude (2026-12-12): the near grass in a circle (twice the old square's area), drawn in culled 8 x 8 tiles** done (CHANGELOG). Later: grass distances count the eye's height over the ground (`grassLift`), and the maps read further down (near 140, mid/cards 200).
 - **Claude (2026-12-12): resting, the material picker, icons, blueprints on the new materials** done (CHANGELOG).
@@ -312,7 +317,7 @@ notes are in docs/handoff-history.md.
   are pushed with his commits. Read them when he reports a problem (newest crash report first).
 - Done 2026-11-21 (Claude): logs to `logs/`, crash reports, F2 screenshots, the crash on quit fixed (CHANGELOG).
 - Last sessions (2026-11-21):
-  - Claude, docs-only pass: this file trimmed (history moved to docs/handoff-history.md), the friends' readme
+  - Claude, docs-only pass: this file trimmed (history moved to docs/project/handoff-history.md), the friends' readme
     rewritten for the current controls and what works on servers, stale lines fixed in AGENTS.md, ROADMAP.md and
     BUILDING.txt. No code changed. CHANGELOG.md has the entry.
   - Before that (Claude): servers slices 1-3 and phase 3 (realm, gate menu, seamless gates, chests, parries at the

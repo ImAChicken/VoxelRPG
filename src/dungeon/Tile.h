@@ -1,6 +1,6 @@
 #pragma once
 // ══════════════════════════════════════════════════════════
-// Dungeon tiles (docs/dungeons.md)
+// Dungeon tiles (docs/world/dungeons.md)
 // ══════════════════════════════════════════════════════════
 // A tile is a hand-built (or generated) piece of dungeon: a box of
 // voxels on the dungeon grid, with what its edges join to (sockets)
@@ -375,7 +375,7 @@ public:
         if (!t.vol.save(base.string() + ".vxvol")) { why = "can't write the voxels"; return false; }
         std::ofstream f(base.string() + ".toml");
         if (!f) { why = "can't write the file"; return false; }
-        f << "# A dungeon tile (dungeon/Tile.h, docs/dungeons.md): a blueprint whose\n"
+        f << "# A dungeon tile (dungeon/Tile.h, docs/world/dungeons.md): a blueprint whose\n"
              "# voxels are in the .vxvol beside it. Edit it in game: tile edit " << t.name << "\n\n";
         f << "name = \"" << t.name << "\"\n";
         f << "display = \"" << t.name << "\"\n";

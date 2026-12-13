@@ -1,0 +1,62 @@
+# Tools and tests
+
+## Generated pictures: re-run the tool, don't edit the png
+
+Many textures are drawn by a script or program, so they can be changed by
+changing the rules and re-running it. **Editing the png by hand loses the
+change the next time the tool runs.** Run each from the repo root.
+
+| Tool | Makes | Run it after changing |
+|---|---|---|
+| `tree_impostors` (built with the tests) | the far trees' pictures: `data/textures/tree_impostors_*.png`, `.toml` | a tree recipe, bark, leaf cards, the trunk tubes ([trees](../rendering/trees.md)) |
+| `tools/gen_bark_textures.py` | `data/textures/bark.png`: the bark patterns | a bark pattern |
+| `tools/gen_leaf_cards.py` | `data/textures/leaf_cards.png`: leaf clusters | a leaf cluster |
+| `tools/gen_grass_cards.py` | the grass clump pictures for the grass cards | a grass clump |
+| `tools/gen_ground_textures.py` | `data/textures/ground.png` and each pattern block's atlas tile | a ground pattern ([grass and ground](../rendering/grass-and-ground.md)) |
+| `tools/gen_roasted_fish.py` | each fish's roasted meal (id + 100) | adding a fish to `fish.toml` |
+| `tools/gen_item_icons.py` | icons for items with no model (fish, food, crops, coins) | those items |
+| `tools/gen_held_models.py` | held tool and weapon models (`data/models/held/`) | a held item's shape |
+| `tools/gen_planks.py`, `gen_wall_textures.py`, `gen_palette_textures.py`, `gen_furnishing_textures.py`, `gen_marker_textures.py`, `gen_sky_textures.py`, `gen_crop_textures.py` | atlas tiles in every resource pack for those blocks | those blocks |
+| `tools/gen_font_glyphs.py` | missing glyphs in the UI font | a symbol the font lacks |
+| `tools/gen_pad_glyphs.py` | controller button pictures | |
+| `tools/make_heights.py` | a pack's `heights.png` for Settings > Surface depth | a pack's tiles |
+| `tools/import_monster.py <file.gltf>` | `data/models/monsters/<name>.vmon` from a rigged glTF | importing a monster |
+| `tools/import_eye_sheets.py` | the painted eye styles from `art/eye_sheets/` | an eye sheet |
+
+Browser tools (open the html; they're also artifacts): `tools/vertical_slice_map.html`
+(the Vertical Slice's map rules) and `tools/atv_park.html` (writes `atv_park.toml`).
+
+## The tests
+
+Every system has a **headless test**: a small program in `tests/` that checks
+it without a window, built with `-DVOXELRPG_TESTS=ON` (`build.bat tests`,
+`./build.sh tests`). Run them **from the repo root**; each prints its checks
+and ends with `all passed`. `./build.sh check` builds and runs them all.
+
+`tests/TestWorld.h` gives a test a flat stone world with real physics and a
+Simulation, so a test can, say, swing a sword at an NPC and check the hit.
+
+A new test needs a line in `CMakeLists.txt`, in both the `add_executable` list
+and the `foreach`, and CMake's configure step re-run.
+
+| Area | Tests |
+|---|---|
+| Worlds and generation | `flat_test`, `valley_test` (Valley and Vertical Slice), `sky_test`, `smooth_test`, `worlds_test` |
+| Rendering data | `impostor_test`, `biome_colors_test`, `icon_test` (also: no block uses a tile a sprite spans), `glass_test` |
+| Building | `build_test`, `parts_test`, `piece_test`, `plan_test`, `blueprint_test`, `village2_test`, `home_test`, `shack_test` |
+| People and fights | `sim_test`, `npc_test`, `steer_test`, `combat_test`, `hit_test`, `bow_test`, `boss_test`, `slime_test`, `mushroom_test`, `monster_test`, `ragdoll_test`, `anim_test`, `villager_test`, `roaming_test`, `spawner_test` |
+| Gameplay | `inventory_test`, `chest_test`, `fishing_test`, `farm_test`, `woodcut_test`, `grapple_test`, `magic_test`, `spell_test`, `atv_test`, `controls_test`, `slope_test` |
+| Portals and dungeons | `portal_test`, `seamless_test`, `dungeon_test`, `tile_test` |
+| Network and sound | `net_test`, `server_test`, `sound_test` |
+
+Also built: `net_bot` (a fake player for a server), and benchmarks
+(`light_bench`, `sections_bench`, `stream_bench`, `village_perf`).
+
+## Looking at the game without a GPU
+
+The game runs under Xvfb with Mesa's software renderer, slowly. A **test
+script** drives it a line a frame: set `VOXELRPG_SCRIPT=<file>` with lines
+like `world <name>`, `camat x y z`, `look yaw pitch`, `wait <frames>`,
+`shot <file.png>`, `quit`, plus console commands (`cmd time noon`). That's how
+visual changes are checked: take a shot before and after. `AGENTS.md` has the
+exact commands.

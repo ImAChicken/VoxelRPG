@@ -380,7 +380,7 @@ voice = { pitch = 0.3, range = 0.2, size = 0.4, speed = 0.5, breath = 0.8, rough
 barks = { spot = ["Hhhssss..."], hurt = ["Khk!"], die = ["Hhaaa..."] }
 
 [[npc]]
-# The crypt's boss (docs/dungeons.md step 5): a giant of the dead
+# The crypt's boss (docs/world/dungeons.md step 5): a giant of the dead
 # (look crypt_lord: 1.6 times a person, every way), with a greatsword.
 # Style "boss" (npc/States.h Combat::bossFight): it picks its move by
 # how far you are: wide sweeps up close, the slam and its shockwave a

@@ -1,6 +1,6 @@
 #pragma once
 // ══════════════════════════════════════════════════════════
-// Growing a dungeon from tiles (docs/dungeons.md, step 2)
+// Growing a dungeon from tiles (docs/world/dungeons.md, step 2)
 // ══════════════════════════════════════════════════════════
 // The dungeon is laid out on a 3D grid of half cells (16 voxels).
 // Every tile placed must agree with everything around it, the rule

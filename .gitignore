@@ -31,3 +31,8 @@ art/eye_sheets/preview.png
 # The Sunichawa hand-painted texture pack (data/registry/detailed.toml): free to use in the game, but its
 # terms forbid re-distributing the pictures as files, so they stay out of git. BUILDING.txt says where it goes.
 data/textures/sunichawa/
+
+# The docs (docs/project/working-on-the-docs.md): Obsidian's own settings for
+# whoever opens docs/ as a vault, and the website mkdocs build writes
+.obsidian/
+/site/

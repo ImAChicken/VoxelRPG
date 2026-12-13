@@ -2,7 +2,7 @@
 // ══════════════════════════════════════════════════════════
 // Worlds — every world open at once
 // ══════════════════════════════════════════════════════════
-// docs/dungeons.md step 7 ("Servers", "WorldInstance"): a realm's main
+// docs/world/dungeons.md step 7 ("Servers", "WorldInstance"): a realm's main
 // world, its instances, a hub … each a GameSession of its own (its
 // settings, size, clock, simulation, NPCs, structures, saving), all
 // running together. The game draws one of them (the one its player is

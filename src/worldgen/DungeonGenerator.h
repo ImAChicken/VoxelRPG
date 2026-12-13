@@ -1,6 +1,6 @@
 #pragma once
 // ══════════════════════════════════════════════════════════
-// The Dungeon world type (docs/dungeons.md, step 2)
+// The Dungeon world type (docs/world/dungeons.md, step 2)
 // ══════════════════════════════════════════════════════════
 // Solid rock with a dungeon grown from tiles (dungeon/Layout.h) in
 // the middle of its height, and nothing else: no surface to reach,

@@ -3,7 +3,7 @@
 // The starter tiles: a plain but complete set, made in code
 // ══════════════════════════════════════════════════════════
 // So the generator has something to grow a dungeon from before
-// anyone has built tiles by hand (docs/dungeons.md: "a generated
+// anyone has built tiles by hand (docs/world/dungeons.md: "a generated
 // starter set … hand-built tiles replace them over time").
 // Console: tile starter [theme]  writes them to
 // data/dungeons/<theme>/tiles/, leaving alone any tile already

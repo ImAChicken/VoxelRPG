@@ -5,6 +5,24 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The engine docs as a wiki (2026-12-12, Claude; Eddie: "I want to make an extensive wiki site for the way the engine
+  works as good readable documentation" / "Implement the wiki")
+  - **`docs/` laid out as a wiki**: a home page (`docs/index.md`) and sections: getting started, engine, world,
+    rendering, data, tools, project. The three existing pages moved into them (`docs/rendering/lod.md`,
+    `docs/world/dungeons.md`, `docs/project/handoff-history.md`; every reference in the code, data and notes follows).
+  - **First pages**, written to be read: building and running; the engine overview (the layers, a frame, the rules,
+    the folders, with a diagram); world generation (world types, columns, charts, biomes, streaming); rendering
+    overview (voxel chunks and the far terrain, how a chunk becomes a mesh, the painted look, light, the texture
+    units); trees (recipes, round trunks and bark, leaves and cards, the baked far pictures); grass and the painted
+    ground (biome colours, blades and cards, ground patterns); the registries (every `data/registry` file); tools and
+    tests; working on the docs.
+  - **Read them** in Obsidian (open `docs/` as a vault), on GitHub, or as a website: `mkdocs.yml` at the repo root;
+    `pip install zensical`, `zensical serve` (http://localhost:8000) or `zensical build` (`site/`). Zensical is the
+    successor to Material for MkDocs (whose maintenance ended in November 2026) and reads the same file; Material for
+    MkDocs still builds it too. Diagrams are Mermaid.
+  - `.gitignore`: `.obsidian/` and `/site/`. AGENTS.md rule 8: a change that alters how a system works updates its page
+    in the same change; standard Markdown links only; pictures in an `images/` folder beside the page.
+
 - The Flaming Fist, trees thinning with height, the medium grass's height (2026-12-12, Claude)
   - **The Flaming Fist** (Eddie: "A flaming fist item. We should use our animations to create a melee combat set in
     the same style as our sword. Players should start with it on the starter Island from now on."): items.toml
@@ -51,7 +69,7 @@ the roadmap.
     is still drawn as if near. The maps now read the ground further down (near 140, mid and cards 200: was 48 / 64 /
     88), so flying high in spectator no longer loses the near grass.
   - Where: OpenGLRenderer `drawGrass`, `nearBladeRadius`, `GRASS_TILE`, `grassLift`; shaders/grass.vert (`uTiles`,
-    `uRingKind`, `uNearR`, `uGrassLift`), grasscard.vert, grassfar.vert; render/GrassField.h; main.cpp (the eye's height). docs/lod.md updated.
+    `uRingKind`, `uNearR`, `uGrassLift`), grasscard.vert, grassfar.vert; render/GrassField.h; main.cpp (the eye's height). docs/rendering/lod.md updated.
 - Resting at bonfires, the hammer's material picker, the detailed blocks everywhere (2026-12-12, Claude; Eddie:
   "the material list, furniture and icons, switch the structures to new materials. Also do we have sitting or
   resting animations? I think we should have players hold interact to rest at a bonfire. While sitting, this is
@@ -120,7 +138,7 @@ the roadmap.
   - Settings > Surface depth: Flat / **On** (default) / High (in the graphics presets: CPU Flat, Recommended On,
     Real-time High). Parallax occlusion on block faces (chunk.frag): each pixel walks the view ray into the face
     against a height and shows the texture where it meets it; the same heights bend the face's light and shade the
-    grooves; High also walks toward the sun for the stones' own shadows. Near only (to 44 voxels, docs/lod.md).
+    grooves; High also walks toward the sun for the stones' own shadows. Near only (to 44 voxels, docs/rendering/lod.md).
   - Which tiles and how deep (main.cpp, bits 12-15 of `uPaintClass`): built things deepest (brick, cobble, planks,
     slate, roof tiles, fieldstone, timber, logs, thatch), rock and plaster next, loose ground a little; never
     sprites, glass, lights, fluids, plants, leaves or what the shaders colour.
@@ -346,7 +364,7 @@ the roadmap.
     values and 10 map reads (each helper on its own, and the blades asked for the ground twice); now 8 and 4. The same
     for the grass cards, the painted plant sprites, the far colour (paintGrassFar) and the distant grass; the near
     ground mixes the far colour in only where it shows.
-  - docs/lod.md: the distant grass, and the leaf cards' reach as it is now (All by default).
+  - docs/rendering/lod.md: the distant grass, and the leaf cards' reach as it is now (All by default).
   - Tests: valley_test (the distant grass's map on the Vertical Slice: grass on the plains, none on roads or water),
     biome_colors_test (the plains drift to a sage, bluer than their A, not the wet land's teal).
 
@@ -1432,7 +1450,7 @@ the roadmap.
   - The friends' readme says where the logs, crash reports and screenshots are; the server readme where its log is. Rebuild with `package.bat` and put out a new release for testers to get it.
 - Docs-only pass (2026-11-21, Claude, asked by Eddie after the first friend-test release; no code changed):
   - `tools/dist/README-Client.txt` (what testers read): the controller section matches today's layout (LB sprint / roll everywhere, the D-pad picks the hotbar and left hand out of combat, the hammer's buttons), what works on a server now (building, tools, chests, the gate; not yet talking, searching bodies, dev tools), things to try, a slow-computer section, known problems, and how to report one. F2 is no longer listed: it's bound but does nothing (now in ROADMAP Open issues).
-  - HANDOFF.md cut from 387 to about 140 lines: rules renumbered, rule 3 says "since Eddie's last push" instead of a commit that goes stale, a rule to name who made a change; the older session notes moved word for word to `docs/handoff-history.md`.
+  - HANDOFF.md cut from 387 to about 140 lines: rules renumbered, rule 3 says "since Eddie's last push" instead of a commit that goes stale, a rule to name who made a change; the older session notes moved word for word to `docs/project/handoff-history.md`.
   - AGENTS.md: reading order (AGENTS, then HANDOFF, ROADMAP, CHANGELOG), file sizes, the full list of shader toggles, what the UI font has now.
   - ROADMAP.md "Known gaps": water doesn't spread (rivers only look like they run), island villages are built at their sites, shadows are coarse terrain shadows only. BUILDING.txt runs every `*_test.exe` instead of a list of 15.
 - Plants bend from the root (2026-11-21, Eddie: "the bottom of the sprite should be anchored and the higher up the more it is affected"): every corner of a plant's picture leans by its height above the plant's root, more than in proportion (Mesher.h sprites: pad0 bits 4-7, counting other plant blocks under a stack; shaders/chunk.vert `bend`). A flower head on its stem now leans with the stem's top instead of staying put at the joint, and tall plants' tips move most. (Settings > Plants: Windy.)
@@ -1476,31 +1494,31 @@ the roadmap.
 - Portals from both sides (2026-11-20): an end's back can be a wall, go straight through, or turn round to the far front; the portal gun stands ends on the ground, open both sides; dungeon gates open from behind too. Bodies part way through show on both sides (cut at the surface, a copy coming out). Portal views only draw what's seen through the opening. `seamless_test`.
 - Seamless dungeon gates (2026-11-20): the gate by the spawn shows the crypt through its arch once open, and you walk in and out with no fade; NPCs follow through. Bodies move between worlds (`Worlds::transfer`). `seamless_test`.
 - Seamless portals, first piece (2026-11-20): the portal gun (dev kit) puts the two ends of a portal on walls; you see through one into the room at the other (it moves with you) and walk straight through, turned to match, still moving. One way or two way. Same world only so far. `seamless_test`; `VOXELRPG_SCRIPT` test scripts with screenshots.
-- Several worlds at once (2026-11-20), step 7 of `docs/dungeons.md` begun:
+- Several worlds at once (2026-11-20), step 7 of `docs/world/dungeons.md` begun:
   - Every open world has its own size, settings (world.vxrp), clock and simulation; `server/Worlds.h` runs them together (the one you're in drawn, the rest headless), sleeps and closes empty ones after a minute, keeps the realm's main world open.
   - Gates open their far side as you walk up, so going through is a blink; the world you left keeps running.
   - Gates can be used from further off (12 voxels, 36 looking at one), with a prompt.
   - `worlds_test`.
-- Portals and instances, step 6 of `docs/dungeons.md` (2026-11-20), single player:
+- Portals and instances, step 6 of `docs/world/dungeons.md` (2026-11-20), single player:
   - A gate by the spawn (New World > Portal), opened at its menu onto a fresh Undead Crypt instance; walk through with a fade and back by the crypt's own gate (or its exit once the boss falls).
   - Instances live in the save (`instances/<id>`), last an hour (5 minutes after the boss, 30 s once closed), warn at 10 and 1 minute, show their clock, move you out and delete themselves.
   - Older worlds get a gate by their spawn too (set `portal=off` in world.vxrp to stop that).
   - `portal_test`.
-- The first boss, step 5 of `docs/dungeons.md` (2026-11-20):
+- The first boss, step 5 of `docs/world/dungeons.md` (2026-11-20):
   - Giant bodies: `look_scale` makes a person bigger in every way (drawn, hit, collision, ragdoll, weapon, steps, mass).
   - The Crypt Lord: 1.6x, a greatsword with wide sweeps, a slam whose shockwave runs along the ground (jump it), a charge from afar; a faster second phase below half health.
   - The arena bars its doorway during the fight, opens more coffins in phase two, and clears the dungeon when the boss dies (saved; the exit glows).
   - A boss health bar across the top of the screen.
   - Fixed: an NPC standing still dropped an attack it asked for (its physics was skipped while resting).
   - `boss_test`; `tile_test` catches stale tile data.
-- Ranged combat, step 4 of `docs/dungeons.md` (2026-11-20):
+- Ranged combat, step 4 of `docs/world/dungeons.md` (2026-11-20):
   - Arrows: real projectiles with gravity, reactions like swings (a full draw stumbles), blocked by a guard, dodged by a roll, stuck in walls.
   - The short bow: light a quick shot, heavy held to draw; aims where the crosshair is; a dodge cancels the draw; slow walking while drawn. A bone dagger.
   - The skeleton archer: bones on the human frame (`look_bones`), keeps its distance and shoots with a telegraphed draw, leads you, backs off, pulls a dagger when cornered. In the hall and pillar rooms.
   - `bow_test`.
 - Known (2026-11-20): sky specks still show through dungeon walls at night (stars behind pinholes; Eddie's screenshot), and from inside the rock above the dungeon you see through it. Options: no sky in enclosed worlds (per-world sky, black); a screen-space pinhole fill (a sky pixel walled in by near depth on both sides takes its neighbour's colour); T-junction-free meshing; keeping the camera out of solid voxels (and a dark screen when the eye is inside one).
 - Bigger dungeon rooms (2026-11-20): the starter rooms are 64-128 voxels across (the arena 128), the layout grid 112 x 20 x 112.
-- Dungeon contents, step 3 of `docs/dungeons.md` (2026-11-20): `dungeon/Run.h` brings a Dungeon world's markers alive.
+- Dungeon contents, step 3 of `docs/world/dungeons.md` (2026-11-20): `dungeon/Run.h` brings a Dungeon world's markers alive.
   - Spawners by rule (enter / sight / boss), coffins bursting as you pass, the boss (a stand-in `crypt_lord`) when its arena is entered, empty chests put down.
   - Secret walls that crumble after 4 light hits (a heavy counts double).
   - Kept in `dungeon.dat`; run by the game or the server, never a client.
@@ -1509,13 +1527,13 @@ the roadmap.
   - Chandeliers and braziers in the big starter rooms.
   - `light_bench` profiles the bake: a longer baked reach costs about 2x at 2x reach, 3-6x at 4x, plus 25-95 MB per worker thread. Real-time lights are the plan for long reach.
 - Pinholes (2026-11-20): specks of sky showed through walls where merged faces meet (T-junctions). Each corner of a merged face now carries which way its edges run (`ChunkVertex::pad1`), and `chunk.vert` nudges it a hair outward, more with distance.
-- Dungeon generator, step 2 of `docs/dungeons.md` (2026-11-20):
+- Dungeon generator, step 2 of `docs/world/dungeons.md` (2026-11-20):
   - `dungeon/Layout.h` grows a crypt from the tiles: portal room, a main path of 7-9 rooms with corridors between, down a stair halfway, the boss's arena at the end, 3-5 side rooms, dead ends on spare doors. Every tile agrees with its neighbours' sockets (the WFC rule), with backtracking and retries.
   - The Dungeon world type (New World > Type: Dungeon, with a map of the layout): solid rock with the dungeon through it; you arrive in the portal room.
   - Debug layer `dungeon` (each tile by its part, the main path, walled-up doors) and console `dungeon` (info, map, tp <n|portal|stair|boss>).
   - `dungeon_test`: 60 seeds, sockets, overlaps, reachability, determinism, the world's chunks, and walking portal-to-boss with the pathfinder.
   - Rooms look dim in the screenshots; torches may need adding or brightening.
-- Dungeon tiles, step 1 of `docs/dungeons.md` (2026-11-20):
+- Dungeon tiles, step 1 of `docs/world/dungeons.md` (2026-11-20):
   - The tile format: `dungeon/Tile.h`, a blueprint with a `[tile]` table and a `.vxvol` voxel layer. Blueprints keep `voxels` and `[tile]` too.
   - The grid in half cells of 16; sockets wall / door / open / shaft per outside face square; turns and mirrors.
   - Marker blocks (spawner, chest, portal, exit, boss, coffin, secret; textures from `tools/gen_marker_textures.py`).

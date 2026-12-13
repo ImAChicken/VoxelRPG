@@ -1,4 +1,4 @@
-# Crops grown in farm plots (game/Farms.h; Eddie, 2026-11-28).
+# Crops grown in farm plots (world/Farms.h; Eddie, 2026-11-28).
 #
 # A farm is a fenced area laid with the build hammer (Build tab: Farm);
 # each 3 ft square inside is a plot. Interact with seeds in hand to

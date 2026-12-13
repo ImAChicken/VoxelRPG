@@ -1,0 +1,74 @@
+# The engine docs as a website (docs/project/working-on-the-docs.md).
+# Built with Zensical, the successor to Material for MkDocs (same team; it reads
+# this mkdocs.yml as is). Material for MkDocs works too (pip install
+# mkdocs-material, then mkdocs serve / build), but its maintenance ended in
+# November 2026.
+#   pip install zensical
+#   zensical serve    http://localhost:8000, refreshing as you edit
+#   zensical build    the whole site in site/ (git-ignored)
+# A new page goes in nav below.
+site_name: VoxelRPG engine docs
+site_description: How the VoxelRPG engine works
+docs_dir: docs
+site_dir: site
+repo_url: https://github.com/ImAChicken/VoxelRPG
+edit_uri: edit/master/docs/
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: green
+      accent: amber
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: green
+      accent: amber
+      toggle: { icon: material/weather-sunny, name: Light mode }
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+
+plugins:
+  - search
+
+markdown_extensions:
+  - tables
+  - toc: { permalink: true }
+  - admonition
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+exclude_docs: |
+  .obsidian/
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Building and running: getting-started/building-and-running.md
+  - Engine:
+      - Overview: engine/overview.md
+  - World:
+      - World generation: world/world-generation.md
+      - Dimensions, portals and dungeons: world/dungeons.md
+  - Rendering:
+      - Overview: rendering/overview.md
+      - Trees: rendering/trees.md
+      - Grass and the painted ground: rendering/grass-and-ground.md
+      - Level of detail: rendering/lod.md
+  - Data:
+      - Registries: data/registries.md
+  - Tools:
+      - Tools and tests: tools/tools-and-tests.md
+  - Project:
+      - Working on these docs: project/working-on-the-docs.md
+      - Handoff history: project/handoff-history.md

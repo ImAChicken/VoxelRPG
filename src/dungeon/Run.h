@@ -1,6 +1,6 @@
 #pragma once
 // ══════════════════════════════════════════════════════════
-// A dungeon coming alive (docs/dungeons.md, step 3)
+// A dungeon coming alive (docs/world/dungeons.md, step 3)
 // ══════════════════════════════════════════════════════════
 // The markers in a Dungeon world's tiles, turned into the real thing
 // as players get to them. Run by the game (or the server: whoever

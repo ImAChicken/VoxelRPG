@@ -1,7 +1,7 @@
 # ══════════════════════════════════════════════════════════
 # Portals and the dungeons behind them (world/Realm.h)
 # ══════════════════════════════════════════════════════════
-# docs/dungeons.md "Portals" and "Instance dungeons". A world made
+# docs/world/dungeons.md "Portals" and "Instance dungeons". A world made
 # with a portal (New World > Portal: At spawn; portal=on in
 # world.vxrp) has a gate near its spawn. Interact with it to pick a
 # dungeon: an instance of it is made (a fresh world of its own, inside

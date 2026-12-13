@@ -964,7 +964,7 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
         "the realm's gates and instances (game/Portals.h): what's open; open one (crypt); close it; go through now; set its clock; tp to the gate",
         [](C& c, const Args& a) { if (c.portal) c.portal(a); else c.log("no portals here"); });
     reg.add("dungeon", "dungeon [tp <n>|portal|boss|stair] | map",
-        "a Dungeon world (docs/dungeons.md): how it was grown; tp to a tile on the main path (#n), the portal, the stair or the boss; map: the layout",
+        "a Dungeon world (docs/world/dungeons.md): how it was grown; tp to a tile on the main path (#n), the portal, the stair or the boss; map: the layout",
         [](C& c, const Args& a) {
             using namespace dungeon;
             const DungeonGenerator* g = dynamic_cast<const DungeonGenerator*>(c.gen);
@@ -1026,7 +1026,7 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
             c.log("dungeon | dungeon map | dungeon tp <n|portal|stair|boss>");
         });
     reg.add("tile", "tile new|edit|socket|marker|kind|weight|min|max|rotate|theme|save|showcase|starter|list|done …",
-        "build dungeon tiles (dungeon/Workshop.h, docs/dungeons.md): tile new <name> <w> <h> <d> [kind] (half cells of 16)",
+        "build dungeon tiles (dungeon/Workshop.h, docs/world/dungeons.md): tile new <name> <w> <h> <d> [kind] (half cells of 16)",
         [](C& c, const Args& a) {
             using namespace dungeon;
             Workshop& ws = gWorkshop;

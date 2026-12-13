@@ -1511,7 +1511,7 @@ flags = ["solid", "destructible"]
 on_destroy = 0
 color = [0.53, 0.14, 0.13]
 
-# ── Dungeon tile markers (dungeon/Tile.h, docs/dungeons.md) ──
+# ── Dungeon tile markers (dungeon/Tile.h, docs/world/dungeons.md) ──
 # Placed in a tile like any block; each becomes the real thing when the
 # tile is put in a dungeon (a spawner, a chest, the portal …) and
 # vanishes. Their settings (what a spawner spawns) are kept in the

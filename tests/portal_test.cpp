@@ -1,4 +1,4 @@
-// Headless checks for portals and instances (docs/dungeons.md step 6,
+// Headless checks for portals and instances (docs/world/dungeons.md step 6,
 // first version): the realm (world/Realm.h: instances in the save, their
 // clocks, saving), gates (game/Gate.h), and the portal logic
 // (game/Portals.h): the main world's gate placed and built by the

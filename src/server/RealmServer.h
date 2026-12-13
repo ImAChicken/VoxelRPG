@@ -2,7 +2,7 @@
 // ══════════════════════════════════════════════════════════
 // RealmServer — a server running a realm: several worlds at once
 // ══════════════════════════════════════════════════════════
-// docs/dungeons.md step 7 "Servers". The dedicated server's worlds:
+// docs/world/dungeons.md step 7 "Servers". The dedicated server's worlds:
 // the realm's main world (always open) and every instance its gate has
 // opened (world/Realm.h), each a GameSession run by server/Worlds.h,
 // each with its own ServerHost (the protocol for the players in it).

@@ -1,4 +1,4 @@
-# A dungeon tile (dungeon/Tile.h, docs/dungeons.md): a blueprint whose
+# A dungeon tile (dungeon/Tile.h, docs/world/dungeons.md): a blueprint whose
 # voxels are in the .vxvol beside it. Edit it in game: tile edit stair_down
 
 name = "stair_down"

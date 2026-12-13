@@ -1,4 +1,4 @@
-// Headless checks for ranged combat (docs/dungeons.md step 4): the
+// Headless checks for ranged combat (docs/world/dungeons.md step 4): the
 // bow (movesets.toml "bow": a quick light, a heavy held to draw),
 // arrows (Simulation::shoot / flyProjectiles, combat::shotHit), and
 // the skeleton archer (npcs.toml skeleton_archer, style "ranged":

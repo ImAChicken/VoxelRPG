@@ -1086,7 +1086,7 @@ step = 10
 lunge_time = [0.30, 0.50]
 cancel_from = 0.62
 
-# ── Greatsword: the Crypt Lord's (docs/dungeons.md step 5) ─
+# ── Greatsword: the Crypt Lord's (docs/world/dungeons.md step 5) ─
 # Slow and wide, swung by a giant (its body's scale lengthens the
 # steps and the blade's reach with it). specials: attacks with no
 # button, started by name (an NPC's HumanIntent::special): the charge.

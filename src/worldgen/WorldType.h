@@ -30,7 +30,7 @@
 //             trees, plants and decor each on or off, any ground
 //             block (worldgen/FlatGenerator.h). For test worlds
 //   Dungeon — solid rock with a dungeon grown from tiles through it
-//             (worldgen/DungeonGenerator.h, docs/dungeons.md): you
+//             (worldgen/DungeonGenerator.h, docs/world/dungeons.md): you
 //             arrive in its portal room. For walking one before the
 //             portals that lead to them exist
 //   Mushroom Islands — islands floating over a void, laid out by

@@ -2,7 +2,7 @@
 // ══════════════════════════════════════════════════════════
 // Portals in play: the gates, their menu, instances, travel
 // ══════════════════════════════════════════════════════════
-// docs/dungeons.md step 6, first version: one world loaded at a time,
+// docs/world/dungeons.md step 6, first version: one world loaded at a time,
 // travel is a fade (main.cpp does the fade and reopens the world when
 // 'travel' is pending). Single player only for now: a client of a
 // server has no portals (the server would have to run more than one

@@ -4,7 +4,8 @@ Read this before anything else. It tells you where things are so you can open
 the right three files instead of thirty. Then `HANDOFF.md` (what's happening
 now: rules, what's claimed, current state), `ROADMAP.md` (what's next, Eddie's
 design direction) and `CHANGELOG.md` (what's built, newest first). Older session
-notes: `docs/handoff-history.md`.
+notes: `docs/project/handoff-history.md`. How the engine works, written to be
+read: `docs/` (start at `docs/index.md`).
 
 ## Rules from the owner (Eddie)
 
@@ -22,11 +23,18 @@ notes: `docs/handoff-history.md`.
 5. **Data over code.** Tunable things (blocks, items, structures, costs,
    movesets, NPCs, loot, decorations) live in `data/registry/*.toml` and reload
    with **F6** in game. Prefer adding a field there over a constant in C++.
-6. **Every draw distance is in docs/lod.md.** Change a reach, a fade, a ring or
+6. **Every draw distance is in docs/rendering/lod.md.** Change a reach, a fade, a ring or
    a level of detail, and update its row there in the same change (Eddie,
    2026-12-04: "It may be good to keep a list of this distances").
 7. **Modular tools.** Every terrain or building operation must be callable
    from player tools, dev tools *and* the console (see `game/DevTools.h`).
+8. **Docs in `docs/` stay current** (Eddie, 2026-12-12: the engine docs as a
+   wiki, read in Obsidian or as a site). A change that alters how a system works
+   updates its page there in the same change, and a new system gets a page (add
+   it to `mkdocs.yml` `nav`). Write for a reader who hasn't seen the code;
+   standard Markdown links only (`[Text](page.md)`, never `[[wikilinks]]`);
+   pictures in an `images/` folder beside the page; Mermaid for diagrams.
+   `docs/project/working-on-the-docs.md` has the details.
 
 ## Build and test
 
@@ -159,7 +167,7 @@ sections, then read only the range you need.
 - **Never include `<windows.h>` from a header** (or anything that reaches main.cpp): its `near` / `far` / `small` macros break code after it (MSVC only, so Linux builds won't catch it). Windows calls go in their own .cpp (`input/Rumble.cpp`, `audio/AudioEngine.cpp`); a new .cpp needs CMake re-run (the sources are a glob)
 - **Logs from Eddie's machine:** `logs/` in the repo (pushed on purpose): `game.txt` (the last run), `game-previous.txt`, `server.txt`, `crash-<date>-<time>.txt` (the stack and last lines; the `.dmp` stays on his machine). Look there first when he reports a crash or a bug. Anything printed with `std::cout` / `std::cerr` lands in the log (`app/Log.h`).
 - **Docs:** ROADMAP.md is only what's ahead; finished work gets an entry at the top of CHANGELOG.md and leaves the roadmap. Several agents may work at once: claim an item in HANDOFF.md "In progress" before starting, keep to its files where you can, and deliver separate zips.
-- **Dungeons:** the plan and decisions are in `docs/dungeons.md`; keep it current (mark steps done). Tiles follow the rules in `dungeon/Tile.h` (the 16 grid, floor and doorway sizes, sockets per outside face square); a new starter tile goes through `TileBuilder` and must pass `tile_test`. Ranged attacks are attacks with `effect = "arrow"` (movesets.toml); an NPC that shoots is `style = "ranged"` in npcs.toml (`Combat::rangedFight`), with any melee weapon as its `sidearm`. A boss is `boss = true` (health bar) with `style = "boss"` (`Combat::bossFight`); a big body is its look's `look_scale`, never a special case in the renderer or physics (`Human::radius()`, not `Human::RADIUS`, for anything about one body's size). After editing `StarterTiles.h`, run `tile_test write`. Worlds: an instance is a world save inside the main world's folder (`world/Realm.h`); never write the player file into an instance (it's deleted when it closes); travel goes through `PortalDirector` (`game/Portals.h`), main.cpp only fades and switches its focus (`here`). Several worlds are open at once (`server/Worlds.h`): never add a global that belongs to one world (size, settings, clock, generator); put it on `GameSession`, `ChunkManager` or `Simulation`. Anything that moves bodies must leave them crossable by portals (`Simulation::crossPortals` reads `portalPrev`); anything new drawn in the world that should show through portals goes in main.cpp's portal pass too. Portal code goes by faces (`PortalLink::faces`), never an end's front only; a new kind of body drawn in the world gets `bodyCut`/copies like characters. To look at the game here: a `VOXELRPG_SCRIPT` with `shot` (HANDOFF.md)
+- **Dungeons:** the plan and decisions are in `docs/world/dungeons.md`; keep it current (mark steps done). Tiles follow the rules in `dungeon/Tile.h` (the 16 grid, floor and doorway sizes, sockets per outside face square); a new starter tile goes through `TileBuilder` and must pass `tile_test`. Ranged attacks are attacks with `effect = "arrow"` (movesets.toml); an NPC that shoots is `style = "ranged"` in npcs.toml (`Combat::rangedFight`), with any melee weapon as its `sidearm`. A boss is `boss = true` (health bar) with `style = "boss"` (`Combat::bossFight`); a big body is its look's `look_scale`, never a special case in the renderer or physics (`Human::radius()`, not `Human::RADIUS`, for anything about one body's size). After editing `StarterTiles.h`, run `tile_test write`. Worlds: an instance is a world save inside the main world's folder (`world/Realm.h`); never write the player file into an instance (it's deleted when it closes); travel goes through `PortalDirector` (`game/Portals.h`), main.cpp only fades and switches its focus (`here`). Several worlds are open at once (`server/Worlds.h`): never add a global that belongs to one world (size, settings, clock, generator); put it on `GameSession`, `ChunkManager` or `Simulation`. Anything that moves bodies must leave them crossable by portals (`Simulation::crossPortals` reads `portalPrev`); anything new drawn in the world that should show through portals goes in main.cpp's portal pass too. Portal code goes by faces (`PortalLink::faces`), never an end's front only; a new kind of body drawn in the world gets `bodyCut`/copies like characters. To look at the game here: a `VOXELRPG_SCRIPT` with `shot` (HANDOFF.md)
 - **Hits:** what a hit does to a body is its `React` (CombatHits `startReaction`); physics plays it out (`hitstun` locks control). To react to hits anywhere else (sounds, UI, quests), read `SimEvent::Kind::Hit` in main's `happened` loop: it carries damage, reaction, direction, bone, combo, charge and the hit window. How enemies share a target is `npcs.toml` style (`npc/Encounters.h` turns); keep new fight behaviour data-driven there
 - **Combat feel:** an attack's movement is its `step` (root motion; `Simulation::aimAttacks` sizes it to the target), not `lunge`. Hit-stop and shove are set in `CombatHits::land` and played out in `VoxelPhysics::moveHuman`; anything that should freeze with a hit checks `Human::hitStop`. New effects: an emitter in `data/registry/particles.toml` fired from `fx::Particles::onEvent` / `watch` (or `gParticles.burst`); a new kind of pad shake through `rumble::gRumble.kick`. Every effect respects its setting (Settings > Graphics > Particles, General > Controller rumble)
 - **Shields and guards:** an item with `shield = { block, cost, arc, parry }` (category `shield`). `Human::guardStyle` (set by `Player::refreshWeapon` from the drawn loadout's off hand, or an NPC's `offhand`) is what `CombatHits::land` uses for blocks and parries. The left hand's model: `Simulation::offHandOf`. Over the network the loadouts' off hands go up in `Loadout`; `BodyState::off` shows it to others

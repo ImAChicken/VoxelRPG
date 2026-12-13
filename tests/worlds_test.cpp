@@ -1,5 +1,5 @@
 // Headless checks for several worlds open at once (server/Worlds.h,
-// docs/dungeons.md step 7): each world its own size, settings, clock and
+// docs/world/dungeons.md step 7): each world its own size, settings, clock and
 // simulation; all running together; a player moving from one to
 // another; a world nobody's in going to sleep and closing; the realm's
 // main world pinned open. Makes saves/_worlds_a and _worlds_b and

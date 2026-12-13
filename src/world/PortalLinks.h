@@ -2,7 +2,7 @@
 // ══════════════════════════════════════════════════════════
 // Portal links: openings in one place that are another place
 // ══════════════════════════════════════════════════════════
-// docs/dungeons.md "Portals", step 7: seamless portals. A link joins
+// docs/world/dungeons.md "Portals", step 7: seamless portals. A link joins
 // two ends; an end is a flat rectangular opening on a surface (a wall
 // for now), seen from the side its normal points to. What's behind
 // one end is drawn as the room in front of the other (main.cpp: a

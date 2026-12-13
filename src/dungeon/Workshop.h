@@ -2,7 +2,7 @@
 // ══════════════════════════════════════════════════════════
 // The tile workshop: building dungeon tiles in a world
 // ══════════════════════════════════════════════════════════
-// (docs/dungeons.md, step 1.) Any world works; a flat stone one is
+// (docs/world/dungeons.md, step 1.) Any world works; a flat stone one is
 // easiest. Console:
 //   tile new <name> <w> <h> <d> [kind]   a blank tile (sizes in half
 //                                        cells of 16) in front of you:

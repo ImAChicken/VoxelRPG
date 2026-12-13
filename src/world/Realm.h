@@ -2,7 +2,7 @@
 // ══════════════════════════════════════════════════════════
 // A realm: a main world and the instance dungeons opened from it
 // ══════════════════════════════════════════════════════════
-// docs/dungeons.md "Worlds, dimensions and saves" and "Instance
+// docs/world/dungeons.md "Worlds, dimensions and saves" and "Instance
 // dungeons", first version (one world loaded at a time; travel is a
 // short fade). The main world's folder is the realm:
 //

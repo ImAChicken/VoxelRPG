@@ -1,4 +1,4 @@
-// Headless checks for the first boss (docs/dungeons.md step 5): the
+// Headless checks for the first boss (docs/world/dungeons.md step 5): the
 // Crypt Lord (npcs.toml crypt_lord, style "boss": npc/States.h
 // Combat::bossFight), a giant (Appearance::scale / Human::scale), its
 // greatsword (movesets.toml greatsword: sweeps, the slam's shockwave
