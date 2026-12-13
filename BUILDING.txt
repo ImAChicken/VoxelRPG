@@ -184,6 +184,18 @@ STEAM (launch the current build from Steam)
     ./play.sh  /  ./play.sh --build  /  ./play.sh --update
   (play.sh puts back the system's libraries: Steam starts programs with its
   own runtime's first, which can stop a locally built game opening.)
+  If Steam came from Zorin's Software store (Flathub), it runs in a
+  sandbox: Steam's Browse hands it a copy of play.sh, and the build isn't
+  reachable from inside. Once, in a terminal in the repo folder:
+    flatpak override --user --filesystem="$PWD" \
+        --talk-name=org.freedesktop.Flatpak com.valvesoftware.Steam
+    echo "$PWD/play.sh"        (the full path, for the next step)
+  Restart Steam, then the shortcut's Properties -> Shortcut: Target: that
+  path in quotes; Start In: the repo folder. play.sh then starts the game
+  outside the sandbox, as if from a terminal. (The second permission lets
+  Steam start programs outside its sandbox at all, which mostly undoes the
+  sandbox. Steam from Valve's .deb, steampowered.com, needs none of this.)
+  Undo: flatpak override --user --reset com.valvesoftware.Steam
   The controller goes through Steam Input when started from Steam; if it
   acts oddly: Properties -> Controller -> "Disable Steam Input".
 

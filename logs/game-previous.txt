@@ -1,23 +1,23 @@
-Starting VoxelRPG... (2026-12-09 18:17:00, network version 12)
+Starting VoxelRPG... (2026-12-12 20:04:03, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
-Registry loaded: 171 block types from data/registry/blocks.toml
-Item registry: 284 items (blocks + data/registry/items.toml)
-Movesets: 9 (36 attacks) from data/registry/movesets.toml
+Registry loaded: 195 block types from data/registry/blocks.toml
+Item registry: 310 items (blocks + data/registry/items.toml)
+Movesets: 11 (50 attacks) from data/registry/movesets.toml
 Spells: 18 from data/registry/spells.toml
 Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
-Held models: 40 from data/models/held
+Held models: 41 from data/models/held
 Factions: 8 from data/registry/factions.toml
-Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
+Sound: Built-in Audio Analog Stereo at 48000 Hz
 Loot tables: 15
 NPC types: 19, looks: 8
 Dungeons: 3 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
 Monster models: 6 from data/models/monsters
 Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
-Structure registry: 214 types from data/registry/structures.toml
+Structure registry: 651 types from data/registry/structures.toml
 Blueprints: 10 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -35,223 +35,12 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 UIRenderer initialized
-Font loaded: "data/resourcepacks\\jrpg\\ui\\font.png"
+Font loaded: "data/resourcepacks/jrpg/ui/font.png"
 OpenGLRenderer initialized 1280x720
-Atlas loaded: data/resourcepacks\jrpg\atlas.png (256x256)
+Heights: 9 tiles drawn in data/resourcepacks/jrpg/heights.png
+Atlas loaded: data/resourcepacks/jrpg/atlas.png (256x256)
+Detailed blocks: 24 pictures not in data/textures/sunichawa/SeamlessPack1 (drawn with their 'like' tiles; BUILDING.txt says where the pack goes)
 Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh 6
-Starter Island world, 8 x 8 chunks
-VoxelPhysics initialized
-Shaders loaded OK
-welcome back
-Game mode: Survival
-World streaming on 6 worker thread(s)
-Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-stream: 60 vox/s, 6 workers, a column's mesh 24 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 14.0; chunk distance 13)
-The gate opens onto the Vertical Slice. Walk through. (240:00)
-VoxelPhysics initialized
-opened fsh 6/instances/vertical_slice-000007-14
-Shaders loaded OK
-Shaders loaded OK
-Tree impostors: 40 kinds' pictures (6 x 6 views)
-through to fsh 6/instances/vertical_slice-000007-14
-Shaders loaded OK
-through to fsh 6
-through to fsh 6/instances/vertical_slice-000007-14
-Saved 1 chunks
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Saved 2 chunks
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved

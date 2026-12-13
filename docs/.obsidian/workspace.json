@@ -11,10 +11,14 @@
             "id": "64056d1e79d988cc",
             "type": "leaf",
             "state": {
-              "type": "empty",
-              "state": {},
+              "type": "markdown",
+              "state": {
+                "file": "rendering/lod.md",
+                "mode": "source",
+                "source": false
+              },
               "icon": "lucide-file",
-              "title": "New tab"
+              "title": "lod"
             }
           }
         ]
@@ -183,6 +187,9 @@
   },
   "active": "64056d1e79d988cc",
   "lastOpenFiles": [
+    "index.md",
+    "rendering/overview.md",
+    "engine/overview.md",
     "lod.md",
     "world/world-generation.md",
     "world/dungeons.md",
@@ -190,7 +197,6 @@
     "tools/tools-and-tests.md",
     "tools",
     "rendering/trees.md",
-    "rendering/overview.md",
     "rendering/lod.md",
     "rendering/grass-and-ground.md",
     "rendering",
@@ -199,10 +205,8 @@
     "project",
     "getting-started/building-and-running.md",
     "getting-started",
-    "engine/overview.md",
     "engine",
     "data/registries.md",
-    "data",
-    "index.md"
+    "data"
   ]
 }

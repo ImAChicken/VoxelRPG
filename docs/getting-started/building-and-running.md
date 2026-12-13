@@ -70,6 +70,22 @@ if there's no build. In the shortcut's Launch Options:
 A failed pull or build says so in a dialog and plays the last build; the details
 are in `logs/launch.txt`. It works from a terminal too: `./play.sh --update`.
 
+**Steam from Flathub** (Zorin's Software store) runs in a sandbox: Browse gives
+it only a copy of `play.sh`, and there's no compiler or system library inside.
+Once, from the repo folder:
+
+```
+flatpak override --user --filesystem="$PWD" \
+    --talk-name=org.freedesktop.Flatpak com.valvesoftware.Steam
+```
+
+then restart Steam and set the shortcut's **Target** to the full path of
+`play.sh` (quoted) and **Start In** to the repo folder. `play.sh` notices the
+sandbox and starts itself outside it with `flatpak-spawn --host`. The second
+permission lets Steam start anything outside its sandbox; Valve's own `.deb`
+Steam needs none of this. Undo with
+`flatpak override --user --reset com.valvesoftware.Steam`.
+
 ## Test
 
 The tests are headless programs, one per system (`build/bin/*_test`). Run them

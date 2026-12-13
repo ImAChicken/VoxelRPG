@@ -10,7 +10,10 @@ the roadmap.
   data/ from there, also through a link), puts back the system's libraries over the Steam Runtime's, builds if
   there's no build, and runs build/bin/VoxelRPG. Launch Options --build (rebuild first) or --update (git pull,
   rebuild); a failed step shows a dialog (zenity / notify-send) and plays the last build; logs/launch.txt.
-  BUILDING.txt: LINUX -> STEAM.
+  BUILDING.txt: LINUX -> STEAM. Steam from Flathub (a sandbox: Browse hands it a copy of the script, no compiler or
+  system libraries inside): play.sh sees /.flatpak-info and starts itself outside with `flatpak-spawn --host`
+  (Steam needs `flatpak override --user --filesystem=<repo> --talk-name=org.freedesktop.Flatpak`); given only a
+  copy, or not allowed out, it says what to do.
 - The engine docs as a wiki (2026-12-12, Claude; Eddie: "I want to make an extensive wiki site for the way the engine
   works as good readable documentation" / "Implement the wiki")
   - **`docs/` laid out as a wiki**: a home page (`docs/index.md`) and sections: getting started, engine, world,

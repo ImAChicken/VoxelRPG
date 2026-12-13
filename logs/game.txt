@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-12 18:47:52, network version 12)
+Starting VoxelRPG... (2026-12-12 20:09:05, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 195 block types from data/registry/blocks.toml
@@ -10,7 +10,7 @@ Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 41 from data/models/held
 Factions: 8 from data/registry/factions.toml
-Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
+Sound: Built-in Audio Analog Stereo at 48000 Hz
 Loot tables: 15
 NPC types: 19, looks: 8
 Dungeons: 3 from data/registry/portals.toml
@@ -35,87 +35,38 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 UIRenderer initialized
-Font loaded: "data/resourcepacks\\jrpg\\ui\\font.png"
+Font loaded: "data/resourcepacks/jrpg/ui/font.png"
 OpenGLRenderer initialized 1280x720
-Heights: 9 tiles drawn in data/resourcepacks\jrpg\heights.png
-Atlas loaded: data/resourcepacks\jrpg\atlas.png (256x256)
+Heights: 9 tiles drawn in data/resourcepacks/jrpg/heights.png
+Atlas loaded: data/resourcepacks/jrpg/atlas.png (256x256)
 Detailed blocks: 24 pictures not in data/textures/sunichawa/SeamlessPack1 (drawn with their 'like' tiles; BUILDING.txt says where the pack goes)
 Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh 6
+Loading world: test
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-back in the Vertical Slice (51:49 left)
+back in the Vertical Slice (233:30 left)
 Game mode: Survival
 World streaming on 6 worker thread(s)
-Save committed: saves/fsh 6
+Save committed: saves/test
 world saved
-Loading world: fsh 6/instances/vertical_slice-000007-14
+Loading world: test/instances/vertical_slice-000007
 Vertical Slice world, 128 x 128 chunks
 VoxelPhysics initialized
+11 NPCs loaded
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
 Game mode: Survival
 World streaming on 6 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-stream: 63 vox/s, 6 workers, a column's mesh 233 ms, 65 waiting, 0 to upload, nearest unmeshed ahead 6.1 chunks (worst 3.0; chunk distance 13)
-Game mode: Spectator
-stream: 97 vox/s, 6 workers, a column's mesh 340 ms, 36 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
-stream: 88 vox/s, 6 workers, a column's mesh 283 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 12.4; chunk distance 13)
-stream: 53 vox/s, 6 workers, a column's mesh 337 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
-stream: 57 vox/s, 6 workers, a column's mesh 332 ms, 6 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
-Saved 1 chunks
-Save committed: saves/fsh 6/instances/vertical_slice-000007-14
-Save committed: saves/fsh 6
-world saved
-Creating world: fsh 7 seed=42
-Starter Island world, 8 x 8 chunks
-VoxelPhysics initialized
-Shaders loaded OK
-Game mode: Survival
-World streaming on 6 worker thread(s)
-Starter island: the home built (1 furnishings)
-Starter island: the cooking pot at 458 540
-loadout 2: Flaming Fist
-You'll come back by this portal.
-The gate opens onto the Vertical Slice. Walk through. (240:00)
-VoxelPhysics initialized
-opened fsh 7/instances/vertical_slice-000007
-Shaders loaded OK
-Shaders loaded OK
-Tree impostors: 40 kinds' pictures (6 x 6 views)
-through to fsh 7/instances/vertical_slice-000007
-stream: 58 vox/s, 6 workers, a column's mesh 230 ms, 68 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 3.0; chunk distance 13)
-map: made in 14 ms
-Vertical Slice: the pier, 42 long, 8 of 8 pieces
-Vertical Slice: the fishing_shack 0 at 2096 200 14288
-stream: 48 vox/s, 6 workers, a column's mesh 363 ms, 129 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 11.0; chunk distance 13)
-Saved 2 chunks
-Save committed: saves/fsh 7/instances/vertical_slice-000007
-Saved 4 chunks
-Save committed: saves/fsh 7
-world saved
-Game mode: Spectator
-stream: 112 vox/s, 6 workers, a column's mesh 277 ms, 224 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 11.0; chunk distance 13)
-stream: 77 vox/s, 6 workers, a column's mesh 265 ms, 83 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.0; chunk distance 13)
-stream: 80 vox/s, 6 workers, a column's mesh 320 ms, 74 waiting, 0 to upload, nearest unmeshed ahead 11.4 chunks (worst 11.0; chunk distance 13)
-stream: 77 vox/s, 6 workers, a column's mesh 302 ms, 66 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.0; chunk distance 13)
-stream: 75 vox/s, 6 workers, a column's mesh 276 ms, 74 waiting, 0 to upload, nearest unmeshed ahead 11.4 chunks (worst 11.0; chunk distance 13)
-Game mode: Test Play
-Game mode: Survival
-stream: 124 vox/s, 6 workers, a column's mesh 299 ms, 82 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 12.0; chunk distance 13)
-stream: 264 vox/s, 6 workers, a column's mesh 276 ms, 76 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.0; chunk distance 13)
-Vertical Slice: the bandit tower, 132 of 132 pieces
-Vertical Slice: the bandit_tower 2 at 4464 200 10448
-enemy killed
-Saved 2 chunks
-Save committed: saves/fsh 7/instances/vertical_slice-000007
-Save committed: saves/fsh 7
-world saved
-Save committed: saves/fsh 7/instances/vertical_slice-000007
-Save committed: saves/fsh 7
+stream: 59 vox/s, 6 workers, a column's mesh 194 ms, 101 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 3.0; chunk distance 13)
+stream: 59 vox/s, 6 workers, a column's mesh 183 ms, 159 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 9.0; chunk distance 13)
+stream: 61 vox/s, 6 workers, a column's mesh 187 ms, 52 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 12.0; chunk distance 13)
+stream: 59 vox/s, 6 workers, a column's mesh 233 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+Save committed: saves/test/instances/vertical_slice-000007
+Save committed: saves/test
 world saved

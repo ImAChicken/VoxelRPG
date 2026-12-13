@@ -1,0 +1,3 @@
+== 2026-12-12 20:09:05  play.sh 
+commit: 25e2645 play.sh executable
+running build/bin/VoxelRPG 

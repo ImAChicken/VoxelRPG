@@ -1,0 +1,4 @@
+== 2026-12-12 20:09:05  play.sh   (inside Steam's Flatpak sandbox)
+flatpak-spawn: /usr/bin/flatpak-spawn   PATH=/home/eddie/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamrt64/pv-runtime/steam-runtime-steamrt/bin:/app/bin:/app/utils/bin:/usr/bin
+DBUS_SESSION_BUS_ADDRESS=unix:path=/run/flatpak/bus  DISPLAY=:0  WAYLAND_DISPLAY=wayland-0
+starting outside: /home/eddie/VoxelRPG/play.sh
