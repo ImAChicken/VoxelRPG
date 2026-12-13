@@ -52,6 +52,24 @@ The server makes a world called `server` in `saves/` if it's missing
 (`VoxelRPG-Server showroom --dev` opens a dev world by name). In the game:
 Join Server, leave the address empty for this computer.
 
+### From Steam (Linux)
+
+`play.sh` at the repo root launches the current build. Add it to Steam once as a
+non-Steam game (Add a Game → Add a Non-Steam Game → Browse → `play.sh`; leave
+Proton off), and Play runs whatever is in `build/`. It goes to the repo root
+first (also through a link), puts back the system's libraries in place of the
+Steam Runtime's (which can stop a locally built game opening), and builds first
+if there's no build. In the shortcut's Launch Options:
+
+| | |
+|---|---|
+| (nothing) | play the current build |
+| `--build` | rebuild first (seconds when nothing changed) |
+| `--update` | `git pull`, rebuild, then play |
+
+A failed pull or build says so in a dialog and plays the last build; the details
+are in `logs/launch.txt`. It works from a terminal too: `./play.sh --update`.
+
 ## Test
 
 The tests are headless programs, one per system (`build/bin/*_test`). Run them

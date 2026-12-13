@@ -37,6 +37,7 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Claude (2026-12-12): play.sh, the Linux launcher for Steam** done (BUILDING.txt LINUX -> STEAM). Keep it in step with build.sh.
 - **Claude (2026-12-12): the engine docs as a wiki** done (CHANGELOG "The engine docs as a wiki"). `docs/` is the
   wiki (home `docs/index.md`, nav in `mkdocs.yml`; `zensical serve`). AGENTS.md rule 8: keep pages current. Pages still
   to write: networking (server, client, the wire protocol, id maps), combat and movesets, NPCs and their brains,

@@ -5,6 +5,12 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Launching from Steam on Linux: play.sh (2026-12-12, Claude; Eddie: "I want a quick way to launch the current build
+  from my steam on my linux device"). Add it to Steam as a Non-Steam Game; it goes to the repo root (the game reads
+  data/ from there, also through a link), puts back the system's libraries over the Steam Runtime's, builds if
+  there's no build, and runs build/bin/VoxelRPG. Launch Options --build (rebuild first) or --update (git pull,
+  rebuild); a failed step shows a dialog (zenity / notify-send) and plays the last build; logs/launch.txt.
+  BUILDING.txt: LINUX -> STEAM.
 - The engine docs as a wiki (2026-12-12, Claude; Eddie: "I want to make an extensive wiki site for the way the engine
   works as good readable documentation" / "Implement the wiki")
   - **`docs/` laid out as a wiki**: a home page (`docs/index.md`) and sections: getting started, engine, world,

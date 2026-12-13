@@ -44,7 +44,8 @@ cmake --build build -j8          # Windows: .\build.bat (game + server), .\build
 ```
 On Linux add `-DGLFW_BUILD_WAYLAND=OFF` if wayland-scanner is missing. Eddie's Linux laptop (Zorin OS, since
 2026-12-09) uses `./build.sh` (`tests`, `check`: build and run every test, `package`, `clean`); BUILDING.txt "LINUX"
-is his command list: keep build.bat, build.sh and BUILDING.txt in step. Controller rumble is Windows-only
+is his command list: keep build.bat, build.sh and BUILDING.txt in step. `./play.sh` launches the current build (he
+runs it from Steam as a Non-Steam Game: BUILDING.txt "STEAM"); keep it in step with build.sh too. Controller rumble is Windows-only
 (input/Rumble.cpp).
 Binaries: `build/bin/[Release/]VoxelRPG`, `VoxelRPG-Server`, `*_test`.
 

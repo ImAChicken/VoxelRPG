@@ -97,10 +97,11 @@ a Linux terminal, the same three lines):
   don't use -x).
   Not sure? Look first:   git status    and    git clean -nd   (-n: only
   lists what it would delete).
-  On Linux, after it: if ./build.sh says "Permission denied", run it as
-  bash build.sh   (always works), or fix it for good from either computer:
-      git update-index --chmod=+x build.sh
-      git commit -m "build.sh executable"
+  On Linux, after it: if ./build.sh or ./play.sh says "Permission denied",
+  run it as bash build.sh   (always works), or fix it for good from either
+  computer:
+      git update-index --chmod=+x build.sh play.sh
+      git commit -m "build.sh and play.sh executable"
       git push
 
 IF SOMETHING GOES WRONG
@@ -166,11 +167,31 @@ Get the latest and rebuild:
   A new .cpp file or a CMakeLists.txt change: build.sh re-runs CMake
   itself, so nothing extra to do.
 
+STEAM (launch the current build from Steam)
+  Once:
+    chmod +x play.sh           (if it isn't already; see "Permission denied" below)
+    Steam -> Games menu (or "+ Add a Game" bottom left) -> Add a Non-Steam
+      Game to My Library -> Browse -> the repo folder -> play.sh (set the
+      file type to "All Files" if it isn't listed) -> Add Selected Programs.
+    It shows as "play.sh": right-click -> Properties to rename it VoxelRPG.
+    Leave Compatibility (Proton) OFF: it's a Linux program.
+  Then Play in Steam runs whatever is in build/ (building it first if
+  there's none). Properties -> Launch Options, to do more each time:
+    --build       rebuild first (a few seconds when nothing changed)
+    --update      git pull, rebuild, then play (the newest from GitHub)
+  A failed pull or build says so in a dialog and plays the last build; the
+  details are in logs/launch.txt. play.sh also works from a terminal:
+    ./play.sh  /  ./play.sh --build  /  ./play.sh --update
+  (play.sh puts back the system's libraries: Steam starts programs with its
+  own runtime's first, which can stop a locally built game opening.)
+  The controller goes through Steam Input when started from Steam; if it
+  acts oddly: Properties -> Controller -> "Disable Steam Input".
+
 Logs, settings and saves are where they are on Windows: logs/game.txt,
 data/settings.toml, saves/. Send logs/game.txt when something goes wrong.
 
 If something goes wrong:
-    "Permission denied" running ./build.sh:   bash build.sh   (or chmod +x build.sh;
+    "Permission denied" running ./build.sh or ./play.sh:   chmod +x build.sh play.sh   (or bash build.sh;
                                               for good: SWITCHING COMPUTERS above)
     CMake can't find a package (X11, GL ...): the apt line above, then ./build.sh
     Anything stranger:                        ./build.sh clean && ./build.sh
