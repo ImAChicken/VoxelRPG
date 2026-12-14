@@ -23,7 +23,7 @@ inline uint16_t coinId() { return gItems.find("coin"); }
 // what "sell / bank all of the catch" means
 inline bool isCatch(uint16_t id) {
     const ItemDef& d = gItems.get(id);
-    if (!d.roastsTo.empty()) return true;
+    if (!d.roastsTo.empty() && d.cookAs == "fish") return true;      // (a raw fish; not wolf meat)
     for (const fishing::Catch& c : fishing::gFish.all)
         if (!c.chest && (c.item == d.name || "roasted_" + c.item == d.name)) return true;
     return false;

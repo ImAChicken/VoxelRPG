@@ -8,7 +8,7 @@
 #include <vector>
 
 // ══════════════════════════════════════════════════════════
-// CookScreen — the cooking pot's menu (game/Cooking.h)
+// CookScreen — the cooking pot's menu (game/Cooking.h), and field crafting at a fire (station "field", "Make")
 // ══════════════════════════════════════════════════════════
 // Every recipe of the station (recipes.toml), a row each (ui/ItemList.h:
 // the meal's icon, what it takes, what it gives; hover for its card), and
@@ -19,8 +19,9 @@ class CookScreen : public UIScreen {
 public:
     explicit CookScreen(GLFWwindow* win) : window(win) {}
 
-    void open(Inventory* inv, const std::string& title, const std::string& station = "pot") {
-        this->inv = inv; this->title = title; this->station = station; list.reset();
+    // verb: the buttons' word ("Cook": the pot; "Make": field crafting at a fire, recipes.toml station "field")
+    void open(Inventory* inv, const std::string& title, const std::string& station = "pot", const std::string& verb = "Cook") {
+        this->inv = inv; this->title = title; this->station = station; this->verb = verb; list.reset();
     }
     void onEnter() override { mouseDown = mousePrev = true; note.clear(); }
 
@@ -45,7 +46,8 @@ public:
 
         const std::vector<const cooking::Recipe*> recipes = cooking::gRecipes.at(station);
         const float rowH = 70.0f, pw = 900.0f;
-        const float wOne = (float)ui.textWidth("Cook 1", 2) + 40.0f, wAll = (float)ui.textWidth("Cook all", 2) + 40.0f;
+        const std::string one = verb + " 1", all = verb + " all";
+        const float wOne = (float)ui.textWidth(one, 2) + 40.0f, wAll = (float)ui.textWidth(all, 2) + 40.0f;
         const float ph = std::min(sh - 40.0f, 166.0f + std::clamp((int)recipes.size(), 1, 7) * rowH);
         const float px = (sw - pw) * 0.5f, py = std::max(20.0f, (sh - ph) * 0.5f);
         ui.begin();
@@ -55,7 +57,7 @@ public:
         auto hovered = [&](float x, float yy, float w) { return mx >= x && mx <= x + w && my >= yy && my <= yy + theme.buttonH; };
         const float listTop = py + 64, listH = ph - 64 - 96;
         list.begin(ui, px + 20, listTop, pw - 50, listH, rowH, (int)recipes.size());
-        if (recipes.empty()) ui.drawText("Nothing cooks here yet (recipes.toml).", px + 20, listTop + 8, theme.textDim, 2);
+        if (recipes.empty()) ui.drawText("Nothing to make here yet (recipes.toml).", px + 20, listTop + 8, theme.textDim, 2);
         for (int k = 0; k < (int)recipes.size(); k++) {
             float y;
             if (!list.row(k, y)) continue;
@@ -69,8 +71,8 @@ public:
                       mealLine(made) + (inv ? "    you have " + std::to_string(inv->count(r->makes)) : std::string()), can <= 0, mx, my);
             if (can > 0) {
                 const bool h1 = hovered(b1, y + 4, wOne), h2 = hovered(b2, y + 4, wAll);
-                drawButton(ui, "Cook 1", b1, y + 4, h1, 2, wOne);
-                drawButton(ui, "Cook all", b2, y + 4, h2, 2, wAll);
+                drawButton(ui, one, b1, y + 4, h1, 2, wOne);
+                drawButton(ui, all, b2, y + 4, h2, 2, wAll);
                 ui.drawText("can make " + std::to_string(can), b1, y + 8 + theme.buttonH, theme.textDim, 1);
                 if (click && h1) cook(*r, 1);
                 if (click && h2) cook(*r, can);
@@ -98,7 +100,7 @@ public:
 private:
     GLFWwindow* window;
     Inventory* inv = nullptr;
-    std::string title, station, note;
+    std::string title, station, verb = "Cook", note;
     ItemList list;
     double mx = 0, my = 0;
     bool mouseDown = false, mousePrev = false;

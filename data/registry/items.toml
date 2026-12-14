@@ -232,6 +232,26 @@ hits = "reach"
 burn = { dps = 3.0, time = 3.0 }
 color = [0.95, 0.45, 0.15]
 
+# The iron warhammer (Eddie, 2026-12-12: "I think it may be a good idea to do a warhammer" / "Lets do plain iron.
+# I may want to implement runes or something to apply an effect to the weapon in the future"). Two hands, slow,
+# crushing: big poise damage, knockdowns, blows that cost a guard dear and get partly through it (movesets.toml
+# "warhammer": guard_crush), a ground slam that knocks down all round. The Bandit Captain fights with it and drops
+# it (loot.toml bandit_captain). Effects later (runes) would go on the item, as the Flaming Fist's burn does.
+[[item]]
+id = 1109
+name = "iron_warhammer"
+display = "Iron Warhammer"
+description = "A heavy iron hammer for two hands. Slow, but it breaks guards and knocks the strongest off their feet."
+value = 70
+weight = 5.5              # kg
+categories = ["weapon"]
+weapon_class = "warhammer"
+moveset = "warhammer"
+damage = 17.0             # a light hit; the moveset's attacks multiply it
+damage_type = "blunt"
+held_model = "warhammer"
+color = [0.50, 0.52, 0.56]
+
 [[item]]
 id = 1101
 name = "wooden_club"
@@ -263,13 +283,14 @@ color = [0.70, 0.60, 0.45]
 [[item]]
 id = 1103
 name = "quarterstaff"
-description = "A long staff for wide sweeping blows."
+display = "Martial Staff"
+description = "A fighting staff: quick strikes build focus, and the Smash spends it, the staff growing with every pip."
 value = 12
 held_model = "staff"
 weight = 1.8              # kg
 categories = ["weapon"]
 weapon_class = "staff"
-moveset = "staff"
+moveset = "martial_staff"
 damage = 7.0
 damage_type = "blunt"
 color = [0.60, 0.45, 0.30]
@@ -1003,6 +1024,7 @@ display = "Sardine"
 description = "Caught in the sea. Roast it at a fire, cook it at a pot, or sell it."
 roasts_to = "roasted_sardine"
 cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
+tags = ["small_fish"]     # (cut into bait at a fire: recipes.toml cut_bait)
 value = 3
 max_stack = 16
 color = [0.62, 0.70, 0.78]
@@ -1069,6 +1091,7 @@ display = "Bluegill"
 description = "Caught in lakes and swamps. Roast it at a fire, cook it at a pot, or sell it."
 roasts_to = "roasted_bluegill"
 cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
+tags = ["small_fish"]     # (cut into bait at a fire: recipes.toml cut_bait)
 value = 3
 max_stack = 16
 color = [0.38, 0.52, 0.66]
@@ -1080,6 +1103,7 @@ display = "Perch"
 description = "Caught in lakes and rivers. Roast it at a fire, cook it at a pot, or sell it."
 roasts_to = "roasted_perch"
 cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
+tags = ["small_fish"]     # (cut into bait at a fire: recipes.toml cut_bait)
 value = 3
 max_stack = 16
 color = [0.68, 0.70, 0.34]
@@ -1124,6 +1148,7 @@ display = "Chub"
 description = "Caught in rivers. Roast it at a fire, cook it at a pot, or sell it."
 roasts_to = "roasted_chub"
 cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
+tags = ["small_fish"]     # (cut into bait at a fire: recipes.toml cut_bait)
 value = 3
 max_stack = 16
 color = [0.55, 0.58, 0.50]
@@ -1247,6 +1272,7 @@ display = "Pumpkinseed"
 description = "A little sunfish with an orange belly, from the starter lake. Roast it at a fire, cook it at a pot, or sell it."
 roasts_to = "roasted_pumpkinseed"
 cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
+tags = ["small_fish"]     # (cut into bait at a fire: recipes.toml cut_bait)
 value = 8
 max_stack = 16
 color = [0.86, 0.55, 0.22]
@@ -1269,6 +1295,7 @@ display = "Bullhead"
 description = "A small whiskered catfish from a muddy lake. Roast it at a fire, cook it at a pot, or sell it."
 roasts_to = "roasted_bullhead"
 cook_as = "fish"          # any fish in a pot recipe (recipes.toml)
+tags = ["small_fish"]     # (cut into bait at a fire: recipes.toml cut_bait)
 value = 3
 max_stack = 16
 color = [0.4, 0.34, 0.24]
@@ -1825,11 +1852,11 @@ color = [0.80, 0.18, 0.18]
 id = 1962
 name = "energy_drink"
 display = "Energy Drink"
-description = "Drink it mid-fight: half your health and half your stamina back. Leaves an empty can."
+description = "Drink it mid-fight: half your health, stamina and mana back. Leaves an empty can."
 max_stack = 6
 value = 14
 cast = "drink"
-drink = { health = 0.5, stamina = 0.5 }
+drink = { health = 0.5, stamina = 0.5, mana = 0.5 }
 leaves = "empty_can"
 held_model = "can_energy"
 color = [0.30, 0.82, 0.36]
@@ -1847,6 +1874,76 @@ value = 1
 cast = "throw_can"
 held_model = "can_empty"
 color = [0.72, 0.74, 0.78]
+
+# A lure (items.toml lure = { bites, wait }): fitted to the fishing rod by right clicking it in hand (Player::fitLure;
+# one on at a time). While it's on, the wait for a bite x wait (0.5: twice as often); every bite wears it, gone after
+# that many. Made at a fire (recipes.toml station "field": field crafting) from an empty can.
+[[item]]
+id = 1965
+name = "can_lure"
+display = "Can Lure"
+description = "A spinner cut from an empty can. Right click it to fit it to your rod: fish bite twice as often. Wears out after 20 bites."
+max_stack = 10
+value = 3
+lure = { bites = 20, wait = 0.5 }
+held_model = "can_lure"
+color = [0.80, 0.82, 0.86]
+
+# Bait (items.toml bait = { uncommon, rare, legendary }): put on the hook by right clicking it in hand (Player::bait);
+# while you carry any, each bite takes one and the rarer fish bite more often (their weights x those; common x1).
+# Cut at a fire from any small fish (tags "small_fish": recipes.toml cut_bait). Fish-specific bait later.
+[[item]]
+id = 1966
+name = "cut_bait"
+display = "Cut Bait"
+description = "Chunks of a small fish. Right click it to bait your hook: rarer fish bite more often. One goes each bite."
+max_stack = 30
+value = 1
+bait = { uncommon = 1.5, rare = 2.5, legendary = 3.0 }
+held_model = "cut_bait"
+color = [0.86, 0.52, 0.48]
+
+# ── From wolves (loot.toml wolf, wolf_blade; 2026-12-13) ──
+# What a wolf leaves: its pelt, some meat (roast it at a fire), now and then a bone.
+# Leather work and bone crafts come later; for now they sell
+[[item]]
+id = 1970
+name = "wolf_pelt"
+display = "Wolf Pelt"
+description = "A wolf's hide, grey and thick. Sells well; leather work later."
+value = 6
+max_stack = 16
+weight = 1.5
+color = [0.42, 0.42, 0.40]
+
+[[item]]
+id = 1971
+name = "wolf_meat"
+display = "Wolf Meat"
+description = "Raw and tough. Roast it at a bonfire or campfire."
+roasts_to = "roasted_wolf_meat"
+value = 2
+max_stack = 16
+color = [0.70, 0.30, 0.30]
+
+[[item]]
+id = 1972
+name = "roasted_wolf_meat"
+display = "Roasted Wolf Meat"
+description = "Roasted on a fire: a filling meal, gamey."
+value = 4
+max_stack = 16
+food = { health = 20, stamina = 12, regen = 1.0, duration = 600 }
+color = [0.52, 0.32, 0.22]
+
+[[item]]
+id = 1973
+name = "bone"
+display = "Bone"
+description = "A clean bone. Crafting with bones comes later."
+value = 1
+max_stack = 32
+color = [0.90, 0.87, 0.78]
 
 # ── Coins (game/Market.h) ─────────────────────────────────
 # Paid for what you sell at a fish market; banked at a bank chest

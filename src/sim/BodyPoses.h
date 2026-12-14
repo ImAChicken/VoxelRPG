@@ -34,6 +34,7 @@ struct BodyPose {
     std::string       heldId;
     uint32_t          heldGen = 0;
     float             turnNow = 0.0f, turnPrev = 0.0f;   // the held item's thrust turn (Pose::heldTurn)
+    float             growNow = 1.0f, growPrev = 1.0f;   // × its length (AttackState::grow)
     // The last HISTORY ticks' skeletons (lag compensation: a remote
     // player's swing is checked against where bodies were on their
     // screen). By tick number, oldest first.
@@ -71,6 +72,8 @@ public:
         p.hasPrev = p.hasNow;
         p.turnPrev = p.turnNow;
         p.turnNow = pose.heldTurn;
+        p.growPrev = p.growNow;
+        p.growNow = h.attack.grow();
         worldBoneMatrices(*p.model, pose, h.position, p.now);
         h.ragdoll.setModel(*p.model);
         h.ragdoll.setTarget(p.now);
@@ -105,6 +108,7 @@ public:
         out.model = p->model.get();
         out.held = p->held;
         out.turnNow = out.turnPrev = p->turnNow;
+        out.growNow = out.growPrev = p->growNow;
         return true;
     }
 
@@ -124,6 +128,8 @@ public:
         out.held = p->held;
         out.turnNow = p->turnNow;
         out.turnPrev = p->hasPrev ? p->turnPrev : p->turnNow;
+        out.growNow = p->growNow;
+        out.growPrev = p->hasPrev ? p->growPrev : p->growNow;
         return true;
     }
 

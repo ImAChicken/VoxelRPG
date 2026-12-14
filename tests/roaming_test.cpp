@@ -29,6 +29,19 @@ int main() {
     for (const RoamGroupDef& g : gRoaming.groups)
         for (auto& [t, wgt] : g.npcs) if (!gNpcTypes.find(t)) { typesKnown = false; std::printf("    %s: no npc type %s\n", g.id.c_str(), t.c_str()); }
     check(typesKnown, "every group's NPCs are npcs.toml types");
+    // every biome a group names is a biome's key or a whole group (a misspelt one never matches)
+    bool biomesKnown = true;
+    for (const RoamGroupDef& g : gRoaming.groups)
+        for (const std::string& b : g.biomes) {
+            bool ok = b == "any";
+            for (int i = 0; i < island::BIOME_COUNT && !ok; i++) {
+                std::string k = island::biomeInfo(i).name;
+                for (char& c : k) c = c == ' ' ? '_' : (char)std::tolower((unsigned char)c);
+                ok = b == k || b == island::biomeInfo(i).group;
+            }
+            if (!ok) { biomesKnown = false; std::printf("    %s: no biome %s\n", g.id.c_str(), b.c_str()); }
+        }
+    check(biomesKnown, "every group's biomes are biomes (or groups)");
     check(gRoaming.settings.minDistance > 40.0f && gRoaming.settings.maxDistance > gRoaming.settings.minDistance, "spawn distances read");
 
     // quicker for the test: a try every second, always a group, short cooldowns

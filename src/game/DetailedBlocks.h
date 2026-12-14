@@ -11,6 +11,7 @@
 // A block's picture can be missing (the pack isn't in git: BUILDING.txt):
 // then it draws with its `like` block's atlas tile, as it does in icons,
 // the far view and props.
+#include <filesystem>
 #include <glm/glm.hpp>
 #include <iostream>
 #include <string>
@@ -70,6 +71,30 @@ struct DetailedBlocks {
     }
 };
 inline DetailedBlocks gDetailed;
+
+// Where the Sunichawa pack really is under 'root' (data/textures/sunichawa): the folder holding the first listed
+// picture's path (e.g. Brick_Pavement/Brick_1_5.png), up to 3 folders down. Unzipping varies: Windows' "Extract All"
+// adds a folder named after the zip (sunichawa/SeamlessPack1/SeamlessPack1/...), some tools drop the top folder
+// (sunichawa/Brick_Pavement/...). "" when it isn't there (render/DetailTextures.h loads from it)
+inline std::string detailPackDir(const std::string& root) {
+    namespace fs = std::filesystem;
+    gDetailed.ensureLoaded();
+    if (gDetailed.list.empty()) return "";
+    const std::string probe = gDetailed.list.front().image;
+    std::error_code ec;
+    if (!fs::is_directory(root, ec)) return "";
+    if (fs::exists(fs::path(root) / probe, ec)) return root;
+    std::string best;
+    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {
+        if (ec) break;
+        if (it.depth() >= 3) { it.disable_recursion_pending(); continue; }
+        if (it->is_directory(ec) && fs::exists(it->path() / probe, ec)) {
+            const std::string d = it->path().generic_string();
+            if (best.empty() || d.size() < best.size()) best = d;   // (the shallowest, if it's there twice)
+        }
+    }
+    return best;
+}
 
 // A detailed picture's code in a vertex's tile (x, y): x past the atlas's 16
 // columns says "detailed", layer (y * 240 + x - 16). chunk.frag / roof.frag

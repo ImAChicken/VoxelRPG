@@ -79,6 +79,33 @@ size = [2, 4]
 weight = 3
 time = "any"
 
+# Wolves (npcs.toml wolf, wolf_blade): packs in the woods and hills, more of them at
+# night; now and then a Bladefang with them, farther out
+[[group]]
+id = "wolf_pack"
+biomes = ["forest", "dense_forest", "maple_forest", "autumn_uplands", "foothills", "low_mountain", "highland_moor", "plateau", "mid_mountain"]
+npcs = { wolf = 1 }
+size = [2, 4]
+weight = 3
+time = "any"
+
+[[group]]
+id = "wolf_pack_night"
+biomes = ["Plains", "forest", "dense_forest", "maple_forest", "autumn_uplands", "foothills", "low_mountain", "highland_moor", "plateau", "mid_mountain"]
+npcs = { wolf = 5, wolf_blade = 1 }
+size = [3, 5]
+weight = 4
+time = "night"
+
+[[group]]
+id = "bladefang_pack"
+biomes = ["forest", "dense_forest", "maple_forest", "autumn_uplands", "foothills", "low_mountain", "highland_moor"]
+npcs = { wolf = 3, wolf_blade = 1 }
+size = [3, 4]
+weight = 1
+time = "any"
+from_spawn = [400, 0]
+
 # Hywirls (the sky world's fliers): over the mushroom bowl
 [[group]]
 id = "hywirls"

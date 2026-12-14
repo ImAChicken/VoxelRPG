@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vertical Slice 2 map</title>
+<meta name="claude:search" content="A world-generator preview drawn from a seed: an island map of Voronoi sections ringed by ocean and beach, lakes on plateaus rising toward a big lake in the far corner, mountains between, roads and rivers. Reroll seeds and change sliders to see the layout change; hover the map to read heights. Looks like a surveyor's atlas plate of a generated island.">
+<!-- Vertical Slice 2's rules in the browser (Eddie and Claude, 2026-12-13): a preview to decide on before porting to
+     C++ (a SliceChart2 beside src/worldgen/SliceChart.h). Same structure as tools/vertical_slice_map.html (the first
+     slice's preview), its own rules: ocean edges and a beach ring, the spawn in a corner beach, lakes on fixed
+     elevations rising to the big lake, cliffs round two thirds of the coast, mountains between, rivers. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--panel:#0f2f50;--line:#24507a;--ink:#f4f8fc;--dim:#a9c3dc;--sky:#8fd3ff;--pink:#ff5c8a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px);max-width:1320px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px}
+.sub{color:var(--dim);margin:0 0 22px;max-width:72ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+.mapbox{position:relative;aspect-ratio:1/1;background:#06182b;border:1px solid var(--line)}
+.mapbox canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.read{position:absolute;left:10px;bottom:10px;right:10px;width:fit-content;background:rgba(6,24,43,.88);padding:6px 10px;font-size:13px;pointer-events:none;border:1px solid var(--line)}
+.busy{position:absolute;right:10px;top:10px;font-size:13px;color:var(--sky)}
+.side{display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);padding:16px}
+.card h2{font-size:17px;font-weight:600;margin:0 0 10px}
+label{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14px;color:var(--dim);margin-bottom:12px;align-items:center}
+label span.v{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{grid-column:1/3;width:100%;accent-color:var(--pink);height:28px}
+select,input[type=number]{font:16px "Hanken Grotesk",sans-serif;background:#06182b;color:var(--ink);border:1px solid var(--line);padding:6px 8px;width:100%;min-height:44px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 120px}
+button{font:600 15px "Hanken Grotesk",sans-serif;background:var(--pink);color:#1a0610;border:0;padding:10px 14px;min-height:44px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:14px}
+.checks label{display:flex;gap:8px;margin:0;color:var(--ink);min-height:32px}
+.legend{display:grid;gap:6px;font-size:14px}
+.legend div{display:flex;gap:10px;align-items:center}
+.sw{width:18px;height:14px;flex:none;border:1px solid rgba(255,255,255,.25)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:4px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:last-child{text-align:right;font-variant-numeric:tabular-nums;padding-left:10px}
+.rules{color:var(--dim);font-size:14px;margin:0;padding-left:18px}
+.rules li{margin-bottom:5px}
+.rules b{color:var(--ink);font-weight:600}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="band">
+  <h1>Vertical Slice 2 map</h1>
+  <p class="sub">A preview of the second slice's world from a seed, before anything goes into the game. A rounded island with a ring of beach; the spawn on a wide beach in one corner and the big lake on a cliff-top plateau in the opposite one; the mystery lake on a plateau in a third corner; three more lakes between. The land climbs from the spawn up to the big lake, each lake at its own height on the way, with mountains between; two thirds of the coast ends in sheer cliffs. Roads and landmarks follow the first slice's rules; rivers run down from lake to lake beside the roads, with the stretches that would have to cut a gorge shown in red. <b>This is the game's own generator</b>: worldgen/SliceChart2.h is this page's code in C++, so with the default sliders a seed here is the same world as Vertical Slice 2 on that seed in the game (and "Next with a rare landmark" finds the seeds the Glimmer portal start would pick).</p>
+  <div class="grid">
+    <div>
+      <div class="mapbox"><canvas id="map"></canvas><div class="read" id="read">Point at the map</div><div class="busy" id="busy"></div></div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h2>World</h2>
+        <div class="row" style="margin-bottom:12px">
+          <input type="number" id="seed" value="7" aria-label="Seed">
+          <button id="reroll">New seed</button>
+          <button id="rare">Next with a rare landmark</button>
+        </div>
+        <label>Colour by<select id="colour"><option value="height">Height</option><option value="plan">Plan (what each section is)</option><option value="biome">Biome</option></select></label>
+        <label>Irregularity<span class="v" id="irrV"></span><input type="range" id="irr" min="0" max="100" step="5" value="65"></label>
+        <label>Roundness<span class="v" id="roundV"></span><input type="range" id="round" min="2" max="6" step="0.25" value="2.5"></label>
+        <label>Section size<span class="v" id="cellV"></span><input type="range" id="cell" min="2" max="8" step="1" value="4"></label>
+        <label>Big lake<span class="v" id="bigV"></span><input type="range" id="big" min="3" max="12" step="1" value="7"></label>
+        <label>Spawn beach<span class="v" id="spawnV"></span><input type="range" id="spawn" min="8" max="48" step="2" value="28"></label>
+        <label>Big lake height<span class="v" id="riseV"></span><input type="range" id="rise" min="40" max="480" step="10" value="220"></label>
+        <label>Cliff coast<span class="v" id="cliffsV"></span><input type="range" id="cliffs" min="0" max="90" step="1" value="67"></label>
+        <label>Mountains<span class="v" id="mtnV"></span><input type="range" id="mtn" min="0" max="400" step="10" value="80"></label>
+        <label>Erosion<span class="v" id="erodeV"></span><input type="range" id="erode" min="0" max="100" step="5" value="75"></label>
+        <label>Ground roughness<span class="v" id="roughV"></span><input type="range" id="rough" min="0" max="40" step="2" value="16"></label>
+        <label>Blend between sections<span class="v" id="blendV"></span><input type="range" id="blend" min="10" max="90" step="5" value="45"></label>
+        <label>Ruggedness in biomes<span class="v" id="ruggedV"></span><input type="range" id="rugged" min="0" max="100" step="10" value="50"></label>
+        <label>Ring roads<span class="v" id="ringV"></span><input type="range" id="ring" min="0" max="192" step="16" value="64"></label>
+        <div class="checks">
+          <label><input type="checkbox" id="showCells" checked>Sections</label>
+          <label><input type="checkbox" id="showShade" checked>Hill shade</label>
+          <label><input type="checkbox" id="showContours">Contours</label>
+          <label><input type="checkbox" id="showRoads" checked>Roads</label>
+          <label><input type="checkbox" id="showRivers" checked>Rivers</label>
+          <label><input type="checkbox" id="showLabels" checked>Labels</label>
+          <label><input type="checkbox" id="showBefore">Before erosion</label>
+        </div>
+      </div>
+      <div class="card"><h2>Key</h2><div class="legend" id="legend"></div></div>
+      <div class="card"><h2>This world</h2><table id="stats"></table></div>
+    </div>
+  </div>
+</div>
+
+<style>
+.rulesband{border-top:1px solid var(--line)}
+.rulesband h2{font-weight:300;font-size:28px;margin:0 0 12px}
+</style>
+<div class="band rulesband">
+  <h2>The rules</h2>
+  <ol class="rules">
+    <li><b>Sections</b> are Voronoi cells on a jittered grid, their edges warped by noise, as in the first slice.</li>
+    <li><b>Ocean and beach</b>: the island is an irregular shape: a rounded outline (Roundness: 2 a circle, higher squarer) whose coast swells and dips in big lobes and smaller bumps, the whole outline warped so it has bays and headlands (Irregularity; 0 the round island); every section outside it is ocean, and the two rows of sections inside that are beach (wide enough to drive round). Its "corners" are where the four diagonals meet the coast. The spawn's corner widens into a big beach: every section within the spawn beach's reach of it.</li>
+    <li><b>Lakes</b>: no starter lake (the ocean takes its place). The big lake grows from the corner opposite the spawn, the mystery lake from one of the two corners left (inside its hollow, two sections deep), and three more lakes of 1–3 sections are spread out as before, clear of the beach and the hollow. Every lake keeps at least two whole sections between it and the beach.</li>
+    <li><b>Heights</b>: how far a place is from the spawn's corner toward the big lake's sets its height, from just above the beach to the big lake's height. A lake's sections all sit at its own level (its middle's). A section the ring road crosses gets its own height the same way, but never below its lake. So does every other inland section: the whole island climbs from the spawn to the top lake.</li>
+    <li><b>Cliffs</b>: all of the coast but the share facing the spawn (Cliff coast: two thirds by default) ends in a sheer cliff from the land's height down to the beach, with no blend; the big lake's and mystery lake's plateaus always do. The spawn's side slopes gently down to its beach.</li>
+    <li><b>Mountains</b>: on top of the climb, the ground away from the lakes and ring roads lifts with its distance from them, with ridged noise on top. Neighbouring sections blend into each other over the set width (never across a cliff); the ground's own roughness (the first slice's rolling relief) goes on top everywhere.</li>
+    <li><b>Erosion</b>: before the rivers and roads, water carves valleys into the mountain ground (the lakes, ring-road sections, beach and cliffs stay as they are, and the water drains out to them). Basins are filled first so every drop finds a way out; then each pass lowers every point toward the one its water runs to, more where more ground drains through it, and slopes too steep to stand slump. "Before erosion" shows the ground without it (the rivers and roads stay the eroded ones).</li>
+    <li><b>Roads</b>, as before: a minimum spanning tree plus one more link, A* in 16 directions, each step its length times 1 + (steepness × 6)², never across water or up a cliff; ring roads round the lakes; the mystery lake gets one road. The spawn takes the starter lake's place in the network: roads number from it.</li>
+    <li><b>Places</b>: the start on the spawn beach, its bonfire; the portal on the spawn beach in a section two from the water, with a road to the nearest road; the fishing shack on the beach by the sea, the portal's road carrying on to it; landmarks 1–4 beside the four longest roads between lakes, 5 outside the big lake's ring; on a world with a trail (the rare extra road, below), a rare landmark beside the trail where it's most desolate (the stretch furthest from any lake or landmark); and on every world the desolate point, the dry inland spot furthest from every lake and landmark, marked; a bonfire by each lake on the road you arrive by.</li>
+    <li><b>Rivers</b> are built as a network from the bottom up: the lowest lake drains first, to the sea; then each lake in turn up the heights flows to whichever is cheapest downhill from anywhere on its shore: the sea, a lower lake, or a river already flowing below it, which it joins. A river that comes into any section holding a lake must end there, in that lake or on its outflowing river, whichever is nearer; it can't pass through a lake's sections. So no two rivers share a valley going opposite ways, and none slips past a lake. They never go off a cliff (not across a cliff edge, and no step steeper than a road could climb), nor into the row of sections along a cliff top, so the sea is reached round by the spawn's gentle side; they lean toward the spawn and the portal, keep going downhill above all (a climb costs dearly, ground above the source more), and run near the roads where they can. A river's water only ever falls. Where the ground along it stands above its water by more than a few voxels, it would have to cut a gorge: those stretches are red, and the table says how deep.</li>
+    <li><b>Trails</b>: where a river joins two lakes that no road does, a trail half a road wide runs beside it, a few samples off the water, by the roads' rules.</li>
+  </ol>
+</div>
+
+<script id="gen">
+// The generator: make(opt) -> the world. No page code here (it runs headless too).
+const VOX = 128, SAMPLE = 32;                // voxels a chunk, voxels a map sample
+const SEA = 160;                             // sea level (the island worlds')
+function rng(seed){ let s = (seed>>>0) % 2147483647; if (s<=0) s += 2147483646; return ()=> (s = s*16807 % 2147483647) / 2147483647; }
+function hash2(x,y,seed){ let h = (x*374761393 + y*668265263 + seed*1442695041)|0; h = Math.imul(h^(h>>>13),1274126177); return ((h^(h>>>16))>>>0)/4294967295; }
+function vnoise(x,y,seed){ const xi=Math.floor(x), yi=Math.floor(y), xf=x-xi, yf=y-yi; const u=xf*xf*(3-2*xf), v=yf*yf*(3-2*yf);
+  const a=hash2(xi,yi,seed), b=hash2(xi+1,yi,seed), c=hash2(xi,yi+1,seed), d=hash2(xi+1,yi+1,seed); return (a+(b-a)*u)+((c+(d-c)*u)-(a+(b-a)*u))*v; }
+function fbm(x,y,seed){ let s=0,a=.5,f=1; for(let i=0;i<4;i++){ s+=a*vnoise(x*f,y*f,seed+i*31); f*=2.03; a*=.5;} return s/.9375; }
+function ridged(x,y,seed){ let s=0,a=.5,f=1; for(let i=0;i<4;i++){ s+=a*(1-Math.abs(vnoise(x*f,y*f,seed+i*17)*2-1))**2; f*=2.1; a*=.5;} return s/.9375; }
+
+function make(opt){
+  const N = opt.size*VOX, G = Math.round(N/SAMPLE), GG = G*G, seed = opt.seed|0, R = rng(seed*7919+13);
+  // ── sections: a jittered grid of points, the edges warped ──
+  const S = opt.cell*VOX, n = Math.ceil(N/S), sites = [];
+  for (let b=0;b<n;b++) for (let a=0;a<n;a++) sites.push({ x:(a+.15+.7*R())*S, y:(b+.15+.7*R())*S });
+  const NS = sites.length;
+  const cellOf = new Int32Array(GG), second = new Int32Array(GG), gap = new Float32Array(GG);
+  for (let j=0;j<G;j++) for (let i=0;i<G;i++){
+    let x=(i+.5)*SAMPLE, y=(j+.5)*SAMPLE;
+    x += (fbm(x/700,y/700,seed+5)-.5)*S*.5; y += (fbm(x/700,y/700,seed+6)-.5)*S*.5;
+    const ca=Math.floor(x/S), cb=Math.floor(y/S); let d1=1e18,d2=1e18,c1=0,c2=0;
+    for (let b=cb-2;b<=cb+2;b++) for (let a=ca-2;a<=ca+2;a++){ if(a<0||b<0||a>=n||b>=n) continue; const s=sites[b*n+a], d=(s.x-x)**2+(s.y-y)**2;
+      if (d<d1){ d2=d1;c2=c1; d1=d;c1=b*n+a; } else if (d<d2){ d2=d; c2=b*n+a; } }
+    const k=j*G+i; cellOf[k]=c1; second[k]=c2; gap[k]=(Math.sqrt(d2)-Math.sqrt(d1))*.5/SAMPLE;   // (samples from the edge)
+  }
+  const nb = sites.map(()=>new Set());
+  for (let j=0;j<G-1;j++) for (let i=0;i<G-1;i++){ const k=j*G+i; for (const m of [k+1,k+G]) if (cellOf[k]!==cellOf[m]){ nb[cellOf[k]].add(cellOf[m]); nb[cellOf[m]].add(cellOf[k]); } }
+  // ── the island's outline: a rounded shape (a superellipse: roundness 2 a circle, higher squarer), its coast
+  // wandering with noise round it; every section outside it (or touching the map's edge) is ocean, every one
+  // touching those is beach ──
+  const role = new Array(NS).fill(null);            // 'ocean' | 'beach' | 'lake' | 'ring' | 'mountain'
+  const cx0 = N/2, cy0 = N/2, pw = opt.round;
+  // (Eddie, 2026-12-13: "make the islands shape more irregular instead of round"): big lobes and smaller bumps
+  // round the coast, and the outline itself warped (bays and headlands); Irregularity 0 is the round island
+  const irr = opt.irr/100;
+  const coastR = th => { const cx=Math.cos(th), cy=Math.sin(th);
+    const lobes = (fbm(cx*1.3+3, cy*1.3+3, seed+21)-.5)*2, bumps = (fbm(cx*3.6+7, cy*3.6+7, seed+23)-.5)*2;
+    return N*.47*(0.9 - irr*.08 + (0.1 + irr*.22)*lobes + irr*.1*bumps); };   // (voxels, the way th points)
+  const shapeR = (x,y)=>{ const dx=(x-cx0)/(N/2), dy=(y-cy0)/(N/2); return (Math.abs(dx)**pw + Math.abs(dy)**pw)**(1/pw) * (N/2); };   // (its own measure of distance)
+  const warp = (x,y)=>[x + irr*N*.09*(fbm(x/3200+11, y/3200, seed+25)-.5)*2, y + irr*N*.09*(fbm(x/3200, y/3200+11, seed+27)-.5)*2];
+  const inside = (x,y)=>{ const [wx,wy] = warp(x,y); return shapeR(wx,wy) < coastR(Math.atan2(wy-cy0, wx-cx0)); };
+  for (let c=0;c<NS;c++) if (!inside(sites[c].x, sites[c].y)) role[c]='ocean';
+  for (let t=0;t<G;t++) for (const k of [t, (G-1)*G+t, t*G, t*G+G-1]) role[cellOf[k]]='ocean';
+  // the beach: two sections wide all round (Eddie, 2026-12-13: "make the beach ring 2 tiles wide in case someone
+  // decides they want to drive the atv around it"). oceanD: sections from the ocean (1 the outer row, 2 the inner)
+  const oceanD = new Int32Array(NS).fill(-1); { const q=[]; for (let c=0;c<NS;c++) if (role[c]==='ocean'){ oceanD[c]=0; q.push(c); }
+    for (let i=0;i<q.length;i++){ const c=q[i]; for (const o of nb[c]) if (oceanD[o]<0){ oceanD[o]=oceanD[c]+1; q.push(o); } } }
+  for (let c=0;c<NS;c++) if (!role[c] && oceanD[c] >= 1 && oceanD[c] <= 2) role[c]='beach';
+  // the "corners": where the four diagonals meet the coast. The spawn's, the big lake's opposite, the mystery
+  // lake's one of the two left
+  const coastAt = (sx,sy)=>{ let r=0; while (r < N && inside(cx0+sx*r, cy0+sy*r)) r += 16; return [cx0+sx*r, cy0+sy*r]; };
+  const diag = [[-1,-1],[1,1],[1,-1],[-1,1]].map(([a,b])=>[a/Math.SQRT2, b/Math.SQRT2]);
+  const pairI = R()<.5 ? [0,1] : [2,3], flip = R()<.5;
+  const sI = flip ? pairI[1] : pairI[0], bI = flip ? pairI[0] : pairI[1], mI = (pairI[0]===0 ? [2,3] : [0,1])[R()<.5?0:1];
+  const spawnC = coastAt(...diag[sI]), bigC = coastAt(...diag[bI]), mystC = coastAt(...diag[mI]);
+  const toward = (c, f)=>[c[0] + (cx0-c[0])*f, c[1] + (cy0-c[1])*f];            // a share of the way in from a corner
+  // the spawn beach: every section within reach of its corner (not ocean)
+  const spawnR = opt.spawn*VOX, spawnBeach = new Uint8Array(NS);
+  for (let c=0;c<NS;c++){ if (role[c]==='ocean') continue;
+    const dx=sites[c].x-spawnC[0], dy=sites[c].y-spawnC[1], wob = 0.75 + 0.5*fbm(Math.atan2(dy,dx)*2+9, 3, seed+33);   // (its edge wanders)
+    if (Math.hypot(dx,dy) < spawnR*wob){ role[c]='beach'; spawnBeach[c]=1; } }
+  // how far toward the big lake (0 at the spawn's corner, 1 at the big lake's)
+  const ax = bigC[0]-spawnC[0], ay = bigC[1]-spawnC[1], aL = ax*ax+ay*ay;
+  const along = (x,y)=>Math.max(0, Math.min(1, ((x-spawnC[0])*ax + (y-spawnC[1])*ay)/aL));
+  const BEACH = SEA + 3;                            // the sand's height
+  const heightAt = t => BEACH + 14 + opt.rise*(0.12 + 0.88*t);   // a lake's (or ring section's) height by how far along
+  // ── lakes ──
+  const lakeOf = new Int32Array(NS).fill(-1), lakes = [], mystic = new Uint8Array(NS);
+  // sections from the beach (0 on it): a lake keeps two whole sections between it and the beach (Eddie, 2026-12-13:
+  // "Lakes should be at least 2 tiles off from the edge"), the corner lakes too
+  const LAKE_OFF = 3;
+  const coastD = new Int32Array(NS).fill(-1); { const q=[]; for (let c=0;c<NS;c++) if (role[c]==='beach'||role[c]==='ocean'){ coastD[c]=0; q.push(c); }
+    for (let i=0;i<q.length;i++){ const c=q[i]; for (const o of nb[c]) if (coastD[o]<0){ coastD[o]=coastD[c]+1; q.push(o); } } }
+  const offLimits = (c, corner) => role[c]==='ocean' || role[c]==='beach' || coastD[c] < LAKE_OFF || !!mystic[c];
+  const nearest = (x,y,corner)=>{ let best=-1,bd=1e18; for (let i=0;i<NS;i++){ const s=sites[i], d=(s.x-x)**2+(s.y-y)**2; if(d<bd && !offLimits(i,corner) && lakeOf[i]<0){bd=d;best=i;} } return best; };
+  function grow(start, count, id, corner){ if (start<0) return []; const cells=[start]; lakeOf[start]=id; const front=[start];
+    while (cells.length<count && front.length){ const f=front[Math.floor(R()*front.length)];
+      const op=[...nb[f]].filter(o=>lakeOf[o]<0 && !offLimits(o,corner) && ![...nb[o]].some(q=>lakeOf[q]>=0 && lakeOf[q]!==id));
+      if (!op.length){ front.splice(front.indexOf(f),1); continue; } const o=op[Math.floor(R()*op.length)]; lakeOf[o]=id; cells.push(o); front.push(o); }
+    return cells; }
+  const inset = (c,f)=>toward(c, f*1.25);           // (in from the coast along its diagonal; the nearest section far enough from the beach)
+  const BIG = 0, MYST = 1;
+  const bp = inset(bigC, .14), mp = inset(mystC, .14);
+  lakes.push({ name:"Big lake", cells:grow(nearest(bp[0],bp[1],true), opt.big, BIG, true), cliff:true });
+  lakes.push({ name:"Mystery lake", mystery:true, cells:grow(nearest(mp[0],mp[1],true), 3, MYST, true), cliff:true });
+  { const mDist = new Int32Array(NS).fill(-1), mq = [...lakes[MYST].cells]; mq.forEach(c=>mDist[c]=0);
+    for (let q=0;q<mq.length;q++){ const c=mq[q]; for (const o of nb[c]) if (mDist[o]<0){ mDist[o]=mDist[c]+1; mq.push(o); } }
+    for (let c=0;c<NS;c++) if (mDist[c]>=1 && mDist[c]<=2 && role[c]!=='ocean' && role[c]!=='beach' && lakeOf[c]<0) mystic[c]=1;
+    const near = c => [...nb[c]].some(o=>lakeOf[o]>=0);
+    for (let t=0, made=0; made<3 && t<2000; t++){
+      const c = Math.floor(R()*NS), s = sites[c];
+      if (lakeOf[c]>=0 || offLimits(c,false) || near(c)) continue;
+      const spread = N*.24*(1 - .7*Math.min(1, t/1500));
+      const far = lakes.every(L=>{ const m=sites[L.cells[0]]; return !m || Math.hypot(m.x-s.x,m.y-s.y) > spread; }) && Math.hypot(s.x-spawnC[0], s.y-spawnC[1]) > spawnR + S;
+      if (!far) continue;
+      if (mDist[c] >= 0 && mDist[c] < (t<1200 ? 5 : 3)) continue;
+      lakes.push({ name:"Lake "+(made+1), cells:grow(c, 1+Math.floor(R()*3), lakes.length, false) }); made++;
+    } }
+  // ── water: a lake section's samples, the shore pulled in where it meets dry ground; the ocean's sections ──
+  const water = new Uint8Array(GG), shore = new Uint8Array(GG), sea = new Uint8Array(GG), lakeAt = new Int16Array(GG).fill(-1);
+  for (let k=0;k<GG;k++){
+    const c = cellOf[k];
+    if (role[c]==='ocean'){ const o2 = role[second[k]]==='ocean'; if (o2 || gap[k] > 1.5 + fbm((k%G)/7,(k/G|0)/7,seed+44)*3){ sea[k]=1; water[k]=1; } continue; }
+    const L=lakeOf[c]; if (L<0) continue; const other = lakeOf[second[k]]===L;
+    const ins = other ? -1 : 1.2 + fbm((k%G)/9,(k/G|0)/9,seed+40)*(S/SAMPLE)*.22;
+    if (gap[k] > ins){ water[k]=1; lakeAt[k]=L; } else if (gap[k] > ins - 1.4) shore[k]=1; }
+  for (let pass=0;pass<3;pass++) for (let k=G;k<GG-G;k++) if (shore[k] && water[k-1]+water[k+1]+water[k-G]+water[k+G]>=3){ shore[k]=0; water[k]=1; lakeAt[k]=lakeOf[cellOf[k]]; }
+  lakes.forEach((L,li)=>{ let sx=0,sy=0,c=0; for (let k=0;k<GG;k++) if (lakeAt[k]===li){ sx+=k%G; sy+=k/G|0; c++; } L.cx=sx/Math.max(1,c); L.cy=sy/Math.max(1,c); L.area=c;
+    L.level = Math.round(heightAt(along((L.cx+.5)*SAMPLE, (L.cy+.5)*SAMPLE))); });
+  // ── ring roads: round each lake, RING out from its shore, smoothed (before the heights: they set which sections are fixed) ──
+  const ring = opt.ring/SAMPLE;
+  const rings = lakes.map((L,li)=>{
+    if (!ring || !L.area) return [];
+    const A=240, need=new Float32Array(A);
+    for (let a=0;a<A;a++){ const th=a/A*Math.PI*2, dx=Math.cos(th), dy=Math.sin(th); let last=0;
+      for (let r=0;r<G;r+=.5){ const X=Math.round(L.cx+dx*r), Y=Math.round(L.cy+dy*r); if(X<0||Y<0||X>=G||Y>=G) break; const k=Y*G+X;
+        if ((lakeAt[k]===li || shore[k]) && lakeOf[cellOf[k]]===li) last=r; }
+      need[a]=last+ring; }
+    let rad=Float32Array.from(need);
+    for (let it=0;it<6;it++){ const nr=new Float32Array(A); for (let a=0;a<A;a++){ let s=0; for (let w=-8;w<=8;w++) s+=rad[(a+w+A)%A]; nr[a]=Math.max(need[a], s/17); } rad=nr; }
+    const segs=[[]];
+    for (let a=0;a<=A;a++){ const th=(a%A)/A*Math.PI*2, x=L.cx+Math.cos(th)*rad[a%A], y=L.cy+Math.sin(th)*rad[a%A];
+      const X=Math.round(x), Y=Math.round(y), bad = X<1||Y<1||X>=G-1||Y>=G-1 || water[Y*G+X] || role[cellOf[Y*G+X]]==='ocean' || role[cellOf[Y*G+X]]==='beach';
+      if (bad){ if (segs[segs.length-1].length) segs.push([]); } else segs[segs.length-1].push([x,y]); }
+    return segs.filter(s=>s.length>1);
+  });
+  const ringOf = new Int32Array(NS).fill(-1);
+  rings.forEach((segs,li)=>segs.forEach(seg=>seg.forEach(([x,y])=>{ const c=cellOf[Math.round(y)*G+Math.round(x)]; if (lakeOf[c]<0 && role[c]!=='beach' && role[c]!=='ocean' && ringOf[c]<0) ringOf[c]=li; })));
+  // ── each section's height ──
+  const cellH = new Float32Array(NS), fixed = new Uint8Array(NS), plateau = new Int32Array(NS).fill(-1);
+  for (let c=0;c<NS;c++){
+    if (role[c]==='ocean'){ cellH[c]=SEA-14; fixed[c]=1; }
+    else if (role[c]==='beach'){ cellH[c]=BEACH; fixed[c]=1; }
+    else if (lakeOf[c]>=0){ role[c]='lake'; cellH[c]=lakes[lakeOf[c]].level; fixed[c]=1; }
+    else if (ringOf[c]>=0){ role[c]='ring'; cellH[c]=Math.max(lakes[ringOf[c]].level + 3, heightAt(along(sites[c].x, sites[c].y))); fixed[c]=1; }
+    else role[c]='mountain';
+    const li = lakeOf[c]>=0 ? lakeOf[c] : ringOf[c];
+    if (li>=0 && lakes[li].cliff) plateau[c]=li;     // (the corner lakes' plateaus: a cliff wherever they'd meet the beach)
+  }
+  // everything else inland: the same climb, by where it is (Eddie, 2026-12-13: "Elevation should generally ascend
+  // from spawn up to the height of the top lake"); the mountains are a lift on top of it (below)
+  for (let c=0;c<NS;c++) if (!fixed[c]) cellH[c] = heightAt(along(sites[c].x, sites[c].y));
+  const isCoast = c => role[c]==='beach' || role[c]==='ocean';
+  // the cliff coast: all but the share of the coast facing the spawn ends in a sheer cliff down to the beach (Eddie,
+  // 2026-12-13: "the sheer cliffs ... should go round 2/3 of the island"). The corner lakes' plateaus always do
+  const spawnAng = Math.atan2(spawnC[1]-cy0, spawnC[0]-cx0), gentle = Math.PI*(1 - opt.cliffs/100);   // (half the gentle arc)
+  const cliffTop = c => { if (isCoast(c)) return false; if (plateau[c]>=0) return true;
+    let d = Math.abs(Math.atan2(sites[c].y-cy0, sites[c].x-cx0) - spawnAng); if (d > Math.PI) d = 2*Math.PI - d; return d > gentle; };
+  const topOf = new Uint8Array(NS); for (let c=0;c<NS;c++) topOf[c] = cliffTop(c) ? 1 : 0;
+  const cliffBetween = (a,b)=> (topOf[a] && isCoast(b)) || (topOf[b] && isCoast(a));
+  const edgeRowOf = c => coastD[c]===1;            // (the inland row touching the beach)
+  // per sample: each section's height, then smoothed over the blend width; a beach sample never averages in a corner
+  // plateau, nor a plateau sample the beach (the cliff stays sheer); everything else blends with everything
+  const H = new Float32Array(GG), base = new Float32Array(GG), cliff = new Uint8Array(GG);
+  const raw = new Float32Array(GG), side = new Uint8Array(GG);            // side: 1 coast, 2 a corner plateau, 0 the rest
+  for (let k=0;k<GG;k++){ const c=cellOf[k]; raw[k]=cellH[c]; side[k] = isCoast(c) ? 1 : topOf[c] ? 2 : 0;
+    if (cliffBetween(c, second[k]) && gap[k] < 1.2) cliff[k]=1; }
+  const rad = Math.max(1, Math.round(opt.blend/100 * (S/SAMPLE)));
+  function blur(val, wt){                            // two box passes each way, weighted
+    let v = Float32Array.from(val, (x,i)=>x*wt[i]), w = Float32Array.from(wt);
+    const tmpV = new Float32Array(GG), tmpW = new Float32Array(GG);
+    for (let pass=0; pass<2; pass++) for (const horiz of [true,false]){
+      for (let line=0; line<G; line++){ let sv=0, sw=0;
+        const at = t => horiz ? line*G+t : t*G+line;
+        for (let t=-rad; t<=rad; t++){ const q=Math.max(0,Math.min(G-1,t)); sv+=v[at(q)]; sw+=w[at(q)]; }
+        for (let t=0; t<G; t++){ tmpV[at(t)]=sv; tmpW[at(t)]=sw;
+          const add=Math.min(G-1,t+rad+1), sub=Math.max(0,t-rad); sv+=v[at(add)]-v[at(sub)]; sw+=w[at(add)]-w[at(sub)]; } }
+      v.set(tmpV); w.set(tmpW); }
+    return [v, w]; }
+  const one = new Float32Array(GG).fill(1), notPlat = Float32Array.from(side, s=>s===2?0:1), notCoast = Float32Array.from(side, s=>s===1?0:1);
+  const [vA,wA] = blur(raw, one), [vP,wP] = blur(raw, notPlat), [vC,wC] = blur(raw, notCoast);
+  // how far each sample is from a fixed section (samples): the mountains rise with it, as ranges, not section by section
+  const far = new Float32Array(GG).fill(1e9); { const q=[]; for (let k=0;k<GG;k++) if (fixed[cellOf[k]]){ far[k]=0; q.push(k); }
+    for (let i=0;i<q.length;i++){ const k=q[i], x=k%G, y=k/G|0; for (const [dx,dy,dd] of [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.41],[-1,1,1.41],[1,-1,1.41],[-1,-1,1.41]]){
+      const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=G||Y>=G) continue; const m=Y*G+X; if (far[m]>far[k]+dd){ far[m]=far[k]+dd; q.push(m); } } } }
+  const span = 1.6*(S/SAMPLE);                       // (samples to full height: about a section and a half from anything fixed)
+  for (let k=0;k<GG;k++){
+    base[k] = side[k]===1 ? vP[k]/Math.max(1e-6,wP[k]) : side[k]===2 ? vC[k]/Math.max(1e-6,wC[k]) : vA[k]/Math.max(1e-6,wA[k]);
+    if (!fixed[cellOf[k]]){ const t=Math.min(1, far[k]/span), x=(k%G)*SAMPLE, y=(k/G|0)*SAMPLE;
+      base[k] += opt.mtn * t*t*(3-2*t) * (.55 + .7*fbm(x/2600,y/2600,seed+61)); }
+  }
+  for (let k=0;k<GG;k++){
+    const i=k%G, j=k/G|0, c=cellOf[k], x=i*SAMPLE, y=j*SAMPLE;
+    let h = base[k];
+    const rough = role[c]==='ocean' ? .3 : role[c]==='beach' ? .25 : 1;
+    h += opt.rough*rough*((fbm(x/1400,y/1400,seed)-.5)*2 + .35*(fbm(x/380,y/380,seed+99)-.5)*2);
+    if (role[c]==='mountain'){ const lift = Math.max(0, base[k] - BEACH - 40); h += (ridged(x/900,y/900,seed+77)-.45) * Math.min(140, lift*.6); }
+    if (lakeAt[k]>=0) h = lakes[lakeAt[k]].level - 2 - Math.min(18, gap[k]*3);
+    if (sea[k]) h = Math.min(h, SEA - 4 - Math.min(30, gap[k]*4));
+    if (lakeOf[c]>=0 && !water[k]) h = Math.max(h, lakes[lakeOf[c]].level + 1);   // (dry ground round a lake stays above it)
+    H[k]=h;
+  }
+  // ── erosion: water carving valleys into the mountains, before the rivers and roads (Eddie, 2026-12-13: "Should
+  // we run an erosion pass over it before replacing our final roads?" / "Okay let's do it"). Only the mountain
+  // ground moves: lakes, ring-road sections, the beach, the sea and the cliffs are pinned, and the water drains
+  // out to them. Stream power, solved implicitly (each point lowered toward the one its water runs to, so it never
+  // digs a pit), the cut growing with the square root of the ground draining through; then slopes past the angle
+  // of repose slump. The basins are filled first so every drop finds a way out ──
+  const preErosion = Float32Array.from(H);
+  const pinned = new Uint8Array(GG);
+  for (let k=0;k<GG;k++){ const c=cellOf[k]; pinned[k] = (role[c]!=='mountain' || water[k] || cliff[k]) ? 1 : 0; }
+  if (opt.erode > 0){
+    // fill the basins (priority flood from the pinned ground), a hair of fall each step so nothing's flat
+    { const done = new Uint8Array(GG), heap = [];
+      const push=(h,k)=>{ heap.push([h,k]); let i=heap.length-1; while(i>0){ const q=(i-1)>>1; if(heap[q][0]<=heap[i][0]) break; [heap[q],heap[i]]=[heap[i],heap[q]]; i=q; } };
+      const pop=()=>{ const top=heap[0], last=heap.pop(); if(heap.length){ heap[0]=last; let i=0; for(;;){ const l=2*i+1,r=l+1; let m=i; if(l<heap.length&&heap[l][0]<heap[m][0]) m=l; if(r<heap.length&&heap[r][0]<heap[m][0]) m=r; if(m===i) break; [heap[m],heap[i]]=[heap[i],heap[m]]; i=m; } } return top; };
+      for (let k=0;k<GG;k++){ const x=k%G, y=k/G|0; if (pinned[k] || x===0 || y===0 || x===G-1 || y===G-1){ done[k]=1; push(H[k],k); } }
+      while (heap.length){ const [h,k]=pop(), x=k%G, y=k/G|0;
+        for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]){ const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=G||Y>=G) continue; const m=Y*G+X; if (done[m]) continue;
+          done[m]=1; if (H[m] < h + .05) H[m] = h + .05; push(H[m], m); } } }
+    const N8 = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
+    const recv = new Int32Array(GG), rdist = new Float32Array(GG), area = new Float32Array(GG), indeg = new Int32Array(GG), order = new Int32Array(GG);
+    const K = opt.erode/100 * 0.12, ITER = 14;
+    for (let it=0; it<ITER; it++){
+      // where each point's water goes: its steepest way down (pinned ground keeps it)
+      for (let k=0;k<GG;k++){ recv[k]=-1; if (pinned[k]) continue; const x=k%G, y=k/G|0; let best=0;
+        for (const [dx,dy,dd] of N8){ const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=G||Y>=G) continue; const m=Y*G+X, sl=(H[k]-H[m])/dd; if (sl>best){ best=sl; recv[k]=m; rdist[k]=dd; } } }
+      // the ground draining through each point (its own, and all above it): top down
+      indeg.fill(0); for (let k=0;k<GG;k++) if (recv[k]>=0) indeg[recv[k]]++;
+      let n=0; for (let k=0;k<GG;k++) if (!indeg[k]) order[n++]=k;
+      area.fill(1);
+      for (let i=0;i<n;i++){ const k=order[i], r=recv[k]; if (r<0) continue; area[r]+=area[k]; if (--indeg[r]===0) order[n++]=r; }
+      // lowered toward where its water goes, bottom up (implicit: it can't drop below it)
+      for (let i=n-1;i>=0;i--){ const k=order[i], r=recv[k]; if (r<0) continue;
+        const F = K*Math.sqrt(area[k])/rdist[k]; H[k] = (H[k] + F*H[r])/(1+F); }
+      // slopes too steep to stand slump (a little each pass)
+      const talus = SAMPLE*1.1;
+      for (let k=0;k<GG;k++){ if (pinned[k]) continue; const r=recv[k]; if (r<0) continue; const over = H[k]-H[r] - talus*rdist[k]; if (over>0){ H[k]-=over*.3; if (!pinned[r]) H[r]+=over*.3; } }
+    }
+  }
+  // ── roads: the spawn and the lakes (the mystery lake left out) in a spanning tree, one more link, the mystery lake's one road ──
+  const spawnK = (()=>{ // the start: on the spawn beach, its middle-ish, dry
+    const dC = Math.hypot(cx0-spawnC[0], cy0-spawnC[1]), sp = toward(spawnC, Math.min(.9, spawnR*.5/dC));
+    let best=-1, bd=1e18; const tx=sp[0]/SAMPLE, ty=sp[1]/SAMPLE;
+    for (let k=0;k<GG;k++){ if (water[k] || !spawnBeach[cellOf[k]]) continue; const d=(k%G-tx)**2+((k/G|0)-ty)**2; if (d<bd){ bd=d; best=k; } } return best; })();
+  const nodes = [{ name:"Spawn", spawn:true, cx: spawnK%G, cy: spawnK/G|0 }, ...lakes.map((L,li)=>({ name:L.name, lake:li, cx:L.cx, cy:L.cy }))];
+  const MN = MYST+1;                                 // (the mystery lake's node)
+  const links=[], inTree=[0], edges=[];
+  for (let a=0;a<nodes.length;a++) for (let b=a+1;b<nodes.length;b++) if (a!==MN && b!==MN) edges.push([Math.hypot(nodes[a].cx-nodes[b].cx,nodes[a].cy-nodes[b].cy),a,b]);
+  edges.sort((p,q)=>p[0]-q[0]);
+  while (inTree.length<nodes.length-1){ const e=edges.find(e=>inTree.includes(e[1])!==inTree.includes(e[2])); if(!e) break; links.push(e); inTree.push(inTree.includes(e[1])?e[2]:e[1]); }
+  const extra = edges.find(e=>!links.includes(e)); if (extra) links.push(extra);
+  { let best=null; nodes.forEach((nd,i)=>{ if (i===MN) return; const d=Math.hypot(nd.cx-nodes[MN].cx,nd.cy-nodes[MN].cy); if (!best||d<best[0]) best=[d,MN,i]; }); if (best) links.push(best); }
+  const DIR=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1],[2,1],[1,2],[-1,2],[-2,1],[-2,-1],[-1,-2],[1,-2],[2,-1]];
+  const CLIFF_STEP = 0.9;                            // (rise over run: steeper than this a road can't climb at all)
+  function astar(s, goal, stepCost){ const cost=new Float32Array(GG).fill(1e30), from=new Int32Array(GG).fill(-1), done=new Uint8Array(GG); const heap=[];
+    const push=(f,k)=>{ heap.push([f,k]); let i=heap.length-1; while(i>0){ const p=(i-1)>>1; if(heap[p][0]<=heap[i][0]) break; [heap[p],heap[i]]=[heap[i],heap[p]]; i=p; } };
+    const pop=()=>{ const top=heap[0], last=heap.pop(); if(heap.length){ heap[0]=last; let i=0; for(;;){ const l=2*i+1,r=l+1; let m=i; if(l<heap.length&&heap[l][0]<heap[m][0]) m=l; if(r<heap.length&&heap[r][0]<heap[m][0]) m=r; if(m===i) break; [heap[m],heap[i]]=[heap[i],heap[m]]; i=m; } } return top; };
+    const gs = Array.isArray(goal) ? goal : [goal], gset = new Set(gs), g0 = gs[0], gx=g0%G, gy=g0/G|0, h=k=>gs.length>1 ? 0 : Math.hypot(k%G-gx,(k/G|0)-gy);
+    for (const s0 of (Array.isArray(s) ? s : [s])){ cost[s0]=0; push(h(s0),s0); } let end=-1;   // (several starts: whichever is cheapest)
+    while (heap.length){ const k=pop()[1]; if(done[k]) continue; done[k]=1; if(gset.has(k)){ end=k; break; } const x=k%G,y=k/G|0;
+      for (const [dx,dy] of DIR){ const X=x+dx,Y=y+dy; if(X<1||Y<1||X>=G-1||Y>=G-1) continue; const m=Y*G+X; if(done[m]) continue;
+        const c = stepCost(k,m,dx,dy); if (!(c<1e20)) continue;
+        if (cost[k]+c<cost[m]){ cost[m]=cost[k]+c; from[m]=k; push(cost[m]+h(m),m); } } }
+    const out=[]; if (end<0) return out; for (let k=end;k>=0;k=from[k]) out.push(k); return out.reverse(); }
+  const roadStep = (k,m,dx,dy)=>{ if (water[m]) return 1e30;
+    if (Math.abs(dx)+Math.abs(dy)===3 && water[((k/G|0)+(dy/2|0))*G+(k%G)+(dx/2|0)]) return 1e30;
+    const len=Math.hypot(dx,dy), steep=Math.abs(H[m]-H[k])/(len*SAMPLE); if (steep > CLIFF_STEP) return 1e30;
+    return len*(1+(steep*6)**2) + (shore[m]?.6:0); };
+  const ringNear = (li,tx,ty)=>{ let best=-1,bd=1e18; for (const s of rings[li]) for (const [x,y] of s){ const d=(x-tx)**2+(y-ty)**2; if(d<bd){ bd=d; best=Math.round(y)*G+Math.round(x); } } return best; };
+  const shoreStart = (li,tx,ty)=>{ let best=-1,bd=1e18; for (let k=0;k<GG;k++){ if (water[k]||lakeOf[cellOf[k]]!==li) continue;
+      if (![k-1,k+1,k-G,k+G].some(m=>m>=0&&m<GG&&lakeAt[m]===li)) continue; const d=(k%G-tx)**2+((k/G|0)-ty)**2; if(d<bd){bd=d;best=k;} } return best; };
+  const endAt = (ni,tx,ty)=> nodes[ni].spawn ? spawnK : (rings[nodes[ni].lake].length ? ringNear(nodes[ni].lake,tx,ty) : shoreStart(nodes[ni].lake,tx,ty));
+  const roads = links.map(([,a,b])=>{ const s=endAt(a,nodes[b].cx,nodes[b].cy), g=endAt(b,nodes[a].cx,nodes[a].cy); const path = s>=0&&g>=0 ? astar(s,g,roadStep) : [];
+    return { a, b, mystery: a===MN||b===MN, pts: path.map(k=>[k%G, k/G|0]) }; });
+  rings.forEach((segs,li)=>segs.forEach(p=>roads.push({ a:li+1, b:li+1, ring:true, pts:p })));
+  const road = new Uint8Array(GG), half = 18/SAMPLE;
+  const stamp = r=>{ for (let q=1;q<r.pts.length;q++){ const [x0,y0]=r.pts[q-1], [x1,y1]=r.pts[q]; const steps=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)*2));
+    for (let t=0;t<=steps;t++){ const x=x0+(x1-x0)*t/steps, y=y0+(y1-y0)*t/steps; const rr=Math.ceil(half+.5);
+      for (let b=-rr;b<=rr;b++) for (let a=-rr;a<=rr;a++){ const X=Math.round(x+a),Y=Math.round(y+b); if(X<0||Y<0||X>=G||Y>=G) continue; if (Math.hypot(X-x,Y-y)<=half+.5 && !water[Y*G+X]) road[Y*G+X]=1; } } } };
+  roads.forEach(stamp);
+  // ── the portal: on the spawn beach in a section two from the water (Eddie, 2026-12-13: "portal should be on a
+  // tile two from the water"), the one nearest the start that isn't the start's; a road to the nearest road ──
+  let portal = -1;
+  { let bd=1e18; const sx=spawnK%G, sy=spawnK/G|0, startCell = spawnK>=0 ? cellOf[spawnK] : -1;
+    for (let c=0;c<NS;c++){ if (!spawnBeach[c] || oceanD[c]!==2 || c===startCell) continue;
+      // (its own point, or the dry sample of it nearest that)
+      const ci=Math.max(1,Math.min(G-2,Math.floor(sites[c].x/SAMPLE))), cj=Math.max(1,Math.min(G-2,Math.floor(sites[c].y/SAMPLE)));
+      let k=cj*G+ci; if (water[k]||road[k]||cellOf[k]!==c){ let md=1e18; k=-1; for (let b=-10;b<=10;b++) for (let a=-10;a<=10;a++){ const X=ci+a,Y=cj+b; if(X<1||Y<1||X>=G-1||Y>=G-1) continue; const m=Y*G+X; if (cellOf[m]!==c||water[m]||road[m]) continue; const dd=a*a+b*b; if (dd<md){ md=dd; k=m; } } }
+      if (k<0) continue; const d=Math.hypot(k%G-sx,(k/G|0)-sy); if (d<bd){ bd=d; portal=k; } }
+    if (portal>=0){ let g=-1, gd=1e18; const px=portal%G, py=portal/G|0;
+      for (let m=0;m<GG;m++) if (road[m]){ const d=(m%G-px)**2+((m/G|0)-py)**2; if(d<gd){gd=d;g=m;} }
+      if (g>=0 && gd>4){ const r = { a:0, b:0, spur:true, pts: astar(portal,g,roadStep).map(k=>[k%G,k/G|0]) }; roads.push(r); stamp(r); } } }
+  const plen = (r, upTo=r.pts.length-1)=>{ let l=0; for (let q=1;q<=upTo;q++) l+=Math.hypot(r.pts[q][0]-r.pts[q-1][0], r.pts[q][1]-r.pts[q-1][1]); return l; };
+  // distance from the spawn by road; the plain lakes numbered by it
+  const dRoad = nodes.map(()=>Infinity), viaRoad = nodes.map(()=>null), doneN = new Set(); dRoad[0]=0;
+  for (;;){ let u=-1; nodes.forEach((_,i)=>{ if (!doneN.has(i) && dRoad[i]<Infinity && (u<0 || dRoad[i]<dRoad[u])) u=i; }); if (u<0) break; doneN.add(u);
+    roads.forEach(r=>{ if (r.ring || r.spur || !r.pts.length) return; const L=plen(r);
+      if (r.a===u && dRoad[u]+L<dRoad[r.b]){ dRoad[r.b]=dRoad[u]+L; viaRoad[r.b]=r; } if (r.b===u && dRoad[u]+L<dRoad[r.a]){ dRoad[r.a]=dRoad[u]+L; viaRoad[r.a]=r; } }); }
+  lakes.forEach((L,li)=>L.roadDist=dRoad[li+1]*SAMPLE);
+  lakes.map((_,i)=>i).filter(i=>i>MYST).sort((a,b)=>dRoad[a+1]-dRoad[b+1]).forEach((i,k)=>{ lakes[i].name='Lake '+(k+1); nodes[i+1].name=lakes[i].name; });
+  // ── landmarks 1-4 beside the four longest roads between lakes (not the mystery lake's), 5 outside the big lake's ring ──
+  const landmarks = [], used = new Set();
+  roads.filter(r=>!r.ring && !r.spur && !r.mystery && r.pts.length>8).sort((p,q)=>plen(q)-plen(p)).slice(0,4).forEach(r=>{
+    const mid = r.pts.length>>1;
+    for (let o=0;o<mid;o++) for (const q of [mid+o, mid-o]){ if (q<0||q>=r.pts.length) continue; const [x,y]=r.pts[q], c=cellOf[y*G+x];
+      if (used.has(c) || lakeOf[c]>=0 || role[c]==='beach') continue; let best=-1, bd=1e18;
+      for (let b=-6;b<=6;b++) for (let a=-6;a<=6;a++){ const X=x+a,Y=y+b; if(X<1||Y<1||X>=G-1||Y>=G-1) continue; const k=Y*G+X;
+        if (cellOf[k]!==c || road[k] || water[k] || shore[k] || cliff[k]) continue; if ([k-1,k+1,k-G,k+G,k-2,k+2,k-2*G,k+2*G].some(m=>road[m])) continue;
+        const d=a*a+b*b; if (d<bd){ bd=d; best=k; } }
+      if (best<0) continue; used.add(c); landmarks.push({ k:best, r, q, from:nodes[r.a].name, to:nodes[r.b].name }); return; }
+  });
+  const dLm = L=>{ const toQ=plen(L.r, L.q), tot=plen(L.r); return Math.min(dRoad[L.r.a]+toQ, dRoad[L.r.b]+tot-toQ); };
+  landmarks.forEach(L=>L.roadDist=dLm(L)*SAMPLE); landmarks.sort((p,q)=>p.roadDist-q.roadDist);
+  { const joins = roads.filter(r=>!r.ring).flatMap(r=>r.pts.filter((_,q)=>q%3===0)); let best=-1, bs=-1;
+    for (const seg of rings[BIG]) for (let q=0;q<seg.length;q+=2){ const [x,y]=seg[q], ux=x-lakes[BIG].cx, uy=y-lakes[BIG].cy, ul=Math.hypot(ux,uy)||1;
+      const X=Math.round(x+ux/ul*3), Y=Math.round(y+uy/ul*3); if (X<2||Y<2||X>=G-2||Y>=G-2) continue; const k=Y*G+X;
+      if (road[k]||water[k]||shore[k]||cliff[k]||role[cellOf[k]]==='beach'||role[cellOf[k]]==='ocean'||mystic[cellOf[k]]) continue;
+      if ([k-1,k+1,k-G,k+G,k-2,k+2,k-2*G,k+2*G].some(m=>road[m])) continue;
+      let sc=1e18; for (const [jx,jy] of joins){ const d=(jx-X)**2+(jy-Y)**2; if (d<sc) sc=d; }
+      if (sc>bs){ bs=sc; best=k; } }
+    if (best>=0) landmarks.push({ k:best, ring:true, from:lakes[BIG].name, to:'its ring road' }); }
+  // ── the fishing shack: on the spawn beach by the sea, away from the portal and the start ──
+  let shack = -1;
+  { let bs=-1e9;
+    for (let k=G;k<GG-G;k++){ if (water[k]||road[k]||!spawnBeach[cellOf[k]]) continue;
+      if (![k-1,k+1,k-G,k+G].some(m=>sea[m])) continue;                     // (at the water's edge)
+      const dp = portal>=0 ? Math.hypot(k%G-portal%G,(k/G|0)-(portal/G|0)) : 99, ds = Math.hypot(k%G-spawnK%G,(k/G|0)-(spawnK/G|0));
+      if (ds > spawnR/SAMPLE) continue; const sc = Math.min(dp, 24) - ds*.4; if (sc>bs){ bs=sc; shack=k; } } }
+  // the portal's road carries on to the shack (Eddie, 2026-12-13: "I want the portal road to reach to the fishing shack"):
+  // from the dry sample beside the shack to the nearest point of the portal's road (or the portal itself)
+  if (shack>=0 && portal>=0){
+    const spur = roads.find(r=>r.spur), sx=shack%G, sy=shack/G|0;
+    let from=-1, fd=1e18; for (const m of [shack-1,shack+1,shack-G,shack+G,shack-G-1,shack-G+1,shack+G-1,shack+G+1]){ if (water[m]) continue; const d=Math.hypot(m%G-portal%G,(m/G|0)-(portal/G|0)); if (d<fd){ fd=d; from=m; } }
+    let to=portal, td=1e18; for (const [x,y] of (spur ? spur.pts : [[portal%G, portal/G|0]])){ const d=(x-sx)**2+(y-sy)**2; if (d<td){ td=d; to=y*G+x; } }
+    if (from>=0 && to!==from){ const pts = astar(from,to,roadStep); if (pts.length){ const r = { a:0, b:0, spur:true, shack:true, pts: pts.map(k=>[k%G,k/G|0]) }; roads.push(r); stamp(r); } } }
+  // ── bonfires: the start's, then each lake's beside the road you arrive on from the spawn ──
+  const fires = [];
+  if (spawnK>=0) fires.push(spawnK);
+  { const taken = new Set([portal, shack, ...landmarks.map(L=>L.k)].filter(k=>k>=0).map(k=>cellOf[k]));
+    nodes.forEach((nd,ni)=>{ const r = viaRoad[ni]; if (ni===0 || !r || !r.pts.length) return;
+      const [jx,jy] = r.b===ni ? r.pts[r.pts.length-1] : r.pts[0]; let best=-1, bd=1e18;
+      for (let b=-8;b<=8;b++) for (let a=-8;a<=8;a++){ const X=jx+a, Y=jy+b; if (X<2||Y<2||X>=G-2||Y>=G-2) continue; const k=Y*G+X;
+        if (road[k] || water[k] || cliff[k] || taken.has(cellOf[k])) continue;
+        if ([k-1,k+1,k-G,k+G].some(m=>road[m])) continue;
+        const d=a*a+b*b; if (d<4) continue; if (d<bd){ bd=d; best=k; } }
+      if (best>=0) fires.push(best); }); }
+  // ── rivers: each lake down to the highest lake below it that a road joins it to, or the sea; beside the roads ──
+  const roadDist = new Float32Array(GG).fill(1e9); { const q=[]; for (let k=0;k<GG;k++) if (road[k]){ roadDist[k]=0; q.push(k); }
+    for (let i=0;i<q.length;i++){ const k=q[i], x=k%G, y=k/G|0; for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=G||Y>=G) continue; const m=Y*G+X; if (roadDist[m]>roadDist[k]+1){ roadDist[m]=roadDist[k]+1; q.push(m); } } } }
+  const rivers = [];
+  // the sections along a cliff top (the inland row touching the beach where it's cliff): no river goes in them
+  const edgeRow = new Uint8Array(NS); for (let c=0;c<NS;c++) edgeRow[c] = topOf[c] && coastD[c]===1 ? 1 : 0;
+  // samples from the spawn (as the crow flies): the rivers lean toward it
+  const toSpawn = new Float32Array(GG); { const sx = spawnK%G, sy = spawnK/G|0; for (let k=0;k<GG;k++) toSpawn[k] = Math.hypot(k%G-sx, (k/G|0)-sy); }
+  const roadLinked = (p,q)=>links.some(([,a,b])=> (nodes[a].lake===p && nodes[b].lake===q) || (nodes[a].lake===q && nodes[b].lake===p));
+  // A river network, built from the bottom up (so no two rivers ever share a valley going opposite ways): the
+  // lowest lake first, to the sea; then each lake in turn up the heights flows to whichever is cheapest downhill
+  // from any of its shore: the sea, a lower lake, or a river already flowing below it (which it joins). Never off a
+  // cliff, nor along a cliff top; downhill above all; a light pull to run near the roads and lean toward the spawn
+  const riverAt = new Map();                        // sample -> [river, its point]: what a later river may join
+  const lakeDest = lakes.map(()=>null);            // the first lake (or the sea, -1) a lake's water reaches
+  const outStart = lakes.map(()=>null);            // where each lake's river leaves it
+  const asc = lakes.map((_,i)=>i).filter(i=>lakes[i].area).sort((a,b)=>lakes[a].level-lakes[b].level);
+  for (const li of asc){
+    const L = lakes[li], lv0 = L.level;
+    // starts: its shore (the water's edge)
+    const starts = []; for (let k=0;k<GG;k++){ if (lakeAt[k]!==li) continue; if ([k-1,k+1,k-G,k+G].some(m=>m>=0&&m<GG&&!water[m])) starts.push(k); }
+    if (!starts.length) continue;
+    // goals. A lake's sections, the rule (Eddie, 2026-12-13: "if a river falls into the vernoli tiles that have a
+    // lake, it must join the lake or outflowing river"): a river that comes into any section of a lower lake ends
+    // there (below: into that lake, or onto its outflowing river, whichever is nearer); a higher lake's sections it
+    // can't go into at all. Then the sea, and a lower river (outside the lakes' sections), which it joins
+    const goal = new Map();                         // sample -> what it is: {sea} {section} {join}
+    for (let k=0;k<GG;k++){
+      const S2 = lakeOf[cellOf[k]];
+      if (S2>=0 && S2!==li){ if (lakes[S2].level < lv0 - 2) goal.set(k, { section:S2 }); }
+      else if (sea[k]) goal.set(k, { sea:true });
+    }
+    for (const [k,[ri,q]] of riverAt) if (rivers[ri].lv[q] < lv0 - 2 && role[cellOf[k]]!=='beach' && lakeOf[cellOf[k]] < 0) goal.set(k, { join:ri, q });
+    const step = (k,m,dx,dy)=>{
+      const Sm = lakeOf[cellOf[m]];
+      if (Sm>=0 && Sm!==li && !goal.has(m)) return 1e30;                                             // (a higher lake's sections)
+      if (water[m] && lakeAt[m]!==li && !goal.has(m)) return 1e30;
+      if (cliff[m] || (side[k]===2 && side[m]===1) || (side[k]===1 && side[m]===2)) return 1e30;     // never off a cliff
+      if (edgeRow[cellOf[m]] && lakeAt[m]!==li) return 1e30;                                         // nor along a cliff top
+      if (Math.abs(H[m]-H[k])/(Math.hypot(dx,dy)*SAMPLE) > CLIFF_STEP && !water[m] && !water[k]) return 1e30;
+      if (riverAt.has(m) && !goal.has(m)) return 1e30;                                               // no crossing a river it can't join
+      const len=Math.hypot(dx,dy), above = Math.max(0, H[m] - lv0), climb = Math.max(0, H[m]-H[k]);
+      const rd = roadDist[m], beside = rd===0 ? 1.5 : rd<=8 ? 0 : Math.min(.4, (rd-8)*.03);
+      const away = role[cellOf[m]]==='beach' ? 0 : Math.max(0, toSpawn[m] - toSpawn[k]) * 1.2;          // (on the beach: straight out)
+      const rim = coastD[cellOf[m]]===1 ? 3 : 0;                                                      // (across the row by the beach, not along it)
+      return len*(1 + above*.4 + climb*.7 + beside + rim) + away; };
+    let path = astar(starts, [...goal.keys()], step);
+    if (!path.length){ L.noOutflow = true; continue; }
+    let g = goal.get(path[path.length-1]);
+    if (g.section !== undefined){
+      // into a lake's section: on to that lake's water or its outflowing river, whichever is nearer, inside the section
+      const S2 = g.section, fin = new Map();
+      for (let k=0;k<GG;k++) if (lakeAt[k]===S2) fin.set(k, { lake:S2 });
+      for (const [k,[ri,q]] of riverAt) if (rivers[ri].from===S2 && lakeOf[cellOf[k]]===S2) fin.set(k, { join:ri, q, at:S2 });
+      const inStep = (k,m,dx,dy)=>{ if (lakeOf[cellOf[m]]!==S2) return 1e30; if (water[m] && !fin.has(m)) return 1e30; if (riverAt.has(m) && !fin.has(m)) return 1e30;
+        return Math.hypot(dx,dy)*(1 + Math.max(0, H[m]-H[k])*.3); };
+      const tail = fin.has(path[path.length-1]) ? [path[path.length-1]] : astar(path[path.length-1], [...fin.keys()], inStep);
+      if (tail.length){ path = path.concat(tail.slice(1)); g = fin.get(path[path.length-1]); }
+      else g = { lake:S2 };                                                                       // (its section reached: it's in that lake's basin)
+    }
+    const join = g.join!==undefined ? [g.join, g.q] : null;
+    const endAt = g.sea ? SEA : g.lake!==undefined ? lakes[g.lake].level : rivers[g.join].lv[g.q];
+    const dest = g.sea ? -1 : g.lake!==undefined ? g.lake : rivers[g.join].dest;
+    const link = g.lake!==undefined ? g.lake : g.at!==undefined ? g.at : dest;    // (the first lake it reaches: for the trails)
+    // its water only falls; where the ground stands well above it, it would need a gorge
+    const lv = [], cut = []; let w = lv0, vol = 0;
+    for (const k of path){ w = Math.max(endAt, Math.min(w, H[k] - 1)); lv.push(w); const c = Math.max(0, H[k] - 1 - w); cut.push(c); vol += c; }
+    let gorgeLen = 0, maxCut = 0, falls = 0; for (let q=0;q<path.length;q++){ if (cut[q] > 6) gorgeLen++; maxCut = Math.max(maxCut, cut[q]); if (q && lv[q-1]-lv[q] > 8) falls++; }
+    const pts = path.map(k=>[k%G,k/G|0]);
+    const ri = rivers.length;
+    rivers.push({ from:li, to: g.sea ? -1 : g.lake!==undefined ? g.lake : -2, dest, link, joins: join ? join[0] : -1, joinAt: join ? join[1] : -1,
+                  pts, cut, lv, vol, gorgeLen:gorgeLen*SAMPLE, maxCut, falls, drop: lv0 - endAt, len: plen({pts})*SAMPLE });
+    path.forEach((k,q)=>{ if (!water[k]) riverAt.set(k, [ri,q]); });
+    outStart[li] = pts[0]; lakeDest[li] = dest;
+  }
+  // ── trails: where a river joins two lakes no road does, a smaller road beside it (Eddie, 2026-12-13: "for lakes
+  // that get connected by rivers but don't have a road connecting them, we should draw an additional smaller road
+  // that roughly follows the river"). Half a road wide; the roads' rules (no water, no cliff, steepness costs); it
+  // keeps a few samples off the river, on whichever side is easier ──
+  const TRAIL_HALF = 9;                              // voxels (18 wide)
+  const trail = new Uint8Array(GG);
+  rivers.forEach(r=>{
+    if (r.link<0 || roadLinked(r.from, r.link)) return;
+    // the river's whole way to that lake (its own stretch, then any river it joined)
+    const along = [...r.pts]; let cur = r, guard = 0;   // (its own course; through any river it joined, until that reaches the lake)
+    while (cur.joins>=0 && cur.link===r.link && rivers[cur.joins].from!==r.link && guard++ < 8){ const nx = rivers[cur.joins]; along.push(...nx.pts.slice(cur.joinAt)); cur = nx; }
+    const rd = new Float32Array(GG).fill(1e9), q=[]; for (const [x,y] of along){ const k=y*G+x; if (rd[k]>0){ rd[k]=0; q.push(k); } }
+    for (let i=0;i<q.length;i++){ const k=q[i], x=k%G, y=k/G|0; if (rd[k] >= 12) continue; for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=G||Y>=G) continue; const m=Y*G+X; if (rd[m]>rd[k]+1){ rd[m]=rd[k]+1; q.push(m); } } }
+    const a = r.from, b = r.link;
+    const s0 = rings[a].length ? ringNear(a, lakes[b].cx, lakes[b].cy) : shoreStart(a, lakes[b].cx, lakes[b].cy);
+    const g0 = rings[b].length ? ringNear(b, lakes[a].cx, lakes[a].cy) : shoreStart(b, lakes[a].cx, lakes[a].cy);
+    if (s0<0 || g0<0) return;
+    const step = (k,m,dx,dy)=>{ const c = roadStep(k,m,dx,dy); if (!(c<1e20)) return c;
+      const d = rd[m], beside = d<1.5 ? 2 : d<=5 ? 0 : Math.min(3, (d-5)*.3);
+      return c + Math.hypot(dx,dy)*beside; };
+    const pts = astar(s0, g0, step).map(k=>[k%G,k/G|0]);
+    if (pts.length){ const t = { a:a+1, b:b+1, trail:true, pts }; roads.push(t);
+      const h = TRAIL_HALF/SAMPLE;
+      for (let i=1;i<pts.length;i++){ const [x0,y0]=pts[i-1], [x1,y1]=pts[i]; const n=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)*2));
+        for (let t2=0;t2<=n;t2++){ const x=x0+(x1-x0)*t2/n, y=y0+(y1-y0)*t2/n; for (let bb=-1;bb<=1;bb++) for (let aa=-1;aa<=1;aa++){ const X=Math.round(x+aa),Y=Math.round(y+bb); if(X<0||Y<0||X>=G||Y>=G) continue; if (Math.hypot(X-x,Y-y)<=h+.5 && !water[Y*G+X]) trail[Y*G+X]=1; } } } }
+  });
+  // ── the desolate point: the dry inland spot furthest from every lake and every landmark (on every world). The
+  // rare landmark: only on a world with a trail (the rare extra road, where a river joins two lakes no road does),
+  // beside the trail where it's most desolate, the stretch of it furthest from any lake or landmark (Eddie,
+  // 2026-12-13: "We can keep rare landmark as the desolate point" / "I meant we should add a rare landmark at the
+  // most desolate point along the new trail") ──
+  const lonely = new Float32Array(GG).fill(1e9);   // samples from the nearest lake or landmark
+  { const q=[]; for (let k=0;k<GG;k++) if (lakeAt[k]>=0){ lonely[k]=0; q.push(k); }
+    for (const L of landmarks){ lonely[L.k]=0; q.push(L.k); }
+    for (let i=0;i<q.length;i++){ const k=q[i], x=k%G, y=k/G|0; for (const [dx,dy,dd] of [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]]){
+      const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=G||Y>=G) continue; const m=Y*G+X; if (lonely[m]>lonely[k]+dd){ lonely[m]=lonely[k]+dd; q.push(m); } } } }
+  const freeSpot = k => { const c=cellOf[k]; return !(water[k]||road[k]||trail[k]||cliff[k]||role[c]==='beach'||role[c]==='ocean'||edgeRowOf(c)||riverAt.has(k)); };
+  let desolate = -1;
+  { let bs=-1; for (let k=0;k<GG;k++) if (freeSpot(k) && lonely[k]>bs){ bs=lonely[k]; desolate=k; } }
+  let rare = -1;
+  const trails = roads.filter(r=>r.trail && r.pts.length).length;
+  if (trails){
+    // the trail's loneliest sample, then a free spot just beside it
+    let at=-1, bs=-1;
+    for (const r of roads) if (r.trail) for (const [x,y] of r.pts){ const k=y*G+x; if (lonely[k]>bs){ bs=lonely[k]; at=k; } }
+    if (at>=0){ const ax=at%G, ay=at/G|0; let bd=1e9;
+      for (let b=-5;b<=5;b++) for (let a=-5;a<=5;a++){ const X=ax+a, Y=ay+b; if(X<1||Y<1||X>=G-1||Y>=G-1) continue; const k=Y*G+X;
+        if (!freeSpot(k) || [k-1,k+1,k-G,k+G].some(m=>trail[m]||road[m])) continue;
+        const d=a*a+b*b; if (d>=4 && d<bd){ bd=d; rare=k; } } }
+  }
+  // ── biomes, one per section (Eddie, 2026-12-13: "biomes per vernoli [section]... I like the look it's given").
+  // Fixed first: ocean, beach, the Hollow round the mystery lake, and plains along the first road (the spawn to
+  // Lake 1, and Lake 1's own sections). Everything else by height: where the section sits on the climb from the
+  // spawn to the big lake (its own height on the ramp, or its lake's level), plus ruggedness (how far its ground
+  // stands above that) and a little jitter so the bands' edges aren't rings round the spawn.
+  const B = { OCEAN:0, BEACH:1, HOLLOW:2, PLAINS:3, GRASSLAND:4, FOREST:5, MAPLE:6, AUTUMN:7, FOOTHILLS:8, LOWMTN:9, MOOR:10, MIDMTN:11, HIGHMTN:12, PEAK:13, PLATEAU:14, GLIMMER:15 };
+  const biome = new Uint8Array(NS), bandOf = new Float32Array(NS), rugOf = new Float32Array(NS);
+  const firstRoad = new Uint8Array(NS);
+  { const l1 = lakes.findIndex(L=>L.name==='Lake 1'); let n = l1>=0 ? l1+1 : -1, guard = 0;
+    while (n>0 && viaRoad[n] && guard++<20){ const r=viaRoad[n]; for (const [x,y] of r.pts) firstRoad[cellOf[y*G+x]]=1; n = r.a===n ? r.b : r.a; }
+    if (l1>=0) for (let c=0;c<NS;c++) if (lakeOf[c]===l1) firstRoad[c]=1; }
+  { const sum = new Float64Array(NS), cnt = new Int32Array(NS);
+    for (let k=0;k<GG;k++) if (!water[k]){ sum[cellOf[k]]+=H[k]; cnt[cellOf[k]]++; }
+    const top = lakes[BIG].level, span = Math.max(40, top - BEACH), rugK = (opt.rugged ?? 50)/100;
+    for (let c=0;c<NS;c++){
+      if (role[c]==='ocean'){ biome[c]=B.OCEAN; continue; }
+      if (role[c]==='beach'){ biome[c]=B.BEACH; continue; }
+      if (lakeOf[c]===MYST || (mystic[c] && [...nb[c]].some(o=>lakeOf[o]===MYST))){ biome[c]=B.HOLLOW; continue; }   // (Eddie, 2026-12-13: "there can be less hollow": one ring, not two)
+      const h = cnt[c] ? sum[c]/cnt[c] : cellH[c], rug = Math.max(0, h - cellH[c]);
+      const jit = (hash2(c, 3, seed+71)-.5)*.1, roll = hash2(c, 9, seed+73);
+      const along01 = Math.max(0, Math.min(1, ((cellH[c] - BEACH - 14)/Math.max(1,opt.rise) - .12)/.88));   // (where it sits on the climb: 0 the spawn, 1 the big lake)
+      const e = along01 + jit + rugK*rug/span*1.6; bandOf[c]=e; rugOf[c]=rug;
+      if (firstRoad[c]){ biome[c]=B.PLAINS; continue; }
+      if ((plateau[c]===BIG || lakeOf[c]===BIG || ringOf[c]===BIG) && rug < span*.12){ biome[c]=B.PLATEAU; continue; }   // (the big lake's plateau, wherever it isn't a ridge)
+      biome[c] = e < .35 ? (roll < .3 ? B.FOREST : B.GRASSLAND)        // (bands shifted up, Eddie 2026-12-13)
+               : e < .62 ? B.MAPLE
+               : e < .72 ? B.AUTUMN
+               : e < .82 ? B.FOOTHILLS
+               : e < .97 ? (roll < .35 ? B.MOOR : B.LOWMTN)
+               : e < 1.12 ? B.MIDMTN : e < 1.27 ? B.HIGHMTN : B.PEAK; } }
+  // the Glimmer meadow (Eddie, 2026-12-13: a new, striking biome for the rare landmark; "not ring of sections"):
+  // the rare landmark's own section only, grassland by day that glows teal and violet at night
+  if (rare>=0) biome[cellOf[rare]] = B.GLIMMER;
+  // each lake's kind from the biome round it: plains, forest or mountain lake (the Hollow's stays the mystery lake)
+  lakes.forEach((L,li)=>{ const cs=[]; for (let c=0;c<NS;c++) if (lakeOf[c]===li) cs.push(biome[c]); const b = cs.length ? cs.sort((p,q)=>cs.filter(v=>v===q).length-cs.filter(v=>v===p).length)[0] : B.MAPLE;
+    L.kind = li===MYST ? 'Hollow lake' : li===BIG ? 'Mountain lake' : b===B.PLAINS||b===B.GRASSLAND ? 'Plains lake' : b<=B.AUTUMN ? 'Forest lake' : b<=B.MOOR ? 'Low mountain lake' : 'Mountain lake'; });
+  return { biome, bandOf, rugOf, firstRoad, opt, N, G, H, preErosion, base, sites, cellOf, cellH, role, plateau, mystic, spawnBeach, water, sea, shore, lakeAt, road, cliff, roads, lakes, nodes,
+           start: spawnK, portal, landmarks, rare, desolate, trails, shack, fires, rivers, trail, BEACH, spawnC, bigC, mystC };
+}
+if (typeof module !== 'undefined') module.exports = { make, SEA, SAMPLE, VOX };
+</script>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const C = { ocean:[38,92,150], deep:[22,58,104], beach:[226,206,150], lake:[60,140,206], road:[242,222,170], trail:[214,170,120], river:[96,190,255], gorge:[255,70,90],
+  ring:[150,196,96], mountain:[150,128,104], lakeSec:[104,170,214], plateau:[196,170,120], mystery:[160,118,206], spawn:[255,236,180] };
+const PLAN = [['ocean','Ocean (sections on the edge)'],['beach','Beach ring, and the spawn beach'],['lakeSec','Lake sections (each at its lake\'s level)'],['ring','Ring-road sections (their own heights, rising)'],['plateau','The big and mystery lakes\' plateaus'],['mountain','Everything else: blended into mountains'],['mystery','The mystery lake\'s hollow']];
+// the biomes, coloured as in the game's own table (worldgen/IslandChart.h biomeInfo), in generator order
+const BIOMES = [['Ocean',0x14506a],['Beach',0xd2c09a],['Hollow (the mystery lake and one ring round it)',0x9268c4],['Plains (along the first road, to Lake 1)',0x9bb85a],['Grassland',0x6f9444],['Forest',0x2c5a34],
+  ['Maple forest',0xb0482c],['Autumn uplands',0xc8962c],['Foothills',0x7a7848],['Low mountain',0x5a6848],['Highland moor',0x6e665c],['Mid mountain',0x4e5c58],['High mountain',0x8b97a2],['Peak (snow)',0xe7eef2],['Plateau (the big lake\'s)',0x6d7c74],['Glimmer meadow (the rare landmark\'s section; glows at night)',0x3fe0c8]]
+  .map(([n,h])=>[n,[h>>16&255,h>>8&255,h&255]]);
+const RIPARIAN = [0x4e,0x8a,0x52];
+let W = null, img = null;
+
+function hyps(h){                                    // a colour for a height (world y)
+  const t = [[0,[118,170,96]],[60,[150,186,104]],[140,[176,180,110]],[240,[168,146,108]],[340,[150,136,126]],[440,[200,198,196]],[560,[244,246,250]]];
+  const a = h - W.BEACH; for (let i=1;i<t.length;i++) if (a <= t[i][0]){ const [h0,c0]=t[i-1], [h1,c1]=t[i], f=Math.max(0,(a-h0)/(h1-h0)); return c0.map((v,j)=>v+(c1[j]-v)*f); }
+  return t[t.length-1][1];
+}
+function legend(){
+  const plan = $('colour').value==='plan', bio = $('colour').value==='biome';
+  const rows = bio ? [...BIOMES.slice(1).map(([n,c])=>[`background:rgb(${c.join(',')})`, n]), [`background:rgb(${RIPARIAN.join(',')})`,'Riparian strip along rivers'], [`background:rgb(${C.lake.join(',')})`,'Lake (plains, forest or mountain by the biome round it)'],['background:#1b1b1b','Cliff']] : plan ? PLAN.map(([k,t])=>[`background:rgb(${C[k].join(',')})`, t]) :
+    [['background:linear-gradient(90deg,rgb(118,170,96),rgb(176,180,110),rgb(168,146,108),rgb(200,198,196))','Land by height (low to high)'],[`background:rgb(${C.beach.join(',')})`,'Beach'],[`background:rgb(${C.ocean.join(',')})`,'Ocean'],[`background:rgb(${C.lake.join(',')})`,'Lake (its own level)'],['background:#1b1b1b','Cliff (a corner lake\'s plateau to the beach)']];
+  rows.push([`background:rgb(${C.road.join(',')})`,'Road, 36 voxels wide'],[`background:rgb(${C.trail.join(',')})`,'Trail beside a river between lakes no road joins, 18 wide'],[`background:rgb(${C.river.join(',')})`,'River (its water only falls)'],[`background:rgb(${C.gorge.join(',')})`,'River stretch that would need a gorge'],
+    ['background:#ff5c8a;border-radius:50%','Start, on the spawn beach'],['background:#7cf2e0;border-radius:50%','Portal'],['background:#fff;clip-path:polygon(0 100%,0 40%,50% 0,100% 40%,100% 100%)','Fishing shack, by the sea'],
+    ['background:#ff9a1f;border-radius:50% 50% 30% 30%','Bonfire: the start\'s, and one by each lake'],['background:#ffd23f;transform:rotate(45deg) scale(.8)','Landmarks 1–5'],['background:#ff5cf0;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)','Rare landmark: beside the trail where it\'s most desolate (only on a world with a trail)'],['background:linear-gradient(45deg,transparent 42%,#e9e4dc 42%,#e9e4dc 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#e9e4dc 42%,#e9e4dc 58%,transparent 58%)','Desolate point: the spot furthest from every lake and landmark']);
+  $('legend').innerHTML = rows.map(([s,t])=>`<div><span class="sw" style="${s}"></span>${t}</div>`).join('');
+}
+function paint(){
+  if (!W) return;
+  const { G, cellOf, water, sea, road, role, cliff } = W, H = $('showBefore').checked ? W.preErosion : W.H, sh = $('showShade').checked, cells = $('showCells').checked, contours = $('showContours').checked, plan = $('colour').value==='plan', bio = $('colour').value==='biome';
+  let rip = null; if (bio){ rip = new Uint8Array(G*G); for (const r of W.rivers) for (const [x,y] of r.pts){ const k=y*G+x; if (!water[k]) for (let b=-1;b<=1;b++) for (let a=-1;a<=1;a++){ const m=k+b*G+a; if (m>=0&&m<G*G&&!water[m]) rip[m]=1; } } }
+  const id = new ImageData(G, G);
+  for (let j=0;j<G;j++) for (let i=0;i<G;i++){
+    const k=j*G+i, c=cellOf[k]; let col;
+    if (sea[k]) col = C.ocean.map((v,q)=>v + (C.deep[q]-v)*Math.min(1,(160-H[k])/34));
+    else if (water[k]) col = C.lake;
+    else if (bio) col = rip[k] && role[c]!=='beach' ? RIPARIAN : BIOMES[W.biome[c]][1];
+    else if (plan) col = W.mystic[c] ? C.mystery : W.plateau[c]>=0 ? C.plateau : role[c]==='lake' ? C.lakeSec : role[c]==='ring' ? C.ring : role[c]==='beach' ? (W.spawnBeach[c] ? C.spawn : C.beach) : role[c]==='ocean' ? C.ocean : C.mountain;
+    else col = role[c]==='beach' && H[k] < W.BEACH + 8 ? C.beach : hyps(H[k]);
+    let f = 1;
+    if (sh && !water[k]){ const dx=(H[Math.min(G-1,i+1)+j*G]-H[Math.max(0,i-1)+j*G]), dy=(H[i+Math.min(G-1,j+1)*G]-H[i+Math.max(0,j-1)*G]); f = Math.max(.55, Math.min(1.35, 1 + (-dx-dy)*.012)); }
+    if (cells && i<G-1 && j<G-1 && (cellOf[k]!==cellOf[k+1] || cellOf[k]!==cellOf[k+G]) && !water[k]) f *= .82;
+    if (contours && !water[k] && i<G-1 && j<G-1){ const b=Math.floor(H[k]/20); if (b!==Math.floor(H[k+1]/20) || b!==Math.floor(H[k+G]/20)) f *= .72; }
+    if (cliff[k] && !water[k]) { col = [27,27,27]; f = 1; }
+    const o=k*4; id.data[o]=Math.min(255,col[0]*f); id.data[o+1]=Math.min(255,col[1]*f); id.data[o+2]=Math.min(255,col[2]*f); id.data[o+3]=255;
+  }
+  img = document.createElement('canvas'); img.width=G; img.height=G; img.getContext('2d').putImageData(id,0,0);
+  draw();
+}
+const cv = $('map');
+function draw(){
+  if (!W || !img) return;
+  const dpr = window.devicePixelRatio||1, px = cv.clientWidth; cv.width = px*dpr; cv.height = px*dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.imageSmoothingEnabled = true; g.drawImage(img,0,0,px,px);
+  const s = px / W.G, P = ([x,y])=>[(x+.5)*s,(y+.5)*s];
+  const line = (pts, w, col)=>{ g.strokeStyle=col; g.lineWidth=Math.max(1.2,w); g.lineJoin=g.lineCap='round'; g.beginPath(); pts.forEach((p,q)=>{ const [x,y]=P(p); q?g.lineTo(x,y):g.moveTo(x,y); }); g.stroke(); };
+  if ($('showRivers').checked) W.rivers.forEach(r=>{
+    line(r.pts, 22/32*s+2, 'rgba(10,40,80,.6)');
+    for (let q=1;q<r.pts.length;q++){ const bad = r.cut[q] > 6; line([r.pts[q-1], r.pts[q]], 22/32*s, bad ? `rgb(${C.gorge.join(',')})` : `rgb(${C.river.join(',')})`); } });
+  if ($('showRoads').checked) W.roads.forEach(r=>{ if (!r.pts.length) return;
+    if (r.trail){ line(r.pts, 18/32*s+2, 'rgba(60,40,20,.5)'); line(r.pts, 18/32*s, `rgb(${C.trail.join(',')})`); return; }
+    line(r.pts, 36/32*s+2, 'rgba(60,40,20,.55)'); line(r.pts, 36/32*s, `rgb(${C.road.join(',')})`); });
+  if (!$('showLabels').checked) return;
+  g.font='600 13px "Hanken Grotesk",sans-serif'; g.textAlign='center';
+  const label = (t,x,y)=>{ g.lineWidth=4; g.strokeStyle='rgba(6,24,43,.85)'; g.strokeText(t,x,y); g.fillStyle='#fff'; g.fillText(t,x,y); };
+  W.lakes.forEach(L=>{ if (!L.area) return; const [x,y]=P([L.cx,L.cy]); label(L.name,x,y-2); g.font='400 12px "Hanken Grotesk",sans-serif'; label(`level ${L.level}`,x,y+13); g.font='600 13px "Hanken Grotesk",sans-serif'; });
+  W.landmarks.forEach((L,n)=>{ const [x,y]=P([L.k%W.G, L.k/W.G|0]); g.fillStyle='#ffd23f'; g.strokeStyle='#06182b'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(x,y-8); g.lineTo(x+7,y); g.lineTo(x,y+8); g.lineTo(x-7,y); g.closePath(); g.fill(); g.stroke(); label('Landmark '+(n+1),x,y-13); });
+  if (W.desolate>=0){ const [x,y]=P([W.desolate%W.G, W.desolate/W.G|0]); g.strokeStyle='#06182b'; g.lineWidth=4; g.beginPath(); g.moveTo(x-7,y-7); g.lineTo(x+7,y+7); g.moveTo(x+7,y-7); g.lineTo(x-7,y+7); g.stroke();
+    g.strokeStyle='#e9e4dc'; g.lineWidth=2; g.stroke(); label('Desolate point',x,y-14); }
+  if (W.rare>=0){ const [x,y]=P([W.rare%W.G, W.rare/W.G|0]); g.fillStyle='#ff5cf0'; g.strokeStyle='#06182b'; g.lineWidth=2;
+    g.beginPath(); for (let i=0;i<10;i++){ const a=-Math.PI/2+i*Math.PI/5, r=i%2?5:11; g.lineTo(x+Math.cos(a)*r, y+Math.sin(a)*r); } g.closePath(); g.fill(); g.stroke(); label('Rare landmark',x,y-16); }
+  W.fires.forEach(k=>{ const [x,y]=P([k%W.G, k/W.G|0]); g.fillStyle='#ff9a1f'; g.strokeStyle='#06182b'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(x,y-7); g.quadraticCurveTo(x+6,y,x+3,y+5); g.lineTo(x-3,y+5); g.quadraticCurveTo(x-6,y,x,y-7); g.fill(); g.stroke(); });
+  if (W.shack>=0){ const [x,y]=P([W.shack%W.G, W.shack/W.G|0]); g.fillStyle='#fff'; g.strokeStyle='#06182b'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(x-6,y+5); g.lineTo(x-6,y-1); g.lineTo(x,y-7); g.lineTo(x+6,y-1); g.lineTo(x+6,y+5); g.closePath(); g.fill(); g.stroke(); label('Fishing shack',x,y+19); }
+  if (W.portal>=0){ const [x,y]=P([W.portal%W.G, W.portal/W.G|0]); g.fillStyle='#7cf2e0'; g.strokeStyle='#06182b'; g.lineWidth=2; g.beginPath(); g.ellipse(x,y,5,9,0,0,7); g.fill(); g.stroke(); label('Portal',x,y-14); }
+  if (W.start>=0){ const [x,y]=P([W.start%W.G, W.start/W.G|0]); g.fillStyle='#ff5c8a'; g.strokeStyle='#fff'; g.lineWidth=2; g.beginPath(); g.arc(x,y,7,0,7); g.fill(); g.stroke(); label('Spawn',x,y+20); }
+}
+function stats(){
+  const { N, lakes, roads, rivers } = W, ft = v => Math.round(v/3).toLocaleString();
+  const lenOf = list => list.reduce((t,r)=>{ let l=0; for (let q=1;q<r.pts.length;q++) l+=Math.hypot(r.pts[q][0]-r.pts[q-1][0], r.pts[q][1]-r.pts[q-1][1]); return t+l*32; },0);
+  const links = roads.filter(r=>!r.ring && !r.spur && !r.trail), rr = roads.filter(r=>r.ring), tr = roads.filter(r=>r.trail);
+  let maxGrade = 0; links.forEach(r=>{ for (let q=1;q<r.pts.length;q++){ const a=r.pts[q-1], b=r.pts[q], k0=a[1]*W.G+a[0], k1=b[1]*W.G+b[0]; maxGrade=Math.max(maxGrade, Math.abs(W.H[k1]-W.H[k0])/(Math.hypot(b[0]-a[0],b[1]-a[1])*32)); } });
+  let hi = 0; for (let k=0;k<W.H.length;k++) if (!W.water[k]) hi = Math.max(hi, W.H[k]);
+  const name = i => i<0 ? 'the sea' : lakes[i].name;
+  const rows = [["World", `${N.toLocaleString()} voxels, ${ft(N)} ft across`], ["Highest ground", `y ${Math.round(hi)} (${Math.round(hi-W.BEACH)} above the beach)`],
+    ...[...lakes].filter(L=>L.area).sort((p,q)=>p.level-q.level).map(L=>[L.name, `${L.kind}, level ${L.level}, ${L.cells.length} section${L.cells.length>1?'s':''}` + (isFinite(L.roadDist) ? `, ${ft(L.roadDist)} ft by road` : ', no road')]),
+    ["Roads between places", `${links.filter(r=>r.pts.length).length} of ${links.length}, ${ft(lenOf(links))} ft`], ["Steepest road step", `1 in ${maxGrade>0 ? (1/maxGrade).toFixed(1) : '∞'} (the game eases to 1 in 4)`],
+    ["Ring roads", rr.length ? `${ft(lenOf(rr))} ft` : 'off'], ["Trails beside rivers", tr.length ? `${tr.length}, ${ft(lenOf(tr))} ft` : 'none needed'],
+    ...rivers.map(r=>[`River: ${name(r.from)} to ${name(r.link)}` + (r.joins>=0 ? (rivers[r.joins].from===r.link ? ' (onto its outflowing river)' : ` (joins the ${name(rivers[r.joins].from)}'s river)`) : ''), `${ft(r.len)} ft, falls ${Math.round(r.drop)}` + (r.gorgeLen ? `, gorge ${ft(r.gorgeLen)} ft, up to ${Math.round(r.maxCut)} deep` : ', no gorge')]),
+    ["Landmarks", `${W.landmarks.length}`], ["Rare landmark", W.trails ? (W.rare>=0 ? 'yes, beside the trail' : 'a trail, but no room') : 'no (no trail this time)'], ["Desolate point", W.desolate>=0 ? 'marked' : 'none'], ["Bonfires", `${W.fires.length}`], ["Fishing shack", W.shack>=0 ? 'placed' : 'no room'], ["Portal", W.portal>=0 ? 'placed' : 'no room']];
+  $('stats').innerHTML = rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+}
+const IDS = ['rugged','seed','irr','round','cliffs','erode','cell','big','spawn','rise','mtn','rough','blend','ring'];
+function opts(){ return { seed:+$('seed').value||0, size:128, irr:+$('irr').value, round:+$('round').value, cliffs:+$('cliffs').value, erode:+$('erode').value, cell:+$('cell').value, big:+$('big').value, spawn:+$('spawn').value, rise:+$('rise').value, mtn:+$('mtn').value, rough:+$('rough').value, blend:+$('blend').value, ring:+$('ring').value, rugged:+$('rugged').value }; }
+function labels(o){ $('irrV').textContent = o.irr ? `${o.irr}%` : 'round'; $('erodeV').textContent = o.erode ? `${o.erode}%` : 'off'; $('cliffsV').textContent = o.cliffs ? `${o.cliffs}% of the coast` : 'none'; $('roundV').textContent = o.round <= 2 ? 'round' : o.round >= 5 ? 'nearly square' : o.round < 3 ? 'a round island' : 'a rounded square'; $('cellV').textContent = `${o.cell} chunks`; $('bigV').textContent = `${o.big} sections`; $('spawnV').textContent = `${o.spawn} chunks from the corner`;
+  $('riseV').textContent = `${o.rise} voxels over the beach`; $('mtnV').textContent = o.mtn ? `up to ${o.mtn} voxels more` : 'flat between';
+  $('roughV').textContent = o.rough ? `±${o.rough} voxels` : 'flat'; $('blendV').textContent = `${o.blend}% of a section`; $('ruggedV').textContent = o.rugged ? `${o.rugged}%: ridges climb a band or more` : 'off: height alone'; $('ringV').textContent = o.ring ? `${o.ring} voxels from shore` : 'off'; }
+let timer = 0;
+function regen(){ const o = opts(); labels(o); $('busy').textContent = 'Drawing…'; clearTimeout(timer);
+  timer = setTimeout(()=>{ try { W = make(o); paint(); stats(); legend(); $('busy').textContent=''; } catch(e){ $('busy').textContent = 'Error: ' + e.message; } }, 30); }
+IDS.forEach(id=>$(id).addEventListener('input', regen));
+['showShade','showCells','showContours','colour','showBefore'].forEach(id=>$(id).addEventListener('change', ()=>{ legend(); paint(); }));
+['showRoads','showRivers','showLabels'].forEach(id=>$(id).addEventListener('change', draw));
+$('reroll').addEventListener('click', ()=>{ $('seed').value = Math.floor(Math.random()*99999); regen(); });
+// step the seed on until a world has a rare landmark (a trail with room beside it); the sliders stay as they are
+let hunting = 0;
+$('rare').addEventListener('click', ()=>{
+  if (hunting){ hunting = 0; return; }                                 // (a second click stops the search)
+  const run = ++hunting && hunting, o = opts(), first = o.seed; let tries = 0; $('rare').textContent = 'Stop';
+  const done = msg=>{ hunting = 0; $('rare').textContent = 'Next with a rare landmark'; $('busy').textContent = msg; };
+  const step = ()=>{ if (hunting!==run) return done('');
+    o.seed++; tries++; $('seed').value = o.seed; $('busy').textContent = `Looking for a rare landmark… seed ${o.seed} (${tries} tried)`;
+    setTimeout(()=>{ if (hunting!==run) return done(''); let w; try { w = make(o); } catch(e){ return done('Error: '+e.message); }
+      if (w.rare>=0){ W = w; labels(o); paint(); stats(); legend(); done(''); return; }
+      if (tries>=200) return done(`No rare landmark in 200 seeds after ${first}`); step(); }, 20); };
+  step(); });
+new ResizeObserver(draw).observe(cv);
+cv.addEventListener('mousemove', e=>{ if (!W) return; const r=cv.getBoundingClientRect(), fx=(e.clientX-r.left)/r.width, fy=(e.clientY-r.top)/r.height;
+  const i=Math.floor(fx*W.G), j=Math.floor(fy*W.G); if(i<0||j<0||i>=W.G||j>=W.G) return; const k=j*W.G+i, c=W.cellOf[k];
+  const what = W.sea[k] ? 'Ocean' : W.water[k] ? W.lakes[W.lakeAt[k]].name + ` (level ${W.lakes[W.lakeAt[k]].level})` : W.cliff[k] ? 'Cliff' : W.road[k] ? 'Road' : W.trail[k] ? 'Trail' :
+    W.role[c]==='beach' ? (W.spawnBeach[c] ? 'Spawn beach' : 'Beach') : W.role[c]==='lake' ? 'Lake section' : W.role[c]==='ring' ? 'Ring-road section' : 'Mountain section';
+  const bn = BIOMES[W.biome[c]][0].replace(/ \(.*$/,'');
+  $('read').textContent = `${what} · ${bn} · ground y ${Math.round(W.H[k])} · section height ${Math.round(W.cellH[c])} · chunk ${Math.floor(fx*128)}, ${Math.floor(fy*128)}`; });
+legend();
+regen();
+}
+</script>
+</body>
+</html>

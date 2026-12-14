@@ -18,6 +18,7 @@
 #               canyons, autumn_uplands, ashlands (around lava lakes),
 #               canyon_mesa (between the two canyons),
 #               maple_forest, hollow (the Vertical Slice),
+#               glimmer_meadow (Vertical Slice 2's rare landmark),
 #               highland_moor, roadside, plains_lake,
 #               forest_lake, mountain_lake, low_mountain_lake,
 #               swamp_shallows, hot_spring …)
@@ -72,7 +73,7 @@ height = [1, 2]
 patch = 0.3
 patch_size = 40
 on = ["grass"]
-biomes = { plains = 0.30, grassland = 0.22, shrubland = 0.18, forest = 0.10, dense_forest = 0.04, riparian = 0.28, marsh = 0.22, swamp = 0.10, foothills = 0.14, low_mountain = 0.06, roadside = 0.14, mid_mountain = 0.04, highland_moor = 0.05, karst = 0.22, autumn_uplands = 0.16, canyons = 0.03, canyon_mesa = 0.26, maple_forest = 0.30, hollow = 0.15 }
+biomes = { plains = 0.30, grassland = 0.22, shrubland = 0.18, forest = 0.10, dense_forest = 0.04, riparian = 0.28, marsh = 0.22, swamp = 0.10, foothills = 0.14, low_mountain = 0.06, roadside = 0.14, mid_mountain = 0.04, highland_moor = 0.05, karst = 0.22, autumn_uplands = 0.16, canyons = 0.03, canyon_mesa = 0.26, maple_forest = 0.30, hollow = 0.15, glimmer_meadow = 0.22 }
 [[plant]]
 name = "tall_grass"
 recipe = "sprite"
@@ -81,7 +82,7 @@ height = [3, 5]
 patch = 0.6
 patch_size = 30
 on = ["grass"]
-biomes = { grassland = 0.30, plains = 0.08, shrubland = 0.12, marsh = 0.20, riparian = 0.12, foothills = 0.06, swamp = 0.05, canyon_mesa = 0.14 }
+biomes = { grassland = 0.30, plains = 0.08, shrubland = 0.12, marsh = 0.20, riparian = 0.12, foothills = 0.06, swamp = 0.05, canyon_mesa = 0.14, glimmer_meadow = 0.26 }
 
 [[plant]]
 name = "dry_grass"
@@ -102,6 +103,25 @@ on = ["sand"]
 biomes = { beach = 0.07, marsh_beach = 0.05 }
 
 # ── Flowers (they grow in drifts of one colour) ──────────
+
+# The Glimmer meadow's glowing flowers (Vertical Slice 2; blocks.toml glimmer_bloom, glimmer_bell)
+[[plant]]
+name = "glimmer_bloom"
+recipe = "sprite"
+blocks = ["glimmer_bloom"]
+height = [2, 4]
+patch = 0.7
+patch_size = 14
+biomes = { glimmer_meadow = 0.07 }
+
+[[plant]]
+name = "glimmer_bell"
+recipe = "sprite"
+blocks = ["glimmer_bell"]
+height = [2, 3]
+patch = 0.75
+patch_size = 12
+biomes = { glimmer_meadow = 0.045 }
 
 [[plant]]
 name = "poppy"

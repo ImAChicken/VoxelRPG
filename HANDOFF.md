@@ -37,6 +37,13 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Claude (2026-12-13): wolf moves (swing `range`/`leap`, gap closers), packs (`spawn_pack`), rune wolves (`--runes`, `body.rune`, eye glow), wolf loot (pelt, meat, bone)** done (CHANGELOG; docs/engine/combat.md "Monster moves"). New test wolf_test (CMake changed).
+- **Claude (2026-12-13): wolves and the Bladefang** (npcs.toml wolf, wolf_blade; import_monster.py --hold; CHANGELOG) done.
+- **Claude (2026-12-13): mana** (Human::mana, spells cost it, 1/s back, the Energy Drink half; CHANGELOG "Mana") done.
+- **Claude (2026-12-13): focus for every weapon (game/Combat.h FOCUS_*), weapons that grow on focused or charged heavies, and the martial staff (moveset `martial_staff`, the quarterstaff)** done (CHANGELOG; docs/engine/combat.md). ROADMAP "The martial staff and focus" has Wukong's other stances.
+- **Claude (2026-12-13): Vertical Slice 2 (world types `slice2`, `slice2_glimmer`; worldgen/SliceChart2.h, SliceGenerator version 2), the Glimmer meadow and its portal start** done (CHANGELOG). Its design lives in the preview (tools/vertical_slice2_map.html, the "Vertical Slice 2 map" artifact): change a rule there and in SliceChart2.h together (slice2_test compares them). ROADMAP "Vertical Slice 2" has what's next (the Glimmer portal as an unlock, the rare landmark's structure, gorges, the sea's and rivers' fish).
+- **Claude (2026-12-12): field crafting at the bonfire (recipes.toml station "field"), the Can Lure (`lure` on items, Player::fitLure / lureBite), Cut Bait (`bait` on items, rarer bites; items' `tags`)** done (CHANGELOG). Fish-specific bait is wanted later (fish.toml `family`). New field recipes go in recipes.toml with station = "field".
+- **Claude (2026-12-12): the iron warhammer (the Bandit Captain's, his drop), `guard_crush`, the texture pack found in any layout** done (CHANGELOG). Runes for weapon effects are Eddie's idea for later: put them on the item like `burn`.
 - **Claude (2026-12-12): play.sh, the Linux launcher for Steam** done (BUILDING.txt LINUX -> STEAM). Keep it in step with build.sh.
 - **Claude (2026-12-12): the engine docs as a wiki** done (CHANGELOG "The engine docs as a wiki"). `docs/` is the
   wiki (home `docs/index.md`, nav in `mkdocs.yml`; `zensical serve`). AGENTS.md rule 8: keep pages current. Pages still

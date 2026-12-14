@@ -164,7 +164,8 @@ int main() {
         check(gItems.get(SARDINE).cookAs == "fish" && gItems.get(CARROT).cookAs == "vegetable" && gItems.get(SEAWEED).cookAs == "seaweed",
               "fish, vegetables and seaweed say what they cook as");
         int raw = 0, tagged = 0;
-        for (const ItemDef& d : gItems.all()) if (d.id && !d.roastsTo.empty()) { raw++; tagged += d.cookAs == "fish"; }
+        for (const ItemDef& d : gItems.all())    // (the raw fish: not wolf meat, which roasts too)
+            if (d.id && !d.roastsTo.empty() && d.roastsTo.find("wolf") == std::string::npos) { raw++; tagged += d.cookAs == "fish"; }
         check(raw > 10 && tagged == raw, "every raw fish cooks as a fish (" + std::to_string(tagged) + " of " + std::to_string(raw) + ")");
         // broth is better than most roasted fish, and the stews better than broth
         const ItemDef& b = gItems.get(BROTH);
@@ -211,6 +212,12 @@ int main() {
         Inventory inv; inv.add(SODA, 1);
         check(drinks::gulp(hm, inv, SODA) && std::fabs(hm.health - (10 + 0.5f * hm.maxHealth)) < 0.01f && hm.stamina == 0 && inv.count(SODA) == 0 && inv.count(CAN) == 1,
               "a soda: half your health back, and its can in the pack");
+        {
+            Human he; he.health = 10; he.stamina = 0; he.mana = 0;
+            Inventory ie; ie.add(ENERGY, 1);
+            check(drinks::gulp(he, ie, ENERGY) && std::fabs(he.mana - 0.5f * he.maxMana) < 0.01f && std::fabs(he.stamina - 0.5f * he.maxStamina) < 0.01f,
+                  "an energy drink: half your health, stamina and mana back");
+        }
         // a new starter player: the six-packs in X
         Kits kits; kits.load("data/registry/kits.toml");
         Inventory start; Kits::give(start, kits.playerFor(true), true);

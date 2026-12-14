@@ -278,8 +278,8 @@ id = "bandit_captain"
 name = "Bandit Captain"
 faction = "bandits"
 look = "bandit"
-weapon = "crypt_greatsword"
-loot = "bandit_stash"
+weapon = "iron_warhammer"   # (was the Crypt Greatsword; he drops it: loot.toml bandit_captain)
+loot = "bandit_captain"
 wear = ["chainmail", "iron_helmet", "iron_greaves", "leather_boots"]
 health = 320
 poise = 90
@@ -595,6 +595,231 @@ voice = { pitch = 0.35, range = 0.4, size = 0.6, speed = 0.5, breath = 0.4, roug
 voice_vary = 0.1
 barks = { spot = ["GLRRK!", "Grrblub!"], hurt = ["Hrlk!"], die = ["Glrrrb..."], idle = ["Hrrm. Blub."] }
 xp = 40
+
+# Wolves (Eddie, 2026-12-13: "we need some more enemy variety. i think wolves? I want a
+# variant with a sword in its mouth"). The Wolf of Quaternius's Ultimate Animated Animal
+# Pack (CC0; tools/import_monster.py: wolf.vmon). They hunt in packs: quick, two at a time,
+# darting in to bite. Its clips: Attack (a lunging bite, the jaws furthest 0.38 s in),
+# Gallop (its run), Walk, Idle, Idle_HitReact1, Death
+[[npc]]
+id = "wolf"
+name = "Wolf"
+faction = "beasts"
+look = ""
+loot = "wolf"
+health = 60
+poise = 30
+body = { shape = "monster", model = "wolf", height = 11, width = 9, hit_height = 11, mass = 40, color = [0.34, 0.35, 0.31], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
+# Its moves (npc/NpcTypes.h Swing: range, leap): a quick snap; a harder bite lunging a
+# step in; from out of reach the pounce, a leap onto you that can knock you down (aimed to
+# land a bite short of you: step aside as it springs); and a hop back out of reach, no
+# blow, to circle again
+swings = [
+  { clip = "Attack", damage = 9,  poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
+  { clip = "Attack", damage = 13, poise = 20, knock = 16, reach = 14, arc = 40, hit_at = 0.38, length = 1.33, speed = 0.9, weight = 0.5, leap = { at = 0.2, speed = 22 } },
+  { clip = "Gallop_Jump", damage = 14, poise = 35, knock = 20, reach = 10, arc = 70, hit_at = 0.76, length = 0.93, speed = 0.75, range = [18, 34], leap = { at = 0.1, speed = 48, lift = 18 }, knockdown = true },
+  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.35, leap = { at = 0.05, speed = -26, lift = 7 } },
+]
+# It runs in packs (the spawnpack command; roaming.toml's groups make their own): always
+# 3 wolves and a Bladefang leading them, the rest (1 to 3) rune wolves of any kind
+spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 30
+territory = { radius = 60, leash = 160 }
+sight = { range = 70, fov = 240 }
+hearing = 1.6
+alert_time = [0.2, 0.4]
+style = "pack"
+slots = ["front_left", "front_right", "left", "right", "rear_left", "rear_right", "ring"]
+turn_speed = 420
+aggression = 0.8
+tracks = true
+voice = { pitch = 0.45, range = 0.6, size = 0.45, speed = 0.9, breath = 0.6, rough = 0.55, nasal = 0.2, style = "grunty", volume = 0.8 }
+voice_vary = 0.15
+barks = { spot = ["Grrrr!", "Rrrowf!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf.", "Awooo!"] }
+xp = 16
+
+# The Bladefang: a wolf that carries a sword crosswise in its jaws (wolf_blade.vmon: the
+# wolf with data/models/held/sword.vxm on its Head bone, tools/import_monster.py --hold).
+# Bigger and tougher; its head swings the blade in wide slashes, so it reaches further and
+# cuts wider than a bite, and a raised guard blocks it like a swordsman's. It leads a pack
+# now and then, and the sword is sometimes still good (loot.toml wolf_blade)
+[[npc]]
+id = "wolf_blade"
+name = "Bladefang"
+faction = "beasts"
+look = ""
+loot = "wolf_blade"
+health = 110
+poise = 50
+body = { shape = "monster", model = "wolf_blade", height = 13, width = 10, hit_height = 13, mass = 55, color = [0.30, 0.31, 0.28], clips = { idle = "Idle_2", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", hit = "Idle_HitReact2", death = "Death", walk_speed = 7, run_speed = 19 } }
+# Its moves: a slash, a heavier wide one, the dash cut (from out of reach a low leap past
+# you, the blade out: it cuts as it goes by, so it can land behind you), and a hop back
+swings = [
+  { clip = "Attack", damage = 15, poise = 20, knock = 14, reach = 17, arc = 85, hit_at = 0.38, length = 1.1, speed = 1.15 },
+  { clip = "Attack", damage = 24, poise = 40, knock = 24, reach = 19, arc = 95, hit_at = 0.38, length = 1.33, speed = 0.75, weight = 0.5 },
+  { clip = "Gallop_Jump", damage = 20, poise = 30, knock = 16, reach = 16, arc = 70, hit_at = 0.5, length = 0.93, speed = 1.0, range = [20, 32], leap = { at = 0.1, speed = 60, lift = 9, aim = false } },
+  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 14], weight = 0.3, leap = { at = 0.05, speed = -24, lift = 7 } },
+]
+# it leads a wolf pack (spawnpack wolf_blade: the same as spawnpack wolf)
+spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 30
+territory = { radius = 60, leash = 160 }
+sight = { range = 75, fov = 240 }
+hearing = 1.5
+alert_time = [0.2, 0.4]
+style = "pack"
+slots = ["front", "front_left", "front_right", "left", "right", "ring"]
+turn_speed = 380
+aggression = 0.85
+tracks = true
+voice = { pitch = 0.35, range = 0.5, size = 0.6, speed = 0.8, breath = 0.6, rough = 0.7, nasal = 0.15, style = "grunty", volume = 0.9 }
+voice_vary = 0.1
+barks = { spot = ["GRRRRR!"], hurt = ["Rrrf!"], die = ["Awooooo..."], idle = ["Hrrrf."] }
+xp = 32
+
+# The rune wolves: a wolf with a rune on its forehead that casts (wolf_rune.vmon: the wolf
+# with every rune glyph on its Head bone and its eyes tagged, tools/import_monster.py
+# --runes). body.rune picks the glyph shown (fire, frost, storm, nature; the rest are
+# hidden), glowing in rune_color; as it casts its eyes light up in that colour
+# (render/CharacterRenderer.h; Settings > Rune glow: plain). Their spells are the
+# player's (spells.toml), cast free (npc/States.h castSpell), with its head lowered
+# (clips.cast). They keep their distance: a snap and a hop back up close
+
+# Emberfang: throws firebolts
+[[npc]]
+id = "wolf_rune_fire"
+name = "Emberfang"
+faction = "beasts"
+look = ""
+loot = "wolf"
+health = 70
+poise = 30
+body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "fire", rune_color = [1.0, 0.45, 0.12], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
+swings = [
+  { clip = "Attack", damage = 8, poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
+  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.8, leap = { at = 0.05, speed = -28, lift = 8 } },
+]
+casts = [ { spell = "firebolt", range = [12, 60], every = 3.5 } ]
+spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 30
+territory = { radius = 60, leash = 160 }
+sight = { range = 75, fov = 240 }
+hearing = 1.6
+alert_time = [0.2, 0.4]
+style = "pack"
+slots = ["left", "right", "rear_left", "rear_right", "ring"]
+turn_speed = 420
+aggression = 0.6
+tracks = true
+voice = { pitch = 0.5, range = 0.6, size = 0.45, speed = 0.9, breath = 0.7, rough = 0.5, nasal = 0.2, style = "grunty", volume = 0.8 }
+voice_vary = 0.15
+barks = { spot = ["Grrrr!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf."] }
+xp = 24
+
+# Frostfang: throws ice spikes, and a frost nova when you're close
+[[npc]]
+id = "wolf_rune_frost"
+name = "Frostfang"
+faction = "beasts"
+look = ""
+loot = "wolf"
+health = 70
+poise = 30
+body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "frost", rune_color = [0.55, 0.88, 1.0], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
+swings = [
+  { clip = "Attack", damage = 8, poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
+  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.8, leap = { at = 0.05, speed = -28, lift = 8 } },
+]
+casts = [ { spell = "frost_nova", range = [0, 13], every = 8 }, { spell = "ice_spike", range = [14, 60], every = 4 } ]
+spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 30
+territory = { radius = 60, leash = 160 }
+sight = { range = 75, fov = 240 }
+hearing = 1.6
+alert_time = [0.2, 0.4]
+style = "pack"
+slots = ["left", "right", "rear_left", "rear_right", "ring"]
+turn_speed = 420
+aggression = 0.6
+tracks = true
+voice = { pitch = 0.5, range = 0.6, size = 0.45, speed = 0.9, breath = 0.7, rough = 0.5, nasal = 0.2, style = "grunty", volume = 0.8 }
+voice_vary = 0.15
+barks = { spot = ["Grrrr!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf."] }
+xp = 24
+
+# Stormfang: throws fans of sparks
+[[npc]]
+id = "wolf_rune_storm"
+name = "Stormfang"
+faction = "beasts"
+look = ""
+loot = "wolf"
+health = 70
+poise = 30
+body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "storm", rune_color = [0.78, 0.62, 1.0], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
+swings = [
+  { clip = "Attack", damage = 8, poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
+  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.8, leap = { at = 0.05, speed = -28, lift = 8 } },
+]
+casts = [ { spell = "spark_fan", range = [10, 45], every = 4.5 } ]
+spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 30
+territory = { radius = 60, leash = 160 }
+sight = { range = 75, fov = 240 }
+hearing = 1.6
+alert_time = [0.2, 0.4]
+style = "pack"
+slots = ["left", "right", "rear_left", "rear_right", "ring"]
+turn_speed = 420
+aggression = 0.6
+tracks = true
+voice = { pitch = 0.5, range = 0.6, size = 0.45, speed = 0.9, breath = 0.7, rough = 0.5, nasal = 0.2, style = "grunty", volume = 0.8 }
+voice_vary = 0.15
+barks = { spot = ["Grrrr!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf."] }
+xp = 24
+
+# Mossfang: throws spore clouds, and grows bark skin
+[[npc]]
+id = "wolf_rune_nature"
+name = "Mossfang"
+faction = "beasts"
+look = ""
+loot = "wolf"
+health = 70
+poise = 30
+body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "nature", rune_color = [0.55, 0.95, 0.45], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
+swings = [
+  { clip = "Attack", damage = 8, poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
+  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.8, leap = { at = 0.05, speed = -28, lift = 8 } },
+]
+casts = [ { spell = "bark_skin", range = [0, 70], every = 14 }, { spell = "spore_cloud", range = [12, 45], every = 6 } ]
+spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 30
+territory = { radius = 60, leash = 160 }
+sight = { range = 75, fov = 240 }
+hearing = 1.6
+alert_time = [0.2, 0.4]
+style = "pack"
+slots = ["left", "right", "rear_left", "rear_right", "ring"]
+turn_speed = 420
+aggression = 0.6
+tracks = true
+voice = { pitch = 0.5, range = 0.6, size = 0.45, speed = 0.9, breath = 0.7, rough = 0.5, nasal = 0.2, style = "grunty", volume = 0.8 }
+voice_vary = 0.15
+barks = { spot = ["Grrrr!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf."] }
+xp = 24
 
 # The Hywirl: a purple flier from the sky islands (Eddie, 2026-11-25:
 # "this purple guy ... should be the grapple flying monster"). Its own

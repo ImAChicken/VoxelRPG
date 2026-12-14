@@ -213,6 +213,62 @@ public:
     // Water in the watering can (plots it can still water: world/Farms.h)
     int canWater = 0;
 
+    // The lure on the fishing rod (items.toml lure; 0 none) and the bites it has left. Fitted by right clicking one
+    // in hand (fitLure); every bite wears it (main.cpp fishingFrame: lureBite), gone at 0. Local, like the fishing.
+    // Eddie, 2026-12-12: "I want to be able to make a basic lure from an empty can. This should be equipable on a
+    // fishing pole. Maybe double the bite chance. They should expire and be destroyed pretty quickly. Maybe after
+    // 20 bites"
+    uint16_t lure = 0;
+    int lureBites = 0;
+    // the wait for a bite x this (1: no lure)
+    float lureWait() const { return lure ? gItems.get(lure).lureWait : 1.0f; }
+    // fit one of 'id' from the pack to the rod: what to say ("" nothing fitted)
+    std::string fitLure(uint16_t id) {
+        const ItemDef& d = gItems.get(id);
+        if (!d.lure() || activeInventory().count(id) < 1) return std::string();
+        if (lure == id && lureBites >= d.lureBites) return "a fresh " + d.displayName + " is already on your rod";
+        const bool had = lure != 0 && lureBites > 0;
+        activeInventory().take(id, 1);
+        lure = id;
+        lureBites = d.lureBites;
+        return "fitted a " + d.displayName + " to your rod (" + std::to_string(lureBites) + " bites)" + (had ? ", the old one tossed" : "");
+    }
+    // The bait on the hook (items.toml bait; 0 none): one from the pack goes each bite (baitBite) while you have any.
+    // Eddie, 2026-12-12: "Bait from fish scraps is a good idea" / "I think bait should favor rare fish. I think a
+    // system for fish specific bait may be wanted later"
+    uint16_t bait = 0;
+    // x each rarity's chance (1s: no bait, or none left in the pack)
+    void baitScale(float out[4]) const {
+        for (int i = 0; i < 4; i++) out[i] = 1.0f;
+        if (!bait || activeInventory().count(bait) < 1) return;
+        for (int i = 0; i < 4; i++) out[i] = gItems.get(bait).baitScale[i];
+    }
+    std::string baitHook(uint16_t id) {
+        const ItemDef& d = gItems.get(id);
+        if (!d.isBait || activeInventory().count(id) < 1) return std::string();
+        if (bait == id) return "your hook is already baited with " + d.displayName;
+        bait = id;
+        return "baited your hook with " + d.displayName + ": rarer fish bite more (one used a bite)";
+    }
+    // a fish bit: one bait used; what to say when that was the last ("" otherwise)
+    std::string baitBite() {
+        if (!bait) return std::string();
+        const ItemDef& d = gItems.get(bait);
+        if (activeInventory().count(bait) < 1) { bait = 0; return "out of " + d.displayName; }
+        activeInventory().take(bait, 1);
+        if (activeInventory().count(bait) > 0) return std::string();
+        bait = 0;
+        return "that was your last " + d.displayName;
+    }
+    // a fish bit: the lure wears; what to say when it's done for ("" not yet, or none on)
+    std::string lureBite() {
+        if (!lure) return std::string();
+        if (--lureBites > 0) return std::string();
+        const std::string name = gItems.get(lure).displayName;
+        lure = 0; lureBites = 0;
+        return "your " + name + " is worn out";
+    }
+
     // ── Save / load ───────────────────────────────────────
     // Plain "key=value" lines, written to saves/<world>/
     // player.dat by WorldSaveManager. Unknown keys are
@@ -227,6 +283,7 @@ public:
         out << buf;
         out << "mode="   << gameModeKey(mode) << "\n";
         out << "health=" << health << "\n";
+        out << "mana=" << mana << "\n";
         bank.write(out);
         journal.write(out);
         for (const FoodOn& f : foods)                         // meals still on: what, and how long left
@@ -241,6 +298,8 @@ public:
         kit.write(out);
         for (const auto& [f, v] : reputation) out << "rep." << f << "=" << v << "\n";
         if (canWater) out << "can_water=" << canWater << "\n";
+        if (lure && lureBites > 0) out << "lure=" << gItems.get(lure).name << " " << lureBites << "\n";
+        if (bait) out << "bait=" << gItems.get(bait).name << "\n";
     }
 
     bool read(const std::string& key, const std::string& value) {
@@ -256,10 +315,21 @@ public:
             if (std::sscanf(value.c_str(), "%f %f %f", &spawnPoint.x, &spawnPoint.y, &spawnPoint.z) == 3) spawnChosen = true;
         } else if (key == "health") {
             health = (float)std::atof(value.c_str());
+        } else if (key == "mana") {
+            mana = std::clamp((float)std::atof(value.c_str()), 0.0f, maxMana);
         } else if (key == "bank") {
             bank.read(key, value);
         } else if (key == "journal") {
             journal.read(key, value);
+        } else if (key == "bait") {
+            const uint16_t id = gItems.find(value);
+            if (id && gItems.get(id).isBait) bait = id;
+        } else if (key == "lure") {
+            char nm[64] = {}; int left = 0;
+            if (std::sscanf(value.c_str(), "%63s %d", nm, &left) == 2) {
+                const uint16_t id = gItems.find(nm);
+                if (id && gItems.get(id).lure() && left > 0) { lure = id; lureBites = std::min(left, gItems.get(id).lureBites); }
+            }
         } else if (key == "food") {
             // a meal still on: eaten again, with the time it had left
             char nm[64] = {}; float left = 0.0f;

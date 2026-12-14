@@ -113,6 +113,18 @@ struct ItemDef {
     // food = { heal = 20, time = 4, buff = "vigor", amount = 0.5, buff_time = 90 }:
     // eaten (use with it in hand): heal health back over time s, and a
     // status (spell::Status: vigor, haste, regen) for buff_time s
+    // lure = { bites = 20, wait = 0.5 }: fitted to the fishing rod (Player::fitLure, right click it in hand); the wait
+    // for a bite x wait while it's on (0.5: bites twice as often), worn out after that many bites
+    // bait = { uncommon = 1.5, rare = 2.5, legendary = 3 }: on the hook (Player::bait; right click it in hand), how
+    // much more often each rarity bites (fish.toml rarity; common x1); one used a bite. Fish-specific bait later
+    float       baitScale[4] = { 1.0f, 1.0f, 1.0f, 1.0f };   // common, uncommon, rare, legendary
+    bool        isBait = false;
+    // tags = ["small_fish"]: kinds a recipe's "any" can take besides cook_as (recipes.toml)
+    std::vector<std::string> tags;
+    bool        hasTag(const std::string& t) const { for (const std::string& x : tags) if (x == t) return true; return false; }
+    int         lureBites = 0;
+    float       lureWait = 1.0f;
+    bool        lure() const { return lureBites > 0; }
     float       foodHeal = 0.0f, foodTime = 4.0f, foodBuffAmount = 0.0f, foodBuffTime = 0.0f;
     std::string foodBuff;
     // food = { health = 15, stamina = 10, regen = 1, duration = 600 }: a
@@ -132,8 +144,8 @@ struct ItemDef {
     // hit out of), it gives back these shares of max health and stamina at
     // once. leaves = "empty_can": what's left in the pack after (and after
     // cooking with it)
-    float       drinkHealth = 0.0f, drinkStamina = 0.0f;
-    bool        drink() const { return drinkHealth > 0.0f || drinkStamina > 0.0f; }
+    float       drinkHealth = 0.0f, drinkStamina = 0.0f, drinkMana = 0.0f;   // (shares of the max)
+    bool        drink() const { return drinkHealth > 0.0f || drinkStamina > 0.0f || drinkMana > 0.0f; }
     std::string leaves;
     // value = 12: what it sells for, in coins (game/Market.h). An item
     // that doesn't say takes items.toml's default_value; blocks are 0
@@ -344,6 +356,18 @@ private:
                     d.shieldParry = (float)(*sh)["parry"].value_or(0.22);
                 }
                 d.cubeSize  = (int)(*t)["cube"].value_or((int64_t)0);
+                if (auto* ba = (*t)["bait"].as_table()) {             // bait (Player::bait)
+                    d.isBait = true;
+                    d.baitScale[1] = std::max(0.0f, (float)(*ba)["uncommon"].value_or(1.0));
+                    d.baitScale[2] = std::max(0.0f, (float)(*ba)["rare"].value_or(1.0));
+                    d.baitScale[3] = std::max(0.0f, (float)(*ba)["legendary"].value_or(1.0));
+                }
+                if (auto* tg = (*t)["tags"].as_array())
+                    for (auto& n : *tg) if (auto v = n.value<std::string>()) d.tags.push_back(*v);
+                if (auto* lu = (*t)["lure"].as_table()) {             // a lure (Player::fitLure)
+                    d.lureBites = std::max(1, (int)(*lu)["bites"].value_or((int64_t)20));
+                    d.lureWait = std::clamp((float)(*lu)["wait"].value_or(0.5), 0.05f, 1.0f);
+                }
                 if (auto* fd = (*t)["food"].as_table()) {             // food (game/Farms.h eat)
                     d.foodHeal = (float)(*fd)["heal"].value_or(0.0);
                     d.foodTime = std::max(0.5f, (float)(*fd)["time"].value_or(4.0));
@@ -361,6 +385,7 @@ private:
                 if (auto* dk = (*t)["drink"].as_table()) {
                     d.drinkHealth = (float)(*dk)["health"].value_or(0.0);
                     d.drinkStamina = (float)(*dk)["stamina"].value_or(0.0);
+                    d.drinkMana = (float)(*dk)["mana"].value_or(0.0);
                 }
                 d.value = std::max(0, (int)(*t)["value"].value_or((int64_t)defaultValue));
                 d.waterCan = (int)(*t)["water_can"].value_or((int64_t)0);

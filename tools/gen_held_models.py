@@ -241,6 +241,70 @@ def flaming_fist():
     m.write("flaming_fist", "Flaming Fist")
 
 
+def cut_bait():
+    """Cut Bait: a few chunks of fish (recipes.toml field crafting)."""
+    m = Model("Cut Bait: chunks of fish", grip_back=0.5)
+    FLESH, SKIN = 11, 12
+    m.palette[FLESH] = (226, 140, 128)
+    m.palette[SKIN] = (150, 160, 170)
+    for (i0, j0, k0) in ((0, 0, 0), (4, 3, 1), (2, -3, 1)):   # three chunks
+        for i in range(i0, i0 + 4):
+            for j in range(int(CJ) + j0 - 1, int(CJ) + j0 + 2):
+                for k in range(int(CK) + k0 - 1, int(CK) + k0 + 1):
+                    m.put(i, j, k, SKIN if k == int(CK) + k0 and j == int(CJ) + j0 + 1 else FLESH)
+    m.write("cut_bait", "Cut Bait")
+
+
+def can_lure():
+    """The Can Lure: a spoon spinner cut from a can, on a wire with a treble hook (recipes.toml field crafting)."""
+    m = Model("Can Lure: a tin spoon on a wire, a hook", grip_back=0.5)
+    SHINE, RED = 11, 12
+    m.palette[SHINE] = (214, 218, 226)
+    m.palette[RED] = (190, 50, 40)
+    for i in range(0, 14):                        # the wire
+        m.put(i, int(CJ), int(CK), IRON)
+    for i in range(3, 12):                        # the spoon: an oval
+        half = int(round(3.2 * (1 - ((i - 7.5) / 4.8) ** 2) ** 0.5))
+        for j in range(int(CJ) - half, int(CJ) + half + 1):
+            m.put(i, j, int(CK) + 1, SHINE)
+    m.put(7, int(CJ), int(CK) + 2, RED)           # a painted eye
+    for d in (-1, 0, 1):                          # the hook
+        m.put(14, int(CJ) + d, int(CK), IRON)
+        m.put(15, int(CJ) + d * 2, int(CK) - 1, IRON)
+    m.write("can_lure", "Can Lure")
+
+
+def warhammer():
+    """The iron warhammer: a 40-inch ash haft for two hands, an iron head with a flat face one side and a spike the
+    other (Eddie, 2026-12-12: "Lets do plain iron. I may want to implement runes or something to apply an effect to
+    the weapon in the future")."""
+    m = Model("Iron warhammer: a 40-inch haft, a flat face and a spike", grip_back=6)
+    m.palette[DARKIRON] = (70, 74, 84)
+    m.rod(0, 80, 1.15, WOOD)                      # 40-inch haft
+    m.rod(0, 3, 1.5, IRON)                        # butt cap
+    m.rod(4, 30, 1.35, LEATHER)                   # the two-hand grip
+    m.rod(64, 78, 1.35, IRON)                     # langets up to the head
+    for i in range(76, 88):                       # the head's block: 6 inches tall, 3.5 thick
+        for j in range(int(CJ) - 4, int(CJ) + 9):
+            for k in range(-2, 6):
+                m.put(i, j, k, DARKIRON)
+    for i in range(75, 89):                       # the striking face, a little proud of the block
+        for k in range(-3, 7):
+            m.put(i, int(CJ) + 9, k, IRON)
+            m.put(i, int(CJ) + 10, k, IRON)
+    for d in range(1, 11):                        # the spike, narrowing to a point
+        r = 5.5 * (1 - d / 11.0)
+        for i in range(76, 88):
+            for k in range(-2, 6):
+                if abs(i - 81.5) <= r and abs(k - 1.5) <= r * 0.75:
+                    m.put(i, int(CJ) - 4 - d, k, DARKIRON)
+    for i in range(88, 91):                       # a cap on top
+        for j in range(int(CJ) - 2, int(CJ) + 6):
+            for k in range(0, 4):
+                m.put(i, j, k, IRON)
+    m.write("warhammer", "Warhammer")
+
+
 def greatsword():
     """The Crypt Lord's: a 44-inch blade, a long two-hand grip, a heavy guard."""
     m = Model("Crypt greatsword: a 44-inch black-iron blade on a long grip", grip_back=7)
@@ -470,6 +534,9 @@ if __name__ == "__main__":
     bow()
     dagger()
     flaming_fist()
+    warhammer()
+    can_lure()
+    cut_bait()
     greatsword()
     grappling_hook()
     watering_can()

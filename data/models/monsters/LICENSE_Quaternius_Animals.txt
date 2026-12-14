@@ -1,0 +1,15 @@
+The Wolf (wolf.vmon, and wolf_blade.vmon with the sword added) comes from
+Quaternius's Ultimate Animated Animal Pack (glTF/Wolf.gltf). Its licence follows.
+
+------------------------------------------------------
+LowPoly Models by @Quaternius
+Consider supporting me on Patreon, even $1 helps me a lot!
+
+https://www.patreon.com/quaternius
+-------------------------------------------------------
+
+License:
+CC0 1.0 Universal (CC0 1.0) 
+Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+

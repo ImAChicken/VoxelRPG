@@ -76,6 +76,14 @@ name = "maple_forest"
 grass_a = ["#6E8A34", "#D0B85A"]
 grass_b = ["#5E7E3A", "#B8A458"]
 
+# The Glimmer meadow (Vertical Slice 2's rare landmark's section): an ordinary meadow by
+# day, a little cooler (a blue-green tip, a faint lilac drift); its flowers glow at night
+# (blocks.toml glimmer_bloom, glimmer_bell)
+[[biome]]
+name = "glimmer_meadow"
+grass_a = ["#548F46", "#A9D48C"]
+grass_b = ["#4F8670", "#A8C6B4"]
+
 [[biome]]
 name = "hollow"
 grass_a = ["#5A7A4E", "#A0B08C"]   # muted

@@ -28,6 +28,7 @@ public:
     // what the catch card says (main.cpp fills it when something lands)
     std::string cardTitle, cardLine;
     bool cardGood = true;
+    std::string lureLine;               // "Can Lure: 17 bites left" (main.cpp; "" no lure), on the waiting line
 
     void draw(UIRenderer& ui, const fishing::Rod& rod, bool pad) {
         using P = fishing::Rod::Phase;
@@ -47,7 +48,7 @@ public:
         case P::Flying:
             break;
         case P::Waiting:
-            hint(ui, std::string("waiting for a bite   ") + use + ": reel in", cx, sh);
+            hint(ui, std::string("waiting for a bite   ") + use + ": reel in" + (lureLine.empty() ? std::string() : "   " + lureLine), cx, sh);
             break;
         case P::Bite: {
             const float s = 1.0f + 0.15f * std::sin(rod.t * 30.0f);

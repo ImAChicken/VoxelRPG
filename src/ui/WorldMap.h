@@ -170,8 +170,71 @@ inline Sample sampleOf(const TerrainGenerator& g, int x, int z) {
 }
 constexpr int LAYER_N = 128;            // samples a side for the layers (a column each: about a second for a valley)
 
+// ── Vertical Slice 2: its chart coloured by biome (worldgen/SliceChart2.h) ──
+// S x S colours (every G / S samples): the sea by depth, lakes, rivers, cliffs dark,
+// roads and trails, the rest its section's biome shaded by the ground's relief, the
+// sections' edges a shade darker. The New World preview draws the same
+inline std::vector<uint32_t> slice2Colours(const slice::Chart& C, int S) {
+    const int G = slice::G, st = std::max(1, G / S);
+    std::vector<uint32_t> out((size_t)S * S, 0);
+    if (C.height.empty()) return out;
+    std::vector<uint8_t> river((size_t)G * G, 0);
+    for (const slice::Chart::River& r : C.rivers)
+        for (const glm::vec2& p : r.pts) {
+            const int k = (int)p.y * G + (int)p.x;
+            if (!C.water[(size_t)k]) river[(size_t)k] = 1;
+        }
+    auto H = [&](int x, int y) { x = std::clamp(x, 0, G - 1); y = std::clamp(y, 0, G - 1); return C.height[(size_t)(y * G + x)]; };
+    for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) {
+        const int x = i * st, y = j * st, k = y * G + x;
+        bool riv = false;
+        for (int b = 0; b < st && !riv; b++) for (int a = 0; a < st && !riv; a++) riv = river[(size_t)((y + b) * G + x + a)];
+        uint32_t c;
+        if (C.sea[(size_t)k]) c = mix(0x3c82c8, 0x163e70, std::clamp((C.seaY - C.height[(size_t)k]) / 34.0f, 0.0f, 1.0f));
+        else if (C.water[(size_t)k]) c = 0x347cbe;
+        else if (riv) c = 0x60beff;
+        else if (C.road[(size_t)k]) c = 0xf2deaa;
+        else if (C.trail[(size_t)k]) c = 0xd6aa78;
+        else if (C.cliff[(size_t)k]) c = 0x2a2a2a;
+        else {
+            c = island::biomeInfo(C.biome[(size_t)C.cellOf[(size_t)k]]).color;
+            c = shade(c, std::clamp(1.0f + (H(x - st, y - st) - H(x + st, y + st)) / (float)(st * slice::SAMPLE) * 0.9f, 0.62f, 1.32f));
+            if (i < S - 1 && j < S - 1 && (C.cellOf[(size_t)k] != C.cellOf[(size_t)k + st] || C.cellOf[(size_t)k] != C.cellOf[(size_t)(k + st * G)]))
+                c = shade(c, 0.85f);
+        }
+        out[(size_t)(j * S + i)] = c;
+    }
+    return out;
+}
+inline Map slice2Map(const SliceGenerator& g) {
+    const slice::Chart& C = g.map();
+    const int G = slice::G, S = G / 2;
+    Map m;
+    m.title = "Vertical Slice 2";
+    m.n = S; m.cols = slice2Colours(C, S);
+    m.lo = glm::vec2(0.0f); m.size = (float)(G * slice::SAMPLE);
+    auto mark = [&](int k, uint32_t c, const std::string& label, float r = 4.0f) {
+        if (k < 0) return;
+        Mark mk; mk.at = slice::Chart::world(k); setCol(mk.col, c); mk.label = label; mk.r = r;
+        m.marks.push_back(mk);
+    };
+    for (int f : C.fires) mark(f, 0xff9a1f, "", 3.5f);
+    for (size_t i = 0; i < C.landmarks.size(); i++)
+        mark(C.landmarks[i].k, 0xffd23f, i == 0 && C.park.on ? std::string("ATV park")
+                                         : (int)i + 1 == SliceGenerator::TOWER_LANDMARK ? std::string("Bandit tower") : "Landmark " + std::to_string(i + 1), 4.5f);
+    mark(C.rare, 0xff5cf0, "Glimmer meadow", 4.5f);
+    mark(C.shack, 0xffffff, "Fishing shack");
+    if (g.glimmerStart()) { mark(C.glimmer, 0x7cf2e0, "Gate home", 5.0f); mark(C.portal, 0x7cf2e0, "Portal pad", 3.5f); }
+    else mark(C.portal, 0x7cf2e0, "Gate home", 5.0f);
+    for (const slice::Lake& L : C.lakes) if (L.area) m.labels.push_back({ slice::Chart::world(glm::vec2(L.cx, L.cy)), L.name });
+    m.legend = "cyan: gate   white: fishing shack   orange: bonfires   yellow: landmarks   pink: Glimmer meadow";
+    addLayers(m, LAYER_N, [&](int x, int z) { return sampleOf(g, x, z); });
+    return m;
+}
+
 // ── The Vertical Slice: its chart, as the New World preview draws it ──
 inline Map slice(const SliceGenerator& g) {
+    if (g.second()) return slice2Map(g);
     const slice::Chart& C = g.map();
     const int G = slice::G, S = G / 2;
     Map m;

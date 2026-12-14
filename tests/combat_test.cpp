@@ -442,15 +442,15 @@ int main() {
 
     std::printf("reactions and multi-hit swings\n");
     {
-        // the staff's third light spins through twice: two hits on one body
-        const Moveset* staff = gMovesets.find("staff");
-        const AttackDef* l3 = staff ? staff->get(AttackKind::Light, 2) : nullptr;
-        check(l3 && l3->windowCount() == 2, "staff_light3 has two hit windows");
+        // the martial staff's Whirl (its fourth light) spins through twice: two hits on one body
+        const Moveset* staff = gMovesets.find("martial_staff");
+        const AttackDef* l3 = staff ? staff->get(AttackKind::Light, 3) : nullptr;
+        check(l3 && l3->windowCount() == 2, "the martial staff's Whirl has two hit windows");
         if (l3) {
             Human a, b;
             stand(a, {0, 0, 0}, F); stand(b, {0, 0, -7}, -F);
             a.moveset = staff;
-            a.attack = AttackState(); a.attack.kind = AttackKind::Light; a.attack.chain = 2; a.attack.d = l3;
+            a.attack = AttackState(); a.attack.kind = AttackKind::Light; a.attack.chain = 3; a.attack.d = l3;
             a.attack.dir = F;
             std::vector<combat::HitEvent> ev;
             for (int i = 0; i < 60 && a.attack.active(); i++) {
@@ -486,6 +486,93 @@ int main() {
     }
 
     // enemies using these moves: tests/npc_test.cpp
+
+    std::printf("guard crush (the warhammer: movesets.toml guard_crush)\n");
+    {
+        const Moveset* HAMMER = gMovesets.find("warhammer");
+        check(HAMMER && HAMMER->light.size() == 3 && HAMMER->heavy, "the warhammer's moveset: three lights and a heavy");
+        if (HAMMER) {
+            check(HAMMER->light[0]->guardCrush > 1.0f && HAMMER->heavy->guardCrush > HAMMER->light[0]->guardCrush,
+                  "its blows crush guards, the heavy most");
+            // the same 12-damage light blocked: from a sword, then from the hammer
+            auto blocked = [&](const Moveset* ms, float& lostHealth, float& lostStamina) {
+                Human a, b;
+                stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F);
+                a.moveset = ms; a.weaponWeight = ms->refWeight;
+                HumanIntent g; g.guard = true;
+                int n = 0;
+                for (int i = 0; i < 120; i++)
+                    for (auto& e : tick({&a, &b}, {i == 0 ? press(true) : HumanIntent(), g})) n += e.blocked ? 1 : 0;
+                lostHealth = 100.0f - b.health; lostStamina = b.maxStamina - b.stamina;
+                return n;
+            };
+            float hs = 0, ss = 0, hh = 0, sh = 0;
+            const int nb = blocked(SWORD, hs, ss), nh = blocked(HAMMER, hh, sh);
+            check(nb == 1 && nh == 1, "both blocked");
+            check(sh > ss * 1.5f, "blocking the hammer costs far more stamina (" + std::to_string(sh) + " vs " + std::to_string(ss) + ")");
+            check(hh > hs, "and more of it gets through (" + std::to_string(hh) + " vs " + std::to_string(hs) + ")");
+        }
+    }
+
+    std::printf("focus (every weapon: game/Combat.h FOCUS_*)\n");
+    {
+        struct P : Human { bool isPlayer() const override { return true; } };
+        // a player's heavy spends every whole pip; an NPC's spends none
+        {
+            P a; Human b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F);
+            a.focus = 2.6f;
+            tick({&a, &b}, {press(false, true)});
+            check(a.attack.active() && a.attack.focus == 2 && std::fabs(a.focus - 0.6f) < 1e-3f,
+                  "a heavy spends every whole pip (2 of 2.6: " + std::to_string(a.attack.focus) + " spent)");
+            Human n; stand(n, {0, 0, 0}, F); n.focus = 3.0f;
+            tick({&n}, {press(false, true)});
+            check(n.attack.focus == 0, "an NPC's doesn't");
+            P l; stand(l, {0, 0, 0}, F); l.focus = 3.0f;
+            tick({&l}, {press(true)});
+            check(l.attack.focus == 0 && l.focus == 3.0f, "nor does a light");
+        }
+        // it hits harder, per pip
+        auto heavyHit = [&](float focus) {
+            P a; Human b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F);
+            b.poise = b.maxPoise = 1e6f;
+            a.focus = focus;
+            auto ev = runFor(1.6f, {&a, &b}, {press(false, true)});
+            return ev.empty() ? 0.0f : ev[0].damage;
+        };
+        const float d0 = heavyHit(0.0f), d3 = heavyHit(3.0f);
+        check(d0 > 0.0f && std::fabs(d3 / d0 - (1.0f + 3.0f * combat::FOCUS_DAMAGE)) < 0.02f,
+              "three pips: " + std::to_string(d3 / d0) + "x the damage");
+        // the weapon grows through the wind-up, stays through the hit, comes back after
+        {
+            AttackState st; st.d = &atk(AttackKind::Heavy); st.focus = 3;
+            st.t = 0.0f; const float g0 = st.grow();
+            st.t = st.d->activeStart; const float g1 = st.grow();
+            st.t = st.d->activeEnd + 0.4f; const float g2 = st.grow();
+            check(g0 < 1.01f && std::fabs(g1 - (1.0f + 3.0f * combat::FOCUS_GROW)) < 0.01f && g2 < 1.01f,
+                  "it grows to " + std::to_string(g1) + "x through the swing, then back");
+            AttackState c; c.d = gMovesets.attack("ms_smash"); c.held = false;
+            c.charged = c.d ? c.d->chargeTime : 0.0f; c.t = c.d ? c.d->activeStart : 0.0f;
+            check(c.d && std::fabs(c.grow() - (1.0f + combat::CHARGE_GROW)) < 0.01f, "a full charge grows it too (" + std::to_string(c.grow()) + "x)");
+        }
+        // and reaches with it: a body past the heavy's reach is hit with three pips (the sweep, no posed blade)
+        {
+            const float far = atk(AttackKind::Heavy).reach * 1.8f;
+            auto reaches = [&](float focus) {
+                P a; Human b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -far}, -F);
+                a.focus = focus;
+                a.attack = AttackState(); a.attack.kind = AttackKind::Heavy; a.attack.d = &atk(AttackKind::Heavy); a.attack.dir = F; a.attack.focus = (int)focus;
+                std::vector<combat::HitEvent> ev;
+                for (int i = 0; i < 120 && a.attack.active(); i++) { combat::advanceAttack(a, DT); combat::resolveHits({&a, &b}, nullptr, ev); }
+                return !ev.empty();
+            };
+            check(!reaches(0.0f) && reaches(3.0f), "a grown weapon reaches further (" + std::to_string((int)far) + " voxels out)");
+        }
+        // focused, the heavy has armour from its start
+        {
+            AttackState st; st.d = &atk(AttackKind::Heavy); st.focus = 1; st.kind = AttackKind::Heavy; st.t = 0.01f;
+            check(st.armored(), "a focused heavy can't be staggered out of its wind-up");
+        }
+    }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;

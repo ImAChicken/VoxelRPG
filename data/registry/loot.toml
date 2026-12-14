@@ -135,6 +135,27 @@ pick = [
   { table = "drinks", weight = 2 },
 ]
 
+# The Bandit Captain's own pack: the warhammer he fights with, always, and a stash's worth besides
+# Wolves (npcs.toml wolf and the rune wolves): a pelt, 0 to 2 of its meat, 0 or 1 bone
+# (Eddie, 2026-12-13)
+[[table]]
+id = "wolf"
+always = [
+  { item = "wolf_pelt" },
+  { item = "wolf_meat", count = [0, 2] },
+  { item = "bone", count = [0, 1] },
+]
+
+# The Bladefang (npcs.toml wolf_blade): a wolf's, and now and then the sword it carried
+# is still good (a low chance)
+[[table]]
+id = "wolf_blade"
+always = [ { table = "wolf" }, { item = "iron_sword", chance = 0.12 } ]
+
+[[table]]
+id = "bandit_captain"
+always = [ { item = "iron_warhammer" }, { table = "bandit_stash" } ]
+
 # Chests in village buildings (blueprints: "loot" on a chest part)
 [[table]]
 id = "village_house"

@@ -671,7 +671,7 @@ int main() {
         }
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) return "pool";
         if (auto* vg = dynamic_cast<const ValleyGenerator*>(here->gen.get())) return vg->waterKindAt(at.x, at.z);   // the high lake, else the river
-        if (dynamic_cast<const SliceGenerator*>(here->gen.get())) return "lake";                                  // (all lakes: which one is Spot::lake)
+        if (auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get())) return sg->waterKindAt(at.x, at.z);   // (lakes: which one is Spot::lake; Slice 2's sea and rivers)
         const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
         std::string byBiome;
         {
@@ -827,6 +827,11 @@ int main() {
         const bool press = !menus && gInput.isPressed(InputAction::UseRight);
         const bool hold  = !menus && gInput.isHeld(InputAction::UseRight);
         rodTip = rodTipNow();
+        rod.waitScale = player.lureWait();                   // (a lure on the rod: bites come sooner)
+        player.baitScale(rod.rareScale);                     // (bait on the hook: rarer fish bite more)
+        fishView.lureLine = player.lure ? gItems.get(player.lure).displayName + ": " + std::to_string(player.lureBites) + " bites left" : std::string();
+        if (player.bait && player.activeInventory().count(player.bait) > 0)
+            fishView.lureLine += (fishView.lureLine.empty() ? "" : "   ") + gItems.get(player.bait).displayName + ": " + std::to_string(player.activeInventory().count(player.bait));
         using E = fishing::Event;
         const E ev = rod.update(dt, press, hold, rodTip, camera.front, stick, w,
                                 gSettings.fishingRelaxed != 0, gSettings.fishingEighths != 0);
@@ -893,7 +898,10 @@ int main() {
         case E::Clunk:   say("it needs to land in water"); break;
         case E::Nibble:  fishSfx(sfx::Kind::Splash, rod.bobber, 0.25f, 0.2f); rumble::gRumble.kick(0.05f, 0.15f, 0.08f); break;
         case E::Bite:    fishSfx(sfx::Kind::Splash, rod.bobber, 1.0f, 0.9f); rumble::gRumble.kick(0.5f, 0.9f, 0.35f);
-                         gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 1.0f, 1.0f); break;
+                         gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 1.0f, 1.0f);
+                         if (std::string worn = player.lureBite(); !worn.empty()) say(worn);   // (every bite wears the lure)
+                         if (std::string used = player.baitBite(); !used.empty()) say(used);   // (and takes a bait)
+                         break;
         case E::Missed:  say("it got off the hook"); break;
         case E::Hooked:  rumble::gRumble.kick(0.3f, 0.5f, 0.2f); fishView.cardTitle.clear(); break;
         case E::Caught:  fishSfx(sfx::Kind::Splash, rod.bobber, 0.9f, 0.8f); gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 1.5f, 1.0f); rumble::gRumble.kick(0.4f, 0.6f, 0.3f); give(rod.hooked, true); break;
@@ -984,7 +992,7 @@ int main() {
             const AttackDef* ad = st.attack.empty() ? nullptr : gMovesets.attack(st.attack);
             n->puppetSwing = (st.flags & B::F_SWING) ? st.swingT : -1.0f;
             n->attack = AttackState();
-            if (ad) { n->attack.kind = AttackKind::Light; n->attack.d = ad; n->attack.t = st.attackT; n->attack.dir = st.attackDir; }
+            if (ad) { n->attack.kind = AttackKind::Light; n->attack.d = ad; n->attack.t = st.attackT; n->attack.dir = st.attackDir; n->attack.focus = st.attackFocus; }
             // knocked down or dead: it falls here too (for looks; the server decides what's hit)
             bool down = st.flags & (B::F_DEAD | B::F_LIMP);
             if (down && !puppetDown[id]) {
@@ -1887,6 +1895,7 @@ int main() {
                 std::string held; bool fighting = false;
                 Simulation::handsOf(player, held, fighting);
                 playerBody->setHeldModel(held);
+                playerBody->heldGrow = player.attack.grow();        // (a focused or charged heavy grows it)
             }
             // the left hand: the active off-hand slot
             // (in combat: the loadout's off hand, a shield …)
@@ -1985,6 +1994,7 @@ int main() {
                 {
                     uint16_t wid = gItems.find(n.weaponItem);
                     ch->setHeldModel(wid ? gItems.get(wid).heldModel : std::string());
+                    ch->heldGrow = n.attack.grow();
                     ch->setOffhandModel(Simulation::offHandOf(n));
                 }
                 ch->setTalk(sound::gAudio.mouthOf(n.uuid));        // speaking: its mouth moves (audio)
@@ -2357,7 +2367,15 @@ int main() {
                     const glm::vec4 cut = bodyCut(here, n, at);
                     charRenderer.clip = cut;
                     glm::vec4 flash = n.sinceHurt < 0.15f && !n.dead() ? glm::vec4(1.0f, 1.0f, 1.0f, 0.55f) : glm::vec4(0.0f);
-                    charRenderer.drawMonster(*mm, skin, proj * view, camera.position, OpenGLRenderer::FOG_COLOR, OpenGLRenderer::fogDensity, flash);
+                    // a rune caster: its eyes light in the rune's colour as it
+                    // casts (a cast's wind-up, or a swing that casts), then fade
+                    const bool casting = !n.dead() && ((n.attack.active() && n.attack.kind == AttackKind::Cast) ||
+                        (n.swing >= 0 && n.swing < (int)n.type->swings.size() && !n.type->swings[n.swing].spell.empty()));
+                    float& eye = np->eyeGlow;                        // (drawn state, kept on the body)
+                    eye = casting ? std::min(1.0f, eye + frameDt * 5.0f) : std::max(0.0f, eye - frameDt * 1.2f);
+                    charRenderer.runeGlow = gSettings.runeGlow;
+                    charRenderer.drawMonster(*mm, skin, proj * view, camera.position, OpenGLRenderer::FOG_COLOR, OpenGLRenderer::fogDensity, flash,
+                                             n.type->rune, glm::vec4(n.type->runeColor, n.type->rune >= 0 ? eye : 0.0f));
                     charRenderer.resetPortal();
                     const glm::vec4 glow = gOutlineFx.glowFor(n);
                     if (glm::length(at - camera.position) < EDGE_RANGE || glow.a > 0.0f) {
@@ -2365,6 +2383,7 @@ int main() {
                         placed.back().clip = cut;
                         placed.back().mon = mm;
                         placed.back().skin = &skin;
+                        placed.back().rune = n.type->rune;
                     }
                 } else if (blob) drawBlob(*np, at, proj * view);
                 else {
@@ -3542,12 +3561,14 @@ int main() {
                 enterWorld(true, name, 1, GameMode::Dev, WorldType::Flat, 32, -1, TerrainStyle::NoErosion, WorldGenParams(), fo, false);
             }
             changeMode(GameMode::Dev);
-        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley|slice]: a new world (survival): classic, an island, the starter island, a valley, the vertical slice
+        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley|slice|slice2|slice2glimmer]: a new world (survival): classic, an island, the starter island, a valley, the vertical slice, slice 2 (at its beach, or by its Glimmer portal)
             std::string name, kind; uint64_t seed = 1; ls >> name >> seed >> kind;
             if (kind == "island") enterWorld(true, name, seed, GameMode::Survival, WorldType::Island, worldSizeFor(WorldType::Island, 0));
             else if (kind == "starter") enterWorld(true, name, seed, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
             else if (kind == "valley") enterWorld(true, name, seed, GameMode::Survival, WorldType::Valley, worldSizeFor(WorldType::Valley, 0));
             else if (kind == "slice") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice, worldSizeFor(WorldType::Slice, 0));
+            else if (kind == "slice2") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice2, worldSizeFor(WorldType::Slice2, 0));
+            else if (kind == "slice2glimmer") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice2Glimmer, worldSizeFor(WorldType::Slice2Glimmer, 0));
             else enterWorld(true, name, seed, GameMode::Survival, WorldType::Classic, 32);
         } else if (w == "newvalley") {             // newvalley <name> <seed>: a new Headwater Valley world (survival)
             std::string name; uint64_t seed = 1; ls >> name >> seed;
@@ -3672,6 +3693,9 @@ int main() {
             }
         } else if (w == "die") {                   // die: drop dead where you stand (testing respawns)
             player.health = 0.0f; player.sinceHurt = 0.0f;
+        } else if (w == "restpick") {              // restpick roast|craft|getup: a row of the Rest menu, as a click would
+            std::string k; ls >> k;
+            restScreen.choose(k == "roast" ? RestScreen::Choice::Roast : k == "craft" ? RestScreen::Choice::Craft : RestScreen::Choice::GetUp);
         } else if (w == "rest") {                  // rest: E on the nearest bonfire or bed within 16 voxels (testing: as if aimed at)
             uint32_t best = 0; float bd = 16.0f;
             here->structs->forEachInstance([&](const StructureInstance& si) {
@@ -4849,7 +4873,7 @@ int main() {
                     if (!here->sim.bodyPoses().posed(h->uuid, pp) || !pp.now || !pp.held || !pp.model) continue;
                     glm::mat4 W = (*pp.now)[B_WRIST_R] * pp.held->turn(*pp.model, pp.turnNow);
                     std::vector<hitshape::OBB> wb;
-                    hitshape::weaponBoxes(*pp.held, *pp.model, W, wb);
+                    hitshape::weaponBoxes(*pp.held, *pp.model, W, wb, pp.growNow);
                     glm::vec3 wrist(W[3]), tip = wrist; float far = 0.0f;
                     for (auto& o : wb) { glm::vec3 c8[8]; hitshape::corners(o, c8); for (auto& x : c8) { float dd = glm::length(x - wrist); if (dd > far) { far = dd; tip = x; } } }
                     if (far < 2.0f) continue;                              // a fist or a stub: no ribbon
@@ -5619,6 +5643,12 @@ int main() {
                 roastScreen.open(&player.activeInventory(), rest.where);
                 roastScreen.onEnter();
                 gState = GameState::Roast;                       // (closing it comes back here)
+            } else if (c == RestScreen::Choice::Craft) {
+                // field crafting (Eddie, 2026-12-12: "I want another menu in the bonfire. Field crafting"):
+                // recipes.toml station "field", in the cook screen
+                cookScreen.open(&player.activeInventory(), "Field crafting", "field", "Make");
+                cookScreen.onEnter();
+                gState = GameState::Cook;                        // (closing it comes back here)
             } else if (c == RestScreen::Choice::GetUp || menuBack() || gInput.isPressed(InputAction::Jump)) {
                 standUp();
                 gState = GameState::Playing;
@@ -5632,8 +5662,8 @@ int main() {
             drawWorld();
             ScreenResult r = gState == GameState::Cook ? cookScreen.update(*gRenderer->getUIRenderer(), dt)
                                                        : roastScreen.update(*gRenderer->getUIRenderer(), dt);
-            if ((r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) && gState == GameState::Roast && rest.phase == 2) {
-                restScreen.onEnter();                            // (roasting while sat: back to the Rest menu)
+            if ((r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) && rest.phase == 2) {
+                restScreen.onEnter();                            // (roasting or crafting while sat: back to the Rest menu)
                 gState = GameState::Rest;
             } else if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) {
                 gState = GameState::Playing;

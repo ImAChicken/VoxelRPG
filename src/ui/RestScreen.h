@@ -19,13 +19,14 @@
 // row in rows().
 class RestScreen : public UIScreen {
 public:
-    enum class Choice { None, Roast, GetUp };
+    enum class Choice { None, Roast, Craft, GetUp };
 
     explicit RestScreen(GLFWwindow* win) : window(win) {}
 
     void open(Inventory* inv, const std::string& where, bool fire) { this->inv = inv; this->where = where; this->fire = fire; choice = Choice::None; }
     void onEnter() override { mouseDown = mousePrev = true; choice = Choice::None; }
     Choice taken() { Choice c = choice; choice = Choice::None; return c; }
+    void choose(Choice c) { choice = c; }                   // (a test script: restpick)
 
     ScreenResult update(UIRenderer& ui, float dt) override {
         (void)dt;
@@ -68,6 +69,7 @@ private:
     std::vector<Row> rows() const {
         std::vector<Row> r;
         if (fire) r.push_back({ "Roast fish", Choice::Roast, inv && RoastScreen::anything(*inv) });
+        if (fire) r.push_back({ "Field crafting", Choice::Craft, true });   // (recipes.toml station "field": the cook screen)
         r.push_back({ "Get up", Choice::GetUp, true });
         return r;
     }

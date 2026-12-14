@@ -72,7 +72,11 @@ git. On each computer, once:
        Expand-Archive SeamlessPack1.zip -DestinationPath data\textures\sunichawa
      Linux (repo root):
        unzip SeamlessPack1.zip -d data/textures/sunichawa
-  The log says "Detailed blocks: 24 pictures from ..." when it's right.
+  Unzipped some other way (Windows' right-click Extract All adds a folder,
+  sunichawa\SeamlessPack1\SeamlessPack1\...) is fine: the game looks up
+  to 3 folders deep under data/textures/sunichawa.
+  The log says "Detailed blocks: 24 pictures from ..." when it's right,
+  "the Sunichawa pack isn't under ..." when it can't find it.
   Without it the game still runs: those blocks draw with plain tiles.
   git ignores that folder, and git clean -fd leaves it alone.
   (package.bat / ./build.sh package put it in the release zips: that's

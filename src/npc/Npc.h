@@ -179,6 +179,8 @@ public:
     float       castWait = 2.0f;       // s before it may cast one of its type's spells (casts)
     float       swingT = 0.0f;
     bool        swingDone = false;
+    bool        swingLeapt = false;    // … and whether its leap (NpcType::Swing leap) has sprung
+    float       eyeGlow = 0.0f;        // 0..1: a rune caster's eyes, lit as it casts (drawn: main.cpp)
 
     // ── Context steering in a fight (npc/ContextSteering.h) ─
     steer::Map  steerMap;              // the last answer (shown by 'debug steering')

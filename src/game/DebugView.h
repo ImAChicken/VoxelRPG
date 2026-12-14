@@ -191,7 +191,7 @@ inline void hitShapes(DebugDraw& dd, const Simulation& sim, const Human& h) {
         bool live = h.attack.active() && h.attack.kind != AttackKind::AirHeavy &&
                     h.attack.t >= d.activeStart && h.attack.t <= d.activeEnd;
         std::vector<hitshape::OBB> w;
-        hitshape::weaponBoxes(*p.held, *p.model, (*p.now)[B_WRIST_R] * p.held->turn(*p.model, p.turnNow), w);
+        hitshape::weaponBoxes(*p.held, *p.model, (*p.now)[B_WRIST_R] * p.held->turn(*p.model, p.turnNow), w, p.growNow);
         for (auto& o : w) obb(dd, o, live ? RED : YELLOW, live ? 1.0f : 0.5f);
     }
 }

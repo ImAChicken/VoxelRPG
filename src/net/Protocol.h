@@ -65,7 +65,7 @@
 //                 waits for their ChunkData instead of generating them
 namespace proto {
 
-constexpr uint32_t VERSION = 12;       // 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
+constexpr uint32_t VERSION = 13;       // 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
                                       // 5: a hit's point in Event, a held heavy in Input; 6: Travel (several worlds); 7: Gate, RealmState; 8: Hello's watch; 9: Swap; 10: the axe swing in BodyState; 11: Container, ContainerState
 constexpr int TICK_HZ = 60;            // the simulation
 constexpr int SNAPSHOT_EVERY = 3;      // ticks between snapshots (20 Hz)
@@ -401,6 +401,9 @@ struct BodyState {
     float       attackT = 0;
     glm::vec3   attackDir{0, 0, -1};
     float       swingT = -1;          // the axe swing (game/AxeSwing.h): seconds in, < 0 none (sent with F_SWING)
+    float       focus = 0;            // focus pips (game/Combat.h FOCUS_*): yours, for your HUD
+    float       mana = 0;             // your mana (Human::mana), for your HUD
+    uint8_t     attackFocus = 0;      // pips the attack spent (its weapon grows)
     enum : uint16_t { F_GROUNDED = 1, F_CROUCH = 2, F_SPRINT = 4, F_FLY = 8, F_GUARD = 16, F_DEAD = 32, F_COMBAT = 64, F_LIMP = 128,
                       F_SWING = 256 };
 };
@@ -409,16 +412,18 @@ inline void putBody(wire::Writer& w, const BodyState& b) {
     w.f32(b.health); w.f32(b.maxHealth); w.f32(b.stamina);
     w.u16(b.flags); w.u8(b.move); w.f32(b.moveTimer);
     w.str(b.held); w.str(b.attack); w.str(b.off);
-    if (!b.attack.empty()) { w.f32(b.attackT); w.vec3(b.attackDir); }
+    if (!b.attack.empty()) { w.f32(b.attackT); w.vec3(b.attackDir); w.u8(b.attackFocus); }
     if (b.flags & BodyState::F_SWING) w.f32(b.swingT);
+    w.f32(b.focus); w.f32(b.mana);
 }
 inline BodyState getBody(wire::Reader& r) {
     BodyState b; b.id = r.u64(); b.pos = r.vec3(); b.vel = r.vec3(); b.facing = r.vec3();
     b.health = r.f32(); b.maxHealth = r.f32(); b.stamina = r.f32();
     b.flags = r.u16(); b.move = r.u8(); b.moveTimer = r.f32();
     b.held = r.str(64); b.attack = r.str(64); b.off = r.str(64);
-    if (!b.attack.empty()) { b.attackT = r.f32(); b.attackDir = r.vec3(); }
+    if (!b.attack.empty()) { b.attackT = r.f32(); b.attackDir = r.vec3(); b.attackFocus = r.u8(); }
     if (b.flags & BodyState::F_SWING) b.swingT = r.f32();
+    b.focus = r.f32(); b.mana = r.f32();
     return b;
 }
 

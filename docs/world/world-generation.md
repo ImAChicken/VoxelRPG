@@ -20,6 +20,7 @@ written to the save.
 | Starter Island | `starter` | a small floating island: a lake, a home, a portal | `StarterGenerator.h` |
 | Valley | `valley` | a valley ringed by mountains; follow the river up to the high lake | `ValleyChart.h` → `ValleyGenerator.h` |
 | Vertical Slice | `slice` | the test map: six lakes joined by wide roads through maple country | `SliceChart.h` → `SliceGenerator.h` |
+| Vertical Slice 2 | `slice2`, `slice2_glimmer` | an island in the sea: from a wide beach the land climbs past lakes, rivers and mountains to the big lake's plateau. Started at the beach, or by the Glimmer portal | `SliceChart2.h` → `SliceGenerator.h` (version 2) |
 
 ## Columns: the one question a world type answers
 
@@ -71,6 +72,10 @@ chart smoothly and adding each biome's own relief.
   mountains round the edge, maple forest inside them, six lakes, the Hollow,
   and roads joining them. Mocked up first in the browser
   (`tools/vertical_slice_map.html`), then the same rules in C++.
+- **Vertical Slice 2**: `SliceChart2` is the browser preview's generator
+  (`tools/vertical_slice2_map.html`) ported line for line, so a seed makes the
+  same world in the game as in the preview (`slice2_test` checks them against
+  each other). See [Vertical Slice 2](#vertical-slice-2) below.
 
 The New World screen draws a chart as the world's map.
 
@@ -84,6 +89,40 @@ work across worlds. What a biome affects:
 - which trees, plants and decorations grow (`data/registry/decorations.toml`),
 - what fish bite (`data/registry/fish.toml`),
 - the grass colours (`data/registry/biomes.toml`; see [grass and ground](../rendering/grass-and-ground.md)).
+
+## Vertical Slice 2
+
+Eddie, 2026-12-13: an island in the sea, built in the browser preview first
+(`tools/vertical_slice2_map.html`, the "Vertical Slice 2 map" artifact: its
+sliders and rules list are the design), then the same code in C++.
+
+| Part | The rule |
+|---|---|
+| Island | warped Voronoi sections inside an irregular rounded outline; outside it ocean, two rows of beach inside it |
+| Corners | where the diagonals meet the coast: the spawn's (a wide beach), the big lake's opposite, the mystery lake's in one of the others |
+| Lakes | the big and mystery lakes in their corners, three more apart; every lake two whole sections clear of the beach; each at its own level, climbing from the spawn to the big lake |
+| Heights | lake, ring-road, beach and ocean sections fixed; the rest the same climb with mountains lifted on it, then erosion over the mountains. Two thirds of the coast ends in sheer cliffs |
+| Roads | the first slice's rules (a spanning tree of the spawn and the lakes, one more link, ring roads), never up a step steeper than a road can climb. The portal two sections in on the spawn beach, its road on to the fishing shack by the sea |
+| Rivers | built from the bottom up: each lake flows to the sea, a lower lake or a lower river. A river that comes into a lake's section ends in that lake or on its outflowing river. Never off a cliff or along a cliff top |
+| Trails | where a river joins two lakes no road does, a trail beside it (18 wide), and the rare landmark beside it where it's most desolate |
+| Biomes | one per section: beach; the Hollow (the mystery lake and one ring); plains along the first road (the spawn to Lake 1); the big lake's plateau; the rest by where it sits on the climb, plus how rugged it is |
+| Glimmer meadow | the rare landmark's section (about one world in four). Teal-tipped grass, and flowers that glow teal and violet (`glimmer_bloom`, `glimmer_bell`) |
+
+The lakes are kept in the first slice's order (Lake 1, the big lake, the
+mystery lake, then Lakes 2 and 3), so the first slice's places carry over:
+the bonfires, the ATV park at landmark 1, the bandit tower at landmark 2,
+posts at the others and at the rare landmark, and the fishing shack, which
+here faces the sea with its pier out over it.
+
+`SliceGenerator` (version 2) turns the chart into columns: the chart's eroded
+heights with fine noise on top, the sea at y 160, sheer rock where the cliffs
+are, rivers cut in (20 wide, their water falling along them, gorge walls
+graded back), and each section's biome.
+
+**The Glimmer portal start** (`slice2_glimmer`, New World's Start row): the
+world's seed is the first one up from the one given whose world has a Glimmer
+meadow (`slice2::glimmerSeed`, saved as the world's seed). The gate home stands
+in the meadow's middle and you arrive by it. It will become an unlock later.
 
 ## Trees and decorations
 

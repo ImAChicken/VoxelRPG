@@ -433,6 +433,8 @@ private:
         me.health = s.you.health;
         me.maxHealth = s.you.maxHealth;
         me.stamina = s.you.stamina;
+        me.focus = s.you.focus;
+        me.mana = s.you.mana;                       // (built on the server, where hits are judged)
         auto it = predicted.find(s.ackTick);
         if (it == predicted.end()) {
             if (s.ackTick == 0 || predicted.empty()) { me.position = s.you.pos; me.velocity = s.you.vel; placed = true; }

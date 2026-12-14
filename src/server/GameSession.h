@@ -104,6 +104,11 @@ public:
     bool beginNew(const std::string& name, uint64_t seed, GameMode mode, WorldType type, int size, int biome,
                   TerrainStyle terrain, const WorldGenParams& params, const FlatOptions& flat, bool dev) {
         close();
+        if (type == WorldType::Slice2Glimmer) {          // (the Glimmer portal start: the first seed up with a Glimmer meadow, saved as the world's)
+            const uint64_t s2 = slice2GlimmerSeed(seed);
+            if (s2 != seed) std::cout << "Vertical Slice 2: seed " << seed << " has no Glimmer meadow; seed " << s2 << " does\n";
+            seed = s2;
+        }
         if (!info.createWorld(name, seed, mode, type, size, biome, terrain, params, flat, dev)) return false;
         path = info.getWorldPath();
         worldName = name;

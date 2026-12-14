@@ -118,7 +118,7 @@ int main() {
     std::printf("hitting someone\n");
     {
         p.attack = AttackState();
-        p.stamina = p.maxStamina;
+        p.stamina = p.maxStamina; p.mana = p.maxMana;
         Npc* b = sim.npcs().spawn("dummy", p.position + glm::vec3(0, 0, 30), glm::vec3(0, 0, -1));   // stands there
         p.facing = glm::normalize(glm::vec3(0.12f, 0, 1));  // a little off: the aim finds it
         tick(5);

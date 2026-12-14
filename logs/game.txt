@@ -1,22 +1,22 @@
-Starting VoxelRPG... (2026-12-12 20:09:05, network version 12)
+Starting VoxelRPG... (2026-12-13 20:03:36, network version 13)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
-Registry loaded: 195 block types from data/registry/blocks.toml
-Item registry: 310 items (blocks + data/registry/items.toml)
-Movesets: 11 (50 attacks) from data/registry/movesets.toml
+Registry loaded: 197 block types from data/registry/blocks.toml
+Item registry: 317 items (blocks + data/registry/items.toml)
+Movesets: 12 (64 attacks) from data/registry/movesets.toml
 Spells: 18 from data/registry/spells.toml
 Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
-Held models: 41 from data/models/held
-Factions: 8 from data/registry/factions.toml
-Sound: Built-in Audio Analog Stereo at 48000 Hz
-Loot tables: 15
-NPC types: 19, looks: 8
+Held models: 44 from data/models/held
+Factions: 9 from data/registry/factions.toml
+Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
+Loot tables: 18
+NPC types: 25, looks: 8
 Dungeons: 3 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
-Monster models: 6 from data/models/monsters
-Decorations: 23 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
+Monster models: 9 from data/models/monsters
+Decorations: 25 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
 Structure registry: 651 types from data/registry/structures.toml
 Blueprints: 10 from data/blueprints
 Palettes: 8
@@ -35,25 +35,26 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 UIRenderer initialized
-Font loaded: "data/resourcepacks/jrpg/ui/font.png"
+Font loaded: "data/resourcepacks\\jrpg\\ui\\font.png"
 OpenGLRenderer initialized 1280x720
-Heights: 9 tiles drawn in data/resourcepacks/jrpg/heights.png
-Atlas loaded: data/resourcepacks/jrpg/atlas.png (256x256)
+Heights: 9 tiles drawn in data/resourcepacks\jrpg\heights.png
+Atlas loaded: data/resourcepacks\jrpg\atlas.png (256x256)
+Detailed blocks: the Sunichawa pack isn't under data/textures/sunichawa (looked 3 folders deep for Brick_Pavement/Brick_1_5.png); the hammer's detailed materials draw with plain tiles. BUILDING.txt says where it goes
 Detailed blocks: 24 pictures not in data/textures/sunichawa/SeamlessPack1 (drawn with their 'like' tiles; BUILDING.txt says where the pack goes)
 Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: test
+Loading world: fsh 7
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-back in the Vertical Slice (233:30 left)
+back in the Vertical Slice (237:11 left)
 Game mode: Survival
 World streaming on 6 worker thread(s)
-Save committed: saves/test
+Save committed: saves/fsh 7
 world saved
-Loading world: test/instances/vertical_slice-000007
+Loading world: fsh 7/instances/vertical_slice-000007
 Vertical Slice world, 128 x 128 chunks
 VoxelPhysics initialized
 11 NPCs loaded
@@ -63,10 +64,195 @@ Tree impostors: 40 kinds' pictures (6 x 6 views)
 Game mode: Survival
 World streaming on 6 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-stream: 59 vox/s, 6 workers, a column's mesh 194 ms, 101 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 3.0; chunk distance 13)
-stream: 59 vox/s, 6 workers, a column's mesh 183 ms, 159 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 9.0; chunk distance 13)
-stream: 61 vox/s, 6 workers, a column's mesh 187 ms, 52 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 12.0; chunk distance 13)
-stream: 59 vox/s, 6 workers, a column's mesh 233 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
-Save committed: saves/test/instances/vertical_slice-000007
-Save committed: saves/test
+spawned 1 wolf
+spawned 1 wolf
+spawned 1 wolf
+spawned 1 wolf
+loadout 1: Iron Sword
+loadout 2: Flaming Fist
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+types: bandit, bandit_archer, bandit_brute, bandit_captain, crypt_lord, dummy, fisherman, fishling, fishman, guard, hywirl, mushnub, mushnub_evolved, mushroom_king, skeleton_archer, slime, swordsman, undead, villager, wolf, wolf_blade, wolf_rune_fire, wolf_rune_frost, wolf_rune_nature, wolf_rune_storm
+spawned 1 wolf_blade
+You died
+enemy killed
+spawned 1 wolf_blade
+spawned 1 wolf_blade
+You died
+You died
+enemy killed
+enemy killed
+Save committed: saves/fsh 7/instances/vertical_slice-000007
+Save committed: saves/fsh 7
+world saved
+types: bandit, bandit_archer, bandit_brute, bandit_captain, crypt_lord, dummy, fisherman, fishling, fishman, guard, hywirl, mushnub, mushnub_evolved, mushroom_king, skeleton_archer, slime, swordsman, undead, villager, wolf, wolf_blade, wolf_rune_fire, wolf_rune_frost, wolf_rune_nature, wolf_rune_storm
+spawned 1 wolf_rune_fire
+enemy killed
+spawned 1 wolf_rune_fire
+spawned 1 wolf_rune_fire
+spawned 1 wolf_rune_fire
+loadout 1: Iron Sword
+enemy killed
+enemy killed
+enemy killed
+Game mode: Spectator
+Game mode: Test Play
+map: made in 10 ms
+Game mode: Survival
+Game mode: Spectator
+stream: 79 vox/s, 6 workers, a column's mesh 262 ms, 28 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+Game mode: Test Play
+Game mode: Survival
+stream: 128 vox/s, 6 workers, a column's mesh 267 ms, 48 waiting, 0 to upload, nearest unmeshed ahead 12.4 chunks (worst 12.2; chunk distance 13)
+stream: 138 vox/s, 6 workers, a column's mesh 251 ms, 85 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 11.0; chunk distance 13)
+stream: 129 vox/s, 6 workers, a column's mesh 234 ms, 81 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.0; chunk distance 13)
+stream: 131 vox/s, 6 workers, a column's mesh 207 ms, 67 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 9.2; chunk distance 13)
+Vertical Slice: the bonfire 0 at 2904 200 13482
+stream: 134 vox/s, 6 workers, a column's mesh 309 ms, 59 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 9.0; chunk distance 13)
+stream: 56 vox/s, 6 workers, a column's mesh 289 ms, 83 waiting, 0 to upload, nearest unmeshed ahead 8.5 chunks (worst 8.0; chunk distance 13)
+Shaders loaded OK
+through to fsh 7
+You'll come back by this portal.
+The Vertical Slice is closed. The gate goes dark.
+Save committed: saves/fsh 7
+world saved
+Creating world: slice 2 seed=755918
+Vertical Slice 2 world, 128 x 128 chunks
+VoxelPhysics initialized
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Vertical Slice: the bonfire 0 at 4592 163 4582
+Game mode: Spectator
+Game mode: Test Play
+Game mode: Survival
+stream: 129 vox/s, 6 workers, a column's mesh 257 ms, 35 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 133 vox/s, 6 workers, a column's mesh 423 ms, 87 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 11.0; chunk distance 13)
+stream: 131 vox/s, 6 workers, a column's mesh 431 ms, 69 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 9.0; chunk distance 13)
+Vertical Slice: the stone_pillar 1 at 6352 255 6608
+stream: 129 vox/s, 6 workers, a column's mesh 329 ms, 51 waiting, 0 to upload, nearest unmeshed ahead 8.0 chunks (worst 7.3; chunk distance 13)
+stream: 94 vox/s, 6 workers, a column's mesh 387 ms, 72 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 7.0; chunk distance 13)
+Thrown off!
+stream: 67 vox/s, 6 workers, a column's mesh 356 ms, 101 waiting, 0 to upload, nearest unmeshed ahead 10.2 chunks (worst 10.0; chunk distance 13)
+stream: 99 vox/s, 6 workers, a column's mesh 332 ms, 94 waiting, 0 to upload, nearest unmeshed ahead 10.2 chunks (worst 10.0; chunk distance 13)
+stream: 67 vox/s, 6 workers, a column's mesh 335 ms, 65 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 9.2; chunk distance 13)
+stream: 124 vox/s, 6 workers, a column's mesh 354 ms, 58 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 10.0; chunk distance 13)
+Vertical Slice: the bonfire 4 at 7504 308 9040
+stream: 81 vox/s, 6 workers, a column's mesh 352 ms, 67 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 10.0; chunk distance 13)
+Saved 4 chunks
+Save committed: saves/slice 2
+world saved
+stream: 124 vox/s, 6 workers, a column's mesh 274 ms, 81 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 10.0; chunk distance 13)
+stream: 33 vox/s, 6 workers, a column's mesh 301 ms, 77 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 9.0; chunk distance 13)
+stream: 116 vox/s, 6 workers, a column's mesh 297 ms, 68 waiting, 0 to upload, nearest unmeshed ahead 9.5 chunks (worst 9.0; chunk distance 13)
+Vertical Slice: the stone_pillar 3 at 9456 420 10256
+stream: 130 vox/s, 6 workers, a column's mesh 283 ms, 78 waiting, 0 to upload, nearest unmeshed ahead 9.1 chunks (worst 9.0; chunk distance 13)
+stream: 120 vox/s, 6 workers, a column's mesh 214 ms, 90 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 8.5; chunk distance 13)
+Vertical Slice: the bonfire 1 at 10800 367 10896
+stream: 83 vox/s, 6 workers, a column's mesh 226 ms, 76 waiting, 0 to upload, nearest unmeshed ahead 9.2 chunks (worst 9.0; chunk distance 13)
+stream: 124 vox/s, 6 workers, a column's mesh 241 ms, 113 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 9.0; chunk distance 13)
+map: made in 23 ms
+stream: 133 vox/s, 6 workers, a column's mesh 254 ms, 96 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 11.4; chunk distance 13)
+stream: 134 vox/s, 6 workers, a column's mesh 225 ms, 73 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.0; chunk distance 13)
+stream: 127 vox/s, 6 workers, a column's mesh 188 ms, 76 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 11.0; chunk distance 13)
+stream: 58 vox/s, 6 workers, a column's mesh 142 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+Thrown off!
+stream: 117 vox/s, 6 workers, a column's mesh 225 ms, 33 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+Vertical Slice: the stone_pillar 5 at 12752 384 11280
+stream: 124 vox/s, 6 workers, a column's mesh 155 ms, 76 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 11.2; chunk distance 13)
+stream: 131 vox/s, 6 workers, a column's mesh 187 ms, 77 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 12.0; chunk distance 13)
+stream: 139 vox/s, 6 workers, a column's mesh 297 ms, 84 waiting, 0 to upload, nearest unmeshed ahead 11.7 chunks (worst 11.0; chunk distance 13)
+stream: 130 vox/s, 6 workers, a column's mesh 308 ms, 92 waiting, 0 to upload, nearest unmeshed ahead 10.2 chunks (worst 10.0; chunk distance 13)
+stream: 125 vox/s, 6 workers, a column's mesh 279 ms, 71 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 9.2; chunk distance 13)
+stream: 129 vox/s, 6 workers, a column's mesh 272 ms, 77 waiting, 0 to upload, nearest unmeshed ahead 9.5 chunks (worst 9.0; chunk distance 13)
+stream: 124 vox/s, 6 workers, a column's mesh 271 ms, 76 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 8.0; chunk distance 13)
+stream: 132 vox/s, 6 workers, a column's mesh 309 ms, 64 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 8.0; chunk distance 13)
+Thrown off!
+stream: 125 vox/s, 6 workers, a column's mesh 339 ms, 64 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 10.0; chunk distance 13)
+stream: 124 vox/s, 6 workers, a column's mesh 359 ms, 74 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 9.0; chunk distance 13)
+stream: 120 vox/s, 6 workers, a column's mesh 358 ms, 67 waiting, 0 to upload, nearest unmeshed ahead 9.0 chunks (worst 9.0; chunk distance 13)
+Saved 3 chunks
+Save committed: saves/slice 2
+world saved
+stream: 120 vox/s, 6 workers, a column's mesh 339 ms, 66 waiting, 0 to upload, nearest unmeshed ahead 12.0 chunks (worst 12.0; chunk distance 13)
+stream: 126 vox/s, 6 workers, a column's mesh 311 ms, 59 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.2; chunk distance 13)
+stream: 95 vox/s, 6 workers, a column's mesh 363 ms, 63 waiting, 0 to upload, nearest unmeshed ahead 10.0 chunks (worst 9.2; chunk distance 13)
+stream: 119 vox/s, 6 workers, a column's mesh 276 ms, 82 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.0; chunk distance 13)
+Vertical Slice: the bonfire 2 at 5264 308 11216
+stream: 129 vox/s, 6 workers, a column's mesh 264 ms, 68 waiting, 0 to upload, nearest unmeshed ahead 9.1 chunks (worst 9.0; chunk distance 13)
+stream: 123 vox/s, 6 workers, a column's mesh 362 ms, 78 waiting, 0 to upload, nearest unmeshed ahead 11.4 chunks (worst 11.0; chunk distance 13)
+stream: 80 vox/s, 6 workers, a column's mesh 321 ms, 76 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 10.0; chunk distance 13)
+stream: 133 vox/s, 6 workers, a column's mesh 388 ms, 63 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 11.0; chunk distance 13)
+Game mode: Spectator
+stream: 71 vox/s, 6 workers, a column's mesh 367 ms, 33 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 56 vox/s, 6 workers, a column's mesh 332 ms, 15 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 49 vox/s, 6 workers, a column's mesh 356 ms, 9 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+Game mode: Test Play
+stream: 40 vox/s, 6 workers, a column's mesh 444 ms, 9 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+Saved 1 chunks
+Save committed: saves/slice 2
+world saved
+stream: 56 vox/s, 6 workers, a column's mesh 342 ms, 8 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+stream: 57 vox/s, 6 workers, a column's mesh 391 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+Vertical Slice: the bandit tower, 132 of 132 pieces
+Vertical Slice: the bandit_tower 2 at 5712 343 9200
+stream: 58 vox/s, 6 workers, a column's mesh 376 ms, 1 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+Game mode: Survival
+stream: 46 vox/s, 6 workers, a column's mesh 359 ms, 24 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+Game mode: Spectator
+stream: 76 vox/s, 6 workers, a column's mesh 381 ms, 30 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 12.0; chunk distance 13)
+Game mode: Test Play
+Vertical Slice: the stone_pillar 6 at 4848 256 8176
+stream: 70 vox/s, 6 workers, a column's mesh 317 ms, 34 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+Saved 3 chunks
+Save committed: saves/slice 2
+world saved
+Saved 2 chunks
+Save committed: saves/slice 2
+world saved
+Game mode: Survival
+unknown command: s  (try help)
+blocks  blueprint  brush  carve  cast  chest  clear  cleartrees  copy  
+crashtest  cube  debug  desel  despawn  dungeon  economy  explode  
+farm  farmday  fill  flatten  flip  focus  give  heal  help  home  
+items  kit  knockdown  load  loot  mass  material  mode  outline  
+particle  paste  place  portal  portalgun  pos1  pos2  ragdoll  redo  
+rep  replace  river  roaming  rotate  rumble  save  savegame  sel  set  
+shove  smite  smooth  spawn  spawners  spawnpack  spells  sphere  
+stance  structures  tile  time  tp  undo  valleyplan  village  
+village2  villages  wear  where  
+help <command> for details
+usage: give <item> [count] [player|dev]
+unknown item: warhammer  (try items)
+unknown item: items  (try items)
+wooden_pickaxe  stone_pickaxe  iron_pickaxe  wooden_shovel  
+iron_shovel  hoe  iron_axe  builders_hammer  blast_wand  iron_sword  
+wooden_club  spear  quarterstaff  short_bow  bone_dagger  
+crypt_greatsword  flaming_fist  iron_warhammer  dev_wand  dev_fill  
+dev_replace  dev_brush  dev_copy  dev_paste  dev_explode  dev_breaker  
+dev_cube  dev_portal_gun  grappling_hook  mp3_player  watering_can  
+fishing_rod  
+unknown item: iron_waRHAMMER  (try items)
+gave 1 Iron Warhammer to the player inventory
+loadout 2: Iron Warhammer
+Saved 2 chunks
+Save committed: saves/slice 2
+world saved
+spawned 1 wolf_blade
+spawned 1 wolf_blade
+spawned 1 wolf_blade
+enemy killed
+enemy killed
+enemy killed
+stream: 41 vox/s, 6 workers, a column's mesh 290 ms, 15 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 13.0; chunk distance 13)
+Save committed: saves/slice 2
+world saved
+Save committed: saves/slice 2
+world saved
+Game mode: Spectator
+Save committed: saves/slice 2
 world saved

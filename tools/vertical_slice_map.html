@@ -110,7 +110,7 @@ td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 const C = { mountain:[138,132,128], lake:[52,124,190], shore:[214,196,140], plains:[150,196,96], meadow:[186,190,92], wood:[206,140,58], maple:[176,72,44], mystery:[146,104,196], road:[242,222,170] };
 const NAMES = { mountain:"Mountains (the border)", lake:"Lake", shore:"Shore", plains:"Plains (by roads and lakes)", meadow:"Open woodland (between)", maple:"Maple forest", mystery:"Mystery biome (round the mystery lake)", road:"Road, 36 voxels wide" };
 document.getElementById('legend').innerHTML = ['mountain','maple','lake','shore','plains','meadow','mystery','road'].map(k=>`<div><span class="sw" style="background:rgb(${(k==='maple'?C.maple:C[k]).join(',')})"></span>${NAMES[k]}</div>`).join('') +
-  `<div><span class="sw" style="background:#ff5c8a;border-radius:50%"></span>Start, by the starter lake</div><div><span class="sw" style="background:#7cf2e0;border-radius:50%"></span>Portal, in plains by the starter lake</div><div><span class="sw" style="background:#fff;clip-path:polygon(0 100%,0 40%,50% 0,100% 40%,100% 100%)"></span>Fishing shack, on the starter lake's ring road</div><div><span class="sw" style="background:#ff9a1f;border-radius:50% 50% 30% 30%"></span>Bonfire, one by each lake (the starter lake's at the start)</div><div><span class="sw" style="background:#ffd23f;transform:rotate(45deg) scale(.8)"></span>Test landmark: 1–4 beside the long roads, 5 outside the big lake's ring</div>`;
+  `<div><span class="sw" style="background:#ff5c8a;border-radius:50%"></span>Start, by the starter lake</div><div><span class="sw" style="background:#7cf2e0;border-radius:50%"></span>Portal, in plains by the starter lake</div><div><span class="sw" style="background:#fff;clip-path:polygon(0 100%,0 40%,50% 0,100% 40%,100% 100%)"></span>Fishing shack, on the starter lake's ring road</div><div><span class="sw" style="background:#ff9a1f;border-radius:50% 50% 30% 30%"></span>Bonfire, one by each lake (the starter lake's at the start)</div><div><span class="sw" style="background:#ffd23f;transform:rotate(45deg) scale(.8)"></span>Test landmark: 1–4 beside the long roads, 5 outside the big lake's ring</div><div><span class="sw" style="background:linear-gradient(45deg,transparent 42%,#e9e4dc 42%,#e9e4dc 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#e9e4dc 42%,#e9e4dc 58%,transparent 58%)"></span>Desolate point: the spot furthest from every lake and landmark</div>`;
 
 const $ = id => document.getElementById(id);
 const VOX = 128, SAMPLE = 32;            // voxels a chunk, voxels a map sample
@@ -317,7 +317,16 @@ function make(opt){
         const d=a*a+b*b; if (d<4) continue;                          // (and not right in the junction)
         if (d<bd){ bd=d; best=k; } }
       if (best>=0) fires.push(best); }); }
-  return { opt, N, G, H, sites, cellOf, water, shore, road, roads, kind, lakes, fixed, start: sk, portal, landmarks, shack, fires };
+  // the desolate point: the dry spot furthest from every lake and every landmark (Eddie, 2026-12-13, from the
+  // Vertical Slice 2 map: "Maybe we should mark that on the other map as well"); not in the mountains or on a road
+  let desolate = -1;
+  { const d = new Float32Array(G*G).fill(1e9), q=[];
+    for (let k=0;k<G*G;k++) if (water[k]){ d[k]=0; q.push(k); }
+    for (const L of landmarks){ d[L.k]=0; q.push(L.k); }
+    for (let i=0;i<q.length;i++){ const k=q[i], x=k%G, y=k/G|0; for (const [dx,dy,dd] of [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]]){
+      const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=G||Y>=G) continue; const m=Y*G+X; if (d[m]>d[k]+dd){ d[m]=d[k]+dd; q.push(m); } } }
+    let bs=-1; for (let k=0;k<G*G;k++){ if (water[k]||shore[k]||road[k]||fixed[cellOf[k]]==='mountain') continue; if (d[k]>bs){ bs=d[k]; desolate=k; } } }
+  return { opt, N, G, H, sites, cellOf, water, shore, road, roads, kind, lakes, fixed, start: sk, portal, landmarks, shack, fires, desolate };
 }
 
 // ── Drawing ──
@@ -358,6 +367,8 @@ function draw(){
     g.lineWidth=4; g.strokeStyle='rgba(6,24,43,.8)'; g.strokeText('Fishing shack',x,y+19); g.fillStyle='#fff'; g.fillText('Fishing shack',x,y+19); }
   if (W.portal>=0){ const x=(W.portal%W.G+.5)*s, y=((W.portal/W.G|0)+.5)*s; g.fillStyle='#7cf2e0'; g.strokeStyle='#06182b'; g.lineWidth=2;
     g.beginPath(); g.ellipse(x,y,5,9,0,0,7); g.fill(); g.stroke(); g.lineWidth=4; g.strokeStyle='rgba(6,24,43,.8)'; g.strokeText('Portal',x,y-14); g.fillStyle='#fff'; g.fillText('Portal',x,y-14); }
+  if (W.desolate>=0){ const x=(W.desolate%W.G+.5)*s, y=((W.desolate/W.G|0)+.5)*s; g.strokeStyle='#06182b'; g.lineWidth=4; g.beginPath(); g.moveTo(x-7,y-7); g.lineTo(x+7,y+7); g.moveTo(x+7,y-7); g.lineTo(x-7,y+7); g.stroke();
+    g.strokeStyle='#e9e4dc'; g.lineWidth=2; g.stroke(); const t='Desolate point'; g.lineWidth=4; g.strokeStyle='rgba(6,24,43,.8)'; g.strokeText(t,x,y-14); g.fillStyle='#fff'; g.fillText(t,x,y-14); }
   if (W.start>=0){ const x=(W.start%W.G+.5)*s, y=((W.start/W.G|0)+.5)*s; g.fillStyle='#ff5c8a'; g.strokeStyle='#fff'; g.lineWidth=2; g.beginPath(); g.arc(x,y,7,0,7); g.fill(); g.stroke(); }
 }
 
@@ -369,7 +380,7 @@ function stats(){
   const rows = [["World", `${N.toLocaleString()} voxels, ${ft(N)} ft across`], ["Sections", `${sites.length}`],
     ...[...lakes].sort((p,q)=>p.roadDist-q.roadDist).map(L=>[L.name, `${L.cells.length} section${L.cells.length>1?'s':''}, ${Math.round(L.area*SAMPLE*SAMPLE/(VOX*VOX))} chunks of water` + (L.roadDist ? `, ${ft(L.roadDist)} ft by road` : '')]),
     ["Roads between lakes", `${links.filter(r=>r.pts.length).length} of ${links.length}, ${ft(roadLen)} ft`],
-    ["Ring roads", ringRoads.length ? `${new Set(ringRoads.map(r=>r.a)).size} lakes, ${ft(lenOf(ringRoads))} ft` : 'off'], ["Test landmarks", `${W.landmarks.length}: ` + W.landmarks.map((L,n)=>L.ring ? `${n+1} outside the big lake's ring` : `${n+1} ${L.from}–${L.to}`).join(", ")], ["Bonfires", `${W.fires.length} of ${lakes.length} lakes`], ["Fishing shack", W.shack>=0 ? "placed" : "no room"], ["Portal road", W.portal<0 ? "no portal" : (roads.some(r=>r.spur) ? `${ft(lenOf(roads.filter(r=>r.spur)))} ft` : "on a road already")], ["Mountains / maple ring", `${fixed.filter(x=>x==='mountain').length} / ${fixed.filter(x=>x==='maple').length}`], ["Plains sections", `${count('plains')}`], ["Woodland / maple", `${count('meadow')} / ${count('maple')}`]];
+    ["Ring roads", ringRoads.length ? `${new Set(ringRoads.map(r=>r.a)).size} lakes, ${ft(lenOf(ringRoads))} ft` : 'off'], ["Test landmarks", `${W.landmarks.length}: ` + W.landmarks.map((L,n)=>L.ring ? `${n+1} outside the big lake's ring` : `${n+1} ${L.from}–${L.to}`).join(", ")], ["Bonfires", `${W.fires.length} of ${lakes.length} lakes`], ["Desolate point", W.desolate>=0 ? 'marked' : 'none'], ["Fishing shack", W.shack>=0 ? "placed" : "no room"], ["Portal road", W.portal<0 ? "no portal" : (roads.some(r=>r.spur) ? `${ft(lenOf(roads.filter(r=>r.spur)))} ft` : "on a road already")], ["Mountains / maple ring", `${fixed.filter(x=>x==='mountain').length} / ${fixed.filter(x=>x==='maple').length}`], ["Plains sections", `${count('plains')}`], ["Woodland / maple", `${count('meadow')} / ${count('maple')}`]];
   $('stats').innerHTML = rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
 }
 

@@ -172,13 +172,20 @@ public:
     // What bites at this spot (null: nothing lives there). A tagged
     // spot's own entries take over when it has any; else the biome's
     // and the water's
-    const Catch* pick(const Spot& s, std::mt19937& rng) const {
+    // which rarity (0 common, 1 uncommon, 2 rare, 3 legendary; junk and the rest 0)
+    static int rarityIndex(const Catch& c) {
+        if (c.junk || c.chest || c.monster()) return 0;
+        return c.rarity == "uncommon" ? 1 : c.rarity == "rare" ? 2 : c.rarity == "legendary" ? 3 : 0;
+    }
+    // scale: x each rarity's weight (bait on the hook: ItemDef::baitScale; null none)
+    const Catch* pick(const Spot& s, std::mt19937& rng, const float* scale = nullptr) const {
         std::vector<const Catch*> fit = fitting(s);
+        auto w = [&](const Catch* c) { return c->weight * (scale ? scale[rarityIndex(*c)] : 1.0f); };
         float total = 0.0f;
-        for (const Catch* c : fit) total += c->weight;
+        for (const Catch* c : fit) total += w(c);
         if (total <= 0.0f) return nullptr;
         float r = std::uniform_real_distribution<float>(0.0f, total)(rng);
-        for (const Catch* c : fit) if ((r -= c->weight) <= 0.0f) return c;
+        for (const Catch* c : fit) if ((r -= w(c)) <= 0.0f) return c;
         return fit.back();
     }
     const Catch* pick(const std::string& kind, bool night, std::mt19937& rng) const { Spot s; s.water = kind; s.night = night; return pick(s, rng); }
@@ -354,6 +361,8 @@ struct Rod {
     float size = 0.0f;                  // inches, the hooked one's
     Reel reel;
     bool  caught = false;               // how it ended (Done)
+    float waitScale = 1.0f;             // the wait for a bite x this (a lure: Player::lureWait; main.cpp sets it)
+    float rareScale[4] = { 1.0f, 1.0f, 1.0f, 1.0f };   // x each rarity's chance (bait: Player::baitScale; main.cpp sets it)
     std::mt19937 rng{ 12345 };
 
     bool active() const { return phase != Phase::Idle; }
@@ -420,7 +429,7 @@ struct Rod {
             }
             if (t >= biteAt) {
                 spot.night = w.night;
-                const Catch* c = gFish.pick(spot, rng);
+                const Catch* c = gFish.pick(spot, rng, rareScale);
                 if (!c) { biteAt = t + 1e9f; return Event::None; }      // (nothing lives here)
                 hooked = c;
                 phase = Phase::Bite; t = 0.0f; dip = 1.0f;
@@ -460,7 +469,7 @@ private:
         (void)w;
         auto uni = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
         phase = Phase::Waiting; t = 0.0f; dip = 0.0f;
-        biteAt = uni(gFish.waitLo, std::max(gFish.waitLo, gFish.waitHi));
+        biteAt = uni(gFish.waitLo, std::max(gFish.waitLo, gFish.waitHi)) * std::clamp(waitScale, 0.05f, 1.0f);
         nibblesLeft = std::uniform_int_distribution<int>(0, std::max(0, gFish.nibbles))(rng);
         nibbleAt = uni(1.0f, std::max(1.5f, biteAt - 0.8f));
     }

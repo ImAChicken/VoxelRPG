@@ -22,7 +22,7 @@ drawn with a painted, toon-like look. It runs single-player or on a server.
 ## The sections
 
 - **Getting started**: [building and running](getting-started/building-and-running.md).
-- **Engine**: [overview](engine/overview.md): the folders, the frame loop, units, and the rules every change follows.
+- **Engine**: [overview](engine/overview.md): the folders, the frame loop, units, and the rules every change follows; [combat](engine/combat.md): focus, growing weapons, mana, the martial staff, monster moves (gap closers, packs, rune casters).
 - **World**: [world generation](world/world-generation.md), [dimensions, portals and dungeons](world/dungeons.md).
 - **Rendering**: [overview](rendering/overview.md), [trees](rendering/trees.md),
   [grass and the painted ground](rendering/grass-and-ground.md),

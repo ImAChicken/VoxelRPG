@@ -14,17 +14,20 @@ change the next time the tool runs.** Run each from the repo root.
 | `tools/gen_grass_cards.py` | the grass clump pictures for the grass cards | a grass clump |
 | `tools/gen_ground_textures.py` | `data/textures/ground.png` and each pattern block's atlas tile | a ground pattern ([grass and ground](../rendering/grass-and-ground.md)) |
 | `tools/gen_roasted_fish.py` | each fish's roasted meal (id + 100) | adding a fish to `fish.toml` |
-| `tools/gen_item_icons.py` | icons for items with no model (fish, food, crops, coins) | those items |
+| `tools/gen_item_icons.py` | icons for items with no model (fish, food, crops, coins, the wolf pelt, meat and bone) | those items |
 | `tools/gen_held_models.py` | held tool and weapon models (`data/models/held/`) | a held item's shape |
 | `tools/gen_planks.py`, `gen_wall_textures.py`, `gen_palette_textures.py`, `gen_furnishing_textures.py`, `gen_marker_textures.py`, `gen_sky_textures.py`, `gen_crop_textures.py` | atlas tiles in every resource pack for those blocks | those blocks |
 | `tools/gen_font_glyphs.py` | missing glyphs in the UI font | a symbol the font lacks |
 | `tools/gen_pad_glyphs.py` | controller button pictures | |
 | `tools/make_heights.py` | a pack's `heights.png` for Settings > Surface depth | a pack's tiles |
-| `tools/import_monster.py <file.gltf>` | `data/models/monsters/<name>.vmon` from a rigged glTF | importing a monster |
+| `tools/import_monster.py <file.gltf>` | `data/models/monsters/<name>.vmon` from a rigged glTF; `--hold <held.vxm> --hold-bone … --hold-at … --hold-axes … --hold-scale … --name …` adds a held model riding one bone (the Bladefang's sword: the command is in its docstring and in npcs.toml); `--runes [--rune-at … --rune-axes … --rune-cell …]` adds the rune glyphs to the forehead and tags the eyes (wolf_rune.vmon) | importing a monster |
 | `tools/import_eye_sheets.py` | the painted eye styles from `art/eye_sheets/` | an eye sheet |
 
 Browser tools (open the html; they're also artifacts): `tools/vertical_slice_map.html`
-(the Vertical Slice's map rules) and `tools/atv_park.html` (writes `atv_park.toml`).
+(the Vertical Slice's map rules), `tools/vertical_slice2_map.html` (Vertical Slice 2's:
+its generator is the one `worldgen/SliceChart2.h` ports, so a seed there is the
+same world in the game; "Next with a rare landmark" steps to one with a Glimmer
+meadow) and `tools/atv_park.html` (writes `atv_park.toml`).
 
 ## The tests
 
@@ -41,10 +44,10 @@ and the `foreach`, and CMake's configure step re-run.
 
 | Area | Tests |
 |---|---|
-| Worlds and generation | `flat_test`, `valley_test` (Valley and Vertical Slice), `sky_test`, `smooth_test`, `worlds_test` |
+| Worlds and generation | `flat_test`, `valley_test` (Valley and Vertical Slice), `slice2_test` (Vertical Slice 2: the same world as its preview, its ground, places and Glimmer portal), `sky_test`, `smooth_test`, `worlds_test` |
 | Rendering data | `impostor_test`, `biome_colors_test`, `icon_test` (also: no block uses a tile a sprite spans), `glass_test` |
 | Building | `build_test`, `parts_test`, `piece_test`, `plan_test`, `blueprint_test`, `village2_test`, `home_test`, `shack_test` |
-| People and fights | `sim_test`, `npc_test`, `steer_test`, `combat_test`, `hit_test`, `bow_test`, `boss_test`, `slime_test`, `mushroom_test`, `monster_test`, `ragdoll_test`, `anim_test`, `villager_test`, `roaming_test`, `spawner_test` |
+| People and fights | `sim_test`, `npc_test`, `steer_test`, `combat_test`, `hit_test`, `bow_test`, `boss_test`, `slime_test`, `mushroom_test`, `monster_test`, `wolf_test`, `ragdoll_test`, `anim_test`, `villager_test`, `roaming_test`, `spawner_test` |
 | Gameplay | `inventory_test`, `chest_test`, `fishing_test`, `farm_test`, `woodcut_test`, `grapple_test`, `magic_test`, `spell_test`, `atv_test`, `controls_test`, `slope_test` |
 | Portals and dungeons | `portal_test`, `seamless_test`, `dungeon_test`, `tile_test` |
 | Network and sound | `net_test`, `server_test`, `sound_test` |
@@ -57,6 +60,8 @@ Also built: `net_bot` (a fake player for a server), and benchmarks
 The game runs under Xvfb with Mesa's software renderer, slowly. A **test
 script** drives it a line a frame: set `VOXELRPG_SCRIPT=<file>` with lines
 like `world <name>`, `camat x y z`, `look yaw pitch`, `wait <frames>`,
-`shot <file.png>`, `quit`, plus console commands (`cmd time noon`). That's how
+`shot <file.png>`, `quit`, plus console commands (`cmd time noon`), and a few
+that stand in for the player's hands: `hold <item>`, `attack light|heavy`,
+`rest` (sit at the nearest fire), `restpick roast|craft|getup`. That's how
 visual changes are checked: take a shot before and after. `AGENTS.md` has the
 exact commands.

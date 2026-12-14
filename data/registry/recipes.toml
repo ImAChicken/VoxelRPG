@@ -4,11 +4,13 @@
 #
 # Each [[recipe]]:
 #   id         unique key
-#   station    where it's made: "pot" (structures.toml cooking_pot, by a fire)
+#   station    where it's made: "pot" (structures.toml cooking_pot, by a fire),
+#              "field" (field crafting: sat resting at a fire, its menu)
 #   makes      the item made (items.toml), count (default 1)
 #   takes      what goes in, in order shown: { item = "broth" } (that item),
 #              or { any = ["fish", "vegetable"] } (any item whose cook_as
-#              is one of those, items.toml), with count (default 1).
+#              is one of those, or with one of them in its tags: "small_fish";
+#              items.toml), with count (default 1).
 #              For "any", the cheapest of what you carry goes in first (its
 #              value): a rare fish isn't stewed while a sardine will do.
 #              An item with leaves = "…" (a drink) gives that back (the can)
@@ -38,3 +40,19 @@ id = "hearty_stew"
 station = "pot"
 makes = "hearty_stew"
 takes = [ { item = "beer" }, { item = "broth" }, { any = ["fish"], count = 2 } ]
+
+# ── Field crafting: sat resting at a fire (ui/RestScreen.h "Field crafting") ──
+# (Eddie, 2026-12-12: "I want another menu in the bonfire. Field crafting. I want to be able to make a basic lure
+# from an empty can.")
+[[recipe]]
+id = "can_lure"
+station = "field"
+makes = "can_lure"
+takes = [ { item = "empty_can" } ]
+
+[[recipe]]
+id = "cut_bait"
+station = "field"
+makes = "cut_bait"
+count = 3
+takes = [ { any = ["small_fish"] } ]

@@ -1053,3 +1053,18 @@ name    = "dirt_path"
 top     = [14, 15]
 side    = [0, 1]
 bottom  = [0, 1]
+
+# ── glimmer (tools/gen_glimmer_textures.py) ──
+[[face_map]]
+name    = "glimmer_bloom"
+top     = [15, 8]
+side    = [15, 8]
+bottom  = [15, 8]
+
+[[face_map]]
+name    = "glimmer_bell"
+top     = [3, 11]
+side    = [3, 11]
+bottom  = [3, 11]
+
+# ── end of glimmer ──

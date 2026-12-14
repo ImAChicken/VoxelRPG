@@ -121,16 +121,33 @@ club_light2     = { clip = "Sword_Regular_B", strike = [0.36, 0.57] }
 club_heavy      = { clip = "Sword_Regular_C", strike = [0.30, 0.38] }
 spear_thrust    = { clip = "Punch_Cross",     strike = [0.17, 0.30] }   # the right fist drives straight out
 spear_lunge     = { clip = "Punch_Cross",     strike = [0.17, 0.30] }
-staff_light1    = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }
-staff_light2    = { clip = "Sword_Regular_B", strike = [0.36, 0.57] }
-staff_light3    = { clip = "Sword_Regular_C", strike = [0.30, 0.38] }
-staff_sweep     = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }   # low and wide (band 0-8)
 # the Restless Dead's hands (movesets "claws"): strikes from the hands' speed (scratch: STRIKE_BONE=wrist_r)
 # and the head's (bite: STRIKE_BONE=head) with STRIKE_PROFILE=… hit_test
 claws_scratch   = { clip = "Zombie_Scratch", strike = [0.28, 0.38] }
 claws_bite      = { clip = "Zombie_Bite",    strike = [0.24, 0.31] }
+# the iron warhammer (movesets "warhammer"): strikes from the hammer's head (STRIKE_MODEL=warhammer
+# STRIKE_PROFILE=… hit_test)
+wh_swing        = { clip = "Sword_Regular_A",   strike = [0.46, 0.62] }
+wh_backhand     = { clip = "Sword_Regular_B",   strike = [0.37, 0.51] }
+wh_overhead     = { clip = "Sword_Heavy_C",     strike = [0.62, 0.81], rec = "Sword_Heavy_C_Rec" }
+wh_hammerfall   = { clip = "Sword_Heavy_D",     strike = [0.24, 0.30] }
+wh_rising       = { clip = "Sword_UpperCut",    strike = [0.18, 0.43] }
+wh_quake        = { clip = "Sword_GroundPound", strike = [0.22, 0.29] }
+wh_rush         = { clip = "Sword_Dash",        strike = [0.16, 0.24] }
+wh_leap         = { clip = "Sword_Heavy_A",     strike = [0.50, 0.75], rec = "Sword_Heavy_A_Rec" }   # (as the sword's run_charged)
+wh_air          = { clip = "Sword_Aerial_A",    strike = [0.45, 0.70], rec = "Sword_Aerial_A_Rec" }   # (as the sword's air light)
 # the Flaming Fist (movesets "fist"): strikes from the fastest bone (STRIKE_BONE=wrist_l for the jab, wrist_r
 # for the cross / hook / uppercut, knee_r for the knee, ankle_r for the kick; STRIKE_PROFILE=… hit_test)
+# the martial staff (movesets.toml martial_staff): the sword's and warhammer's clips, their strikes as theirs
+ms_strike1      = { clip = "Sword_Regular_A", strike = [0.45, 0.65] }
+ms_strike2      = { clip = "Sword_Regular_B", strike = [0.36, 0.57] }
+ms_strike3      = { clip = "Sword_Light_B",   strike = [0.45, 0.62], rec = "Sword_Light_B_Rec" }
+ms_whirl        = { clip = "Sword_Regular_C", strike = [0.30, 0.38] }
+ms_strike5      = { clip = "Sword_Heavy_B",   strike = [0.70, 0.87], rec = "Sword_Heavy_B_Rec" }
+ms_smash        = { clip = "Sword_Heavy_D",   strike = [0.24, 0.30] }
+ms_vault        = { clip = "Sword_Dash",      strike = [0.16, 0.24] }
+ms_leap         = { clip = "Sword_Heavy_A",   strike = [0.50, 0.75], rec = "Sword_Heavy_A_Rec" }
+ms_air          = { clip = "Sword_Aerial_A",  strike = [0.45, 0.70], rec = "Sword_Aerial_A_Rec" }
 fist_jab        = { clip = "Punch_Jab",      strike = [0.12, 0.22] }
 fist_cross      = { clip = "Punch_Cross",    strike = [0.13, 0.24] }
 fist_hook       = { clip = "Melee_Hook",     strike = [0.46, 0.60], rec = "Melee_Hook_Rec" }

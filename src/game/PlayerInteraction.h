@@ -239,6 +239,18 @@ public:
 
         // ── Farm plots and the watering can (world/Farms.h) ─
         const bool onPlot = farmKeys(player, editor, structs, held, aimed);
+        // ── A lure in hand: right click fits it to the rod (Player::fitLure) ──
+        if (held.lure() && !onPlot && gInput.isPressed(InputAction::UseRight)) {
+            const std::string m = player.fitLure(held.id);
+            if (!m.empty()) say(m);
+            return;
+        }
+        // ── Bait in hand: right click baits the hook (Player::baitHook) ──
+        if (held.isBait && !onPlot && gInput.isPressed(InputAction::UseRight)) {
+            const std::string m = player.baitHook(held.id);
+            if (!m.empty()) say(m);
+            return;
+        }
         // ── Food in hand: right click eats one ───────────────
         if (held.food() && !onPlot && gInput.isPressed(InputAction::UseRight)) {
             submit(request(WorldRequest::Op::Eat, held.id), player, editor, structs);

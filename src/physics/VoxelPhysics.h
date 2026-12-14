@@ -77,6 +77,10 @@ public:
         h.getUpGrace = std::max(0.0f, h.getUpGrace - dt);
         h.sinceLanded += dt;
         if (h.sinceLanded > 1.5f) h.combo = 0;
+        if (!h.dead()) h.mana = std::min(h.maxMana, h.mana + h.manaRegen * dt);   // (mana: very slowly)
+        h.manaShort = std::max(0.0f, h.manaShort - dt);
+        h.focusIdle += dt;                                   // (unspent focus holds a while, then drains)
+        if (h.focusIdle > combat::FOCUS_HOLD) h.focus = std::max(0.0f, h.focus - combat::FOCUS_DRAIN * dt);
 
         // ── Knocked down ──────────────────────────────────
         // Limp: the ragdoll carries the body (stepRagdoll moves

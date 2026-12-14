@@ -46,22 +46,35 @@
 //             the Hollow round the mystery lake (worldgen/SliceChart.h,
 //             SliceGenerator.h). The large island's size. You start by
 //             the starter lake
-enum class WorldType : uint8_t { Classic = 0, Island = 1, SingleBiome = 2, Flat = 3, Dungeon = 4, Sky = 5, Starter = 6, Valley = 7, Slice = 8, COUNT };
+//   Vertical Slice 2 — an island in the sea: the spawn on a wide beach in one
+//             corner, the land climbing to the big lake's cliff-top plateau in the
+//             opposite one, lakes, mountains, rivers, roads; biomes by height
+//             (worldgen/SliceChart2.h, SliceGenerator version 2). The first
+//             slice's places carry over. Its Glimmer portal start
+//             (Slice2Glimmer): the first seed up from the one given whose world
+//             has a Glimmer meadow, the gate home in its middle, you arriving
+//             by it (Eddie, 2026-12-13: an unlock, later)
+enum class WorldType : uint8_t { Classic = 0, Island = 1, SingleBiome = 2, Flat = 3, Dungeon = 4, Sky = 5, Starter = 6, Valley = 7, Slice = 8,
+                                 Slice2 = 9, Slice2Glimmer = 10, COUNT };
+inline bool isSlice2(WorldType t) { return t == WorldType::Slice2 || t == WorldType::Slice2Glimmer; }
 
 inline const char* worldTypeKey(WorldType t) {
     return t == WorldType::Island ? "island" : t == WorldType::SingleBiome ? "single" : t == WorldType::Flat ? "flat" :
            t == WorldType::Dungeon ? "dungeon" : t == WorldType::Sky ? "sky" : t == WorldType::Starter ? "starter" :
-           t == WorldType::Valley ? "valley" : t == WorldType::Slice ? "slice" : "classic";
+           t == WorldType::Valley ? "valley" : t == WorldType::Slice ? "slice" : t == WorldType::Slice2 ? "slice2" :
+           t == WorldType::Slice2Glimmer ? "slice2_glimmer" : "classic";
 }
 inline const char* worldTypeName(WorldType t) {
     return t == WorldType::Island ? "Island" : t == WorldType::SingleBiome ? "One biome" : t == WorldType::Flat ? "Flat" :
            t == WorldType::Dungeon ? "Dungeon" : t == WorldType::Sky ? "Mushroom Islands" : t == WorldType::Starter ? "Starter Island" :
-           t == WorldType::Valley ? "Valley" : t == WorldType::Slice ? "Vertical Slice" : "Classic";
+           t == WorldType::Valley ? "Valley" : t == WorldType::Slice ? "Vertical Slice" : t == WorldType::Slice2 ? "Vertical Slice 2" :
+           t == WorldType::Slice2Glimmer ? "Vertical Slice 2 (Glimmer portal)" : "Classic";
 }
 inline WorldType worldTypeFromKey(const std::string& k) {
     return k == "island" ? WorldType::Island : k == "single" ? WorldType::SingleBiome : k == "flat" ? WorldType::Flat :
            k == "dungeon" ? WorldType::Dungeon : k == "sky" ? WorldType::Sky : k == "starter" ? WorldType::Starter :
-           k == "valley" ? WorldType::Valley : k == "slice" ? WorldType::Slice : WorldType::Classic;
+           k == "valley" ? WorldType::Valley : k == "slice" ? WorldType::Slice : k == "slice2" ? WorldType::Slice2 :
+           k == "slice2_glimmer" ? WorldType::Slice2Glimmer : WorldType::Classic;
 }
 // What a world type is, in a line (New World screen)
 inline const char* worldTypeBlurb(WorldType t) {
@@ -74,6 +87,8 @@ inline const char* worldTypeBlurb(WorldType t) {
     case WorldType::Starter:     return "A small floating island to start from: a lake, a home, a portal. The seed changes its shape, the trees and the lake.";
     case WorldType::Valley:      return "A valley ringed by mountains. Follow the river up from the gate to the high lake.";
     case WorldType::Slice:       return "The test map: six lakes joined by wide roads through maple country, ringed by mountains.";
+    case WorldType::Slice2:
+    case WorldType::Slice2Glimmer: return "An island in the sea: from a wide beach the land climbs past lakes, rivers and mountains to the big lake's plateau.";
     default:                     return "Rolling hills and forest.";
     }
 }
@@ -89,6 +104,15 @@ inline std::vector<int> singleBiomeChoices() {
     return out;
 }
 
+// A Glimmer portal world's seed: the first from `seed` up (as Slice 2 reads it) whose
+// world has a Glimmer meadow; `seed` itself if none in 200 does (slice2::glimmerSeed)
+inline uint64_t slice2GlimmerSeed(uint64_t seed) {
+    int s = (int)(seed % 1000000007ull);
+    if (!s) s = (int)slice2::DEFAULT_SEED;
+    const int g = slice2::glimmerSeed(s);
+    return g >= 0 ? (uint64_t)g : seed;
+}
+
 // World size in chunks on each side
 constexpr int CLASSIC_WORLD_SIZE = 32;
 constexpr int ISLAND_SIZES[3]    = { 72, 96, 128 };   // small, medium, large
@@ -101,7 +125,7 @@ inline int worldSizeFor(WorldType t, int requested) {
     if (t == WorldType::Sky) return SkyGenerator::sizeChunks();
     if (t == WorldType::Starter) return SkyGenerator::sizeChunks(StarterGenerator::LAYOUT);
     if (t == WorldType::Valley) return ValleyGenerator::SIZE_CHUNKS;
-    if (t == WorldType::Slice) return SliceGenerator::SIZE_CHUNKS;
+    if (t == WorldType::Slice || isSlice2(t)) return SliceGenerator::SIZE_CHUNKS;
     if (t != WorldType::Island) return CLASSIC_WORLD_SIZE;
     for (int s : ISLAND_SIZES) if (requested <= s) return s;
     return ISLAND_SIZES[2];
@@ -144,6 +168,8 @@ inline std::unique_ptr<TerrainGenerator> makeGenerator(WorldType t, uint64_t see
         return std::make_unique<ValleyGenerator>(seed, size, valleyStyle, flushBanks);
     if (t == WorldType::Slice)
         return std::make_unique<SliceGenerator>(seed, size);
+    if (isSlice2(t))
+        return std::make_unique<SliceGenerator>(seed, size, 2, t == WorldType::Slice2Glimmer);
     IslandOptions opt;
     opt.bakeCache    = bakeCache;
     opt.params       = params;

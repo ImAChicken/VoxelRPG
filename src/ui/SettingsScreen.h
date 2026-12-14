@@ -53,6 +53,7 @@ public:
         addChoice("Character edges", &gSettings.charEdges, { "Off", "Lines", "Lines + echo" });
         addChoice("Edge line colour", &gSettings.charLineColor, { "Black", "Tinted" });
         addChoice("Hair mesh", &gSettings.charHairMesh, { "Voxels", "Shards", "Soft shards" });
+        addChoice("Rune glow", &gSettings.runeGlow, { "Plain", "Glowing" });
         addChoice("Render scale", &gSettings.renderScale, { "Full", "Auto", "85%", "70%", "50%" });
         addChoice("Particles", &gSettings.particles, { "Off", "Fewer", "All" });
         addChoice("Hidden chunk culling", &gSettings.occlusion, { "Off", "On" });

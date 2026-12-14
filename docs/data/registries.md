@@ -15,7 +15,7 @@ reference for the format. This page says what each file is for.
 |---|---|---|
 | `blocks.toml` | every block: id, name, flags (solid, plant, grapple...), light it gives and lets through, `smooth`, `material`, `color`, `bark`, `ground` pattern, sprites | `voxel/VoxelRegistry.h` |
 | `decorations.toml` | what dresses the ground: trees (`[[tree]]` recipes), plants, bushes, logs, ground patches, landmarks; which biomes they grow in | `world/Decorations.h` |
-| `biomes.toml` | each biome's two pairs of grass colours | `render/BiomeColors.h` ([grass](../rendering/grass-and-ground.md)) |
+| `biomes.toml` | each biome's two pairs of grass colours (the Glimmer meadow's teal and violet among them) | `render/BiomeColors.h` ([grass](../rendering/grass-and-ground.md)) |
 | `detailed.toml` | detailed blocks: hi-res hand-painted pictures with depth, for the hammer's buildings | `game/DetailedBlocks.h` |
 | `structures.toml` | multi-block structures that are one object in the world: building pieces, doors, stations | `game/StructureRegistry.h` |
 | `palettes.toml` | building palettes: a block for each role of a building (wall, roof, floor, trim) | `game/Palettes.h` |
@@ -28,8 +28,8 @@ reference for the format. This page says what each file is for.
 |---|---|---|
 | `items.toml` | everything that isn't a block (ids 1000 and up; every block is also an item with its own id): tools, weapons, food, fish, prices (`value`) | item registry |
 | `kits.toml` | what a new player starts with | |
-| `movesets.toml` | how each kind of weapon fights: attacks, combos, steps, hit windows | combat |
-| `spells.toml` | spells, built from parts (no code for a new spell) | `game/Spells.h`, `sim/SpellSystem.h` |
+| `movesets.toml` | how each kind of weapon fights: attacks, combos, steps, hit windows (the martial staff's among them) | [combat](../engine/combat.md) |
+| `spells.toml` | spells, built from parts (no code for a new spell); each costs mana (`cost.mana`, [combat](../engine/combat.md#mana)) | `game/Spells.h`, `sim/SpellSystem.h` |
 | `loot.toml` | what containers hold before anyone looks | `game/LootTables.h` |
 | `particles.toml` | particle bursts, fired by id (`particle <id>` in the console to try one) | `render/Particles.h` |
 | `outline.toml` | glows and flashes on a character's outline | `render/OutlineFx.h` |
@@ -38,7 +38,7 @@ reference for the format. This page says what each file is for.
 
 | File | What it holds | Read by |
 |---|---|---|
-| `npcs.toml` | NPC types: body, look, weapon, style of fighting, faction, voice | `npc/NpcTypes.h` |
+| `npcs.toml` | NPC types: body, look, weapon, style of fighting, faction, voice; a monster's `swings` (with `range` and `leap`: [combat](../engine/combat.md)), `spawn_pack`, `body.rune` | `npc/NpcTypes.h` |
 | `factions.toml` | who is on whose side | `npc/Factions.h` |
 | `roaming.toml` | groups of enemies that turn up in the world round each player | `sim/Roaming.h` |
 | `villagers.toml` | who lives in a generated village: names, jobs, haunts | `game/Villagers.h` |
@@ -50,7 +50,7 @@ reference for the format. This page says what each file is for.
 | File | What it holds | Read by |
 |---|---|---|
 | `fish.toml` | fish, junk and chests on the line; which water and biomes they bite in | `game/Fishing.h` |
-| `recipes.toml` | what a station (the cooking pot) makes | `game/Cooking.h` |
+| `recipes.toml` | what a station makes: the cooking pot (`pot`), field crafting sat at a fire (`field`: the Can Lure from an empty can, Cut Bait from a small fish); "any" matches an item's `cook_as` or `tags` | `game/Cooking.h` |
 | `crops.toml` | crops grown in farm plots | `world/Farms.h` |
 | `traders.toml` | what a trade menu sells and buys | `game/Trade.h` |
 

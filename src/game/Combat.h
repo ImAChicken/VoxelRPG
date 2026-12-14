@@ -138,6 +138,7 @@ struct AttackDef {
     std::string display, desc;
     float cancelFrom = 0.4f;             // s: a dodge cancels it from here
     float armorFrom = -1.0f;             // s: hyper armour from here to activeEnd (< 0: none)
+    float guardCrush = 1.0f;             // x the stamina blocking it costs; above 1 also lets (crush - 1) x 10% more through (the warhammer)
     bool  thrust = false;                // grip = "thrust": the held item turns to point along the thrust
     // A spell's cast (game/Spells.h makes these: id "spell:<id>"):
     // the spell it casts, its cooldown (s), where it may be cast
@@ -191,6 +192,8 @@ namespace combat {
 
 // ── Tuning ────────────────────────────────────────────────
 constexpr float MAX_STAMINA     = 100.0f;
+constexpr float MAX_MANA        = 100.0f;  // a player's mana (Human::mana): spells cost it
+constexpr float MANA_REGEN      = 1.0f;    // per second: very slowly (Eddie: "about 1 per second")
 constexpr float STAMINA_REGEN   = 38.0f;   // per second
 constexpr float STAMINA_DELAY   = 0.7f;    // s after using it before it comes back
 constexpr float ROLL_STAMINA    = 18.0f;
@@ -302,6 +305,25 @@ constexpr float GETUP_GRACE    = 0.6f;
 // a perfect dodge: a hit that would land in the first this-many s of a
 // roll or backstep slows the attacker (and foes near) for PERFECT_SLOW s
 constexpr float PERFECT_WINDOW = 0.18f;
+// ── Focus (Eddie, 2026-12-13: "Maybe we need the focus system on all our weapons. Same with
+// the charged weapon growing") ─────────────────────────────
+// A player's focus (Human::focus, 0..FOCUS_MAX pips) builds as their hits land and as they
+// dodge at the last moment; a heavy (any weapon's, the running ones too) spends every whole
+// pip: per pip it hits harder, breaks poise sooner, throws further, holds the hit longer, and
+// the weapon grows along its length (its reach with it), on top of the growing a charge gives.
+// Unspent, it holds for FOCUS_HOLD s after the last gain, then drains
+constexpr float FOCUS_MAX       = 3.0f;    // pips
+constexpr float FOCUS_PER_LIGHT = 0.34f;   // a light (or air light) landing: a pip in three
+constexpr float FOCUS_PER_HEAVY = 0.15f;   // a heavy landing that spent none
+constexpr float FOCUS_PERFECT   = 1.0f;    // a perfect dodge
+constexpr float FOCUS_HOLD      = 12.0f;   // s it holds after the last gain
+constexpr float FOCUS_DRAIN     = 0.25f;   // pips/s after that
+constexpr float FOCUS_DAMAGE    = 0.45f;   // per pip spent: + this × damage
+constexpr float FOCUS_POISE     = 0.5f;    //   + this × poise damage
+constexpr float FOCUS_KNOCK     = 0.2f;    //   + this × knock
+constexpr float FOCUS_STOP      = 0.25f;   //   + this × hit-stop
+constexpr float FOCUS_GROW      = 0.5f;    //   + this × the weapon's length (3 pips: 2.5×)
+constexpr float CHARGE_GROW     = 0.4f;    // a full charge: + this × its length
 constexpr float PERFECT_SLOW   = 1.6f;
 constexpr float PERFECT_RATE   = 0.3f;     // × their time while slowed
 constexpr float PERFECT_RADIUS = 40.0f;
@@ -391,6 +413,7 @@ public:
                     d->desc = v["desc"].value_or(std::string());
                     d->cancelFrom = (float)v["cancel_from"].value_or((double)d->duration);
                     d->armorFrom = (float)v["armor_from"].value_or(-1.0);
+                    d->guardCrush = std::max(1.0f, (float)v["guard_crush"].value_or(1.0));
                     d->thrust = v["grip"].value_or(std::string()) == "thrust";
                     d->effect = v["effect"].value_or(std::string());
                     d->effectRange = (float)v["effect_range"].value_or(20.0);
@@ -505,6 +528,7 @@ struct AttackState {
     float      channelled = 0.0f;  // s a channel has been held at its active window
     int        ticks = 0;          // a channel's repeats so far
     float      power = 1.0f;       // a spell's strength (a charge: up to its charge_power)
+    int        focus = 0;          // focus pips this heavy spent (game/Combat.h FOCUS_*)
     float      charge() const { return d && d->chargeAt >= 0.0f ? std::clamp(charged / std::max(d->chargeTime, 1e-3f), 0.0f, 1.0f) : 0.0f; }
     bool       charging() const { return d && d->chargeAt >= 0.0f && held && t >= d->chargeAt && charged < d->chargeTime; }
 
@@ -512,7 +536,17 @@ struct AttackState {
     const AttackDef& def() const { static const AttackDef NONE; return d ? *d : NONE; }
     const char* name() const { return d ? d->id.c_str() : "none"; }
     bool inWindow(float a, float b) const { return t >= a && t <= b; }
-    bool armored() const { return d && d->armorFrom >= 0.0f && t >= d->armorFrom && t <= d->activeEnd; }
+    bool armored() const { return d && (d->armorFrom >= 0.0f || focus > 0) && t >= (focus > 0 ? 0.0f : d->armorFrom) && t <= d->activeEnd; }   // (a focused heavy: from its start)
+    // How long the weapon is now (× its own length): a focused or charged heavy grows it through
+    // the wind-up, holds it through the hit, and draws it back in the recovery
+    float grow() const {
+        if (!d) return 1.0f;
+        const float g = combat::FOCUS_GROW * (float)focus + combat::CHARGE_GROW * charge();
+        if (g <= 0.0f) return 1.0f;
+        auto ss = [](float a, float b, float x) { const float v = std::clamp((x - a) / std::max(b - a, 1e-4f), 0.0f, 1.0f); return v * v * (3.0f - 2.0f * v); };
+        const float in = focus > 0 ? ss(0.0f, std::max(d->activeStart * 0.8f, 0.05f), t) : 1.0f;   // (a charge's grows as it charges)
+        return 1.0f + g * in * (1.0f - ss(d->activeEnd, d->activeEnd + 0.3f, t));
+    }
 };
 
 // ── The pose of each attack ───────────────────────────────

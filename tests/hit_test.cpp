@@ -18,7 +18,7 @@ using namespace testworld;
 // One swing at a dummy standing at 'offset' from the player (who
 // faces -Z). Returns whether the swing hit, and where.
 struct Swing { bool hit = false; int bone = -1; glm::vec3 point{0}; glm::vec3 dummyAt{0}; };
-static Swing swingAt(glm::vec3 offset, bool heavy = false, bool wallBetween = false, const char* weapon = "iron_sword") {
+static Swing swingAt(glm::vec3 offset, bool heavy = false, bool wallBetween = false, const char* weapon = "iron_sword", float focus = 0.0f) {
     World w;
     glm::vec3 at(64.5f, (float)GROUND, 64.5f);
     if (wallBetween) w.wall(60, 69, 62, 62, 20);
@@ -29,6 +29,7 @@ static Swing swingAt(glm::vec3 offset, bool heavy = false, bool wallBetween = fa
     Npc& d = *w.sim.npcs().spawn("dummy", at + offset, glm::vec3(0, 0, 1));
     w.run(0.4f);
     w.sim.takeEvents();
+    p.focus = focus;                       // (focus: a heavy spends it, the weapon grows)
     Swing s;
     s.dummyAt = d.position;
     HumanIntent in; in.attackLight = !heavy; in.attackHeavy = heavy;
@@ -123,7 +124,8 @@ int main() {
     // and the stretch above half of it, as fractions of the clip
     if (const char* list = std::getenv("STRIKE_PROFILE")) {
         CharacterModel model = CharacterModel::build(Appearance{});
-        const HeldModelDef* hm = gHeldModels.find("sword");
+        // STRIKE_MODEL=<held model>: another weapon's tip (default the sword's)
+        const HeldModelDef* hm = gHeldModels.find(std::getenv("STRIKE_MODEL") ? std::getenv("STRIKE_MODEL") : "sword");
         std::string all = list;
         size_t at = 0;
         while (hm && at <= all.size()) {
@@ -184,7 +186,7 @@ int main() {
             const AttackDef* a = gMovesets.attack(id);
             if (!a || !a->blade) continue;              // a spell or a bow: no blade to sweep
             uint16_t item = 0;
-            for (const char* w : { "iron_sword", "iron_axe", "wooden_club", "spear", "quarterstaff", "bone_dagger", "crypt_greatsword" }) {
+            for (const char* w : { "iron_sword", "iron_axe", "wooden_club", "spear", "quarterstaff", "bone_dagger", "crypt_greatsword", "iron_warhammer" }) {
                 uint16_t i = gItems.find(w);
                 const Moveset* ms = i ? gMovesets.find(gItems.get(i).moveset) : nullptr;
                 if (!ms) continue;
@@ -192,6 +194,8 @@ int main() {
                 for (auto* x : ms->light) has = has || x == a;
                 for (auto* x : ms->specials) has = has || x == a;
                 if (has || id.rfind(gItems.get(i).moveset + "_", 0) == 0) item = i;
+                if (id.rfind("wh_", 0) == 0 && std::string(w) == "iron_warhammer") item = i;   // (the warhammer's are wh_)
+                if (id.rfind("ms_", 0) == 0 && std::string(w) == "quarterstaff") item = i;     // (the martial staff's are ms_)
             }
             // bare hands (the Restless Dead's grave_claws: no model in the hand): no blade to sweep, the
             // hit is reach and arc (CombatHits.h); their marks are set from the hands' and head's speed
@@ -303,6 +307,50 @@ int main() {
               "the club's overhead lands from 5 to 10 ahead");
         const AttackDef* th = gMovesets.attack("spear_thrust");
         check(th && th->thrust && gAnimMap.attackClip("spear_thrust") >= 0, "spear thrusts turn the spear and play Punch_Cross");
+    }
+
+    std::printf("focus and the martial staff\n");
+    {
+        const Moveset* ms = gMovesets.find("martial_staff");
+        bool chain = ms && ms->light.size() == 5 && ms->heavy && ms->heavy->id == "ms_smash" && ms->runHeavy && ms->runHeavyCharged;
+        for (size_t i = 0; chain && i < ms->light.size(); i++) chain = ms->light[i]->nextHeavy == ms->heavy && gAnimMap.attackClip(gAnimMap.attackKey(ms->light[i]->id, ms->light[i]->pose)) >= 0;
+        check(chain, "the martial staff: five strikes, each one's heavy the Smash, each with its clip");
+        check(gItems.get(gItems.find("quarterstaff")).displayName == "Martial Staff" && gItems.get(gItems.find("quarterstaff")).moveset == "martial_staff",
+              "the quarterstaff is the Martial Staff");
+        // three strikes that land build a pip
+        {
+            World w;
+            glm::vec3 at(64.5f, (float)GROUND, 64.5f);
+            Player& p = w.player(at);
+            p.facing = glm::vec3(0, 0, -1);
+            p.inventory.setSlot(Inventory::FIRST_MAIN, gItems.find("quarterstaff"), 1);
+            p.inventory.select(Inventory::FIRST_MAIN);
+            Npc& d = *w.sim.npcs().spawn("dummy", at + glm::vec3(0, 0, -8), glm::vec3(0, 0, 1));
+            d.poise = d.maxPoise = 1e6f;
+            w.run(0.4f);
+            int hits = 0;
+            for (int k = 0; k < 3; k++) {
+                HumanIntent in; in.attackLight = true;
+                w.sim.setIntent(p.uuid, in);
+                for (int i = 0; i < 70; i++) {
+                    p.facing = glm::vec3(0, 0, -1);
+                    w.sim.step(DT);
+                    if (i == 0) w.sim.setIntent(p.uuid, HumanIntent());
+                    for (const SimEvent& e : w.sim.takeEvents()) if (e.kind == SimEvent::Kind::Hit && e.a == p.uuid) hits++;
+                }
+                d.position = at + glm::vec3(0, 0, -8);
+            }
+            check(hits == 3 && p.focus >= 1.0f, "three strikes that land build a pip (" + std::to_string(hits) + " hits, focus " + std::to_string(p.focus) + ")");
+        }
+        // the Smash, focused, reaches far past its own reach: the posed staff grows
+        auto heavyReach = [](float focus) {
+            float far = 0.0f;
+            for (float z = 6.0f; z <= 60.0f; z += 2.0f) if (swingAt({ 0, 0, -z }, true, false, "quarterstaff", focus).hit) far = z;
+            return far;
+        };
+        const float r0 = heavyReach(0.0f), r3 = heavyReach(3.0f);
+        std::printf("  ..  the Smash reaches %.0f voxels, %.0f with three pips\n", r0, r3);
+        check(r3 >= r0 * 1.6f, "three pips: the staff grows and the Smash reaches far past its own");
     }
 
     std::printf("rolls: a side hop across the facing, a somersault along it (Eddie: the roll was awkward)\n");
@@ -781,6 +829,26 @@ int main() {
         bool launched = false;
         fight(true, &launched);
         check(launched, "jab, then heavy: the uppercut launches");
+    }
+
+    std::printf("the iron warhammer (items.toml iron_warhammer)\n");
+    {
+        const uint16_t wid = gItems.find("iron_warhammer");
+        check(wid != 0, "the warhammer is an item");
+        if (wid) {
+            const ItemDef& w = gItems.get(wid);
+            check(w.is(IC_WEAPON) && w.canFight() && !w.reachHits && gMovesets.find(w.moveset), "a weapon that fights with its head");
+            check(gHeldModels.find(w.heldModel) != nullptr, "its model loads");
+        }
+        const NpcType* cap = gNpcTypes.find("bandit_captain");
+        check(cap && cap->weapon == "iron_warhammer", "the Bandit Captain fights with it");
+        bool drops = true;
+        for (uint32_t i = 1; i <= 20 && drops; i++) {
+            bool has = false;
+            for (const auto& [item, n] : gLoot.roll(cap ? cap->loot : std::string("bandit_captain"), i)) has = has || (item == wid && n > 0);
+            drops = has;
+        }
+        check(drops, "and always drops it");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

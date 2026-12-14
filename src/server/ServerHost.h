@@ -738,7 +738,8 @@ private:
                   (h.guarding ? proto::BodyState::F_GUARD : 0) | (h.dead() ? proto::BodyState::F_DEAD : 0) |
                   (combat ? proto::BodyState::F_COMBAT : 0) | (h.ragdoll.controlsLocked() ? proto::BodyState::F_LIMP : 0);
         b.move = (uint8_t)h.move; b.moveTimer = h.moveTimer;
-        if (h.attack.active()) { b.attack = h.attack.def().id; b.attackT = h.attack.t; b.attackDir = h.attack.dir; }
+        if (h.attack.active()) { b.attack = h.attack.def().id; b.attackT = h.attack.t; b.attackDir = h.attack.dir; b.attackFocus = (uint8_t)h.attack.focus; }
+        b.focus = h.focus; b.mana = h.mana;
         if (h.isPlayer())                           // the axe swing, for others to see
             if (const Player& p = static_cast<const Player&>(h); p.swing.active()) { b.flags |= proto::BodyState::F_SWING; b.swingT = p.swing.t; }
         return b;

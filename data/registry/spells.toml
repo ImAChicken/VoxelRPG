@@ -44,7 +44,7 @@
 #                         up, up to charge_time s; a full charge ×
 #                         charge_power to its effects
 #                channel  held: the delivery again every 'every' s,
-#                         draining cost.drain stamina a second, for up
+#                         draining cost.drain mana a second, for up
 #                         to 'duration' s
 #                toggle   an aura: on (its effects round you every
 #                         'every' s within radius, draining cost.drain
@@ -57,7 +57,8 @@
 #   tags       free words other things find spells by (skill trees,
 #              items, resistances): fire, projectile, aerial, grapple…
 #   targets    enemies (default), allies, all, self (default for self)
-#   cost       { stamina, cooldown (s), drain (stamina/s) }
+#   cost       { mana (a player's: Human::mana, back at 1 a second; NPCs cast free),
+#                stamina (none unless given), cooldown (s), drain (mana/s) }
 #   cast_time, recover   s before it goes, s after
 #   effects    a list, each { kind, … }:
 #                damage   amount, type (default: its school)
@@ -88,7 +89,7 @@ use = "cast"
 anim = "push"
 hands = 2
 tags = ["wind", "cone", "push", "control"]
-cost = { stamina = 25 }
+cost = { mana = 25 }
 cast_time = 0.32
 recover = 0.48
 range = 24
@@ -110,7 +111,7 @@ delivery = "projectile"
 use = "cast"
 anim = "push"
 tags = ["frost", "projectile", "terrain"]
-cost = { stamina = 20 }
+cost = { mana = 20 }
 cast_time = 0.30
 recover = 0.40
 range = 90
@@ -137,7 +138,7 @@ use = "charge"
 anim = "slam"
 hands = 2
 tags = ["frost", "area", "control", "charge"]
-cost = { stamina = 30, cooldown = 4 }
+cost = { mana = 30, cooldown = 4 }
 cast_time = 0.45
 recover = 0.45
 charge_time = 1.2
@@ -159,7 +160,7 @@ delivery = "rune"
 use = "cast"
 anim = "place"
 tags = ["frost", "rune", "trap", "control"]
-cost = { stamina = 20, cooldown = 2 }
+cost = { mana = 20, cooldown = 2 }
 cast_time = 0.55
 recover = 0.30
 range = 10
@@ -192,7 +193,7 @@ use = "tap"
 anim = "push"
 when = ["ground", "air", "sprinting", "grappling"]
 tags = ["fire", "projectile", "aerial", "grapple"]
-cost = { stamina = 12 }
+cost = { mana = 12 }
 range = 80
 speed = 110
 assist = 8
@@ -222,7 +223,7 @@ delivery = "self"
 use = "toggle"
 anim = "self"
 tags = ["fire", "aura", "toggle"]
-cost = { stamina = 10, drain = 5 }
+cost = { mana = 10, drain = 5 }
 radius = 9
 every = 1.0
 targets = "enemies"
@@ -241,7 +242,7 @@ delivery = "touch"
 use = "tap"
 anim = "push"
 tags = ["shock", "touch", "melee_rider"]
-cost = { stamina = 14 }
+cost = { mana = 14 }
 range = 9
 arc = 60
 effects = [
@@ -260,7 +261,7 @@ delivery = "projectile"
 use = "charge"
 anim = "push"
 tags = ["shock", "projectile", "charge"]
-cost = { stamina = 18 }
+cost = { mana = 18 }
 cast_time = 0.30
 charge_time = 1.0
 charge_power = 2.0
@@ -287,7 +288,7 @@ use = "channel"
 anim = "channel"
 hands = 2
 tags = ["arcane", "beam", "channel"]
-cost = { stamina = 10, drain = 16 }
+cost = { mana = 10, drain = 16 }
 cast_time = 0.30
 recover = 0.30
 range = 70
@@ -306,7 +307,7 @@ use = "tap"
 anim = "push"
 when = ["ground", "air", "sprinting", "grappling", "rolling"]
 tags = ["arcane", "movement", "aerial", "grapple"]
-cost = { stamina = 15, cooldown = 3 }
+cost = { mana = 15, cooldown = 3 }
 effects = [ { kind = "blink", amount = 30 } ]
 look = { color = [0.8, 0.5, 1.0] }
 
@@ -323,7 +324,7 @@ use = "cast"
 anim = "place"
 when = ["ground"]
 tags = ["arcane", "summon", "mount"]
-cost = { stamina = 10, cooldown = 5 }
+cost = { mana = 10, cooldown = 5 }
 cast_time = 0.45
 recover = 0.25
 summon = "atv"
@@ -340,7 +341,7 @@ use = "cast"
 anim = "self"
 when = ["ground"]
 tags = ["nature", "healing", "self"]
-cost = { stamina = 30, cooldown = 6 }
+cost = { mana = 30, cooldown = 6 }
 cast_time = 0.6
 recover = 0.4
 effects = [
@@ -357,7 +358,7 @@ delivery = "self"
 use = "tap"
 anim = "self"
 tags = ["nature", "ward", "self"]
-cost = { stamina = 20, cooldown = 20 }
+cost = { mana = 20, cooldown = 20 }
 effects = [ { kind = "ward", amount = 40, time = 15 } ]
 look = { color = [0.55, 0.75, 0.35] }
 
@@ -371,7 +372,7 @@ delivery = "area"
 use = "cast"
 anim = "overhead"
 tags = ["nature", "area", "poison", "npc"]
-cost = { stamina = 25, cooldown = 3 }
+cost = { mana = 25, cooldown = 3 }
 cast_time = 0.5
 recover = 0.4
 range = 40
@@ -396,7 +397,7 @@ use = "cast"
 anim = "sweep"
 hands = 2
 tags = ["nature", "wall", "terrain", "defence"]
-cost = { stamina = 30, cooldown = 8 }
+cost = { mana = 30, cooldown = 8 }
 cast_time = 0.5
 recover = 0.4
 range = 10
@@ -413,7 +414,7 @@ delivery = "summon"
 use = "cast"
 anim = "place"
 tags = ["nature", "summon"]
-cost = { stamina = 35, cooldown = 30 }
+cost = { mana = 35, cooldown = 30 }
 cast_time = 0.7
 recover = 0.4
 summon = "mushnub"

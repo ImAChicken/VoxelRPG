@@ -6,6 +6,45 @@ to them as new ideas come up. More than one agent may be working at
 once: before starting an item, check HANDOFF.md "In progress" and
 mark yours there.
 
+## Wolves (built 2026-12-13: CHANGELOG "Wolves and the Bladefang")
+
+Built since: the pounce, hop back and dash cut, packs (`spawn_pack`), the four rune wolves, pelts, meat and bones
+(CHANGELOG "Wolf moves, packs, rune wolves").
+
+Next:
+- A howl that calls the pack in (no howl clip in the pack: maybe Idle_2 with the head raised), and packs that move
+  as one (a leader the rest follow, not only a shared home).
+- Pelts, meat and bones to use: leather work, bone crafts, a meat stew in the pot (recipes.toml).
+- More rune types (arcane, wind) need a glyph each in import_monster.py RUNES and a re-import of wolf_rune.
+- NPC swings aren't sent to network clients (pre-existing: a joined player sees a monster's swings as idle); the
+  rune wolves' eye glow there follows its casts only.
+- The pack's Fox and Husky as more animals (a fox thief, a sled dog); the Stag, Deer, Horse and others as wildlife.
+- Wolves in Vertical Slice 2's forests and hills (roaming is off in the slices; turn it on with `roaming on`, or place
+  packs by the map).
+
+## The martial staff and focus (built 2026-12-13: CHANGELOG "Focus for every weapon")
+
+Next, from the Wukong discussion (Eddie wanted the Smash stance first):
+- **Pillar stance**: leap up and perch on the planted staff, out of reach of ground attacks, then come down on them
+  (new movement, not only attack data; the NinjaJump clips could carry the perch).
+- **Thrust stance**: a long jab that pushes them back.
+- **Staff spin**: hold light to spin it in front, several hits a second, turning arrows and spells aside.
+- **Spells for staves**: Eddie: "we may do something different with spells" (the casting staves of "Staves" below).
+- Focus to tune by feel: how fast it builds, what a pip gives, how far a weapon grows (game/Combat.h FOCUS_*).
+- Weapons that grow use their model stretched; a glow or particles on a grown weapon would sell it more.
+- The other weapons' trees (club, spear, axe, dagger, claws) still want building out like the sword's.
+
+## Vertical Slice 2 (built 2026-12-13: CHANGELOG "Vertical Slice 2")
+
+Next, from Eddie's notes while designing it:
+- **The Glimmer portal as an unlock** (Eddie: "I think we'll make the glimmer portal an unlock in the future"); and
+  "maybe in the future we might make a way to open a portal from this landmark" (the rare landmark).
+- **The rare landmark's own structure** (a post stands in, as at the others).
+- **Gorges**: where a river would cut deep (the preview's red stretches), the game cuts a gorge with graded walls;
+  options discussed: let rivers fall in steps (waterfalls), or let the lakes' levels give a little.
+- **Fish-specific bait** and the sea's and rivers' own fish lists for this world (fish.toml).
+- **The grass itself glowing** in the Glimmer meadow at night (its flowers do now): a shader change, with its setting.
+
 ## The Vertical Slice as a feature-complete demo (DRAFT: Claude, 2026-12-08, for Eddie to edit)
 
 Eddie, 2026-12-04: "rendering and world gen aside, assuming we have a world that renders and travels well, we want
@@ -37,6 +76,8 @@ Slice world")
 **Combat and enemies**
 - **part** Mobs: roaming is off in the slice (CHANGELOG). To do: which mobs where (roaming.toml for the slice
   type), none on the roads near the start, a few around the tower and the Hollow.
+- **built** Field crafting at the bonfire: the Can Lure from an empty can, fitted to the rod, bites twice as often, worn out after 20 bites; Cut Bait from small fish, rarer fish bite more (CHANGELOG 2026-12-12). Later: fish-specific bait.
+- **built** The iron warhammer: two hands, guard-crushing blows, a ground slam; the Bandit Captain fights with it and drops it (CHANGELOG 2026-12-12). Later (Eddie): runes that put an effect on a weapon.
 - **built** The Flaming Fist: punches, knees and kicks in the sword's pattern, burning hits; in the Starter Island kit (CHANGELOG 2026-12-12).
 - **built** Combos, air combat, mounted combat and ramming, parries (CHANGELOG). Check: tuned against the slice's
   mobs.
@@ -1011,7 +1052,7 @@ Ordered roughly by when; see the notes under each.
 **Movement**
 
 **Combat**
-- Spells next: projectiles seen by other players on a server (now only the caster's own and the ice they leave), aiming up and down (the camera's pitch in the intent), a cooldown or mana instead of stamina, more spells (a fire bolt that lights things, a ward), spellbooks NPCs can use
+- Spells next: projectiles seen by other players on a server (now only the caster's own and the ice they leave), aiming up and down (the camera's pitch in the intent), (mana: built 2026-12-13; still to tune: costs against 1/s regen, mana potions, gear or skills that raise max mana or regen), more spells (a fire bolt that lights things, a ward), spellbooks NPCs can use
 - Combat layout, next steps: a second sword's own off-hand attack (the shield is done), what charms do (and the first charms), more spells
 - Pickaxe and block breaking feel slow to respond: revisit with destructive weapons (pickaxe is being phased out)
 

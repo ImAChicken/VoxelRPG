@@ -118,7 +118,7 @@ int main() {
         check(behind->health == behind->maxHealth, "  not the one behind");
         w.run(1.0f);
         glm::vec3 was = ahead->position;
-        p.stamina = p.maxStamina;
+        p.stamina = p.maxStamina; p.mana = p.maxMana;
         uint16_t wb = gItems.find("windburst"); p.inventory.add(wb, 1);
         HumanIntent in; in.useItem = wb; w.sim.setIntent(p.uuid, in);
         w.run(1.5f);
@@ -135,7 +135,7 @@ int main() {
         (void)b;
         float dealt = far->maxHealth - far->health;
         check(dealt > 0.0f, "Arcane Beam (a channel) reaches one 50 away (" + std::to_string((int)dealt) + " damage)");
-        check(q.stamina < q.maxStamina - 15.0f, "  draining stamina while held");
+        check(q.mana < q.maxMana - 15.0f, "  draining mana while held");
         check(!w2.sim.spells().beams().empty() || dealt > 0.0f, "  a beam to draw");
     }
 
@@ -158,7 +158,7 @@ int main() {
         // a resistance takes less
         d->resist[(int)spell::Element::Fire] = 0.5f;
         w.run(3.5f);
-        p.stamina = p.maxStamina;
+        p.stamina = p.maxStamina; p.mana = p.maxMana;
         w.sim.setIntent(p.uuid, in); w.sim.step(DT);
         Tally half = run(w, 0.8f, p.uuid, d->uuid);
         std::printf("    the first bolt did %.0f, against a fire resistance of half %.0f\n", t.damage, half.damage);
@@ -166,7 +166,7 @@ int main() {
         d->resist[(int)spell::Element::Fire] = 0.0f;
         // a charge: a tap of it, then held a second
         w.run(4.0f);
-        p.stamina = p.maxStamina;
+        p.stamina = p.maxStamina; p.mana = p.maxMana;
         auto boltsOut = [&](float& power) {
             size_t most = 0; power = 0.0f;
             for (int i = 0; i < 40; i++) {
@@ -180,7 +180,7 @@ int main() {
         useBook(w, p, "book_spark_fan");
         size_t fan = boltsOut(quickPower);
         w.run(1.0f);
-        p.stamina = p.maxStamina;
+        p.stamina = p.maxStamina; p.mana = p.maxMana;
         useBook(w, p, "book_spark_fan", 1.3f);
         boltsOut(fullPower);
         std::printf("    Spark Fan: %zu bolts; power %.2f tapped, %.2f held 1.3 s\n", fan, quickPower, fullPower);
@@ -204,7 +204,7 @@ int main() {
         // frost nova round you: freezes
         Npc* close = dummyAt(w, glm::vec3(262, GROUND, 256));
         w.run(0.3f);
-        p.stamina = p.maxStamina;
+        p.stamina = p.maxStamina; p.mana = p.maxMana;
         useBook(w, p, "book_frost_nova", 0.2f);
         w.run(0.6f);
         check(close->has(spell::Status::Freeze) && close->statusSpeed() == 0.0f, "Frost Nova (round you): frozen");
@@ -227,7 +227,7 @@ int main() {
         for (const auto& z : w2.sim.spells().zones()) if (z.rune) gone = false;
         check(gone, "  and it's spent");
         // a wall: a structure set across the way
-        q.stamina = q.maxStamina;
+        q.stamina = q.maxStamina; q.mana = q.maxMana;
         q.aimPitch = 0.0f;
         w2.sim.takeLandings();
         useBook(w2, q, "book_stone_wall");
@@ -278,14 +278,14 @@ int main() {
         check(p.aura && p.aura->id == "ember_aura", "Ember Aura (a toggle): on");
         Tally t = run(w, 3.0f, p.uuid, d->uuid);
         check(t.hits >= 2, "  it burns what's near (" + std::to_string(t.hits) + " hits)");
-        p.stamina = p.maxStamina;
+        p.stamina = p.maxStamina; p.mana = p.maxMana;
         w.run(1.0f);
         useBook(w, p, "book_ember_aura");
         w.run(1.0f);
         check(!p.aura, "  cast again: off");
         // when: Mending Light is for the ground only; Firebolt goes in the air too
         p.position.y += 30.0f; p.grounded = false; p.velocity = glm::vec3(0.0f);
-        p.stamina = p.maxStamina;
+        p.stamina = p.maxStamina; p.mana = p.maxMana;
         useBook(w, p, "book_mending");
         check(!p.attack.active(), "Mending Light can't be cast in the air (when = ground)");
         useBook(w, p, "book_firebolt");
@@ -316,6 +316,33 @@ int main() {
             for (const auto& z : w.sim.spells().zones()) if (z.owner == k->uuid && z.d->id == "spore_cloud") cloud = true;
         }
         check(cloud, "the Mushroom King throws a Spore Cloud at her from afar (npcs.toml casts)");
+    }
+
+    std::printf("mana (Eddie, 2026-12-13: spells cost it, it comes back at about 1 a second)\n");
+    {
+        const spell::Def* fb = gSpells.find("firebolt");
+        check(fb && fb->mana > 0.0f && fb->stamina == 0.0f, "a spell costs mana, not stamina (" + std::to_string(fb ? (int)fb->mana : 0) + ")");
+        World w;
+        Player& p = w.player(glm::vec3(256, GROUND, 256));
+        p.facing = glm::vec3(0, 0, 1);
+        w.run(0.2f);
+        const float m0 = p.mana, s0 = p.stamina;
+        useBook(w, p, "book_firebolt");
+        w.run(0.5f);
+        check(fb && std::fabs((m0 - p.mana) - fb->mana) < 2.0f && p.stamina >= s0 - 1.0f,
+              "casting takes its mana (" + std::to_string((int)(m0 - p.mana)) + ") and no stamina");
+        // not enough: nothing goes, the bar flashes
+        w.run(2.0f);
+        p.mana = fb ? fb->mana * 0.5f : 1.0f;
+        const float before = p.mana;
+        useBook(w, p, "book_firebolt");
+        check(!p.attack.active() && p.manaShort > 0.0f && std::fabs(p.mana - before) < 0.1f, "not enough mana: no cast, the bar flashes");
+        // it comes back slowly
+        p.mana = 10.0f;
+        w.run(5.0f);
+        check(p.mana > 14.0f && p.mana < 16.5f, "back at about 1 a second (" + std::to_string(p.mana) + " after 5 s from 10)");
+        uint16_t ed = gItems.find("energy_drink");
+        check(ed && gItems.get(ed).drinkMana == 0.5f, "an Energy Drink gives back half your mana");
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");

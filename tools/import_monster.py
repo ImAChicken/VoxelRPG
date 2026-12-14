@@ -23,11 +23,39 @@ The file (little-endian):
       f32[16] base (column-major: the nodes above a root bone; identity
       for the rest), f32 rest T[3] R[4] (x y z w) S[3], f32[16] inverse bind
   u32 vertices (3 a triangle, in order); per vertex: f32 pos[3],
-      i8 normal[3], u8 0, u8 rgb[3], u8 0, u8 bones[4], u8 weights[4]
+      i8 normal[3], u8 0, u8 rgb[3], u8 tag (0; the runes: below), u8 bones[4], u8 weights[4]
   f32 min[3], max[3]   (the mesh at rest)
   u32 clips; per clip: u8 name length, name, f32 seconds, f32 fps,
       u32 frames, then frames × bones × (T[3] R[4] S[3]) f32
 (Claude, 2026-11-22, for the mushroom monsters; the kit is CC0.)
+
+Something held (2026-12-13, the sword wolf): a held model (data/models/held/
+<name>.vxm, inches) added to the mesh, every voxel a box riding one bone:
+
+    python3 tools/import_monster.py Wolf.gltf --name wolf_blade --hold data/models/held/sword.vxm
+        --hold-bone Head --hold-at 0,1.97,2.2 --hold-axes 1,0,0:0,0,1 --hold-scale 0.0607
+
+  --hold-at     where its grip (u = v = w = 0) goes, in the model's own units at rest
+  --hold-axes   the model's u (along: out of the grip to the business end) and v
+                (edge) as directions in the model (w is u x v)
+  --hold-scale  model units an inch (the monster's model height / its body height in inches)
+  --name        the file's name (default: the glTF's)
+Only the faces between a voxel and empty space are kept.
+
+Runes (2026-12-13, the rune wolves): --runes adds the rune glyphs (RUNES below:
+fire, frost, storm, nature) as thin voxel plates on the forehead, riding the
+Head bone, and tags the eyes (the faces of a material named Eye*):
+
+    python3 tools/import_monster.py Wolf.gltf --name wolf_rune --runes --rune-at 0,2.47,1.95
+        --rune-axes 1,0,0:0,0.23,-1 --rune-cell 0.05
+
+  --rune-at     the glyph's middle, on the skin at rest (model units)
+  --rune-axes   the glyph's right and up across the skin (up: toward the back of the head)
+  --rune-cell   one glyph cell, model units
+The tag goes in each vertex's spare byte after its colour (u8 after rgb):
+0 the body, 1 an eye, 2 + n glyph n. The game shows one glyph (the NPC type's
+body.rune) and hides the rest, and lights the eyes in the rune's colour as it
+casts (render/CharacterRenderer.h monBody).
 """
 import base64, io, json, math, os, struct, sys
 from PIL import Image
@@ -144,7 +172,106 @@ def sample(times, values, interp, t, path):
     return [x + (y - x) * f for x, y in zip(values[lo], values[hi])]
 
 
-def convert(path, outdir):
+def read_vxm(path):
+    voxel, origin, pal, vox = 0.5, [0.0, 0.0, 0.0], {}, []
+    for line in open(path):
+        w = line.split()
+        if not w or w[0].startswith('#'):
+            continue
+        if w[0] == 'voxel':
+            voxel = float(w[1])
+        elif w[0] == 'origin':
+            origin = [float(x) for x in w[1:4]]
+        elif w[0] == 'color':
+            pal[int(w[1])] = tuple(int(x) for x in w[2:5])
+        elif w[0] == 'v':
+            vox.append((int(w[1]), int(w[2]), int(w[3]), int(w[4])))
+    return voxel, origin, pal, vox
+
+
+def add_held(verts, lo, hi, hold, bone):
+    """The held model's voxels as boxes riding 'bone' (only faces open to the air)."""
+    voxel, origin, pal, vox = read_vxm(hold['path'])
+    U = hold['u']; V = hold['v']
+    nu = math.sqrt(sum(x * x for x in U)); U = [x / nu for x in U]
+    nv = math.sqrt(sum(x * x for x in V)); V = [x / nv for x in V]
+    Wd = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]]
+    sc, at = hold['scale'], hold['at']
+    filled = {(i, j, k) for (i, j, k, c) in vox}
+
+    def place(q):            # model frame (u, v, w inches) -> the monster's rest
+        return [at[c] + sc * (U[c] * q[0] + V[c] * q[1] + Wd[c] * q[2]) for c in range(3)]
+    faces = [((1, 0, 0), [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)]), ((-1, 0, 0), [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)]),
+             ((0, 1, 0), [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)]), ((0, -1, 0), [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)]),
+             ((0, 0, 1), [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]), ((0, 0, -1), [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)])]
+    n = 0
+    for (i, j, k, c) in vox:
+        rgb = pal.get(c, (180, 180, 180))
+        for (d, quad) in faces:
+            if (i + d[0], j + d[1], k + d[2]) in filled:
+                continue
+            nrm = [U[a] * d[0] + V[a] * d[1] + Wd[a] * d[2] for a in range(3)]
+            ps = [place([origin[0] + (i + q[0]) * voxel, origin[1] + (j + q[1]) * voxel, origin[2] + (k + q[2]) * voxel]) for q in quad]
+            for tri in ((0, 1, 2), (0, 2, 3)):
+                for t in tri:
+                    p = ps[t]
+                    for a in range(3):
+                        lo[a] = min(lo[a], p[a]); hi[a] = max(hi[a], p[a])
+                    verts.append((p, nrm, rgb, [bone, 0, 0, 0], [255, 0, 0, 0], 0))
+            n += 1
+    return n
+
+
+# The rune glyphs, 7 x 7, the top row toward the back of the head (the
+# order is the game's: npc/NpcTypes.h RUNE_NAMES)
+RUNES = {
+    'fire':   ['...#...', '..###..', '..#.#..', '.##.##.', '.#...#.', '##.#.##', '#######'],
+    'frost':  ['#..#..#', '.#.#.#.', '..###..', '#######', '..###..', '.#.#.#.', '#..#..#'],
+    'storm':  ['....##.', '...##..', '..##...', '.#####.', '...##..', '..##...', '.##....'],
+    'nature': ['...#...', '..###..', '.##.##.', '.#.#.#.', '.##.##.', '..###..', '...#...'],
+}
+RUNE_ORDER = ['fire', 'frost', 'storm', 'nature']
+TAG_EYE, TAG_RUNE = 1, 2
+
+
+def add_runes(verts, lo, hi, rune, bone):
+    """Every glyph as raised cells on the forehead, each vertex tagged 2 + its glyph."""
+    R = rune['u']; U = rune['v']
+    nr = math.sqrt(sum(x * x for x in R)); R = [x / nr for x in R]
+    nu = math.sqrt(sum(x * x for x in U)); U = [x / nu for x in U]
+    N = [R[1] * U[2] - R[2] * U[1], R[2] * U[0] - R[0] * U[2], R[0] * U[1] - R[1] * U[0]]   # out of the skin
+    if N[1] < 0:
+        N = [-x for x in N]
+    cell, at = rune['cell'], rune['at']
+    sink, rise = cell * 0.6, cell * 0.35          # (into the skin, so a curve doesn't leave it floating; out of it)
+    n = 0
+    for gi, gname in enumerate(RUNE_ORDER):
+        rows = RUNES[gname]
+        filled = {(i, j) for j, row in enumerate(rows) for i, ch in enumerate(row) if ch == '#'}
+        for (i, j) in filled:
+            x0 = (i - 3.5) * cell
+            y0 = (3.5 - j - 1) * cell
+            def P(a, b, c):
+                return [at[k] + R[k] * (x0 + a * cell) + U[k] * (y0 + b * cell) + N[k] * (-sink + c * (sink + rise)) for k in range(3)]
+            faces = [((0, 0, 1), [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]),
+                     ((1, 0, 0), [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)]), ((-1, 0, 0), [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)]),
+                     ((0, 1, 0), [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)]), ((0, -1, 0), [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)])]
+            for (d, quad) in faces:
+                if d[2] == 0 and (i + d[0], j - d[1]) in filled:
+                    continue
+                nrm = [R[k] * d[0] + U[k] * d[1] + N[k] * d[2] for k in range(3)]
+                ps = [P(*q) for q in quad]
+                for tri in ((0, 1, 2), (0, 2, 3)):
+                    for t in tri:
+                        p = ps[t]
+                        for a in range(3):
+                            lo[a] = min(lo[a], p[a]); hi[a] = max(hi[a], p[a])
+                        verts.append((p, nrm, (40, 40, 48), [bone, 0, 0, 0], [255, 0, 0, 0], TAG_RUNE + gi))
+                n += 1
+    return n
+
+
+def convert(path, outdir, hold=None, name=None, rune=None):
     g = json.load(open(path))
     bufs = load_buffers(g, os.path.dirname(path))
     nodes = g['nodes']
@@ -250,6 +377,8 @@ def convert(path, outdir):
                 if UV:
                     uv = [sum(UV[i][c] for i in tri) / 3.0 for c in range(2)]
                 rgb = colour(prim.get('material'), uv)
+                mname = mats[prim['material']].get('name', '') if prim.get('material') is not None and prim['material'] < len(mats) else ''
+                tag = TAG_EYE if rune and mname.lower().startswith('eye') else 0
                 for k, i in enumerate(tri):
                     if skinned and J and W:
                         js = [remap[jindex[joints[j]]] if j < len(joints) else 0 for j in J[i]]
@@ -263,7 +392,25 @@ def convert(path, outdir):
                     for c in range(3):
                         lo[c] = min(lo[c], p[c])
                         hi[c] = max(hi[c], p[c])
-                    verts.append((p, nrm, rgb, js, wb))
+                    verts.append((p, nrm, rgb, js, wb, tag))
+
+    # something held, riding a bone (the sword wolf's blade)
+    if hold:
+        bnames = [b[0] for b in bones]
+        if hold['bone'] not in bnames:
+            raise SystemExit(path + ': no bone ' + hold['bone'] + ' to hold it')
+        nf = add_held(verts, lo, hi, hold, bnames.index(hold['bone']))
+        print('  holding %s on %s: %d faces' % (os.path.basename(hold['path']), hold['bone'], nf))
+    # the rune glyphs on the forehead, and the eyes tagged (above)
+    if rune:
+        bnames = [b[0] for b in bones]
+        if 'Head' not in bnames:
+            raise SystemExit(path + ': no Head bone for the runes')
+        nf = add_runes(verts, lo, hi, rune, bnames.index('Head'))
+        ne = sum(1 for v in verts if v[5] == TAG_EYE) // 3
+        print('  runes %s: %d faces; %d eye triangles' % (', '.join(RUNE_ORDER), nf, ne))
+        if ne == 0:
+            print('  (no Eye* material: the eyes won\'t glow)')
 
     # animations, resampled
     clips = []
@@ -294,7 +441,7 @@ def convert(path, outdir):
                 data.extend(T + R + S)
         clips.append((a.get('name', 'clip%d' % len(clips)), dur, frames, data))
 
-    name = os.path.splitext(os.path.basename(path))[0].lower()
+    name = name or os.path.splitext(os.path.basename(path))[0].lower()
     os.makedirs(outdir, exist_ok=True)
     out = os.path.join(outdir, name + '.vmon')
     with open(out, 'wb') as f:
@@ -307,10 +454,10 @@ def convert(path, outdir):
             f.write(struct.pack('<10f', *(list(t) + list(q) + list(s))))
             f.write(struct.pack('<16f', *ib))
         f.write(struct.pack('<I', len(verts)))
-        for (p, nrm, rgb, js, wb) in verts:
+        for (p, nrm, rgb, js, wb, tag) in verts:
             f.write(struct.pack('<3f', *p))
             f.write(struct.pack('<3bB', *[max(-127, min(127, int(round(x * 127)))) for x in nrm], 0))
-            f.write(struct.pack('<4B', rgb[0], rgb[1], rgb[2], 0))
+            f.write(struct.pack('<4B', rgb[0], rgb[1], rgb[2], tag))
             f.write(struct.pack('<4B', *js))
             f.write(struct.pack('<4B', *wb))
         f.write(struct.pack('<6f', *(lo + hi)))
@@ -332,8 +479,26 @@ if __name__ == '__main__':
         i = args.index('--out')
         outdir = args[i + 1]
         del args[i:i + 2]
+    def opt(k, conv=str, default=None):
+        if k in args:
+            i = args.index(k); v = args[i + 1]; del args[i:i + 2]
+            return conv(v)
+        return default
+    vec = lambda v: [float(x) for x in v.split(',')]
+    name = opt('--name')
+    hold = None
+    hp = opt('--hold')
+    if hp:
+        ax = opt('--hold-axes', str, '1,0,0:0,0,1').split(':')
+        hold = {'path': hp, 'bone': opt('--hold-bone', str, 'Head'), 'at': opt('--hold-at', vec, [0, 0, 0]),
+                'u': vec(ax[0]), 'v': vec(ax[1]), 'scale': opt('--hold-scale', float, 0.06)}
+    rune = None
+    if '--runes' in args:
+        args.remove('--runes')
+        ax = opt('--rune-axes', str, '1,0,0:0,0.23,-1').split(':')
+        rune = {'at': opt('--rune-at', vec, [0, 2.47, 1.95]), 'u': vec(ax[0]), 'v': vec(ax[1]), 'cell': opt('--rune-cell', float, 0.05)}
     if not args:
         print(__doc__)
         sys.exit(1)
     for p in args:
-        convert(p, outdir)
+        convert(p, outdir, hold, name, rune)

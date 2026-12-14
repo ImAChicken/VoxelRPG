@@ -71,6 +71,7 @@ struct HitEvent {
     glm::vec3  dir{0.0f};             // the way it pushed the body
     int        combo    = 0;          // the attacker's hits in a row, this one included
     float      charge   = 0.0f;       // 0..1: how charged the attack was
+    int        focus    = 0;          // focus pips the attack spent
     int        window   = 0;          // which of the swing's hit windows
     bool       wall     = false;      // (Simulation) knocked into a wall and pinned
     bool       perfectDodge = false;  // nothing landed: the target dodged at the last moment
@@ -136,7 +137,7 @@ inline bool sweeps(const Human& a, const Human& b, float t0, float t1) {
     if (hi < lo || t1 < d.activeStart) return false;
     glm::vec3 off = b.position - a.position;
     float dist = std::sqrt(off.x * off.x + off.z * off.z);
-    if (dist > d.reach + b.hitRadius) return false;
+    if (dist > d.reach * a.attack.grow() + b.hitRadius) return false;   // (a grown weapon reaches further)
     // height: the band against the target's body
     float bandLo = a.position.y + d.yLo, bandHi = a.position.y + d.yHi;
     if (b.position.y > bandHi || b.position.y + std::max(b.height, b.hitHeight) < bandLo) return false;
@@ -186,8 +187,8 @@ inline bool bladeContact(const hitshape::Posed& pa, float s0, float s1,
     for (auto& l : limbs) br = std::max(br, glm::length(l.second.c - bc) + glm::length(l.second.h));
     // steps: the weapon's farthest box moves about a quarter voxel each
     std::vector<hitshape::OBB> wa, wb;
-    hitshape::weaponBoxes(*pa.held, *pa.model, Wp, wa);
-    hitshape::weaponBoxes(*pa.held, *pa.model, Wn, wb);
+    hitshape::weaponBoxes(*pa.held, *pa.model, Wp, wa, pa.growPrev);
+    hitshape::weaponBoxes(*pa.held, *pa.model, Wn, wb, pa.growNow);
     float travel = 0.0f;
     for (size_t i = 0; i < wa.size() && i < wb.size(); i++) travel = std::max(travel, glm::length(wb[i].c - wa[i].c));
     if (!pa.prev) s0 = s1;
@@ -197,7 +198,7 @@ inline bool bladeContact(const hitshape::Posed& pa, float s0, float s1,
         if (k == 0 && s0 == s1 && steps > 0) continue;
         float s = s0 + (s1 - s0) * (float)k / (float)steps;
         glm::mat4 W = hitshape::between(Wp, Wn, s);
-        hitshape::weaponBoxes(*pa.held, *pa.model, W, w);
+        hitshape::weaponBoxes(*pa.held, *pa.model, W, w, pa.growPrev + (pa.growNow - pa.growPrev) * s);
         glm::vec3 wc(W[3]);
         float wr = 0.0f;
         for (auto& o : w) wr = std::max(wr, glm::length(o.c - wc) + glm::length(o.h));
@@ -310,13 +311,15 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
     ev.attacker = a.uuid; ev.target = b.uuid; ev.kind = a.attack.kind;
     // a charged heavy hits harder (game/Combat.h charge)
     const float charge = a.attack.charge();
-    float dmg = a.weaponDamage * d.damage * (1.0f + (d.chargeDamage - 1.0f) * charge);
+    const float pips = (float)a.attack.focus;                   // focus spent on it (game/Combat.h FOCUS_*)
+    float dmg = a.weaponDamage * d.damage * (1.0f + (d.chargeDamage - 1.0f) * charge) * (1.0f + FOCUS_DAMAGE * pips);
     dmg *= 1.0f + RIDE_BONUS * std::clamp(a.rideSpeed / 140.0f, 0.0f, 1.0f);   // swung from a speeding ATV (a charging horseman)
-    float poiseDmg = d.poise * a.attack.poiseScale * (1.0f + (d.chargePoise - 1.0f) * charge);
+    float poiseDmg = d.poise * a.attack.poiseScale * (1.0f + (d.chargePoise - 1.0f) * charge) * (1.0f + FOCUS_POISE * pips);
     // the hit-stop both bodies take (the attack's own, or by its kind)
     float stopFor = d.hitstop >= 0.0f ? d.hitstop
                   : (a.attack.kind == AttackKind::Heavy || a.attack.kind == AttackKind::AirHeavy) ? HITSTOP_HEAVY : HITSTOP_LIGHT;
-    stopFor *= 1.0f + 0.5f * charge;
+    stopFor *= (1.0f + 0.5f * charge) * (1.0f + FOCUS_STOP * pips);
+    ev.focus = a.attack.focus;
     glm::vec3 off = b.position - a.position; off.y = 0.0f;
     glm::vec3 away = glm::length(off) > 1e-3f ? glm::normalize(off) : a.attack.dir;
     // AirHeavy throws outward from the slam; the rest along the swing
@@ -370,7 +373,7 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
         ev.react = React::Knockdown;
     } else if (b.guarding && facing) {
         ev.blocked = true;
-        float cost = dmg * (1.0f - gs.keep) * GUARD_COST * gs.cost;
+        float cost = dmg * (1.0f - gs.keep) * GUARD_COST * gs.cost * d.guardCrush;   // (guard_crush: a hammer costs more to stop)
         if (!b.infiniteStamina) { b.stamina -= cost; b.staminaWait = STAMINA_DELAY; }
         if (b.stamina < 0.0f) {                       // guard broken: staggers, takes half
             ev.guardBroken = true;
@@ -379,7 +382,7 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
             knock = startReaction(b, React::Stumble, push, ev.point, -1.0f, 0.0f, ev);   // reels, wide open
             reacted = true;
         } else {
-            dmg *= gs.keep;
+            dmg *= std::min(1.0f, gs.keep + (d.guardCrush - 1.0f) * 0.10f);   // (guard_crush: some gets through anyway)
             knock = std::min(d.knock * (gs.shield ? 0.15f : 0.25f), FLINCH_KNOCK);   // pushed back a little (less behind a shield)
         }
         b.takeDamage(dmg);
@@ -416,6 +419,7 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
         b.ragdoll.stayDown = true;
     }
     // (a launch's knock is mostly up: the reaction throws it, not away)
+    knock *= 1.0f + FOCUS_KNOCK * pips;
     knockBody(b, ev.point - push * 1.0f, push, d.lift, ev.react == React::Launch && !ev.blocked ? knock * LAUNCH_SHOVE : knock);
     // the lean spring: how big a hit it looks (a fall is the ragdoll's)
     if (!ev.knockedDown && !ev.killed)
@@ -432,7 +436,7 @@ inline HitEvent land(Human& a, Human& b, const Contact* contact = nullptr) {
     if (!reacted && !ev.knockedDown && !ev.killed && !b.noRagdoll) {
         glm::vec3 flat(push.x, 0.0f, push.z);
         if (glm::length(flat) > 1e-3f)
-            b.pendingShove = glm::normalize(flat) * d.knock * SHOVE * (1.0f + 0.5f * charge) * (ev.blocked ? SHOVE_BLOCKED : 1.0f);
+            b.pendingShove = glm::normalize(flat) * d.knock * SHOVE * (1.0f + 0.5f * charge) * (1.0f + FOCUS_KNOCK * pips) * (ev.blocked ? SHOVE_BLOCKED : 1.0f);
     }
     // the combo's hit count (the combo display: ui/ComboView.h)
     if (!ev.blocked) { a.comboHits++; a.comboIdle = 0.0f; if (ev.react == React::Launch) a.comboLaunched = true; }

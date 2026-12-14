@@ -6,6 +6,7 @@
 #include "../game/Journal.h"
 #include "../game/ItemRegistry.h"
 #include <glad/glad.h>
+#include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -34,7 +35,9 @@ public:
     struct Water { std::string name, kind, lake, biome, group; int tier = 0; };
 
     explicit MapScreen(GLFWwindow* win) : window(win) {}
-    ~MapScreen() { if (tex) glDeleteTextures(1, &tex); }
+    // (the texture only while there's a GL context: main's MapScreen outlives the window, and quitting after the
+    // map had been open crashed in glDeleteTextures)
+    ~MapScreen() { if (tex && glfwGetCurrentContext()) glDeleteTextures(1, &tex); }
 
     // The map to show (made again only when it's another world's: 'key')
     void setMap(const std::string& key, worldmap::Map m) {

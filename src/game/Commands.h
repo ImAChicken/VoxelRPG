@@ -867,7 +867,7 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
         });
 
     reg.add("spawn", "spawn <type> [count] [distance]",
-        "spawn NPCs of a type (npcs.toml) in front of you (the Restless Dead rise out of the ground); no type: list them",
+        "spawn NPCs of a type (npcs.toml) in front of you, one each (the Restless Dead rise out of the ground); no type: list them",
         [](C& c, const Args& a) {
             if (!c.npcs) { c.log("no world"); return; }
             if (a.empty() || !gNpcTypes.find(a[0])) {
@@ -886,6 +886,30 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
                 if (Npc* made = c.npcs->spawn(a[0], at, -f)) NpcManager::rise(*made);   // (rising, if its kind does: the Restless Dead)
             }
             c.log("spawned " + std::to_string(n) + " " + a[0]);
+        });
+
+    reg.add("spawnpack", "spawnpack <type> [distance]",
+        "spawn a pack of a kind that runs in packs (npcs.toml spawn_pack) in front of you: a wolf pack is 3 wolves, a Bladefang "
+        "and the rest rune wolves; no type: the kinds that have packs",
+        [](C& c, const Args& a) {
+            if (!c.npcs) { c.log("no world"); return; }
+            const NpcType* t = a.empty() ? nullptr : gNpcTypes.find(a[0]);
+            if (!t || t->packMax <= 0) {
+                std::string l;
+                for (auto& id : gNpcTypes.ids()) if (const NpcType* k = gNpcTypes.find(id); k && k->packMax > 0) l += (l.empty() ? "" : ", ") + id;
+                c.log((t ? a[0] + " doesn't run in packs; " : std::string()) + "packs: " + (l.empty() ? "none" : l));
+                return;
+            }
+            float dist = a.size() > 1 ? std::clamp((float)std::atof(a[1].c_str()), 4.0f, 200.0f) : 30.0f;
+            glm::vec3 f = c.player.facing; f.y = 0.0f;
+            f = glm::length(f) > 1e-4f ? glm::normalize(f) : glm::vec3(0, 0, -1);
+            static uint32_t salt = 1;
+            auto made = c.npcs->spawnPack(a[0], c.player.position + f * dist + glm::vec3(0, 2, 0), -f, (salt++) * 7919u + (uint32_t)c.player.position.x);
+            std::map<std::string, int> kinds;
+            for (Npc* n : made) kinds[n->typeId]++;
+            std::string l;
+            for (auto& [k, n] : kinds) l += (l.empty() ? "" : ", ") + std::to_string(n) + " " + k;
+            c.log("spawned a pack of " + std::to_string(made.size()) + ": " + l);
         });
     reg.add("rep", "rep [faction] [value]",
         "your reputation with the factions (npc/Factions.h); set one",
@@ -1351,11 +1375,24 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
             volatile int* p = nullptr;
             *p = 1;
         });
-    reg.add("heal", "heal", "full health and stamina",
+    reg.add("heal", "heal", "full health, stamina and mana",
         [](C& c, const Args&) {
             c.player.health = c.player.maxHealth;
             c.player.stamina = c.player.maxStamina;
+            c.player.mana = c.player.maxMana;
             c.log("healed");
+        });
+    reg.add("stance", "stance [0|1]", "draw (1) or sheathe (0) your weapon, as R does: no number, toggle",
+        [](C& c, const Args& a) {
+            c.player.combatStance = a.empty() ? !c.player.combatStance : a[0] == "1";
+            if (c.player.combatStance) c.player.kit.tidy(c.player.inventory);
+            c.log(c.player.combatStance ? "weapon drawn" : "weapon sheathed");
+        });
+    reg.add("focus", "focus [pips]", "set your focus (0..3 pips; a heavy spends it): no number, fill it",
+        [](C& c, const Args& a) {
+            c.player.focus = std::clamp(a.empty() ? combat::FOCUS_MAX : (float)std::atof(a[0].c_str()), 0.0f, combat::FOCUS_MAX);
+            c.player.focusIdle = 0.0f;
+            c.log("focus " + std::to_string((int)c.player.focus) + " of " + std::to_string((int)combat::FOCUS_MAX));
         });
     reg.add("mass", "mass", "how heavy your body and gear are",
         [](C& c, const Args&) {

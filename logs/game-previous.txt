@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-12 20:04:03, network version 12)
+Starting VoxelRPG... (2026-12-12 20:09:05, network version 12)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 195 block types from data/registry/blocks.toml
@@ -44,3 +44,29 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
+Loading world: test
+Starter Island world, 8 x 8 chunks
+VoxelPhysics initialized
+Shaders loaded OK
+back in the Vertical Slice (233:30 left)
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Save committed: saves/test
+world saved
+Loading world: test/instances/vertical_slice-000007
+Vertical Slice world, 128 x 128 chunks
+VoxelPhysics initialized
+11 NPCs loaded
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
+stream: 59 vox/s, 6 workers, a column's mesh 194 ms, 101 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 3.0; chunk distance 13)
+stream: 59 vox/s, 6 workers, a column's mesh 183 ms, 159 waiting, 0 to upload, nearest unmeshed ahead 11.0 chunks (worst 9.0; chunk distance 13)
+stream: 61 vox/s, 6 workers, a column's mesh 187 ms, 52 waiting, 0 to upload, nearest unmeshed ahead 13.0 chunks (worst 12.0; chunk distance 13)
+stream: 59 vox/s, 6 workers, a column's mesh 233 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 14.0 chunks (worst 13.0; chunk distance 13)
+Save committed: saves/test/instances/vertical_slice-000007
+Save committed: saves/test
+world saved

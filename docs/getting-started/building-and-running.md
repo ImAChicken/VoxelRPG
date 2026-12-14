@@ -104,5 +104,6 @@ them all. See [tools and tests](../tools/tools-and-tests.md) for what each cover
 
 The hammer's detailed materials use Sunichawa's free texture pack, which can't
 be re-shared as files, so it isn't in git. Once per computer, unzip
-`SeamlessPack1.zip` into `data/textures/sunichawa/` (BUILDING.txt has the
+`SeamlessPack1.zip` into `data/textures/sunichawa/` (any layout: the game looks up
+to 3 folders deep, so Windows' Extract All adding a folder is fine; BUILDING.txt has the
 steps). Without it those blocks draw with plain tiles; everything else works.

@@ -41,6 +41,15 @@ inline const char* slotName(Slot s) {
     return N[(int)s];
 }
 
+// The rune glyphs a rune model carries, in its order (tools/import_monster.py
+// RUNE_ORDER: the vertex tag is 2 + this)
+inline const char* const RUNE_NAMES[] = { "fire", "frost", "storm", "nature" };
+inline constexpr int RUNE_COUNT = 4;
+inline int runeIndex(const std::string& s) {
+    for (int i = 0; i < RUNE_COUNT; i++) if (s == RUNE_NAMES[i]) return i;
+    return -1;
+}
+
 struct NpcType {
     std::string id, name;
     std::string faction;
@@ -128,6 +137,20 @@ struct NpcType {
     // shape (data/models/monsters/<model>.vmon; character/MonsterModel.h)
     std::string model;
     MonsterClipNames clips;            // body.clips = { idle, walk, run, jump, attack, attack2, hit, death, walk_speed, run_speed }
+    // body.rune = "fire" (RUNE_NAMES), rune_color = [r, g, b]: the glyph shown on
+    // its forehead (a model made with tools/import_monster.py --runes carries all
+    // of them; the rest are hidden), glowing faintly in that colour, its eyes
+    // lighting up in it as it casts (render/CharacterRenderer.h monBody)
+    int rune = -1;
+    glm::vec3 runeColor{ 1.0f, 0.5f, 0.2f };
+    // spawn_pack = { size = [min, max], with = { wolf = 3, wolf_blade = 1 },
+    // rest = { wolf_rune_fire = 1, … } }: the pack the spawnpack command
+    // makes of it (npc/NpcManager.h spawnPack): always the ones in 'with'
+    // (the one it has fewest of leads, in the middle), the rest up to the size picked
+    // by weight from 'rest'. No 'with': it and the rest
+    int packMin = 0, packMax = 0;
+    std::vector<std::pair<std::string, int>>   packWith;
+    std::vector<std::pair<std::string, float>> packNpcs;   // ('rest')
     // ── Hopping (hop = { … }; physics/VoxelPhysics.h hopTick)
     bool  hops = false;
     float hopEvery = 0.45f, hopSpeed = 18.0f, hopHeight = 3.0f, hopClimb = 9.0f;
@@ -149,6 +172,17 @@ struct NpcType {
         float hitAt = 0.33f, length = 0.87f, speed = 1.0f, weight = 1.0f;
         bool  knockdown = false;
         std::string spell;                         // a spell cast at hit_at instead of a blow (spells.toml)
+        // range = [min, max]: how far the target may be for this swing to be
+        // picked (default [0, reach]); a swing whose min is over 0 is a gap
+        // closer, picked from out of reach (a pounce, a dash)
+        float rangeMin = 0.0f, rangeMax = -1.0f;
+        // leap = { at, speed, lift, aim }: at 'at' s into the clip it springs:
+        // 'speed' vox/s along the way it faces (under 0: back), 'lift' up; aim
+        // (default true for a forward leap): no faster than lands it at the target
+        float leapAt = -1.0f, leapSpeed = 0.0f, leapLift = 0.0f;
+        bool  leapAim = true;
+        bool  hits = true;                         // hit_at < 0: a move with no blow (a hop back)
+        float maxRange() const { return rangeMax >= 0.0f ? rangeMax : reach; }
     };
     std::vector<Swing> swings;
     // ── Spells (casts = [ { spell, range = [min, max], every } ]):
@@ -327,6 +361,19 @@ public:
                             n.walkSpeed = (float)(*cl)["walk_speed"].value_or((double)n.walkSpeed);
                             n.runSpeed = (float)(*cl)["run_speed"].value_or((double)n.runSpeed);
                         }
+                        if (auto r = (*b)["rune"].value<std::string>()) d->rune = runeIndex(*r);
+                        if (auto* c = (*b)["rune_color"].as_array(); c && c->size() == 3)
+                            d->runeColor = { (float)c->get(0)->value_or(1.0), (float)c->get(1)->value_or(0.5), (float)c->get(2)->value_or(0.2) };
+                    }
+                    if (auto* sp = t["spawn_pack"].as_table()) {
+                        if (auto* sz = (*sp)["size"].as_array(); sz && sz->size() == 2) {
+                            d->packMin = std::max(1, (int)(*sz)[0].value_or((int64_t)1));
+                            d->packMax = std::clamp((int)(*sz)[1].value_or((int64_t)d->packMin), d->packMin, 12);
+                        }
+                        if (auto* pw = (*sp)["with"].as_table())
+                            for (auto& [k, v] : *pw) d->packWith.push_back({ std::string(k.str()), std::clamp((int)v.value_or((int64_t)1), 0, 12) });
+                        if (auto* pn = (*sp)["rest"].as_table())
+                            for (auto& [k, v] : *pn) d->packNpcs.push_back({ std::string(k.str()), std::max(0.0f, (float)v.value_or(1.0)) });
                     }
                     if (auto* h = t["hop"].as_table()) {
                         d->hops = true;
@@ -378,6 +425,16 @@ public:
                                 s.weight = std::max(0.0f, (float)(*st)["weight"].value_or((double)s.weight));
                                 s.knockdown = (*st)["knockdown"].value_or(false);
                                 s.spell = (*st)["spell"].value_or(std::string());
+                                if (s.hitAt < 0.0f) s.hits = false;
+                                if (auto* r = (*st)["range"].as_array(); r && r->size() == 2) {
+                                    s.rangeMin = (float)(*r)[0].value_or(0.0); s.rangeMax = (float)(*r)[1].value_or((double)s.reach);
+                                }
+                                if (auto* l = (*st)["leap"].as_table()) {
+                                    s.leapAt = std::max(0.0f, (float)(*l)["at"].value_or(0.1));
+                                    s.leapSpeed = (float)(*l)["speed"].value_or(30.0);
+                                    s.leapLift = std::max(0.0f, (float)(*l)["lift"].value_or(0.0));
+                                    s.leapAim = (*l)["aim"].value_or(s.leapSpeed > 0.0f);
+                                }
                                 d->swings.push_back(s);
                             }
                     if (auto* c = t["contact"].as_table()) {

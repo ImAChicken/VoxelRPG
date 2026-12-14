@@ -90,6 +90,16 @@ struct HeldModelDef {
         return glm::translate(glm::mat4(1.0f), g) * glm::rotate(glm::mat4(1.0f), ang, ax / s) * glm::translate(glm::mat4(1.0f), -g);
     }
 
+    // Grown along its length (× g) about the fist (a focused or charged heavy:
+    // AttackState::grow). Drawing applies it after the turn: wrist × turn × stretch
+    glm::mat4 stretch(const CharacterModel& m, float g) const {
+        if (std::fabs(g - 1.0f) < 1e-3f || glm::length(along) < 1e-4f) return glm::mat4(1.0f);
+        const glm::vec3 a = glm::normalize(along), gp = heldGrip(m);
+        glm::mat4 S(1.0f);
+        for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) S[c][r] += (g - 1.0f) * a[c] * a[r];
+        return glm::translate(glm::mat4(1.0f), gp) * S * glm::translate(glm::mat4(1.0f), -gp);
+    }
+
     // Merge the voxels into boxes: from each voxel not yet used,
     // grow a box along u as far as the voxels go, then along v
     // while every row is full, then along w while every layer is.

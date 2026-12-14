@@ -597,8 +597,9 @@ private:
         if (a.t < a.d->activeStart || !a.held || a.channelled >= a.d->channelMax) return;
         const spell::Def* d = gSpells.find(a.d->spell);
         if (!d) return;
-        h.stamina -= d->drain * dt;
-        if (h.stamina <= 0.0f) { h.stamina = 0.0f; a.channelled = a.d->channelMax; return; }   // spent: it ends
+        float& pool = h.isPlayer() ? h.mana : h.stamina;           // (a player's mana; an NPC's stamina)
+        if (!h.infiniteStamina) pool -= d->drain * dt;
+        if (pool <= 0.0f) { pool = 0.0f; a.channelled = a.d->channelMax; return; }   // spent: it ends
         float every = std::max(d->every, 0.05f);
         while ((float)(a.ticks + 1) * every <= a.channelled) {
             a.ticks++;
@@ -615,9 +616,10 @@ private:
         if (!h.aura) return;
         const spell::Def& d = *h.aura;
         if (h.dead()) { h.aura = nullptr; return; }
-        h.stamina -= d.drain * dt;
-        h.staminaWait = std::max(h.staminaWait, 0.2f);
-        if (h.stamina <= 0.0f) { h.stamina = 0.0f; h.aura = nullptr; world.spellFx(d, AuraOff, h.position, glm::vec3(0, 1, 0), h.uuid, 0); return; }
+        float& pool = h.isPlayer() ? h.mana : h.stamina;           // (a player's mana; an NPC's stamina)
+        if (!h.infiniteStamina) pool -= d.drain * dt;
+        if (!h.isPlayer()) h.staminaWait = std::max(h.staminaWait, 0.2f);
+        if (pool <= 0.0f) { pool = 0.0f; h.aura = nullptr; world.spellFx(d, AuraOff, h.position, glm::vec3(0, 1, 0), h.uuid, 0); return; }
         h.auraTick -= dt;
         if (h.auraTick > 0.0f) return;
         h.auraTick += std::max(d.every, 0.1f);

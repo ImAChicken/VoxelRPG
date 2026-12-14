@@ -90,9 +90,10 @@ public:
     GLuint  heldVao = 0, heldVbo = 0;
     GLsizei heldCount = 0;
     // The held item's thrust turn for the current pose
+    float heldGrow = 1.0f;          // × the held item's length (AttackState::grow: a focused or charged heavy)
     glm::mat4 heldTurn() const {
         const HeldModelDef* d = heldKind.empty() ? nullptr : gHeldModels.find(heldKind);
-        return d ? d->turn(model, animator.current().heldTurn) : glm::mat4(1.0f);
+        return d ? d->turn(model, animator.current().heldTurn) * d->stretch(model, heldGrow) : glm::mat4(1.0f);
     }
 
     // What the left hand holds (the active off-hand slot): the
@@ -228,6 +229,7 @@ public:
     //           drawn; (0,0,0,1) keeps everything
     glm::mat4 xform = glm::mat4(1.0f);
     glm::vec4 clip  = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    int       runeGlow = 1;   // Settings > Rune glow (rune_glow): 0 plain, 1 the monsters' runes and casting eyes glow (main.cpp sets it)
     void resetPortal() { xform = glm::mat4(1.0f); clip = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f); }
     bool init() {
         body = link(R"(#version 460 core
@@ -325,42 +327,58 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
 layout(location = 3) in uvec4 aBone;
 layout(location = 4) in vec4 aWeight;
+layout(location = 5) in uint aTag;   // 0 the body, 1 an eye, 2 + n rune glyph n (tools/import_monster.py --runes)
 uniform mat4 uViewProj; uniform mat4 uView; uniform vec3 uCamPos; uniform vec4 uClip;
 uniform mat4 uSkin[64];          // per bone: rest → posed, in the world
-out vec3 vColor; out vec3 vNormal; out vec3 vViewN; out float vDist;
+out vec3 vColor; out vec3 vNormal; out vec3 vViewN; out float vDist; flat out uint vTag;
 void main() {
     mat4 M = uSkin[aBone.x] * aWeight.x + uSkin[aBone.y] * aWeight.y + uSkin[aBone.z] * aWeight.z + uSkin[aBone.w] * aWeight.w;
     vec4 world = M * vec4(aPos, 1.0);
     gl_ClipDistance[0] = dot(vec4(world.xyz, 1.0), uClip);
     vNormal = mat3(M) * aNormal;
     vViewN = mat3(uView) * vNormal;
-    vColor = aColor; vDist = length(world.xyz - uCamPos);
+    vColor = aColor; vDist = length(world.xyz - uCamPos); vTag = aTag;
     gl_Position = uViewProj * world;
 })";
         monBody = link(MON_VS, R"(#version 460 core
-in vec3 vColor; in vec3 vNormal; in vec3 vViewN; in float vDist;
+in vec3 vColor; in vec3 vNormal; in vec3 vViewN; in float vDist; flat in uint vTag;
 uniform vec3 uFogColor; uniform float uFogDensity;
 uniform vec3 uLightDir; uniform vec3 uSkyTint; uniform vec3 uBlockTint;
 uniform vec4 uFlash;             // rgb, a = how much (a hit's flash)
+uniform int  uRune;              // the rune glyph shown (-1: none; the others are hidden)
+uniform vec4 uRuneColor;         // its colour; a = how lit the eyes are (0..1, as it casts)
+uniform int  uRuneGlow;          // Settings > Rune glow: 0 plain (painted on, lit like the body), 1 glowing
 out vec4 outColor;
 void main() {
+    if (vTag >= 2u && int(vTag) - 2 != uRune) discard;
     // (the characters' toon light: three hard steps of the sun or moon over a soft fill)
     vec3 n = normalize(vNormal);
     float d = max(dot(n, uLightDir), 0.0);
     float ramp = d < 0.25 ? 0.49 : (d < 0.5 ? 0.76 : 1.0);
     vec3 fill = mix(vec3(0.80, 0.75, 0.93), vec3(1.0), n.y * 0.5 + 0.5);
     vec3 c = vColor * (uSkyTint * fill * (0.55 + 0.45 * ramp) + uBlockTint);
+    if (vTag >= 2u) {
+        // the rune: its own light, brighter as it casts (plain: paint, lit like the rest)
+        vec3 lit = uRuneColor.rgb * (uSkyTint * fill * (0.55 + 0.45 * ramp) + uBlockTint);
+        c = uRuneGlow == 1 ? uRuneColor.rgb * (0.8 + 0.6 * uRuneColor.a) : lit;
+    } else if (vTag == 1u && uRuneGlow == 1 && uRuneColor.a > 0.0) {
+        vec3 lit = uRuneColor.rgb / max(max(uRuneColor.r, uRuneColor.g), max(uRuneColor.b, 1e-3));   // (its hue at full brightness)
+        c = mix(c, lit, uRuneColor.a);                                                                // the eyes lit
+    }
     c = mix(c, uFlash.rgb, uFlash.a);
     float fog = 1.0 - exp(-vDist * uFogDensity);
     outColor = vec4(mix(c, uFogColor, fog), 1.0);
 })");
         monNormals = link(MON_VS, R"(#version 460 core
-in vec3 vColor; in vec3 vNormal; in vec3 vViewN; in float vDist;
+in vec3 vColor; in vec3 vNormal; in vec3 vViewN; in float vDist; flat in uint vTag;
 uniform vec4 uGlow;
+uniform int uRune;
 layout(location = 0) out vec4 outNormal;
 layout(location = 1) out vec4 outAlbedo;
 layout(location = 2) out vec4 outGlow;
-void main() { outNormal = vec4(normalize(vViewN) * 0.5 + 0.5, 1.0); outAlbedo = vec4(vColor, 0.0); outGlow = uGlow; }
+void main() {
+    if (vTag >= 2u && int(vTag) - 2 != uRune) discard;
+    outNormal = vec4(normalize(vViewN) * 0.5 + 0.5, 1.0); outAlbedo = vec4(vColor, 0.0); outGlow = uGlow; }
 )");
         edges = link(R"(#version 460 core
 const vec2 P[3] = vec2[3](vec2(-1,-1), vec2(3,-1), vec2(-1,3));
@@ -546,13 +564,16 @@ void main() {
         const Character* ch; glm::vec3 feet; glm::vec4 glow = glm::vec4(0.0f);
         glm::mat4 xform = glm::mat4(1.0f); glm::vec4 clip = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
         const MonsterModel* mon = nullptr; const std::vector<glm::mat4>* skin = nullptr;
+        int rune = -1;                                  // a monster's rune glyph (the rest of a rune model's hidden)
     };
 
     // Colour pass for a monster: skin = each bone's rest → posed matrix
     // in the world (MonsterModel::skin, then placed); flash: a hit's
-    // flash (rgb, a = how much)
+    // flash (rgb, a = how much); rune: the glyph shown (-1 none), runeColor
+    // its colour, a = how lit its eyes are (a rune caster casting)
     void drawMonster(const MonsterModel& m, const std::vector<glm::mat4>& skin, const glm::mat4& viewProj,
-                     glm::vec3 camPos, glm::vec3 fogColor, float fogDensity, glm::vec4 flash = glm::vec4(0.0f)) {
+                     glm::vec3 camPos, glm::vec3 fogColor, float fogDensity, glm::vec4 flash = glm::vec4(0.0f),
+                     int rune = -1, glm::vec4 runeColor = glm::vec4(0.0f)) {
         const MonGpu* g = monMesh(m);
         if (!monBody || !g || skin.empty()) return;
         glEnable(GL_CLIP_DISTANCE0);
@@ -568,6 +589,9 @@ void main() {
         glUniform3f(loc(monBody, "uBlockTint"), blockTint.x, blockTint.y, blockTint.z);
         glUniform4fv(loc(monBody, "uClip"), 1, glm::value_ptr(clip));
         glUniform4fv(loc(monBody, "uFlash"), 1, glm::value_ptr(flash));
+        glUniform1i(loc(monBody, "uRune"), rune);
+        glUniform4fv(loc(monBody, "uRuneColor"), 1, glm::value_ptr(runeColor));
+        glUniform1i(loc(monBody, "uRuneGlow"), runeGlow);
         uploadSkin(monBody, skin);
         glBindVertexArray(g->vao);
         glDrawArrays(GL_TRIANGLES, 0, g->count);
@@ -614,6 +638,7 @@ void main() {
                 glUniformMatrix4fv(loc(monNormals, "uView"), 1, GL_FALSE, glm::value_ptr(view));
                 glUniform4fv(loc(monNormals, "uGlow"), 1, glm::value_ptr(p.glow));
                 glUniform4fv(loc(monNormals, "uClip"), 1, glm::value_ptr(p.clip));
+                glUniform1i(loc(monNormals, "uRune"), p.rune);
                 uploadSkin(monNormals, *p.skin);
                 glBindVertexArray(g->vao);
                 glDrawArrays(GL_TRIANGLES, 0, g->count);
@@ -717,7 +742,8 @@ private:
         glVertexAttribPointer(2, 3, GL_UNSIGNED_BYTE, GL_TRUE, st, (void*)offsetof(MonsterVertex, r));
         glVertexAttribIPointer(3, 4, GL_UNSIGNED_BYTE, st, (void*)offsetof(MonsterVertex, bone));
         glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, st, (void*)offsetof(MonsterVertex, weight));
-        for (int i = 0; i < 5; i++) glEnableVertexAttribArray(i);
+        glVertexAttribIPointer(5, 1, GL_UNSIGNED_BYTE, st, (void*)offsetof(MonsterVertex, pad1));
+        for (int i = 0; i < 6; i++) glEnableVertexAttribArray(i);
         glBindVertexArray(0);
         g.count = (GLsizei)m.verts.size();
         return &g;

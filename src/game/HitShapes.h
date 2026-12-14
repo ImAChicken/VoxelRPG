@@ -110,12 +110,13 @@ struct BodyBoxes {
 
 // ── Weapons ───────────────────────────────────────────────
 // The weapon's boxes in the world for a wrist matrix
+// grow: × the item's length (a focused or charged heavy: AttackState::grow)
 inline void weaponBoxes(const HeldModelDef& hm, const CharacterModel& m, const glm::mat4& wrist,
-                        std::vector<OBB>& out) {
+                        std::vector<OBB>& out, float grow = 1.0f) {
     out.clear();
-    // model frame (u, v, w) → wrist frame: grip + along·u + edge·v + across·w
+    // model frame (u, v, w) → wrist frame: grip + along·u·grow + edge·v + across·w
     glm::mat4 F(1.0f);
-    F[0] = glm::vec4(hm.along, 0.0f);
+    F[0] = glm::vec4(hm.along * grow, 0.0f);
     F[1] = glm::vec4(hm.edge, 0.0f);
     F[2] = glm::vec4(hm.across, 0.0f);
     F[3] = glm::vec4(heldGrip(m), 1.0f);
@@ -132,6 +133,7 @@ struct Posed {
     const CharacterModel* model = nullptr;
     const HeldModelDef*   held  = nullptr;                     // in the right hand, or null
     float turnNow = 0.0f, turnPrev = 0.0f;                     // the held item's thrust turn (HeldModelDef::turn)
+    float growNow = 1.0f, growPrev = 1.0f;                     // × its length (AttackState::grow)
 };
 
 // A wrist (or any bone) matrix between two ticks: position

@@ -81,9 +81,19 @@ struct DetailTextures {
         return out;
     }
 
-    // Load every listed picture from 'dir' (data/textures/sunichawa/SeamlessPack1); marks gDetailed's loaded
-    void load(const std::string& dir) {
+    // Load every listed picture from the pack found under 'root' (data/textures/sunichawa; game/DetailedBlocks.h detailPackDir); marks
+    // gDetailed's loaded
+    void load(const std::string& root) {
         gDetailed.ensureLoaded();
+        std::string dir = detailPackDir(root);
+        if (dir.empty()) {
+            std::cout << "Detailed blocks: the Sunichawa pack isn't under " << root
+                      << " (looked 3 folders deep for " << (gDetailed.list.empty() ? std::string("its pictures") : gDetailed.list.front().image)
+                      << "); the hammer's detailed materials draw with plain tiles. BUILDING.txt says where it goes\n";
+            dir = root + "/SeamlessPack1";
+        } else if (dir != root + "/SeamlessPack1") {
+            std::cout << "Detailed blocks: the pack found at " << dir << "\n";
+        }
         if (colorId) { glDeleteTextures(1, &colorId); colorId = 0; }
         if (heightId) { glDeleteTextures(1, &heightId); heightId = 0; }
         layers = std::max(1, (int)gDetailed.list.size());

@@ -48,6 +48,11 @@ inline bool beginAttack(Human& h, AttackKind k, int chain = 0, const AttackDef* 
     h.move = Human::Move::None;                      // an air dodge burst ends
     h.sprinting = false;
     if (!h.grounded) h.hasAirAttack = false;
+    // a player's heavy spends their focus, every whole pip (a weapon's swing: not a bow's draw)
+    if (k == AttackKind::Heavy && h.isPlayer() && d->blade && d->effect != "arrow" && h.focus >= 1.0f) {
+        h.attack.focus = (int)std::floor(h.focus);
+        h.focus -= (float)h.attack.focus;
+    }
     if (k == AttackKind::AirLight) h.velocity.y = std::max(h.velocity.y, LURCH_UP);
     if (k == AttackKind::AirHeavy) h.velocity = glm::vec3(0.0f);
     return true;
@@ -81,7 +86,12 @@ inline bool beginCast(Human& h, const AttackDef* d, uint16_t item = 0) {
     const bool spellCast = !d->spell.empty();
     if (!spellCast && (h.move == Human::Move::Roll || h.move == Human::Move::Backstep)) return false;
     if (!spellReady(h, *d)) return false;
+    // a player's spell costs mana (NPCs cast free); not enough, no cast
+    const spell::Def* sd = spellCast ? gSpells.find(d->spell) : nullptr;
+    const float manaCost = sd && h.isPlayer() && !h.infiniteStamina ? sd->mana : 0.0f;
+    if (manaCost > 0.0f && h.mana < manaCost) { h.manaShort = 0.6f; return false; }
     if (!h.spend(d->stamina)) return false;
+    h.mana -= manaCost;
     h.attack = AttackState();
     h.attack.kind = AttackKind::Cast;
     h.attack.d = d;

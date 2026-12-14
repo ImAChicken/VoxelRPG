@@ -41,6 +41,55 @@ public:
         n.riseFor = n.rising = std::max(0.5f, gAnims.info(m->spawn).duration * 0.85f);   // (a little quicker than the clip)
     }
     // A new NPC of a type at a spot; nullptr if the type is unknown
+    // ── A pack (npcs.toml spawn_pack, the spawnpack command): the ones its
+    // 'with' names (the first at 'at', the rest round it), then up to its
+    // size picked by weight from its 'rest'; no 'with': this kind at 'at' and
+    // the rest. Spread a few voxels apart, all with one home (so they wander
+    // together). seed picks the size and the mix. A kind with no spawn_pack:
+    // one alone. The ones made, the middle one first
+    std::vector<Npc*> spawnPack(const std::string& typeId, glm::vec3 at, glm::vec3 facing, uint32_t seed) {
+        std::vector<Npc*> made;
+        const NpcType* t = gNpcTypes.find(typeId);
+        if (!t) return made;
+        uint32_t h = seed * 0x9E3779B9u + 0x7F4A7C15u;
+        auto next01 = [&] { h ^= h << 13; h ^= h >> 17; h ^= h << 5; return (h & 0xFFFFFF) / float(0x1000000); };
+        std::vector<std::string> ids;
+        for (auto& [id, n] : t->packWith) if (gNpcTypes.find(id)) for (int i = 0; i < n; i++) ids.push_back(id);
+        if (ids.empty()) ids.push_back(typeId);
+        int size = t->packMax > 0 ? t->packMin + (int)(next01() * (t->packMax - t->packMin + 1)) : 1;
+        size = std::clamp(std::max(size, (int)ids.size()), 1, 12);
+        float total = 0.0f;
+        for (auto& [id, w] : t->packNpcs) if (gNpcTypes.find(id)) total += w;
+        while ((int)ids.size() < size && total > 0.0f) {
+            float r = next01() * total;
+            std::string pick;
+            for (auto& [id, w] : t->packNpcs) {
+                if (!gNpcTypes.find(id)) continue;
+                pick = id;
+                if (r < w) break;
+                r -= w;
+            }
+            ids.push_back(pick);
+        }
+        // the middle one, its leader: the one 'with' has fewest of (the Bladefang, not a wolf)
+        if (!t->packWith.empty()) {
+            std::string lead; int fewest = 1 << 20;
+            for (auto& [id, n] : t->packWith) if (n > 0 && n < fewest && gNpcTypes.find(id)) { fewest = n; lead = id; }
+            for (size_t i = 0; i < ids.size(); i++) if (ids[i] == lead) { std::swap(ids[0], ids[i]); break; }
+        }
+        for (size_t i = 0; i < ids.size(); i++) {
+            glm::vec3 p = at;
+            if (i > 0) {
+                float ang = 6.2831853f * (i / (float)ids.size()) + next01() * 0.8f;
+                float rad = PACK_SPREAD * (0.7f + 0.6f * next01());
+                p += glm::vec3(std::cos(ang) * rad, 0.0f, std::sin(ang) * rad);
+            }
+            if (Npc* m = spawn(ids[i], p, facing, seed + 101u * (uint32_t)i)) { m->home = at; made.push_back(m); }
+        }
+        return made;
+    }
+    static constexpr float PACK_SPREAD = 9.0f;   // vox: how far a pack's members stand from its leader
+
     Npc* spawn(const std::string& typeId, glm::vec3 at, glm::vec3 facing, uint32_t seed = 0) {
         registerBuiltinStates();
         if (!npcStates().has("routine")) npcStates().add("routine", [] { return std::make_unique<npcstates::Routine>(); });

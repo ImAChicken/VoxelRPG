@@ -585,8 +585,15 @@ public:
                 }
                 SimEvent e; e.kind = SimEvent::Kind::PerfectDodge; e.a = h.attacker; e.b = h.target; e.at = h.point;
                 events.push_back(e);
+                if (Human* d = find(h.target); d && d->isPlayer()) d->gainFocus(combat::FOCUS_PERFECT);   // (focus: game/Combat.h)
                 continue;
             }
+            // focus: a player's hits that land build it (a light most; a heavy that spent none a little)
+            if (!h.blocked && !h.parried && h.damage > 0.0f)
+                if (Human* att = find(h.attacker); att && att->isPlayer()) {
+                    if (h.kind == AttackKind::Light || h.kind == AttackKind::AirLight) att->gainFocus(combat::FOCUS_PER_LIGHT);
+                    else if ((h.kind == AttackKind::Heavy || h.kind == AttackKind::AirHeavy) && h.focus == 0) att->gainFocus(combat::FOCUS_PER_HEAVY);
+                }
             hitConsequences(h.attacker, h.target, h.point);
             // a burning weapon (items.toml burn: the Flaming Fist) sets what it hits alight
             if (h.damage > 0.0f && !h.blocked && !h.parried && !h.killed)
@@ -878,6 +885,31 @@ public:
             if (!n.type || n.swing >= (int)n.type->swings.size() || n.dead() || n.puppet) { n.swing = -1; continue; }
             const NpcType::Swing& sw = n.type->swings[n.swing];
             n.swingT += dt * sw.speed;
+            if (!n.swingLeapt && sw.leapAt >= 0.0f && n.swingT >= sw.leapAt) {
+                // the leap (a pounce, a dash, a hop back): along the way it faces
+                n.swingLeapt = true;
+                glm::vec2 face(n.facing.x, n.facing.z);
+                const Human* tgt = nullptr;
+                for (Human* b : all) if (b->uuid == n.target && !b->dead()) { tgt = b; break; }
+                if (tgt) {
+                    glm::vec2 off(tgt->position.x - n.position.x, tgt->position.z - n.position.z);
+                    if (glm::length(off) > 1e-3f) face = off;     // (turned to it as it springs)
+                }
+                face = glm::length(face) > 1e-3f ? glm::normalize(face) : glm::vec2(1, 0);
+                n.facing = glm::vec3(face.x, 0.0f, face.y);
+                float speed = sw.leapSpeed;
+                if (sw.leapAim && tgt && speed > 0.0f) {
+                    // no further than lands it a bite short of the target
+                    float dist = glm::length(glm::vec2(tgt->position.x - n.position.x, tgt->position.z - n.position.z));
+                    float flight = sw.leapLift > 0.0f ? 2.0f * sw.leapLift / Human::GRAVITY : 0.35f;
+                    speed = std::clamp((dist - sw.reach * 0.5f) / std::max(flight, 0.1f), 0.0f, speed);
+                }
+                n.pendingShove = glm::vec3(face.x, 0.0f, face.y) * speed;
+                n.pendingLift = sw.leapLift;
+                n.pendingSlide = 0.3f;
+                if (n.pendingLift > 0.0f) n.grounded = false;
+            }
+            if (!sw.hits) n.swingDone = true;                         // (a move with no blow: a hop back)
             if (!n.swingDone && n.swingT >= sw.hitAt && !sw.spell.empty()) {
                 n.swingDone = true;                                   // a spell instead of a blow
                 if (const spell::Def* sd = gSpells.find(sw.spell)) spellSys.castFrom(n, *sd, 1.0f);

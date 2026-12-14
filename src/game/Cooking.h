@@ -28,6 +28,7 @@ struct Input {
     int count = 1;
     bool takes(const ItemDef& d) const {
         if (item) return d.id == item;
+        for (const std::string& a : any) if (d.hasTag(a)) return true;     // (items.toml tags: "small_fish" …)
         return !d.cookAs.empty() && std::find(any.begin(), any.end(), d.cookAs) != any.end();
     }
     // "2 any fish", "Broth", "any fish, vegetable or seaweed"
@@ -35,7 +36,11 @@ struct Input {
         std::string s = count > 1 ? std::to_string(count) + " " : std::string();
         if (item) return s + gItems.get(item).displayName;
         s += "any ";
-        for (size_t i = 0; i < any.size(); i++) s += (i ? (i + 1 == any.size() ? " or " : ", ") : "") + any[i];
+        for (size_t i = 0; i < any.size(); i++) {
+            std::string a = any[i];
+            std::replace(a.begin(), a.end(), '_', ' ');                   // ("small_fish": "small fish")
+            s += (i ? (i + 1 == any.size() ? " or " : ", ") : "") + a;
+        }
         return s;
     }
 };

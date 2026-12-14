@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
     int n = gMonsters.load("data/models/monsters");
     std::printf("monster models: %d\n", n);
     check(n >= 3, "the mushroom files are there");
-    for (const char* name : { "mushnub", "mushnub_evolved", "mushroomking" }) {
+    for (const char* name : { "mushnub", "mushnub_evolved", "mushroomking", "wolf", "wolf_blade" }) {
         const MonsterModel* m = gMonsters.find(name);
         std::printf("%s\n", name);
         check(m != nullptr, "reads");
@@ -116,6 +116,19 @@ int main(int argc, char** argv) {
             MonsterPose dp; m->sample(death, 99.0f, false, dp);
             picture(*m, posed(*m, dp), pngDir + "/" + name + "_dead.png");
         }
+    }
+    // the Bladefang: the wolf with the sword in its jaws (import_monster.py --hold), riding its head
+    {
+        const MonsterModel* w = gMonsters.find("wolf");
+        const MonsterModel* b = gMonsters.find("wolf_blade");
+        check(w && b && b->verts.size() > w->verts.size() && (b->hi.x - b->lo.x) > 2.0f * (w->hi.x - w->lo.x),
+              "the Bladefang: the wolf with a sword out across its jaws");
+        int head = -1;
+        if (b) for (size_t i = 0; i < b->bones.size(); i++) if (b->bones[i].name == "Head") head = (int)i;
+        size_t onHead = 0;
+        if (b && w) for (size_t i = w->verts.size(); i < b->verts.size(); i++) onHead += b->verts[i].bone[0] == head && b->verts[i].weight[0] == 255;
+        check(b && w && head >= 0 && onHead == b->verts.size() - w->verts.size(), "  the sword rides its head (" + std::to_string(onHead) + " vertices)");
+        for (const char* c : { "Attack", "Gallop", "Idle_HitReact1" }) check(w && w->clip(c) >= 0, std::string("  the wolf has ") + c);
     }
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");
     return failures ? 1 : 0;

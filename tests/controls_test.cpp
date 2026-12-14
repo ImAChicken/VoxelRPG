@@ -327,7 +327,7 @@ int main() {
         HumanIntent in;
         in.useItem = WIND;
         w.sim.setIntent(p.uuid, in);
-        float stam = p.stamina;
+        float stam = p.stamina, mana0 = p.mana;
         bool knocked = false, hitNear = false, hitFar = false, hitBehind = false;
         float vNear = 0.0f, vFar = 0.0f;                 // how far each is thrown, from where the wind hit it
         glm::vec3 nearAt(0.0f), farAt(0.0f);
@@ -344,7 +344,7 @@ int main() {
             if (hitFar) vFar = std::max(vFar, farF->position.z - farAt.z);
             if (i == 2) check(p.attack.active() && p.attack.kind == AttackKind::Cast, "using it plays the cast");
         }
-        check(p.stamina < stam, "  which costs stamina");
+        check(p.mana < mana0 && p.stamina >= stam - 1.0f, "  which costs mana (a spell: not stamina)");
         std::printf("    thrown back: near %.1f voxels, far %.1f\n", vNear, vFar);
         check(hitNear && vNear > 4.0f, "the bandit in front is thrown back");
         check(knocked, "  and, low on poise, knocked down");

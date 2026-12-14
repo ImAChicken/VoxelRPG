@@ -90,8 +90,9 @@ struct Lake {
     float level = 0;                // its water's top above the base (voxels, set by the generator's rule: levelOf)
 };
 struct Road {
-    int a = -1, b = -1;             // the lakes it joins (a ring: its lake twice)
+    int a = -1, b = -1;             // the lakes it joins (a ring: its lake twice; Slice 2: -1 the spawn)
     bool ring = false, spur = false, mystery = false;
+    bool trail = false;             // Slice 2: a trail beside a river between lakes no road joins (TRAIL_HALF)
     std::vector<glm::vec2> pts;     // sample coordinates (a sample's middle is its index)
     float length() const { float l = 0; for (size_t i = 1; i < pts.size(); i++) l += glm::length(pts[i] - pts[i - 1]); return l * SAMPLE; }
 };
@@ -142,6 +143,18 @@ struct Chart {
     std::vector<Landmark> landmarks;                // 1..5 in order
     Park park;                                      // the ATV park, by landmark 1
     static constexpr int MYST = 2;                  // the mystery lake's index
+
+    // ── Vertical Slice 2 only (worldgen/SliceChart2.h); empty on the first slice ──
+    int version = 1;
+    std::vector<float> height;                      // per sample: the ground (world y), eroded; lakes' beds and the sea's floor in it
+    std::vector<uint8_t> sea, cliff, trail;         // per sample
+    std::vector<uint8_t> biome;                     // per section: an island::Biome
+    std::vector<uint8_t> spawnBeach;                // per section
+    struct River { int from = -1, to = -1, link = -1; std::vector<glm::vec2> pts; std::vector<float> lv, cut; };
+    std::vector<River> rivers;                      // lake indices; to -1 the sea, -2 another river (joined)
+    int rare = -1, desolate = -1;                   // samples: the rare landmark (only on a world with a trail), the desolate point
+    int glimmer = -1;                               // sample: the middle of the Glimmer meadow (the rare landmark's section), or -1
+    float seaY = 0.0f;                              // the sea's surface (world y)
 
     int sampleOf(int wx, int wz) const {
         return std::clamp(wz / SAMPLE, 0, G - 1) * G + std::clamp(wx / SAMPLE, 0, G - 1);

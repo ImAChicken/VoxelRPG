@@ -1,6 +1,7 @@
 #pragma once
 #include "../chunk/TerrainGenerator.h"
 #include "SliceChart.h"
+#include "SliceChart2.h"
 #include "IslandChart.h"
 #include "AtvPark.h"
 #include <algorithm>
@@ -44,6 +45,18 @@
 //              fence and the hay bales stamped in with the chunks (carveSection).
 //              No trees, bushes or plants on it; no post at landmark 1
 // No roaming spawns (WorldSaveManager: off for this type). (Claude, 2026-12-04)
+//
+// Vertical Slice 2 (version 2; worldgen/SliceChart2.h, Eddie 2026-12-13): the same
+// class, its chart from the second slice's rules: an island in the sea. The ground is
+// the chart's own eroded heights (fine noise on top); the sea at SEA all round; the
+// cliffs sheer, bare rock; the rivers cut in (RIVER_HALF wide, their water falling
+// along them, gorge walls graded back where they run deep), their banks riparian;
+// the trails half a road wide; each section's biome from the chart. The places carry
+// over: bonfires, the fishing shack (by the sea, its pier out over it), the ATV park
+// at landmark 1, the bandit tower at landmark 2, posts at the rest, and the rare
+// landmark beside the trail (a post, on worlds that have one). The Glimmer portal
+// start (glimmerStart): the gate home in the middle of the Glimmer meadow, and you
+// arrive by it
 class SliceGenerator : public TerrainGenerator {
 public:
     static constexpr int SIZE_CHUNKS = slice::MAP_CHUNKS;
@@ -58,8 +71,23 @@ public:
         return s.kind == Site::Bonfire ? "bonfire" : s.kind == Site::Shack ? "fish_market" : "stone_pillar";
     }
 
-    explicit SliceGenerator(uint64_t seed, int sizeChunks = SIZE_CHUNKS)
+    explicit SliceGenerator(uint64_t seed, int sizeChunks = SIZE_CHUNKS, int version = 1, bool glimmerStart = false)
         : TerrainGenerator((int)(seed % 1000000)), size(sizeChunks), fine((uint32_t)(seed * 2654435761u + 77u)) {
+        if (version == 2) {
+            slice2::Params P2;
+            P2.seed = (int)(seed % 1000000007ull);
+            if (!P2.seed) P2.seed = (int)slice2::DEFAULT_SEED;
+            park = atvpark::load();
+            P2.parkW = park.w; P2.parkD = park.d;
+            chart = slice2::build(P2);
+            glimmer = glimmerStart && chart.glimmer >= 0;
+            fields2();
+            roadsIn();
+            riversIn();
+            sitesIn();
+            landmarkScale = 0.0f;
+            return;
+        }
         slice::Params P;
         P.seed = (uint32_t)(seed % 1000000007ull);
         if (!P.seed) P.seed = slice::DEFAULT_SEED;
@@ -72,8 +100,12 @@ public:
         landmarkScale = 0.0f;                           // (its landmarks are its own)
     }
     const slice::Chart& map() const { return chart; }
+    bool second() const { return chart.version == 2; }       // Vertical Slice 2
+    bool glimmerStart() const { return glimmer; }             // (Slice 2) arrived by the Glimmer portal
+    int seaLevel() const override { return second() ? slice2::SEA : -1; }
     // The starter lake's middle (world x, z): the fishing shack faces it (GameSession::placeShack)
     glm::vec2 starterLakeMiddle() const {
+        if (second()) return seaNear(chart.shack);           // (Slice 2: the shack faces the sea)
         if (chart.lakes.empty()) return glm::vec2(0.0f);
         return slice::Chart::world(glm::vec2(chart.lakes[0].cx, chart.lakes[0].cy));
     }
@@ -81,7 +113,17 @@ public:
     int parkLevel() const { return parkY; }
 
     // ── For fishing (game/Fishing.h Spot::lake): which lake's water this is ("" none) ──
+    // The kind of water here (main.cpp fishWaterKind): Slice 2's sea and rivers, else a lake
+    std::string waterKindAt(float wx, float wz) const {
+        if (second()) {
+            float y = 0;
+            if (at(seaF, (int)wx, (int)wz) > 0.3f || column2((int)wx, (int)wz).eco == island::Ocean) return "sea";
+            if (riverAt(wx, wz, y) < RIVER_HALF + 3.0f) return "river";
+        }
+        return "lake";
+    }
     std::string lakeKeyAt(float wx, float wz) const {
+        if (second() && waterKindAt(wx, wz) != "lake") return std::string();
         const int L = lakeNear[(size_t)chart.sampleOf((int)wx, (int)wz)];
         return L >= 0 ? chart.lakes[(size_t)L].key : std::string();
     }
@@ -91,6 +133,7 @@ public:
     }
 
     TerrainColumn column(int wx, int wz) const override {
+        if (second()) return column2(wx, wz);
         TerrainColumn c;
         c.subDepth = DIRT_DEPTH;
         c.top = BLOCK_GRASS; c.sub = BLOCK_DIRT; c.deep = BLOCK_STONE;
@@ -217,6 +260,7 @@ public:
 
     float forestCover(int wx, int wz) const override {
         if (chart.park.on && chart.park.contains(glm::vec2((float)wx, (float)wz), 8.0f)) return 0.0f;
+        if (second()) return treeShare2(biomeAt(wx, wz));
         return treeShare(kindAt(chart.sampleOf(wx, wz)));
     }
 
@@ -227,9 +271,10 @@ public:
     // The portal (a trip from the starter island: Portals tripGate; or a main
     // world's gate): on its pad, in the plains by the starter lake
     bool gateSite(glm::ivec3& at, int& axis) const override {
-        if (chart.portal < 0) return false;
-        const glm::vec2 p = slice::Chart::world(chart.portal);
-        at = glm::ivec3((int)p.x, portalY, (int)p.y);
+        const int k = glimmer ? chart.glimmer : chart.portal;
+        if (k < 0) return false;
+        const glm::vec2 p = slice::Chart::world(k);
+        at = glm::ivec3((int)p.x, glimmer ? glimmerY : portalY, (int)p.y);
         const glm::ivec2 sp = spawnXZ();
         axis = std::fabs((float)sp.x - p.x) > std::fabs((float)sp.y - p.y) ? 1 : 0;
         return true;
@@ -241,6 +286,7 @@ public:
         wz = cellZ * TREE_CELL + margin + (int)(cellRandom(cellX, cellZ, 2) * (float)span);
         if (!inside(wx, wz, 8)) return false;
         if (keptClear(wx, wz, 16.0f)) return false;   // (a maple's crown reaches out well past its trunk)
+        if (second()) return treeInCell2(cellX, cellZ, wx, wz, type);
         const int kind = kindAt(chart.sampleOf(wx, wz));
         const float share = treeShare(kind) * (0.7f + 0.6f * (0.5f + 0.5f * fine.fbm(wx / 160.0f, wz / 160.0f, 2)));
         if (cellRandom(cellX, cellZ, 3) > share) return false;
@@ -289,6 +335,11 @@ public:
 
     // The ground before the lakes, pads and roads: the land's own height (world y)
     float landAt(int wx, int wz) const {
+        if (second()) {             // (Slice 2: the chart's heights, fine noise on top; more on the mountains)
+            const float b = at(mountF, wx, wz);
+            return at(heightF, wx, wz) + fine.fbm(wx / 40.0f, wz / 40.0f, 3) * (1.6f + 2.4f * b)
+                 + (fine.ridged(wx / 60.0f, wz / 60.0f, 3) - 0.5f) * 10.0f * b;
+        }
         const float amp = at(ampF, wx, wz), off = at(offF, wx, wz), mount = at(mountF, wx, wz);
         float y = (float)Y0 + off + amp * at(roughF, wx, wz)
                 + fine.fbm(wx / 40.0f, wz / 40.0f, 3) * (1.2f + 0.1f * amp);
@@ -299,6 +350,11 @@ public:
 private:
     int size;
     slice::Chart chart;
+    bool glimmer = false;                               // (Slice 2) the Glimmer portal start
+    int glimmerY = 0;
+    std::vector<float> heightF, seaF;                   // (Slice 2) per sample: the chart's ground; the sea, softened
+    static constexpr float RIVER_HALF = 10.0f;          // (Slice 2) voxels: a river 20 wide
+    static constexpr float RIVER_BANK = 72.0f;          // voxels past its edge a gorge's walls are graded back
     valley::Noise fine;
     std::vector<float> ampF, offF, mountF, roughF, waterF, depthF;   // per sample
     std::vector<int> lakeNear;                                       // per sample: the lake whose water this is or is by (-1)
@@ -421,10 +477,282 @@ private:
         }
     }
 
+    // ══ Vertical Slice 2 ══════════════════════════════════════
+    // The fields: the chart's ground; the lakes (their water only: the sea is apart), as the
+    // first slice's; the sea softened; how mountainous each sample is (0..1: its detail)
+    void fields2() {
+        const int G = slice::G, GG = G * G;
+        heightF = chart.height;
+        ampF.assign((size_t)GG, 0); offF.assign((size_t)GG, 0); roughF.assign((size_t)GG, 0);
+        mountF.assign((size_t)GG, 0);
+        for (int k = 0; k < GG; k++) {
+            switch (chart.biome[(size_t)chart.cellOf[(size_t)k]]) {
+            case island::Foothills: case island::HighlandMoor: mountF[(size_t)k] = 0.35f; break;
+            case island::LowMountain: mountF[(size_t)k] = 0.6f; break;
+            case island::MidMountain: case island::HighMountain: case island::Peak: mountF[(size_t)k] = 1.0f; break;
+            default: break;
+            }
+        }
+        blur(mountF, 2, 2);
+        seaF.assign((size_t)GG, 0);
+        for (int k = 0; k < GG; k++) seaF[(size_t)k] = chart.sea[(size_t)k] ? 1.0f : 0.0f;
+        blur(seaF, 1, 2);
+        waterF.assign((size_t)GG, 0); depthF.assign((size_t)GG, 0); lakeNear.assign((size_t)GG, -1);
+        auto lakeWater = [&](int k) { return chart.water[(size_t)k] && !chart.sea[(size_t)k]; };
+        {
+            std::vector<int> q, d((size_t)GG, -1);
+            for (int k = 0; k < GG; k++) if (lakeWater(k)) { waterF[(size_t)k] = 1; lakeNear[(size_t)k] = chart.lakeAt(k); d[(size_t)k] = 0; q.push_back(k); }
+            const int reach = (int)std::ceil((chart.P.ring + 3 * slice::SAMPLE) / slice::SAMPLE) + 2;
+            for (size_t i = 0; i < q.size(); i++) {
+                const int k = q[i], x = k % G, z = k / G;
+                if (d[(size_t)k] >= reach) continue;
+                const int nb[4] = { x > 0 ? k - 1 : -1, x < G - 1 ? k + 1 : -1, z > 0 ? k - G : -1, z < G - 1 ? k + G : -1 };
+                for (int m : nb) if (m >= 0 && d[(size_t)m] < 0 && !chart.sea[(size_t)m]) { d[(size_t)m] = d[(size_t)k] + 1; lakeNear[(size_t)m] = lakeNear[(size_t)k]; q.push_back(m); }
+            }
+            std::vector<int> e((size_t)GG, -1); q.clear();
+            for (int k = 0; k < GG; k++) if (!lakeWater(k)) { e[(size_t)k] = 0; q.push_back(k); }
+            for (size_t i = 0; i < q.size(); i++) {
+                const int k = q[i], x = k % G, z = k / G;
+                const int nb[4] = { x > 0 ? k - 1 : -1, x < G - 1 ? k + 1 : -1, z > 0 ? k - G : -1, z < G - 1 ? k + G : -1 };
+                for (int m : nb) if (m >= 0 && e[(size_t)m] < 0) { e[(size_t)m] = e[(size_t)k] + 1; q.push_back(m); }
+            }
+            for (int k = 0; k < GG; k++) depthF[(size_t)k] = (float)std::max(0, e[(size_t)k]);
+        }
+        blur(waterF, 1, 2);
+        // (each lake's level is the chart's: its place on the climb)
+    }
+    // The rivers, in world voxels, bucketed: smoothed once (Chaikin), their water's top along them
+    void riversIn() {
+        for (const slice::Chart::River& r : chart.rivers) {
+            if (r.pts.size() < 2) continue;
+            std::vector<glm::vec2> p; std::vector<float> y;
+            for (size_t i = 0; i < r.pts.size(); i++) { p.push_back(slice::Chart::world(r.pts[i])); y.push_back(r.lv[i]); }
+            {
+                std::vector<glm::vec2> sp{ p.front() }; std::vector<float> sy{ y.front() };
+                for (size_t i = 0; i + 1 < p.size(); i++) {
+                    sp.push_back(p[i] * 0.75f + p[i + 1] * 0.25f); sy.push_back(y[i] * 0.75f + y[i + 1] * 0.25f);
+                    sp.push_back(p[i] * 0.25f + p[i + 1] * 0.75f); sy.push_back(y[i] * 0.25f + y[i + 1] * 0.75f);
+                }
+                sp.push_back(p.back()); sy.push_back(y.back());
+                p.swap(sp); y.swap(sy);
+            }
+            for (size_t i = 0; i + 1 < p.size(); i++) {
+                const int id = (int)rsegs.size();
+                rsegs.push_back({ p[i], p[i + 1], y[i], y[i + 1], RIVER_HALF });
+                const float reach = RIVER_HALF + RIVER_BANK + 2.0f;
+                const int x0 = (int)std::floor((std::min(p[i].x, p[i + 1].x) - reach) / BUCKET), x1 = (int)std::floor((std::max(p[i].x, p[i + 1].x) + reach) / BUCKET);
+                const int z0 = (int)std::floor((std::min(p[i].y, p[i + 1].y) - reach) / BUCKET), z1 = (int)std::floor((std::max(p[i].y, p[i + 1].y) + reach) / BUCKET);
+                for (int bx = x0; bx <= x1; bx++) for (int bz = z0; bz <= z1; bz++) rbuckets[key(bx, bz)].push_back(id);
+            }
+        }
+    }
+    // The sea's nearest water to a sample (world x, z): what the shack faces, what the start's bonfire turns from
+    glm::vec2 seaNear(int k0) const {
+        if (k0 < 0) return glm::vec2(0.0f);
+        const int G = slice::G, x0 = k0 % G, y0 = k0 / G;
+        int best = -1, bd = 1 << 30;
+        for (int b = -40; b <= 40; b++) for (int a = -40; a <= 40; a++) {
+            const int X = x0 + a, Y = y0 + b;
+            if (X < 0 || Y < 0 || X >= G || Y >= G || !chart.sea[(size_t)(Y * G + X)]) continue;
+            if (a * a + b * b < bd) { bd = a * a + b * b; best = Y * G + X; }
+        }
+        return best >= 0 ? slice::Chart::world(best) : slice::Chart::world(k0) + glm::vec2(0.0f, 1.0f);
+    }
+    static float treeShare2(int b) {
+        using namespace island;
+        switch (b) {
+        case MapleForest: return 0.72f; case Forest: return 0.6f; case AutumnUplands: return 0.3f; case Hollow: return 0.3f;
+        case Foothills: return 0.16f; case LowMountain: return 0.14f; case MidMountain: return 0.06f; case HighMountain: return 0.015f;
+        case Plateau: return 0.05f; case HighlandMoor: return 0.03f; case Grassland: return 0.04f; case Plains: return 0.025f;
+        case Glimmer: return 0.0f;
+        default: return 0.0f;
+        }
+    }
+    bool treeInCell2(int cellX, int cellZ, int wx, int wz, int& type) const {
+        const int b = biomeAt(wx, wz);
+        const float share = treeShare2(b) * (0.7f + 0.6f * (0.5f + 0.5f * fine.fbm(wx / 160.0f, wz / 160.0f, 2)));
+        if (cellRandom(cellX, cellZ, 3) > share) return false;
+        const TerrainColumn c = column(wx, wz);
+        if (c.waterLevel > c.ground || c.top == BLOCK_SAND || c.top == BLOCK_STONE || c.top == BLOCK_GRAVEL || c.top == BLOCK_SNOW || c.eco == island::Riparian) return false;
+        if (c.top == rockLichen() || slopeAt(wx, wz) > 1.1f) return false;
+        if (lakeNear[(size_t)chart.sampleOf(wx, wz)] >= 0 && at(waterF, wx, wz) > 0.1f) return false;
+        const float roll = cellRandom(cellX, cellZ, 4);
+        using namespace island;
+        const bool high = b == Foothills || b == LowMountain || b == MidMountain || b == HighMountain || b == Plateau || b == HighlandMoor;
+        type = b == Hollow ? (roll < 0.7f ? TREE_DEAD : TREE_OAK) : high ? (roll < 0.8f ? TREE_PINE : TREE_OAK) : (roll < 0.85f ? TREE_OAK : TREE_PINE);
+        type = replaceTree(type, cellX, cellZ);
+        if (decorSet && !firstTreeOfDef.empty() && c.eco < decor::BIOMES) {
+            float r2 = cellRandom(cellX, cellZ, 5), acc = 0.0f;
+            for (const auto& [di, sh] : decorSet->list(decor::Layer::Tree, c.eco)) {
+                acc += sh;
+                if (r2 >= acc) continue;
+                const int first = firstTreeOfDef[(size_t)di];
+                const int nv = (int)decorSet->defs[(size_t)di].variants.size();
+                if (first >= 0 && nv > 0) type = first + (int)(cellRandom(cellX, cellZ, 6) * nv) % nv;
+                break;
+            }
+        }
+        if (c.ground + trees[(size_t)type].height > WORLD_HEIGHT) type = TREE_DEAD;
+        return c.ground + trees[(size_t)type].height <= WORLD_HEIGHT;
+    }
+    // A column of the second slice
+    TerrainColumn column2(int wx, int wz) const {
+        TerrainColumn c;
+        c.subDepth = DIRT_DEPTH;
+        c.top = BLOCK_GRASS; c.sub = BLOCK_DIRT; c.deep = BLOCK_STONE;
+        const int k = chart.sampleOf(wx, wz);
+        const int b = biomeAt(wx, wz);
+        float ground = landAt(wx, wz);
+        const float seaW = at(seaF, wx, wz);
+        if (seaW < 0.15f) ground = std::max(ground, (float)slice2::SEA + 1.0f);   // (no sea puddles inland on the beach)
+        const int L = lakeNear[(size_t)k];
+        bool wet = false, shore = false;
+        if (L >= 0) {
+            const float lv = (float)chart.lakes[(size_t)L].level;
+            const float wob = 0.08f * fine.n2(wx / 19.0f + 1.3f, wz / 19.0f - 2.2f);
+            const float w = at(waterF, wx, wz) + wob;
+            if (w > 0.5f) {
+                const float deep = std::min(1.0f, at(depthF, wx, wz) / 4.0f);
+                ground = std::min(ground, lv - (2.0f + std::min(1.0f, (w - 0.5f) * 3.0f) * deep * 13.0f));
+                c.waterLevel = (int)lv; wet = true;
+            } else {
+                ground = std::max(ground, lv + LIP);
+                shore = w > 0.22f;
+            }
+        }
+        bool onRoad = false, onPad = false;
+        if (!wet) {
+            for (const Site& s : siteList) {
+                const float d = glm::length(glm::vec2((float)(wx - s.at.x), (float)(wz - s.at.z)));
+                if (d > (float)s.r + 24.0f) continue;
+                const float allow = std::max(0.0f, d - (float)s.r);
+                ground = (float)s.at.y + std::clamp(ground - (float)s.at.y, -allow, allow);
+                onPad = onPad || d <= (float)s.r;
+            }
+            float ry = 0.0f, rh = slice::ROAD_HALF;
+            const float rd = roadAt((float)wx + 0.5f, (float)wz + 0.5f, ry, &rh);
+            if (rd < rh + ROAD_BANK) {
+                const float allow = std::max(0.0f, rd - rh);
+                ground = ry + std::clamp(ground - ry, -allow, allow);
+                onRoad = rd < rh - 0.5f + fine.n2(wx / 7.0f, wz / 7.0f) * 1.5f;
+            }
+        }
+        int parkMat = -1;
+        if (!wet && chart.park.on) {
+            const glm::vec2 wp((float)wx + 0.5f, (float)wz + 0.5f);
+            const slice::Park& pk = chart.park;
+            if (pk.contains(wp, PARK_BANK)) {
+                const glm::vec2 lp = pk.toLot(wp);
+                if (lp.x >= 0 && lp.y >= 0 && lp.x <= (float)pk.w && lp.y <= (float)pk.d) {
+                    const atvpark::Sample S = atvpark::at(park, lp.x, lp.y);
+                    ground = (float)parkY + S.h; parkMat = S.mat; onRoad = false;
+                } else {
+                    const glm::vec2 lo = pk.lo(), hi = pk.hi();
+                    const float out = std::max(std::max(lo.x - wp.x, wp.x - hi.x), std::max(lo.y - wp.y, wp.y - hi.y));
+                    ground = (float)parkY + std::clamp(ground - (float)parkY, -out, out);
+                }
+            }
+            if (drive) {
+                const glm::vec2 ab = driveB - driveA;
+                const float L2 = glm::dot(ab, ab), t = L2 > 0 ? std::clamp(glm::dot(wp - driveA, ab) / L2, 0.0f, 1.0f) : 0.0f;
+                const float d = glm::length(wp - (driveA + ab * t)), y = driveYa + (driveYb - driveYa) * t;
+                if (d < slice::ROAD_HALF + ROAD_BANK && parkMat < 0) {
+                    ground = y + std::clamp(ground - y, -std::max(0.0f, d - slice::ROAD_HALF), std::max(0.0f, d - slice::ROAD_HALF));
+                    onRoad = onRoad || d < slice::ROAD_HALF - 0.5f + fine.n2(wx / 7.0f, wz / 7.0f) * 1.5f;
+                }
+            }
+        }
+        // the rivers: cut in, their water's top falling along them; a gorge's walls graded back
+        bool river = false, riverBank = false;
+        {
+            float ry = 0.0f;
+            const float d = riverAt((float)wx + 0.5f, (float)wz + 0.5f, ry);
+            if (d < RIVER_HALF + RIVER_BANK) {
+                const float wall = ry + 1.0f + std::max(0.0f, d - RIVER_HALF) * 1.4f;
+                if (ground > wall) ground = wall;
+                if (d < RIVER_HALF) {
+                    const float u = d / RIVER_HALF;
+                    ground = std::min(ground, ry - 2.0f - 3.0f * (1.0f - u * u));
+                    c.waterLevel = std::max(c.waterLevel, (int)std::floor(ry));
+                    river = true; onRoad = false;
+                } else riverBank = d < RIVER_HALF + 8.0f;
+            }
+        }
+        c.ground = (int)std::floor(ground);
+        // the sea
+        bool inSea = false;
+        if (!wet && c.ground < slice2::SEA && c.waterLevel <= c.ground) { c.waterLevel = slice2::SEA; inSea = true; }
+        if (wet && c.waterLevel <= c.ground) c.waterLevel = c.ground + 1;
+        // what grows: the section's biome; the top by it and by the slope
+        using namespace island;
+        c.eco = (uint8_t)b;
+        const float rn = fine.n2(wx / 6.0f + 3.3f, wz / 6.0f - 1.7f);
+        const bool cliffy = chart.cliff[(size_t)k] != 0;
+        const float steep = (onRoad || onPad || parkMat >= 0) ? 0.0f : slopeAt(wx, wz);
+        switch (b) {
+        case Ocean: case Beach:
+            c.top = BLOCK_SAND; c.sub = BLOCK_SAND; c.subDepth = 4; break;
+        case Peak:
+            c.top = steep > 1.0f ? BLOCK_STONE : BLOCK_SNOW; c.sub = BLOCK_STONE; c.subDepth = 2; break;
+        case HighMountain:
+            c.top = steep > 0.8f || rn > 0.2f ? (rn > 0.5f ? rockLichen() : BLOCK_STONE) : BLOCK_GRAVEL; c.sub = BLOCK_STONE; c.subDepth = 2; break;
+        case MidMountain:
+            if (steep > 0.9f) { c.top = rn > 0.3f ? rockLichen() : BLOCK_STONE; c.sub = BLOCK_STONE; c.subDepth = 2; }
+            else if (rn > 0.45f) c.top = BLOCK_GRAVEL;
+            break;
+        case LowMountain: case Foothills: case Plateau:
+            if (steep > 1.0f) { c.top = rn > 0.3f ? rockLichen() : BLOCK_STONE; c.sub = BLOCK_STONE; c.subDepth = 2; }
+            else if (rn > 0.6f) c.top = BLOCK_GRAVEL;
+            break;
+        case HighlandMoor:
+            if (steep > 1.0f) { c.top = BLOCK_STONE; c.sub = BLOCK_STONE; c.subDepth = 2; }
+            else if (fine.n2(wx / 9.0f, wz / 9.0f) > 0.4f) c.top = BLOCK_DIRT;
+            break;
+        case Hollow: {
+            const float d = fine.n2(wx / 9.0f - 4.1f, wz / 9.0f + 2.6f);
+            if (d > 0.35f) c.top = BLOCK_DIRT; else if (d < -0.55f) c.top = BLOCK_MUD;
+            break; }
+        case MapleForest:
+            if (fine.n2(wx / 11.0f, wz / 11.0f) > 0.55f) c.top = BLOCK_DIRT;
+            break;
+        default: break;
+        }
+        if (b != Ocean && b != Beach && b != Peak && b != HighMountain && (cliffy || steep > 1.4f)) {   // (sheer ground: bare rock)
+            c.top = rn > 0.4f ? rockLichen() : BLOCK_STONE; c.sub = BLOCK_STONE; c.subDepth = 2;
+        }
+        if (wet) {
+            c.eco = PlainsLake;
+            c.top = c.waterLevel - c.ground > 3 ? (rn > 0.2f ? BLOCK_GRAVEL : BLOCK_SAND) : BLOCK_SAND;
+            c.sub = BLOCK_GRAVEL; c.subDepth = 2;
+        } else if (river) {
+            c.eco = Riparian;
+            c.top = rn > 0.1f ? BLOCK_GRAVEL : BLOCK_SAND; c.sub = BLOCK_GRAVEL; c.subDepth = 2;
+        } else if (inSea) {
+            c.eco = Ocean;
+            c.top = slice2::SEA - c.ground > 8 && rn > 0.3f ? BLOCK_GRAVEL : BLOCK_SAND; c.sub = BLOCK_SAND; c.subDepth = 4;
+        } else if ((shore || riverBank) && !onRoad && !onPad && c.top != BLOCK_STONE && c.top != rockLichen()) {
+            c.eco = Riparian;
+            if (shore) c.top = at(waterF, wx, wz) > 0.36f ? BLOCK_SAND : (rn > 0.25f ? BLOCK_GRAVEL : c.top);
+        }
+        if (!wet && !river && (onRoad || onPad)) {
+            c.top = pathBlock; c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
+            c.eco = decor::ECO_NONE;
+        }
+        if (parkMat >= 0) {
+            c.top = parkMat == atvpark::MUD ? parkMud : parkGround;
+            c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
+            c.eco = decor::ECO_NONE;
+            if (parkMat == atvpark::WATER) { c.top = BLOCK_MUD; c.waterLevel = std::max(c.ground + 1, parkY); }
+        }
+        return c;
+    }
+
     // ── The roads, in world voxels, bucketed; each point's height eased along it ──
-    struct Seg { glm::vec2 a, b; float ya, yb; };
+    struct Seg { glm::vec2 a, b; float ya, yb; float half = slice::ROAD_HALF; };
     std::vector<Seg> segs;
     std::unordered_map<int64_t, std::vector<int>> buckets;
+    std::vector<Seg> rsegs;                             // (Slice 2) the rivers, as the roads
+    std::unordered_map<int64_t, std::vector<int>> rbuckets;
     static constexpr float BUCKET = 64.0f;
     static int64_t key(int x, int z) { return ((int64_t)x << 32) ^ (uint32_t)z; }
     // the ground a road runs over, before it's graded: the land, raised by a lake to its water
@@ -462,7 +790,7 @@ private:
             }
             for (size_t i = 0; i + 1 < p.size(); i++) {
                 const int id = (int)segs.size();
-                segs.push_back({ p[i], p[i + 1], m[i], m[i + 1] });
+                segs.push_back({ p[i], p[i + 1], m[i], m[i + 1], r.trail ? slice2::TRAIL_HALF : slice::ROAD_HALF });
                 const float reach = slice::ROAD_HALF + ROAD_BANK + 2.0f;
                 const int x0 = (int)std::floor((std::min(p[i].x, p[i + 1].x) - reach) / BUCKET), x1 = (int)std::floor((std::max(p[i].x, p[i + 1].x) + reach) / BUCKET);
                 const int z0 = (int)std::floor((std::min(p[i].y, p[i + 1].y) - reach) / BUCKET), z1 = (int)std::floor((std::max(p[i].y, p[i + 1].y) + reach) / BUCKET);
@@ -472,7 +800,7 @@ private:
     }
 public:
     // voxels from the nearest road's middle (1e9 none near), and the road's height there
-    float roadAt(float wx, float wz, float& y) const {
+    float roadAt(float wx, float wz, float& y, float* half = nullptr) const {
         auto it = buckets.find(key((int)std::floor(wx / BUCKET), (int)std::floor(wz / BUCKET)));
         if (it == buckets.end()) return 1e9f;
         float best = 1e9f;
@@ -483,13 +811,41 @@ public:
             const float L2 = glm::dot(ab, ab);
             const float t = L2 > 0 ? std::clamp(glm::dot(q - s.a, ab) / L2, 0.0f, 1.0f) : 0.0f;
             const float d = glm::length(q - (s.a + ab * t));
-            if (d < best) { best = d; y = s.ya + (s.yb - s.ya) * t; }
+            if (d < best) { best = d; y = s.ya + (s.yb - s.ya) * t; if (half) *half = s.half; }
         }
         return best;
+    }
+    // (Slice 2) voxels from the nearest river's middle (1e9 none near), its water's top there, its way downstream
+    float riverAt(float wx, float wz, float& y, glm::vec2* dir = nullptr) const {
+        auto it = rbuckets.find(key((int)std::floor(wx / BUCKET), (int)std::floor(wz / BUCKET)));
+        if (it == rbuckets.end()) return 1e9f;
+        float best = 1e9f;
+        const glm::vec2 q(wx, wz);
+        for (int id : it->second) {
+            const Seg& s = rsegs[(size_t)id];
+            const glm::vec2 ab = s.b - s.a;
+            const float L2 = glm::dot(ab, ab);
+            const float t = L2 > 0 ? std::clamp(glm::dot(q - s.a, ab) / L2, 0.0f, 1.0f) : 0.0f;
+            const float d = glm::length(q - (s.a + ab * t));
+            if (d < best) { best = d; y = s.ya + (s.yb - s.ya) * t; if (dir) *dir = L2 > 0 ? ab / std::sqrt(L2) : glm::vec2(0.0f); }
+        }
+        return best;
+    }
+    // (Slice 2) its rivers run downstream (the chunk shader moves their surface)
+    glm::vec2 flowAt(int wx, int wz) const override {
+        if (!second()) return glm::vec2(0.0f);
+        float y = 0; glm::vec2 d(0.0f);
+        return riverAt((float)wx + 0.5f, (float)wz + 0.5f, y, &d) < RIVER_HALF + 2.0f ? d * 0.6f : glm::vec2(0.0f);
+    }
+    // (Slice 2) the section's biome here (an island::Biome), its edge jittered as the first slice's kinds
+    int biomeAt(int wx, int wz) const {
+        const int jx = wx + (int)(fine.n2(wx / 23.0f, wz / 23.0f) * 14.0f), jz = wz + (int)(fine.n2(wx / 23.0f + 7.7f, wz / 23.0f - 3.1f) * 14.0f);
+        return chart.biome[(size_t)chart.cellOf[(size_t)chart.sampleOf(jx, jz)]];
     }
 private:
     // ── The places: a pad each, level with the ground at its middle ──
     glm::ivec2 spawnXZ() const {
+        if (glimmer) { const glm::vec2 p = slice::Chart::world(chart.glimmer); return { (int)p.x + 8, (int)p.y }; }   // (by the Glimmer portal)
         if (chart.start < 0) return { slice::WORLD / 2, slice::WORLD / 2 };
         const glm::vec2 p = slice::Chart::world(chart.start);
         return { (int)p.x, (int)p.y };
@@ -508,17 +864,32 @@ private:
         // the starter lake's bonfire: a few steps up the shore from the start, away from the water
         if (!chart.fires.empty() && chart.start >= 0) {
             glm::vec2 p = slice::Chart::world(chart.start);
-            glm::vec2 away = p - slice::Chart::world(glm::vec2(chart.lakes[0].cx, chart.lakes[0].cy));
+            glm::vec2 away = p - (second() ? seaNear(chart.start) : slice::Chart::world(glm::vec2(chart.lakes[0].cx, chart.lakes[0].cy)));
             away = glm::length(away) > 0 ? glm::normalize(away) : glm::vec2(1, 0);
             add(Site::Bonfire, 0, p + away * 10.0f, 5);
         }
         for (size_t i = 1; i < chart.fires.size(); i++) add(Site::Bonfire, (int)i, slice::Chart::world(chart.fires[i]), 5);
-        if (chart.shack >= 0) add(Site::Shack, 0, slice::Chart::world(chart.shack), 10);
+        if (chart.shack >= 0) {
+            glm::vec2 p = slice::Chart::world(chart.shack);
+            if (second()) {     // (Slice 2: its chart sample is on the sea's edge; the site a way up the beach, the shack walked back down to the water)
+                const glm::vec2 away = p - seaNear(chart.shack);
+                if (glm::length(away) > 0.0f) p += glm::normalize(away) * 56.0f;
+            }
+            add(Site::Shack, 0, p, 10);
+        }
         for (size_t i = 0; i < chart.landmarks.size(); i++) {
             if (i == 0 && chart.park.on) continue;          // (landmark 1 is the ATV park)
             add(Site::Landmark, (int)i + 1, slice::Chart::world(chart.landmarks[i].k), 4);
         }
+        if (second() && chart.rare >= 0)                    // (Slice 2: the rare landmark beside the trail; a post for now)
+            add(Site::Landmark, (int)chart.landmarks.size() + 1, slice::Chart::world(chart.rare), 4);
         if (chart.park.on) parkIn();
+        if (glimmer) {                                      // (the Glimmer portal's pad: its gate is Portals')
+            const glm::vec2 p = slice::Chart::world(chart.glimmer);
+            glimmerY = (int)std::floor(padAt(p, 10));
+            Site s; s.kind = Site::Landmark; s.index = -1; s.r = 10; s.at = glm::ivec3((int)p.x, glimmerY, (int)p.y);
+            siteList.push_back(s);
+        }
         if (chart.portal >= 0) {   // (the portal's pad: levelled, nothing placed on it; its gate is Portals')
             const glm::vec2 p = slice::Chart::world(chart.portal);
             portalY = (int)std::floor(padAt(p, 10));
@@ -569,6 +940,7 @@ private:
         for (const Site& s : siteList)
             if (glm::length(glm::vec2((float)(wx - s.at.x), (float)(wz - s.at.z))) < (float)s.r + margin) return true;
         float y;
+        if (second() && riverAt((float)wx + 0.5f, (float)wz + 0.5f, y) < RIVER_HALF + margin) return true;
         return roadAt((float)wx + 0.5f, (float)wz + 0.5f, y) < slice::ROAD_HALF + margin;
     }
 protected:

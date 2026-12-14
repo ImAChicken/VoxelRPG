@@ -47,9 +47,11 @@ inline std::vector<std::string> facts(const ItemDef& d) {
     }
     if (d.drink()) {
         std::string s = "Drink: ";
-        if (d.drinkHealth > 0.0f) s += share(d.drinkHealth) + " your health";
-        if (d.drinkHealth > 0.0f && d.drinkStamina > 0.0f) s += " and ";
-        if (d.drinkStamina > 0.0f) s += share(d.drinkStamina) + " your stamina";
+        std::vector<std::string> parts;
+        if (d.drinkHealth > 0.0f) parts.push_back(share(d.drinkHealth) + " your health");
+        if (d.drinkStamina > 0.0f) parts.push_back(share(d.drinkStamina) + " your stamina");
+        if (d.drinkMana > 0.0f) parts.push_back(share(d.drinkMana) + " your mana");
+        for (size_t i = 0; i < parts.size(); i++) s += (i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ") + parts[i];
         out.push_back(s + " back, at once");
     }
     if (!d.cookAs.empty()) out.push_back("Cooks as " + d.cookAs + (d.roastsTo.empty() ? std::string() : "; roasts at a fire"));

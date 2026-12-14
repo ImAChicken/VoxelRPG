@@ -37,6 +37,12 @@ id = "wildlife"
 name = "Wildlife"
 player_standing = 0
 
+# Wolves and other hunting animals: they go for you on sight (Eddie, 2026-12-13: wolves)
+[[faction]]
+id = "beasts"
+name = "Beasts"
+player_standing = -100
+
 [[faction]]
 id = "undead"
 name = "Undead"

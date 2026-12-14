@@ -150,6 +150,7 @@ private:
 class Combat : public NpcState {
 public:
     static constexpr float FIGHT_RANGE = 13.0f;   // vox: close enough to swing
+    static constexpr float GAP_CLOSER_CHANCE = 0.6f; // a swinger's turn out of reach: how often it springs a gap closer (NpcType::Swing range min over 0) rather than walking in
     static constexpr float STEER_RANGE = 24.0f;   // vox from its spot: closer than this, context steering takes over from paths
     static constexpr float KEEP_RANGE  = 16.0f;   // vox: circles at about this distance
     static constexpr float LOSE_AFTER  = 3.0f;    // s out of sight → search
@@ -158,7 +159,7 @@ public:
 
     const char* name() const override { return "combat"; }
     void enter(Npc& n, NpcWorld& w) override {
-        sub = Sub::Approach; subTime = 0; comboLeft = 0; side = n.rand01() < 0.5f ? 1.0f : -1.0f;
+        sub = Sub::Approach; subTime = 0; comboLeft = 0; gapTry = -1; side = n.rand01() < 0.5f ? 1.0f : -1.0f;
         if (n.target) w.joinFight(n, n.target);
     }
     void exit(Npc& n, NpcWorld& w) override {
@@ -199,6 +200,7 @@ private:
     Sub sub = Sub::Approach;
     float subTime = 0.0f, side = 1.0f;
     int comboLeft = 0;
+    int gapTry = -1;                    // a swinger's turn: -1 undecided, 1 it tries a gap closer from out of reach, 0 it walks in
     bool wasAttacking = false;
     // the target's swing it last sized up (once per swing, not every tick)
     const AttackDef* readDef = nullptr;
@@ -300,7 +302,7 @@ private:
                 float r = n.rand01() * total;
                 int k = 0;
                 for (; k + 1 < (int)sws.size(); k++) { if (r < sws[k].weight) break; r -= sws[k].weight; }
-                n.swing = k; n.swingT = 0.0f; n.swingDone = false;
+                n.swing = k; n.swingT = 0.0f; n.swingDone = false; n.swingLeapt = false;
                 in.flyMove = glm::vec3(0.0f);
                 n.velocity *= 0.3f;
                 to(Sub::Recover, n.randRange(1.0f, 1.6f));
@@ -495,8 +497,11 @@ private:
         const bool swinger = n.type && !n.type->swings.empty();
         float reach = hopper && n.type ? std::max(6.0f, n.type->lungeRange * 0.85f) : FIGHT_RANGE * n.scale;
         if (swinger) {
+            // (closes to its melee swings' reach: the gap closers, range
+            // min over 0, are picked on the way in)
             reach = 0.0f;
-            for (const NpcType::Swing& sw : n.type->swings) reach = std::max(reach, sw.reach);
+            for (const NpcType::Swing& sw : n.type->swings) if (sw.rangeMin <= 0.0f) reach = std::max(reach, sw.reach);
+            if (reach <= 0.0f) for (const NpcType::Swing& sw : n.type->swings) reach = std::max(reach, sw.reach);
             reach *= 0.8f;
         }
         if (hopper) in.sprint = false;                 // (sprint is its lunge: only the attack asks)
@@ -550,8 +555,38 @@ private:
         // how far it is from where it should be
         glm::vec2 toSpot(spot.x - n.position.x, spot.z - n.position.z);
         float offSpot = glm::length(toSpot);
+        // a swinger's gap closer (a swing with range min over 0: the
+        // wolves' pounce) from where it is, if the distance suits one and
+        // it may attack now. true: sprung
+        auto gapCloser = [&]() -> bool {
+            if (!swinger || n.swing >= 0 || !n.seesTarget || targetDown) return false;
+            const auto& sws = n.type->swings;
+            auto suits = [&](const NpcType::Swing& sw) { return sw.rangeMin > 0.0f && dist >= sw.rangeMin && dist <= sw.maxRange(); };
+            float total = 0.0f;
+            for (const NpcType::Swing& sw : sws) if (suits(sw)) total += sw.weight;
+            if (total <= 0.0f || !w.requestAttack(n)) return false;
+            float r = n.rand01() * total;
+            int k = -1;
+            for (int i = 0; i < (int)sws.size(); i++) {
+                if (!suits(sws[i])) continue;
+                k = i;
+                if (r < sws[i].weight) break;
+                r -= sws[i].weight;
+            }
+            n.facing = glm::vec3(dir.x, 0, dir.y);
+            n.swing = k; n.swingT = 0.0f; n.swingDone = false; n.swingLeapt = false;
+            wasAttacking = true;
+            gapTry = -1;
+            to(Sub::Recover, n.randRange(0.5f, 1.0f));
+            return true;
+        };
         switch (sub) {
         case Sub::Approach:
+            // running in: a swinger may open with its gap closer (decided once)
+            if (swinger) {
+                if (gapTry < 0) gapTry = n.rand01() < GAP_CLOSER_CHANCE ? 1 : 0;
+                if (gapTry == 1 && gapCloser()) break;
+            }
             // (close enough and still not on its spot after a while, the
             // crowd in the way: it gets on with the fight from where it is)
             if (slotted && offSpot > 4.0f && !(engage && dist <= reach) && !(subTime < -1.5f && dist < reach + 12.0f)) {
@@ -572,6 +607,7 @@ private:
             }
             to(Sub::Circle, n.randRange(0.4f, 1.3f));
             side = n.rand01() < 0.5f ? 1.0f : -1.0f;
+            gapTry = -1;
             [[fallthrough]];
         case Sub::Circle: {
             // hold its place: drift around it, keep facing the target
@@ -602,7 +638,7 @@ private:
             break;
         }
         case Sub::Attack:
-            if (subTime <= 0.0f) { w.releaseAttack(n); to(Sub::Circle, 0.5f); break; }   // took too long
+            if (subTime <= 0.0f) { w.releaseAttack(n); gapTry = -1; to(Sub::Circle, 0.5f); break; }   // took too long
             if (hopper) {
                 // the lunge: straight at the target with the next hop
                 if (n.hop.lunging) { wasAttacking = true; to(Sub::Recover, n.randRange(0.7f, 1.2f)); break; }
@@ -620,17 +656,33 @@ private:
                 break;
             }
             if (swinger) {
-                // close in, then one of its swings, picked by weight
-                if (dist > reach) { n.walkTo(w, tp, 1.0f, false, reach - 2.0f); n.facing = glm::vec3(dir.x, 0, dir.y); break; }
+                // close in, then one of its swings that suits the distance,
+                // picked by weight. Out of reach, now and then one of its gap
+                // closers (range min over 0: a pounce) from where it is
                 const auto& sws = n.type->swings;
+                const bool closing = dist > reach;
+                if (gapTry < 0) gapTry = closing && n.rand01() < GAP_CLOSER_CHANCE ? 1 : 0;   // (decided once a turn)
+                if (closing && gapTry == 0) { n.walkTo(w, tp, 1.0f, false, reach - 2.0f); n.facing = glm::vec3(dir.x, 0, dir.y); break; }
+                auto fits = [&](const NpcType::Swing& sw) {
+                    if (closing && sw.rangeMin <= 0.0f) return false;
+                    return dist >= sw.rangeMin && dist <= sw.maxRange();
+                };
+                int pool[16]; int np = 0;
+                for (int i = 0; i < (int)sws.size() && np < 16; i++) if (fits(sws[i])) pool[np++] = i;
+                if (np == 0) {
+                    if (closing) { n.walkTo(w, tp, 1.0f, false, reach - 2.0f); n.facing = glm::vec3(dir.x, 0, dir.y); break; }
+                    for (int i = 0; i < (int)sws.size() && np < 16; i++) if (sws[i].rangeMin <= 0.0f) pool[np++] = i;   // (none fits: any melee one)
+                }
+                if (np == 0) pool[np++] = 0;
                 float total = 0.0f;
-                for (const NpcType::Swing& sw : sws) total += sw.weight;
+                for (int i = 0; i < np; i++) total += sws[pool[i]].weight;
                 float r = n.rand01() * total;
-                int k = 0;
-                for (; k + 1 < (int)sws.size(); k++) { if (r < sws[k].weight) break; r -= sws[k].weight; }
+                int k = pool[np - 1];
+                for (int i = 0; i < np; i++) { if (r < sws[pool[i]].weight) { k = pool[i]; break; } r -= sws[pool[i]].weight; }
                 n.facing = glm::vec3(dir.x, 0, dir.y);
-                n.swing = k; n.swingT = 0.0f; n.swingDone = false;
+                n.swing = k; n.swingT = 0.0f; n.swingDone = false; n.swingLeapt = false;
                 wasAttacking = true;
+                gapTry = -1;
                 to(Sub::Recover, n.randRange(0.4f, 0.9f));
                 break;
             }

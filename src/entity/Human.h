@@ -368,6 +368,11 @@ public:
     float       sincePoiseHit = 99.0f;
     bool        canDoubleJump = false;     // an ability, off by default
     float       stamina = combat::MAX_STAMINA, maxStamina = combat::MAX_STAMINA;
+    // Mana (Eddie, 2026-12-13): a player's spells cost it (spells.toml cost.mana) and it comes
+    // back slowly, manaRegen a second (game/Combat.h MANA_*); an Energy Drink gives some back.
+    // NPCs cast without it
+    float       mana = combat::MAX_MANA, maxMana = combat::MAX_MANA, manaRegen = combat::MANA_REGEN;
+    float       manaShort = 0.0f;          // s the HUD's mana bar flashes: a cast it couldn't pay for
     float       staminaWait = 0.0f;
     bool        infiniteStamina = false;   // Test Play
     bool        guarding = false;          // set by physics from the intent
@@ -438,6 +443,14 @@ public:
     bool  comboLaunched = false;
     float comboIdle = 99.0f;
     static constexpr float COMBO_DROP = 1.0f;
+    // Focus (game/Combat.h FOCUS_*): pips, 0..FOCUS_MAX, built by a player's hits and perfect
+    // dodges and spent by their heavies; s since it last grew (it drains after FOCUS_HOLD)
+    float focus = 0.0f;
+    float focusIdle = 0.0f;
+    void gainFocus(float f) {
+        focus = std::min(combat::FOCUS_MAX, focus + f);
+        focusIdle = 0.0f;
+    }
     float       sinceHurt = 99.0f;         // s since last damaged (HUD)
     uint64_t    lastHitBy = 0;
 

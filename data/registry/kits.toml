@@ -42,6 +42,7 @@ items = [
   "book_mending", "book_bark_skin", "book_blink", "book_ember_aura", "book_spectral_atv",
   "iron_sword",
   "flaming_fist",
+  "iron_warhammer",
   "wooden_shield",    # the off hand of both loadouts: Q / LT guards with it
   "iron_axe",
   "spear",

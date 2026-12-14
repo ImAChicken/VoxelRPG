@@ -14,6 +14,7 @@
 #include "game/Market.h"
 #include "game/Journal.h"
 #include "game/Trade.h"
+#include "game/Cooking.h"
 #include "game/StructureRegistry.h"
 #include <algorithm>
 #include "entity/Player.h"
@@ -493,6 +494,110 @@ int main() {
         check(gStructures.load("data/registry/structures.toml") , "structures.toml loads");
         const StructureType* tc = gStructures.get(gStructures.find("trade_chest"));
         check(tc && tc->kind == StructureKind::Station && tc->station == "trade" && trade::gTraders.find(tc->trader), "the trade chest opens the fishing trader");
+    }
+
+    std::printf("lures: field crafting, fitted to the rod, worn out (items.toml lure, Player::fitLure)\n");
+    {
+        const uint16_t lid = gItems.find("can_lure"), can = gItems.find("empty_can");
+        check(lid && gItems.get(lid).lure() && gItems.get(lid).lureBites == 20 && std::fabs(gItems.get(lid).lureWait - 0.5f) < 1e-4f,
+              "the Can Lure: 20 bites, bites twice as often");
+        // made at a fire from an empty can
+        check(cooking::gRecipes.load(), "recipes load");
+        const cooking::Recipe* rc = nullptr;
+        for (const cooking::Recipe* r : cooking::gRecipes.at("field")) if (r->makes == lid) rc = r;
+        check(rc != nullptr, "field crafting makes it");
+        Player p;
+        p.inventory.add(can, 2);
+        if (rc) check(cooking::cook(p.activeInventory(), *rc, 1) == 1 && p.activeInventory().count(lid) == 1 && p.activeInventory().count(can) == 1,
+                      "one empty can in, one Can Lure out");
+        // fitted: one taken from the pack, the wait halved
+        check(p.lureWait() == 1.0f, "no lure: the usual wait");
+        check(!p.fitLure(lid).empty() && p.lure == lid && p.lureBites == 20 && p.activeInventory().count(lid) == 0, "fitting takes it from the pack");
+        check(std::fabs(p.lureWait() - 0.5f) < 1e-4f, "and halves the wait");
+        // the wait, measured: casts into still water with and without it
+        auto meanWait = [&](float scale) {
+            fishing::World w;
+            w.water = [](glm::ivec3 c) { return c.y < 100 && c.y >= 90; };
+            w.solid = [](glm::ivec3 c) { return c.y < 90; };
+            w.kind  = [](glm::vec3) { return std::string("lake"); };
+            Rod rod; rod.waitScale = scale;
+            const glm::vec3 from(0.0f, 110.0f, 0.0f), look(0.0f, -0.2f, 1.0f);
+            const float dt = 1.0f / 60.0f;
+            float total = 0.0f; int n = 0;
+            for (int c = 0; c < 40; c++) {
+                rod.phase = Rod::Phase::Idle;
+                rod.update(dt, true, true, from, look, glm::vec2(0.0f), w, false, false);
+                for (int i = 0; i < 30; i++) rod.update(dt, false, true, from, look, glm::vec2(0.0f), w, false, false);
+                Event ev = Event::None; int f = 0;
+                while (rod.phase != Rod::Phase::Waiting && f++ < 600) ev = rod.update(dt, false, false, from, look, glm::vec2(0.0f), w, false, false);
+                float waited = 0.0f; f = 0;
+                while (rod.phase == Rod::Phase::Waiting && f++ < 60 * 40) { ev = rod.update(dt, false, false, from, look, glm::vec2(0.0f), w, false, false); waited += dt; }
+                if (ev == Event::Bite) { total += waited; n++; }
+            }
+            return n ? total / (float)n : 0.0f;
+        };
+        const float plain = meanWait(1.0f), lured = meanWait(p.lureWait());
+        check(plain > 0.0f && lured > 0.0f && lured < plain * 0.65f && lured > plain * 0.35f,
+              "with it, bites come about twice as fast (" + std::to_string(lured) + " s vs " + std::to_string(plain) + " s)");
+        // saved and loaded
+        {
+            std::ostringstream out; p.lureBites = 7; p.write(out);
+            Player q;
+            std::istringstream in(out.str()); std::string line;
+            while (std::getline(in, line)) { const size_t e = line.find('='); if (e != std::string::npos) q.read(line.substr(0, e), line.substr(e + 1)); }
+            check(q.lure == lid && q.lureBites == 7, "the lure and its bites left are saved");
+            p.lureBites = 20;
+        }
+        // worn out after 20 bites
+        int said = 0, bites = 0;
+        while (p.lure && bites < 30) { if (!p.lureBite().empty()) said++; bites++; }
+        check(bites == 20 && said == 1 && p.lure == 0 && p.lureWait() == 1.0f, "worn out after 20 bites, and says so once");
+        check(p.lureBite().empty(), "no lure: a bite wears nothing");
+    }
+
+    std::printf("bait: cut from small fish, rarer bites (items.toml bait, Player::bait)\n");
+    {
+        const uint16_t bid = gItems.find("cut_bait"), gill = gItems.find("bluegill"), pike = gItems.find("pike");
+        check(bid && gItems.get(bid).isBait && gItems.get(bid).baitScale[0] == 1.0f && gItems.get(bid).baitScale[2] > 1.0f,
+              "Cut Bait favours the rarer fish, not the common");
+        check(gill && gItems.get(gill).hasTag("small_fish") && pike && !gItems.get(pike).hasTag("small_fish"), "a bluegill is a small fish, a pike isn't");
+        const cooking::Recipe* rc = nullptr;
+        for (const cooking::Recipe* r : cooking::gRecipes.at("field")) if (r->makes == bid) rc = r;
+        check(rc && rc->count == 3, "field crafting cuts 3 at a time");
+        Player p;
+        p.inventory.add(pike, 1);
+        if (rc) check(cooking::howMany(p.activeInventory(), *rc) == 0, "not from a pike");
+        p.inventory.add(gill, 1);
+        if (rc) check(cooking::cook(p.activeInventory(), *rc, 1) == 1 && p.activeInventory().count(bid) == 3 && p.activeInventory().count(gill) == 0
+                      && p.activeInventory().count(pike) == 1, "a bluegill into 3 Cut Bait, the pike kept");
+        float sc[4];
+        p.baitScale(sc);
+        check(sc[2] == 1.0f, "no bait on: no change");
+        check(!p.baitHook(bid).empty() && p.bait == bid, "baiting the hook");
+        p.baitScale(sc);
+        check(sc[2] > 1.0f && sc[0] == 1.0f, "and now rarer fish are favoured");
+        // the share of uncommon-and-up bites in the big lake (the slice's), measured
+        fishing::Spot sp; sp.water = "lake"; sp.lake = "big";
+        std::mt19937 rng(7);
+        auto share = [&](const float* scale) {
+            int rare = 0;
+            for (int i = 0; i < 4000; i++) { const fishing::Catch* c = gFish.pick(sp, rng, scale); if (c && fishing::Table::rarityIndex(*c) >= 1) rare++; }
+            return rare / 4000.0f;
+        };
+        const float plain = share(nullptr), baited = share(sc);
+        check(baited > plain + 0.08f, "baited, more of the bites are uncommon or rarer (" + std::to_string(baited) + " vs " + std::to_string(plain) + ")");
+        // one a bite; the last says so
+        int said = 0;
+        for (int i = 0; i < 3; i++) if (!p.baitBite().empty()) said++;
+        check(p.activeInventory().count(bid) == 0 && p.bait == 0 && said == 1, "one used a bite, and the last says so");
+        p.baitScale(sc);
+        check(sc[2] == 1.0f, "none left: no change");
+        // saved
+        p.inventory.add(bid, 2); p.baitHook(bid);
+        std::ostringstream out; p.write(out);
+        Player q; std::istringstream in(out.str()); std::string line;
+        while (std::getline(in, line)) { const size_t e = line.find('='); if (e != std::string::npos) q.read(line.substr(0, e), line.substr(e + 1)); }
+        check(q.bait == bid, "the bait on the hook is saved");
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");

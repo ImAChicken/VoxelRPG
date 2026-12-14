@@ -17,7 +17,7 @@
 //             (spells chain); 'every' repeats an area, a beam, an aura
 //   look      colour and particles (particles.toml), the cast pose
 //             (anim_map.toml [casts]), one or two hands, tags
-//   cost      stamina (mana later), cooldown
+//   cost      mana (a player's: Human::mana; NPCs cast free), stamina (none unless given), cooldown, drain (mana a second)
 // The effects are C++ written once (sim/SpellSystem.h); a new spell
 // is a new entry here, no code. Each spell gets an attack of its own
 // (AttackDef, id "spell:<id>") for the cast's timing, stamina,
@@ -108,9 +108,9 @@ struct Def {
     std::vector<std::string> tags;
     Targets targets = Targets::Enemies;
     // cost
-    float stamina = 15.0f, cooldown = 0.0f;
+    float mana = 15.0f, stamina = 0.0f, cooldown = 0.0f;
     float castTime = 0.35f, recover = 0.35f;   // s: the wind-up, the time after
-    float drain = 0.0f;            // stamina a second (channel, toggle)
+    float drain = 0.0f;            // mana a second (channel, toggle); an NPC's: stamina
     // charge: held up to this long, a full one × chargePower
     float chargeTime = 1.0f, chargePower = 2.0f;
     // shape
@@ -223,7 +223,10 @@ public:
                 std::string tgt = v["targets"].value_or(std::string(d->delivery == Delivery::Self ? "self" : "enemies"));
                 d->targets = tgt == "allies" ? Targets::Allies : tgt == "all" ? Targets::All : tgt == "self" ? Targets::Self : Targets::Enemies;
                 if (auto* c = v["cost"].as_table()) {
-                    d->stamina = (float)(*c)["stamina"].value_or((double)d->stamina);
+                    // mana by default (Eddie, 2026-12-13: "Spells should [expend] mana by default"); an
+                    // old cost.stamina alone is read as its mana
+                    if ((*c)["mana"]) { d->mana = (float)(*c)["mana"].value_or((double)d->mana); d->stamina = (float)(*c)["stamina"].value_or(0.0); }
+                    else d->mana = (float)(*c)["stamina"].value_or((double)d->mana);
                     d->cooldown = (float)(*c)["cooldown"].value_or(0.0);
                     d->drain = (float)(*c)["drain"].value_or(0.0);
                 }

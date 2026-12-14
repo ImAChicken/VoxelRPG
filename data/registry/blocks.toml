@@ -2194,3 +2194,33 @@ opacity = "full"
 flags = ["solid", "destructible"]
 on_destroy = 0
 color = [0.25, 0.27, 0.29]
+
+# ── The Glimmer meadow (Vertical Slice 2's rare landmark's section; Claude, 2026-12-13) ──
+# Its two flowers glow (a teal bloom, a violet bell): ordinary flowers by day,
+# the meadow lit up by them at night. Plain sprites (no "flower" in the names:
+# the grass shader leaves them to show their glow)
+[[block]]
+id = 195
+name = "glimmer_bloom"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible", "plant", "emits_light"]
+on_destroy = 0
+color = [0.30, 0.95, 0.82]
+light = [1, 8, 7]
+render = "sprite"
+sprite_width = 3
+
+[[block]]
+id = 196
+name = "glimmer_bell"
+material = "organic"
+hardness = 0
+opacity = "none"
+flags = ["destructible", "plant", "emits_light"]
+on_destroy = 0
+color = [0.70, 0.45, 1.00]
+light = [6, 3, 10]
+render = "sprite"
+sprite_width = 3

@@ -5,6 +5,169 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Wolf moves, packs, rune wolves and what wolves leave (2026-12-13, Claude; Eddie: "Lets expand their moveset ... they
+  should spawn in packs. I also want a variant with a rune on its forehead that can cast spells ... a few sets of runes
+  for different magic types. On cast, its eyes should glow the color of the rune/magic type", and "a pelt, 0-2 wolf
+  meat, 0-1 bones. On the one with a sword, a low chance of dropping the sword"). docs/engine/combat.md "Monster moves".
+  - **Swings picked by distance, and leaps** (npc/NpcTypes.h Swing `range`, `leap`, `hit_at = -1`; Simulation::swingTick
+    springs the leap; npc/States.h picks a swing that suits the distance, and a **gap closer** (range min over 0) while
+    running in or on its turn). The wolf: snap, a lunging bite, the **pounce** (from 18-34 away, a leap aimed to land a
+    bite short of you, knocks you down) and a **hop back**. The Bladefang: its slashes, a **dash cut** that carries past
+    you, a hop back.
+  - **Packs**: npcs.toml `spawn_pack = { size, with, rest }` (NpcManager::spawnPack) and a new console command
+    **`spawnpack <type> [distance]`** (Eddie: "Spawn command should just spawn one. I want a spawn pack option with at
+    least 3 normal ones 1 blade, and the rest will randomly be another type"): a wolf pack is always 3 wolves and a
+    Bladefang leading them, plus 1-3 rune wolves of random kinds (5-7 in all; `spawnpack wolf`, `wolf_blade` or any rune
+    wolf make the same pack). `spawn` makes one each, as before. World spawns untouched (roaming.toml as before).
+  - **Rune wolves** (wolf_rune.vmon: tools/import_monster.py `--runes` puts all four glyphs on the forehead, riding the
+    Head bone, and tags the eyes, in each vertex's spare byte): Emberfang (fire: firebolts), Frostfang (frost: ice
+    spikes, a frost nova up close), Stormfang (storm: spark fans), Mossfang (nature: spore clouds, bark skin).
+    `body.rune` / `rune_color` pick the glyph shown (the shader hides the rest); it glows, and as one casts its eyes
+    light up in the rune's colour and fade after (CharacterRenderer monBody, Npc::eyeGlow). They keep their distance
+    (a snap and a hop back up close). Settings > Characters > **Rune glow**: Plain for painted runes and plain eyes.
+  - **What wolves leave** (loot.toml `wolf`): a Wolf Pelt, 0-2 Wolf Meat (roast it at a fire: Roasted Wolf Meat, a
+    meal), 0-1 Bone; the Bladefang the same and its iron sword now and then (12%, was 35%). New items 1970-1973 with
+    icons (tools/gen_item_icons.py). Wolf meat isn't part of "the catch" at a fish market (game/Market.h isCatch).
+  - Test: **wolf_test** (new: re-run CMake configure) — the types and clips, the rune model's tags and where the glyphs
+    sit, pack sizes and shared homes, the pounce's flight and landing, the hop back, a rune wolf casting, the loot.
+
+- Wolves and the Bladefang (2026-12-13, Claude; Eddie: "we need some more enemy variety. i think wolves? I want a
+  variant with a sword in its mouth"). From Quaternius's Ultimate Animated Animal Pack (CC0; Eddie sent the pack:
+  data/models/monsters/LICENSE_Quaternius_Animals.txt).
+  - **Wolf** (npcs.toml `wolf`, wolf.vmon): a monster body playing the pack's clips (Idle, Walk, Gallop, Attack, the
+    hit reactions, Death); bites as its swings (a quick one and a slower, harder one, the jaws furthest 0.38 s into
+    Attack, measured from the clip). Hunts in packs (style "pack": two at a time, flanking slots), tracks you, a new
+    faction `beasts` (factions.toml) that attacks on sight.
+  - **Bladefang** (`wolf_blade`, wolf_blade.vmon): bigger and tougher, a sword held crosswise in its jaws, slashing
+    wide with head swings (more reach and arc than a bite; a guard blocks it); 35% of the time its sword is still
+    good (loot.toml wolf_blade).
+  - **The sword in its jaws**: tools/import_monster.py `--hold` adds a held model (data/models/held/sword.vxm) to a
+    monster's mesh, every voxel a box riding one bone (here Head; only faces open to the air).
+  - **Where**: roaming.toml wolf_pack (woods and hills), wolf_pack_night (more, plains too, a Bladefang among them)
+    and bladefang_pack (farther out). Console: `spawn wolf`, `spawn wolf_blade`.
+  - Tests: monster_test reads both wolves (the sword riding the Head bone), roaming_test checks every group's biome
+    names are real biomes.
+
+- Mana (2026-12-13, Claude; Eddie: "We also should add a mana bar besides the stamina. Spells should [expend] mana
+  by default. Mana should recover at about 1 per second by default. Very slowly. The energy drink should also restore
+  mana"). docs/engine/combat.md "Mana".
+  - Human::mana (100, combat::MAX_MANA), back at 1 a second (Human::manaRegen, combat::MANA_REGEN); the blue bar over
+    the stamina bar (HudScreen drawMana; the meals' icons moved up over it); saved with the player; sent to its player
+    in the snapshot (Protocol 13, with focus).
+  - Spells cost mana: spells.toml `cost = { mana = … }` (all 16 converted from stamina; an old stamina-only cost is read
+    as mana; a stamina cost can still be given beside it), a channel's or aura's drain is mana a second. Not enough
+    mana: no cast and the bar flashes red (Human::manaShort). NPCs cast free (their drains still take stamina).
+  - The Energy Drink gives back half your mana too (drink = { health, stamina, mana = 0.5 }; ItemInfo lists it); `heal`
+    fills it.
+  - Tests: magic_test "mana" (the cost, no cast without enough, back at ~1/s, the drink), farm_test (the drink's
+    mana), the spell tests refill mana between casts.
+
+- Focus for every weapon, weapons that grow, and the martial staff (2026-12-13, Claude; Eddie: "we need another
+  combat set for staves. Would be great if we could get this one to feel a bit more wukong" ... "Maybe we need the
+  focus system on all our weapons. Same with the charged weapon growing. I would just want a smash stance to begin.
+  Let's just call this the martial staff for now and we may do something different with spells."). docs/engine/combat.md.
+  - **Focus** (game/Combat.h FOCUS_*, Human::focus): a player's lights that land build it (a third of a pip each; a
+    heavy that spent none a little; a perfect dodge a whole pip), up to three pips beside the stamina bar (HudScreen
+    drawFocus). Any weapon's heavy (running heavies and next_heavy branches too; not a bow's draw, not NPCs) spends
+    every whole pip as it starts: per pip +45% damage, +50% poise damage, +20% knock, longer hit-stop, and hyper armour
+    from its start. Unspent, it holds 12 s, then drains.
+  - **Weapons grow**: a focused heavy grows the weapon along its length, half again per pip (2.5x at three), a full
+    charge 40% more; through the wind-up, held through the hit, drawn back after (AttackState::grow). Drawn grown
+    (HeldModelDef::stretch, CharacterRenderer heldGrow) and hit grown (hitshape::weaponBoxes' grow, carried in
+    BodyPoses), so its reach grows; no-model hits (fists) reach further by the same.
+  - **Network**: the snapshot carries your focus (your HUD; it's built on the server, where hits are judged) and the
+    pips each swing spent (everyone sees it grow). Protocol VERSION 13.
+  - **The martial staff** (the quarterstaff, shown as "Martial Staff"; moveset `martial_staff`, attacks `ms_*`,
+    replacing the old staff set): five quick strikes (Staff Strike, Backswing, Low Strike, the two-hit Whirl, Heaven
+    Sweep), each able to branch into the Smash: the Smash stance, raised high and brought straight down, chargeable,
+    spending the focus the strikes built. Running: Vaulting Strike and Leaping Smash; in the air: Air Strike and the
+    plunge. Its clips are the sword's and warhammer's (anim_map ms_*).
+  - Console: `focus [pips]`, `stance [0|1]`. Tests: combat_test "focus", hit_test "focus and the martial staff"
+    (three landed strikes build a pip; the posed staff's Smash reaches 28 voxels, 48 with three pips).
+
+- Vertical Slice 2 (2026-12-13, Claude; Eddie: "I think it may be worth implementing this now as vertical slice 2.
+  Landmarks from the first map carry over. We should have an option to open the world normally or open the glimmer
+  portal which should step through seeds and open a portal in the center of the glimmer. I think we'll make the
+  glimmer portal an unlock in the future. Update the docs and make sure the in game map works.")
+  - **The world** (world types `slice2` and `slice2_glimmer`; New World: "Slice 2", with a Start row: Beach or
+    Glimmer portal): an island in the sea, the second slice's preview (tools/vertical_slice2_map.html) made real.
+    worldgen/SliceChart2.h is the preview's generator ported line for line (the same random numbers, noise, sorting,
+    heap order and 32-bit float rounding), so a seed is the same world in the game as in the preview: on 30 seeds
+    every place, lake, road, river and the ground's heights (summed to three decimals) match. It builds in under a
+    second. It fills the first slice's `slice::Chart` (with new fields: heights, sea, cliffs, rivers, trails, each
+    section's biome), the lakes in the first slice's order (Lake 1, the big lake, the mystery lake, Lakes 2 and 3).
+  - **The ground** (SliceGenerator version 2, `column2`): the chart's eroded heights with fine noise (more on the
+    mountains), the sea at y 160 (`seaLevel`: the far view draws the ocean), sheer bare rock at the cliffs, lakes at
+    their levels, rivers cut in 20 voxels wide with their water falling along them, gorge walls graded back up to 72
+    voxels out, the water running downstream (`flowAt`), riparian banks; trails 18 wide (roads carry a `half` now).
+    Each section's biome as the preview's (beach, plains along the first road, grassland, forest, maple forest,
+    autumn uplands, foothills, low mountain, highland moor, mid and high mountain, snowy peaks, the big lake's
+    plateau, the Hollow), its trees (pines in the hills) and top blocks by it.
+  - **The places carry over**: the bonfires (the start's turned from the sea), the ATV park at landmark 1 (on fairly
+    level ground), the bandit tower at landmark 2, posts at the rest and at the rare landmark, the fishing shack on
+    the spawn beach facing the sea with its pier out over it and the fisherman. Fishing knows the sea, the rivers
+    and each lake (SliceGenerator `waterKindAt`, `lakeKeyAt`).
+  - **The Glimmer meadow** (island::Glimmer, appended; key `glimmer_meadow`): the rare landmark's section. Teal-tipped
+    grass with a violet drift (biomes.toml) and two new flowers that glow, a teal bloom and a violet bell
+    (blocks.toml glimmer_bloom 195, glimmer_bell 196; decorations.toml), lighting the meadow at night.
+  - **The Glimmer portal start** (`slice2_glimmer`): the world's seed is the first one up from the one given whose
+    world has a Glimmer meadow (`slice2::glimmerSeed`, saved as the world's seed; about one world in four has one),
+    the gate home stands in the meadow's middle, and you arrive by it. To be an unlock later.
+  - **The map**: the in-game map (ui/WorldMap.h `slice2Map`) and the New World preview draw the chart by biome, the
+    sea by depth, cliffs, rivers, roads and trails, with the places marked (the Glimmer meadow in pink) and the
+    lakes named; its Altitude, Biomes, Forest and Water layers from the columns.
+  - Script: `newworld <name> <seed> slice2|slice2glimmer`; server.toml `new_world = "slice2"` / `"slice2_glimmer"`.
+  - Test: slice2_test (the chart against the preview's numbers on two seeds; the ground; the places, the shack and
+    pier by the sea; the Glimmer portal start).
+  - The preview also gained (same day): the portal's road on to the fishing shack, and "Next with a rare landmark"
+    (steps the seed until a world has one); the first slice's preview marks its desolate point.
+- Field crafting at the bonfire, and the Can Lure (2026-12-12, Claude; Eddie: "I want another menu in the bonfire.
+  Field crafting. I want to be able to make a basic lure from an empty can. This should be equipable on a fishing
+  pole. Maybe double the bite chance. They should expire and be destroyed pretty quickly. Maybe after 20 bites.")
+  - **Field crafting:** a row in the Rest menu at a fire (not a bed), opening the cooking pot's screen on
+    recipes.toml station "field" with Make 1 / Make all (CookScreen takes a verb now). Closing it goes back to the
+    Rest menu, as roasting does. Recipes so far: the Can Lure, from an Empty Can.
+  - **The Can Lure** (items.toml can_lure, id 1965; model can_lure.vxm, a tin spoon on a wire): `lure = { bites = 20,
+    wait = 0.5 }`. Right click one in hand to fit it to your rod (Player::fitLure; one on at a time, a new one tosses
+    the old). While it's on, the wait for a bite is halved (fishing::Rod waitScale): about 4.5 s against 9.7 s on
+    average in the test. Every bite wears it (Player::lureBite); after 20 it's gone ("your Can Lure is worn out").
+    The waiting line shows "Can Lure: 17 bites left". Saved with the player (`lure=can_lure 17`). Local, like the
+    fishing itself.
+  - Tests: fishing_test "lures" (made from a can, fitted, the wait measured with and without, saved, worn out).
+    Script: `restpick roast|craft|getup`.
+  - **Cut Bait** (Eddie: "Bait from fish scraps is a good idea" / "I think bait should favor rare fish. I think a
+    system for fish specific bait may be wanted later"): items.toml cut_bait (id 1966; model cut_bait.vxm), 3 cut at a
+    fire from any small fish (recipes.toml cut_bait; the six panfish carry `tags = ["small_fish"]`, and a recipe's
+    "any" now takes an item's tags as well as its cook_as). Right click it in hand to bait the hook (Player::bait);
+    while you carry any, each bite takes one, and `bait = { uncommon = 1.5, rare = 2.5, legendary = 3 }` multiplies
+    those rarities' chances (fishing::Table::pick's scale, Rod::rareScale). In the slice's big lake that doubles the
+    uncommon-and-up bites (20% to 39% in the test). Stacks with a lure (bites sooner, and rarer). The waiting line
+    shows how many are left; the last one says so. Saved with the player (`bait=cut_bait`). Fish-specific bait later:
+    fish.toml's `family` is there for it. Test: fishing_test "bait".
+- The iron warhammer; the texture pack found however it was unzipped (2026-12-12, Claude)
+  - **The iron warhammer** (Eddie: "I think it may be a good idea to do a warhammer" / "Lets do plain iron. I may want
+    to implement runes or something to apply an effect to the weapon in the future"): items.toml iron_warhammer (id
+    1109; two hands, 5.5 kg, damage 17, blunt), model data/models/held/warhammer.vxm (tools/gen_held_models.py: a
+    40-inch haft, a flat face and a spike), moveset "warhammer" on UAL heavy clips the sword doesn't use
+    (Sword_Heavy_D, Sword_GroundPound, Sword_UpperCut) and a few it shares; strikes measured by the hammer's head
+    (hit_test's profiler takes STRIKE_MODEL now). Light: Crushing Swing, Backhand, Overhead (drives back). Heavy
+    after a light: Rising Smash (launches), Hammerfall, Earthshaker. Heavy from a stand: Hammerfall (charges,
+    knocks down) > Earthshaker (a ring of shockwave: effect_arc 180, knocks down all round). Running: Shoulder Rush,
+    Leaping Smash (held). Air: Air Swing, the plunge. Armour through the wind-ups.
+  - **guard_crush** (a new attack field, movesets.toml): x the stamina blocking it costs, and above 1 lets
+    (crush - 1) x 10% more of the damage through the guard (CombatHits). The hammer's are 2 to 3: blocking a light
+    costs about 4x a sword light's stamina (with its weight) and lets twice the damage through (combat_test "guard
+    crush").
+  - **The Bandit Captain** fights with it now (was the Crypt Greatsword) and always drops it (loot.toml
+    bandit_captain: the hammer and a stash's worth). Also in the Test Play kit. Tests: hit_test "the iron
+    warhammer", its strike marks in "strike marks".
+  - Runes later: an effect on the item (items.toml), as the Flaming Fist's burn is.
+  - **The texture pack found however it was unzipped** (Eddie: "I can see the surface deformation, but still seems
+    like low res textures"): his log said the 24 pictures weren't in data/textures/sunichawa/SeamlessPack1, so the
+    detailed blocks fell back to their plain tiles (the depth still on). The game now looks up to 3 folders deep
+    under data/textures/sunichawa for the pack (game/DetailedBlocks.h detailPackDir: Windows' Extract All adds a
+    folder named after the zip), and the log says where it looked when it can't find it. build_test checks the
+    layouts.
 - Launching from Steam on Linux: play.sh (2026-12-12, Claude; Eddie: "I want a quick way to launch the current build
   from my steam on my linux device"). Add it to Steam as a Non-Steam Game; it goes to the repo root (the game reads
   data/ from there, also through a link), puts back the system's libraries over the Steam Runtime's, builds if

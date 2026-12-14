@@ -250,6 +250,46 @@ def coin(col):
     return p
 
 
+def pelt(col):
+    """A stretched hide: a body, four legs, a tail (the wolves)."""
+    p = Pic()
+    c = rgb(col)
+    p.ellipse(8, 8, 4.5, 5.5, c)
+    for x, y in ((3, 3), (12, 3), (3, 12), (12, 12)):        # the legs, splayed
+        p.rect(x - 1, y - 1, x + 1, y + 1, c)
+    p.rect(4, 4, 5, 5, c); p.rect(10, 4, 11, 5, c); p.rect(4, 10, 5, 11, c); p.rect(10, 10, 11, 11, c)
+    p.rect(7, 13, 8, 15, mix(c, (0, 0, 0), 0.2))              # the tail
+    p.ellipse(8, 8, 2.5, 3.5, mix(c, (230, 225, 210), 0.35))  # the paler belly
+    p.outline()
+    return p
+
+
+def meat(col, roasted=False):
+    """A cut of meat on the bone."""
+    p = Pic()
+    c = rgb(col)
+    bone = (236, 230, 212, 255)
+    p.rect(11, 3, 12, 6, bone); p.put(10, 2, bone); p.put(13, 2, bone)   # the bone's end
+    p.ellipse(7, 9.5, 5.5, 4.5, c)
+    p.ellipse(6, 9, 3.0, 2.0, mix(c, (255, 255, 255), 0.18 if roasted else 0.3))
+    if roasted:
+        for x in (4, 7, 10):                                  # grill marks
+            p.rect(x, 7, x, 12, (70, 38, 18, 255))
+    p.outline()
+    return p
+
+
+def bone(col):
+    p = Pic()
+    c = rgb(col)
+    for i in range(9):
+        p.rect(4 + i, 11 - i, 5 + i, 12 - i, c)
+    for x, y in ((2, 12), (4, 14), (11, 2), (13, 4)):        # the knobs at each end
+        p.ellipse(x + 0.5, y + 0.5, 1.6, 1.6, c)
+    p.outline()
+    return p
+
+
 def plain(col):
     p = Pic()
     p.ellipse(8, 8, 5, 5, rgb(col))
@@ -261,6 +301,10 @@ def picture(it):
     """Which picture an item gets (by what it is)."""
     n, col = it["name"], it.get("color", [0.7, 0.7, 0.7])
     value = it.get("value", 1)
+    if n == "wolf_pelt": return pelt(col)
+    if n == "wolf_meat": return meat(col)
+    if n == "roasted_wolf_meat": return meat(col, roasted=True)
+    if n == "bone": return bone(col)
     if n.startswith("roasted_"):
         return fish(col, roasted=True, big=value >= 30)
     if "roasts_to" in it:

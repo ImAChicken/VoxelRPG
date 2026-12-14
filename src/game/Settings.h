@@ -45,6 +45,7 @@ struct GameSettings {
     int charEdges     = 1;   // 0 off, 1 lines, 2 lines + colour echo
     int charLineColor = 0;   // 0 black, 1 tinted by the surface
     int charHairMesh  = 1;   // 0 voxels, 1 shards, 2 soft shards
+    int runeGlow      = 1;   // monsters' runes (the rune wolves): 0 plain paint, 1 glowing, their eyes lit as they cast
 
     // World look: every shader effect can go back to the plain
     // look, for speed and for building (Eddie, 2026-11-18)
@@ -138,7 +139,7 @@ struct GameSettings {
         chunkDistance    = DEF_CHUNK_DISTANCE;
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
-        charEdges = 1; charLineColor = 0; charHairMesh = 1;
+        charEdges = 1; charLineColor = 0; charHairMesh = 1; runeGlow = 1;
         plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; grassDistant = 1; groundPaint = 1; blockTint = 1; relief = 1; detailBlocks = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; plantFacing = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
@@ -158,6 +159,7 @@ struct GameSettings {
         charEdges     = std::clamp(charEdges, 0, 2);
         charLineColor = std::clamp(charLineColor, 0, 1);
         charHairMesh  = std::clamp(charHairMesh, 0, 2);
+        runeGlow      = std::clamp(runeGlow, 0, 1);
         plantStyle    = std::clamp(plantStyle, 0, 1);
         waterStyle    = std::clamp(waterStyle, 0, 2);
         roofStyle     = std::clamp(roofStyle, 0, 1);
@@ -261,6 +263,7 @@ struct GameSettings {
             charEdges     = (int)t["characters"]["edges"].value_or((int64_t)charEdges);
             charLineColor = (int)t["characters"]["line_color"].value_or((int64_t)charLineColor);
             charHairMesh  = (int)t["characters"]["hair_mesh"].value_or((int64_t)charHairMesh);
+            runeGlow      = (int)t["characters"]["rune_glow"].value_or((int64_t)runeGlow);
             plantStyle    = (int)t["world"]["plants"].value_or((int64_t)plantStyle);
             waterStyle    = (int)t["world"]["water"].value_or((int64_t)waterStyle);
             roofStyle     = (int)t["world"]["roofs"].value_or((int64_t)roofStyle);
@@ -354,7 +357,8 @@ struct GameSettings {
           << "[characters]\n"
           << "edges      = " << charEdges     << "   # 0 off, 1 lines, 2 lines + colour echo\n"
           << "line_color = " << charLineColor << "   # 0 black, 1 tinted\n"
-          << "hair_mesh  = " << charHairMesh  << "   # 0 voxels, 1 shards, 2 soft shards\n\n"
+          << "hair_mesh  = " << charHairMesh  << "   # 0 voxels, 1 shards, 2 soft shards\n"
+          << "rune_glow  = " << runeGlow      << "   # monsters' runes: 0 plain, 1 glowing (eyes lit as they cast)\n\n"
           << "[world]\n"
           << "plants = " << plantStyle << "   # 0 plain pictures, 1 natural: off-grid, rounded light, wind\n"
           << "water  = " << waterStyle << "   # 0 plain, 1 moving: rivers run downstream, 2 waves: a moving surface, reflections, depth\n"

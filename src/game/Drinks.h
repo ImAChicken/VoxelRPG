@@ -31,6 +31,7 @@ inline bool gulp(Human& h, Inventory& inv, uint16_t item, uint16_t* spilled = nu
     if (!inv.take(item, 1)) return false;
     h.health = std::min(h.maxHealth, h.health + d.drinkHealth * h.maxHealth);
     h.stamina = std::min(h.maxStamina, std::max(h.stamina, 0.0f) + d.drinkStamina * h.maxStamina);
+    h.mana = std::min(h.maxMana, std::max(h.mana, 0.0f) + d.drinkMana * h.maxMana);
     if (!d.leaves.empty())
         if (uint16_t l = gItems.find(d.leaves))
             if (inv.add(l, 1) > 0 && spilled) *spilled = l;

@@ -307,7 +307,10 @@ public:
             drawHealth(ui, player, 10.0f, barsBottom - 42.0f);
         if (rules.tracksHealth || player.weaponDamage > 0.0f)
             drawStamina(ui, player, 10.0f, barsBottom - (rules.tracksHealth ? 58.0f : 26.0f));
-        if (rules.tracksHealth) drawFoods(ui, player, 10.0f, barsBottom - 92.0f);        // the meals on, over the bars
+        if (rules.tracksHealth) drawMana(ui, player, 10.0f, barsBottom - 74.0f);
+        if (player.weaponDamage > 0.0f && (combat || player.focus > 0.0f))
+            drawFocus(ui, player, 10.0f + 226.0f, barsBottom - (rules.tracksHealth ? 58.0f : 26.0f) - 1.0f);
+        if (rules.tracksHealth) drawFoods(ui, player, 10.0f, barsBottom - 108.0f);       // the meals on, over the bars
         if (rules.tracksHealth && player.dead()) {
             std::string died = "YOU DIED";
             float w = (float)ui.textWidth(died, 4);
@@ -530,6 +533,31 @@ private:
         const float grey[4]  = {120, 120, 110, 255};
         ui.drawRect(x, y, w, h, SHADOW);
         ui.drawRect(x + 2.0f, y + 2.0f, (w - 4.0f) * fill, h - 4.0f, player.staminaWait > 0.0f ? grey : green);
+    }
+
+    // Mana (Human::mana: spells cost it, it comes back slowly), over the stamina bar
+    void drawMana(UIRenderer& ui, const Player& player, float x, float y) {
+        const float w = 220.0f, h = 12.0f;
+        const float fill = std::clamp(player.mana / std::max(player.maxMana, 1.0f), 0.0f, 1.0f);
+        const float blue[4] = { 70, 130, 235, 255 };
+        const float shortRed[4] = { 200, 60, 60, 255 };
+        ui.drawRect(x, y, w, h, player.manaShort > 0.0f && std::fmod(player.manaShort, 0.2f) < 0.1f ? shortRed : SHADOW);   // (a cast it couldn't pay for)
+        ui.drawRect(x + 2.0f, y + 2.0f, (w - 4.0f) * fill, h - 4.0f, blue);
+    }
+
+    // Focus (game/Combat.h FOCUS_*): a pip for each of FOCUS_MAX, beside the stamina bar.
+    // Full pips gold, the one building filling from the bottom; a heavy spends the full ones
+    void drawFocus(UIRenderer& ui, const Player& player, float x, float y) {
+        const float s = 14.0f, gap = 5.0f;
+        const float gold[4] = { 255, 205, 80, 255 }, building[4] = { 200, 160, 70, 200 }, empty[4] = { 40, 38, 34, 200 };
+        for (int i = 0; i < (int)combat::FOCUS_MAX; i++) {
+            const float px = x + i * (s + gap);
+            const float f = std::clamp(player.focus - (float)i, 0.0f, 1.0f);
+            ui.drawRect(px, y, s, s, SHADOW);
+            ui.drawRect(px + 2.0f, y + 2.0f, s - 4.0f, s - 4.0f, empty);
+            if (f >= 1.0f) ui.drawRect(px + 2.0f, y + 2.0f, s - 4.0f, s - 4.0f, gold);
+            else if (f > 0.0f) ui.drawRect(px + 2.0f, y + 2.0f + (s - 4.0f) * (1.0f - f), s - 4.0f, (s - 4.0f) * f, building);
+        }
     }
 
     // The hotbar: off-hand slots 1 and 2, a gap, main-hand slots
