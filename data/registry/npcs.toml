@@ -630,7 +630,9 @@ territory = { radius = 60, leash = 160 }
 sight = { range = 70, fov = 240 }
 hearing = 1.6
 alert_time = [0.2, 0.4]
-style = "pack"
+# style "hunt": the pack rings its prey and runs round it, one darting in at a time (a bite,
+# the pounce), then back out to the ring (npc/Encounters.h huntSpot)
+style = "hunt"
 slots = ["front_left", "front_right", "left", "right", "rear_left", "rear_right", "ring"]
 turn_speed = 420
 aggression = 0.8
@@ -671,7 +673,9 @@ territory = { radius = 60, leash = 160 }
 sight = { range = 75, fov = 240 }
 hearing = 1.5
 alert_time = [0.2, 0.4]
-style = "pack"
+# style "hunt": the pack rings its prey and runs round it, one darting in at a time (a bite,
+# the pounce), then back out to the ring (npc/Encounters.h huntSpot)
+style = "hunt"
 slots = ["front", "front_left", "front_right", "left", "right", "ring"]
 turn_speed = 380
 aggression = 0.85
@@ -712,7 +716,10 @@ territory = { radius = 60, leash = 160 }
 sight = { range = 75, fov = 240 }
 hearing = 1.6
 alert_time = [0.2, 0.4]
-style = "pack"
+# style "hunt": the pack rings its prey and runs round it, one darting in at a time (a bite,
+# the pounce), then back out to the ring (npc/Encounters.h huntSpot)
+style = "hunt"
+hold_dist = 30              # (it casts from further out on the ring)
 slots = ["left", "right", "rear_left", "rear_right", "ring"]
 turn_speed = 420
 aggression = 0.6
@@ -745,7 +752,10 @@ territory = { radius = 60, leash = 160 }
 sight = { range = 75, fov = 240 }
 hearing = 1.6
 alert_time = [0.2, 0.4]
-style = "pack"
+# style "hunt": the pack rings its prey and runs round it, one darting in at a time (a bite,
+# the pounce), then back out to the ring (npc/Encounters.h huntSpot)
+style = "hunt"
+hold_dist = 30              # (it casts from further out on the ring)
 slots = ["left", "right", "rear_left", "rear_right", "ring"]
 turn_speed = 420
 aggression = 0.6
@@ -778,7 +788,10 @@ territory = { radius = 60, leash = 160 }
 sight = { range = 75, fov = 240 }
 hearing = 1.6
 alert_time = [0.2, 0.4]
-style = "pack"
+# style "hunt": the pack rings its prey and runs round it, one darting in at a time (a bite,
+# the pounce), then back out to the ring (npc/Encounters.h huntSpot)
+style = "hunt"
+hold_dist = 30              # (it casts from further out on the ring)
 slots = ["left", "right", "rear_left", "rear_right", "ring"]
 turn_speed = 420
 aggression = 0.6
@@ -811,7 +824,10 @@ territory = { radius = 60, leash = 160 }
 sight = { range = 75, fov = 240 }
 hearing = 1.6
 alert_time = [0.2, 0.4]
-style = "pack"
+# style "hunt": the pack rings its prey and runs round it, one darting in at a time (a bite,
+# the pounce), then back out to the ring (npc/Encounters.h huntSpot)
+style = "hunt"
+hold_dist = 30              # (it casts from further out on the ring)
 slots = ["left", "right", "rear_left", "rear_right", "ring"]
 turn_speed = 420
 aggression = 0.6

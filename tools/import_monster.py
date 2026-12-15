@@ -42,19 +42,21 @@ Something held (2026-12-13, the sword wolf): a held model (data/models/held/
   --name        the file's name (default: the glTF's)
 Only the faces between a voxel and empty space are kept.
 
-Runes (2026-12-13, the rune wolves): --runes adds the rune glyphs (RUNES below:
-fire, frost, storm, nature) as thin voxel plates on the forehead, riding the
-Head bone, and tags the eyes (the faces of a material named Eye*):
+Runes (2026-12-13, the rune wolves; painted on, Eddie: "the rune can just be drawn on top of the
+wolves model texture"): --runes tags the skin of the forehead as the rune's canvas and the
+eyes (the faces of a material named Eye*); no geometry is added:
 
     python3 tools/import_monster.py Wolf.gltf --name wolf_rune --runes --rune-at 0,2.47,1.95
         --rune-axes 1,0,0:0,0.23,-1 --rune-cell 0.05
 
   --rune-at     the glyph's middle, on the skin at rest (model units)
   --rune-axes   the glyph's right and up across the skin (up: toward the back of the head)
-  --rune-cell   one glyph cell, model units
-The tag goes in each vertex's spare byte after its colour (u8 after rgb):
-0 the body, 1 an eye, 2 + n glyph n. The game shows one glyph (the NPC type's
-body.rune) and hides the rest, and lights the eyes in the rune's colour as it
+  --rune-cell   one glyph cell, model units (the glyphs are 7 x 7)
+Give the NPC type the same in npcs.toml (body.rune_at, rune_axes, rune_cell; the wolf's are
+the defaults). The tag goes in each vertex's spare byte after its colour (u8 after rgb):
+0 the body, 1 an eye, 2 the canvas. The game paints the type's glyph (body.rune: the
+glyphs are npc/NpcTypes.h RUNE_GLYPHS) onto the canvas from where each pixel is at rest,
+so it sits on the skin and bends with it, and lights the eyes in the rune's colour as it
 casts (render/CharacterRenderer.h monBody).
 """
 import base64, io, json, math, os, struct, sys
@@ -222,52 +224,32 @@ def add_held(verts, lo, hi, hold, bone):
     return n
 
 
-# The rune glyphs, 7 x 7, the top row toward the back of the head (the
-# order is the game's: npc/NpcTypes.h RUNE_NAMES)
-RUNES = {
-    'fire':   ['...#...', '..###..', '..#.#..', '.##.##.', '.#...#.', '##.#.##', '#######'],
-    'frost':  ['#..#..#', '.#.#.#.', '..###..', '#######', '..###..', '.#.#.#.', '#..#..#'],
-    'storm':  ['....##.', '...##..', '..##...', '.#####.', '...##..', '..##...', '.##....'],
-    'nature': ['...#...', '..###..', '.##.##.', '.#.#.#.', '.##.##.', '..###..', '...#...'],
-}
-RUNE_ORDER = ['fire', 'frost', 'storm', 'nature']
-TAG_EYE, TAG_RUNE = 1, 2
+TAG_EYE, TAG_CANVAS = 1, 2
 
 
-def add_runes(verts, lo, hi, rune, bone):
-    """Every glyph as raised cells on the forehead, each vertex tagged 2 + its glyph."""
+def tag_canvas(verts, rune, bone):
+    """Tag the faces riding the Head bone that lie across the rune's square (a little past it)
+    and face out of the skin there: the canvas the game paints the rune on."""
     R = rune['u']; U = rune['v']
     nr = math.sqrt(sum(x * x for x in R)); R = [x / nr for x in R]
     nu = math.sqrt(sum(x * x for x in U)); U = [x / nu for x in U]
-    N = [R[1] * U[2] - R[2] * U[1], R[2] * U[0] - R[0] * U[2], R[0] * U[1] - R[1] * U[0]]   # out of the skin
+    N = [R[1] * U[2] - R[2] * U[1], R[2] * U[0] - R[0] * U[2], R[0] * U[1] - R[1] * U[0]]
     if N[1] < 0:
         N = [-x for x in N]
-    cell, at = rune['cell'], rune['at']
-    sink, rise = cell * 0.6, cell * 0.35          # (into the skin, so a curve doesn't leave it floating; out of it)
+    half = rune['cell'] * 3.5 + 0.2          # (a face's middle can be this far out and still cover the glyph's edge)
     n = 0
-    for gi, gname in enumerate(RUNE_ORDER):
-        rows = RUNES[gname]
-        filled = {(i, j) for j, row in enumerate(rows) for i, ch in enumerate(row) if ch == '#'}
-        for (i, j) in filled:
-            x0 = (i - 3.5) * cell
-            y0 = (3.5 - j - 1) * cell
-            def P(a, b, c):
-                return [at[k] + R[k] * (x0 + a * cell) + U[k] * (y0 + b * cell) + N[k] * (-sink + c * (sink + rise)) for k in range(3)]
-            faces = [((0, 0, 1), [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]),
-                     ((1, 0, 0), [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)]), ((-1, 0, 0), [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)]),
-                     ((0, 1, 0), [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)]), ((0, -1, 0), [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)])]
-            for (d, quad) in faces:
-                if d[2] == 0 and (i + d[0], j - d[1]) in filled:
-                    continue
-                nrm = [R[k] * d[0] + U[k] * d[1] + N[k] * d[2] for k in range(3)]
-                ps = [P(*q) for q in quad]
-                for tri in ((0, 1, 2), (0, 2, 3)):
-                    for t in tri:
-                        p = ps[t]
-                        for a in range(3):
-                            lo[a] = min(lo[a], p[a]); hi[a] = max(hi[a], p[a])
-                        verts.append((p, nrm, (40, 40, 48), [bone, 0, 0, 0], [255, 0, 0, 0], TAG_RUNE + gi))
-                n += 1
+    for k in range(0, len(verts) - 2, 3):
+        tri = verts[k:k + 3]
+        if any(v[3][0] != bone or v[4][0] < 128 for v in tri):
+            continue
+        c = [sum(v[0][a] for v in tri) / 3.0 - rune['at'][a] for a in range(3)]
+        x = sum(c[a] * R[a] for a in range(3)); y = sum(c[a] * U[a] for a in range(3)); z = sum(c[a] * N[a] for a in range(3))
+        facing = sum(tri[0][1][a] * N[a] for a in range(3))
+        if abs(x) <= half and abs(y) <= half and abs(z) <= rune['cell'] * 4 and facing > 0.2:
+            for j in range(3):
+                p, nrm, rgb, js, wb, _ = verts[k + j]
+                verts[k + j] = (p, nrm, rgb, js, wb, TAG_CANVAS)
+            n += 1
     return n
 
 
@@ -401,14 +383,16 @@ def convert(path, outdir, hold=None, name=None, rune=None):
             raise SystemExit(path + ': no bone ' + hold['bone'] + ' to hold it')
         nf = add_held(verts, lo, hi, hold, bnames.index(hold['bone']))
         print('  holding %s on %s: %d faces' % (os.path.basename(hold['path']), hold['bone'], nf))
-    # the rune glyphs on the forehead, and the eyes tagged (above)
+    # the rune's canvas on the forehead, and the eyes tagged (above)
     if rune:
         bnames = [b[0] for b in bones]
         if 'Head' not in bnames:
             raise SystemExit(path + ': no Head bone for the runes')
-        nf = add_runes(verts, lo, hi, rune, bnames.index('Head'))
+        nf = tag_canvas(verts, rune, bnames.index('Head'))
         ne = sum(1 for v in verts if v[5] == TAG_EYE) // 3
-        print('  runes %s: %d faces; %d eye triangles' % (', '.join(RUNE_ORDER), nf, ne))
+        print('  rune canvas: %d faces; %d eye triangles' % (nf, ne))
+        if nf == 0:
+            print('  (nothing under --rune-at: no rune will show)')
         if ne == 0:
             print('  (no Eye* material: the eyes won\'t glow)')
 

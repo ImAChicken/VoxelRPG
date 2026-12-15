@@ -37,6 +37,11 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Avatars** (2026-12-14, Claude): the character builder's four base models are characters (docs/engine/avatars.md).
+  Next: hair bones (Eddie), worn gear on avatars, NPC avatars. Re-export data/avatars when the builder changes
+  (tools/avatars/export_avatars.py). The SirLancelot hairstyles (VR*) are in hair_extra.vav / hair_VR*.png.
+
+- **Claude (2026-12-13): every weapon's air set (own air lights and plunge, the plunge on Sword_GroundPound), wolves hunt (style "hunt": Encounters::huntSpot)** done (CHANGELOG; docs/engine/combat.md "Air attacks", "Hunting").
 - **Claude (2026-12-13): wolf moves (swing `range`/`leap`, gap closers), packs (`spawn_pack`), rune wolves (`--runes`, `body.rune`, eye glow), wolf loot (pelt, meat, bone)** done (CHANGELOG; docs/engine/combat.md "Monster moves"). New test wolf_test (CMake changed).
 - **Claude (2026-12-13): wolves and the Bladefang** (npcs.toml wolf, wolf_blade; import_monster.py --hold; CHANGELOG) done.
 - **Claude (2026-12-13): mana** (Human::mana, spells cost it, 1/s back, the Energy Drink half; CHANGELOG "Mana") done.

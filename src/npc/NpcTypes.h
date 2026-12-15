@@ -41,10 +41,29 @@ inline const char* slotName(Slot s) {
     return N[(int)s];
 }
 
-// The rune glyphs a rune model carries, in its order (tools/import_monster.py
-// RUNE_ORDER: the vertex tag is 2 + this)
+// The rune glyphs (npcs.toml body.rune), painted on a rune model's forehead
+// canvas (tools/import_monster.py --runes; render/CharacterRenderer.h
+// monBody): 7 x 7, a row each, top (toward the back of the head) first,
+// bit i = column i from the left
 inline const char* const RUNE_NAMES[] = { "fire", "frost", "storm", "nature" };
 inline constexpr int RUNE_COUNT = 4;
+namespace runeglyph {
+constexpr uint8_t row(const char* r) { uint8_t b = 0; for (int i = 0; i < 7; i++) if (r[i] == '#') b |= uint8_t(1u << i); return b; }
+}
+inline constexpr uint8_t RUNE_GLYPHS[RUNE_COUNT][7] = {
+    { runeglyph::row("...#..."), runeglyph::row("..###.."), runeglyph::row("..#.#.."), runeglyph::row(".##.##."),
+      runeglyph::row(".#...#."), runeglyph::row("##.#.##"), runeglyph::row("#######") },   // fire: a flame
+    { runeglyph::row("#..#..#"), runeglyph::row(".#.#.#."), runeglyph::row("..###.."), runeglyph::row("#######"),
+      runeglyph::row("..###.."), runeglyph::row(".#.#.#."), runeglyph::row("#..#..#") },   // frost: a snowflake
+    { runeglyph::row("....##."), runeglyph::row("...##.."), runeglyph::row("..##..."), runeglyph::row(".#####."),
+      runeglyph::row("...##.."), runeglyph::row("..##..."), runeglyph::row(".##....") },   // storm: a bolt
+    { runeglyph::row("...#..."), runeglyph::row("..###.."), runeglyph::row(".##.##."), runeglyph::row(".#.#.#."),
+      runeglyph::row(".##.##."), runeglyph::row("..###.."), runeglyph::row("...#...") },   // nature: a leaf
+};
+// Which way a target's hunters (style "hunt") run round it: +1 / -1,
+// from its id (npc/Encounters.h huntSpot, npc/States.h)
+inline float huntWay(uint64_t target) { return (target & 1) ? 1.0f : -1.0f; }
+
 inline int runeIndex(const std::string& s) {
     for (int i = 0; i < RUNE_COUNT; i++) if (s == RUNE_NAMES[i]) return i;
     return -1;
@@ -117,6 +136,12 @@ struct NpcType {
     int   attackers = 1;                     // how many of its style attack one target at once
     float gapMin = 0.8f, gapMax = 1.5f;      // s after an attack ends before the next may start
     float engageDist = 9.0f, holdDist = 24.0f;   // vox from the target: attacking, waiting a turn
+    // style "hunt" (the wolves): the pack runs a ring round its prey,
+    // holdDist out, spaced evenly and going round together at this many
+    // rad/s (hunt_orbit), one darting in at a time, then back out to the
+    // ring (npc/Encounters.h huntSpot, npc/States.h)
+    bool  hunt = false;
+    float huntOrbit = 0.45f;
     bool  menuProtected = false;
     float healsAfter = 0.0f;           // > 0: back to full health after this long unhurt
     bool  tracks = false;              // follows a trail of breadcrumbs past where it lost you
@@ -143,6 +168,11 @@ struct NpcType {
     // lighting up in it as it casts (render/CharacterRenderer.h monBody)
     int rune = -1;
     glm::vec3 runeColor{ 1.0f, 0.5f, 0.2f };
+    // where on its model the glyph is painted (rest pose, model units; the
+    // same as the model was made with: import_monster.py --rune-at,
+    // --rune-axes, --rune-cell). Defaults: the wolf's forehead
+    glm::vec3 runeAt{ 0.0f, 2.47f, 1.95f }, runeRight{ 1, 0, 0 }, runeUp{ 0.0f, 0.2240f, -0.9746f };
+    float runeCell = 0.05f;
     // spawn_pack = { size = [min, max], with = { wolf = 3, wolf_blade = 1 },
     // rest = { wolf_rune_fire = 1, … } }: the pack the spawnpack command
     // makes of it (npc/NpcManager.h spawnPack): always the ones in 'with'
@@ -327,6 +357,7 @@ public:
                     else if (d->style == "horde") { d->attackers = 5; d->gapMin = 0.0f; d->gapMax = 0.0f; d->engageDist = 7.0f; d->holdDist = 10.0f; }
                     else if (d->style == "boss") {}
                     else if (d->style == "ranged") { d->attackers = 3; d->gapMin = 0.0f; d->gapMax = 0.0f; d->holdDist = 40.0f; }
+                    else if (d->style == "hunt")  { d->hunt = true; d->attackers = 1; d->gapMin = 0.5f; d->gapMax = 1.2f; d->engageDist = 9.0f; d->holdDist = 24.0f; }
                     else d->style = "duelist";
                     pair(t["range"], d->rangeMin, d->rangeMax);
                     pair(t["draw"], d->drawMin, d->drawMax);
@@ -340,6 +371,7 @@ public:
                     pair(t["attack_gap"], d->gapMin, d->gapMax);
                     d->engageDist = (float)t["engage_dist"].value_or((double)d->engageDist);
                     d->holdDist = (float)t["hold_dist"].value_or((double)d->holdDist);
+                    d->huntOrbit = (float)t["hunt_orbit"].value_or((double)d->huntOrbit);
                     d->menuProtected = t["on_menu_attack"].value_or(std::string("interrupt")) == "protected";
                     d->healsAfter = (float)t["heals_after"].value_or(0.0);
                     d->tracks = t["tracks"].value_or(false);
@@ -364,6 +396,19 @@ public:
                         if (auto r = (*b)["rune"].value<std::string>()) d->rune = runeIndex(*r);
                         if (auto* c = (*b)["rune_color"].as_array(); c && c->size() == 3)
                             d->runeColor = { (float)c->get(0)->value_or(1.0), (float)c->get(1)->value_or(0.5), (float)c->get(2)->value_or(0.2) };
+                        auto v3 = [](auto n, glm::vec3& out) {
+                            if (auto* a = n.as_array(); a && a->size() == 3)
+                                out = { (float)a->get(0)->value_or(0.0), (float)a->get(1)->value_or(0.0), (float)a->get(2)->value_or(0.0) };
+                        };
+                        v3((*b)["rune_at"], d->runeAt);
+                        if (auto* ax = (*b)["rune_axes"].as_array(); ax && ax->size() == 2) {
+                            glm::vec3 r = d->runeRight, u = d->runeUp;
+                            if (auto* a = ax->get(0)->as_array(); a && a->size() == 3) r = { (float)a->get(0)->value_or(1.0), (float)a->get(1)->value_or(0.0), (float)a->get(2)->value_or(0.0) };
+                            if (auto* a = ax->get(1)->as_array(); a && a->size() == 3) u = { (float)a->get(0)->value_or(0.0), (float)a->get(1)->value_or(0.0), (float)a->get(2)->value_or(-1.0) };
+                            if (glm::length(r) > 1e-4f) d->runeRight = glm::normalize(r);
+                            if (glm::length(u) > 1e-4f) d->runeUp = glm::normalize(u);
+                        }
+                        d->runeCell = std::max(0.001f, (float)(*b)["rune_cell"].value_or((double)d->runeCell));
                     }
                     if (auto* sp = t["spawn_pack"].as_table()) {
                         if (auto* sz = (*sp)["size"].as_array(); sz && sz->size() == 2) {

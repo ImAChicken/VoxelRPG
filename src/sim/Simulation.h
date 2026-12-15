@@ -1429,6 +1429,8 @@ public:
     void sawTarget(Npc& n, EntityId target) override { fights.seen(n.uuid, target); }
     bool slotSpot(Npc& n, const Human& t, glm::vec3& out, bool& engage, float dt) override {
         Slot s;
+        if (n.type && n.type->hunt)
+            return fights.huntSpot(n.uuid, t.position, n.position, out, engage, dt, n.type->engageDist, n.type->holdDist, n.type->huntOrbit);
         return n.type ? fights.slotSpot(n.uuid, t.position, t.facing, n.position, out, engage, s, dt, n.type->engageDist, n.type->holdDist)
                       : fights.slotSpot(n.uuid, t.position, t.facing, n.position, out, engage, s, dt);
     }

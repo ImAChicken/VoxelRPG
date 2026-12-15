@@ -2,11 +2,13 @@
 #include "UIScreen.h"
 #include "../character/Appearance.h"
 #include "../character/AnimPreview.h"
+#include "../character/Avatar.h"
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <chrono>
 #include <functional>
 #include <map>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -59,6 +61,7 @@ public:
     const Appearance& look() const { return edit; }
     bool  wasAccepted() const { return accepted; }
     float previewTurn() const { return turn; }
+    void  setTurn(float t) { turn = t; }             // (testing)
     float previewFocus() const { return focus; }     // 0 whole body … 1 head
     // True if Esc only left the name box (once per press)
     bool  escLeftTyping() { bool u = escUsed || nameFocus || lineFocus; escUsed = false; return u; }
@@ -163,7 +166,11 @@ public:
         ScreenResult result = ScreenResult::Continue;
         if (button(ui, "Random", px + 16, by, bw, bh)) {
             uint32_t seed = (uint32_t)std::chrono::steady_clock::now().time_since_epoch().count();
-            edit = Appearance::random(seed);
+            edit = edit.isAvatar() ? Appearance::randomAvatar(seed, edit.avatar) : Appearance::random(seed);
+            if (edit.isAvatar()) {   // (a hairstyle this base has: some come from a file that may not be there)
+                std::vector<int> ids = gAvatars.hairChoices(gAvatars.base(edit.avatar));
+                if (!ids.empty()) edit.avHair = ids[(size_t)(((seed * 2654435761u) >> 8) % ids.size())];
+            }
         }
         if (button(ui, "Cancel", px + 16 + bw + 10, by, bw, bh)) {
             edit = original;
@@ -218,6 +225,7 @@ private:
 public:
     // (scripts: a tab, the look being edited)
     void setTab(int t) { tab = t; }
+    void setAnim(int cat, int sel) { animCat = cat; animSel = sel; animPage = 0; animTime = 0.0f; }   // (scripts: the Moves tab's choice)
     Appearance& editing() { return edit; }
 private:
     int    dragging = -1;
@@ -253,7 +261,119 @@ private:
     }
 
     // ── Tabs ──────────────────────────────────────────────
+    // ── Avatars (character/Avatar.h): the base models' own choices ──
+    // a preset's name as shown ("cups+briefs" → "Cups + briefs")
+    static std::string pretty(std::string s) {
+        std::string o;
+        for (char c : s) { if (c == '+') o += " + "; else o += c == '_' ? ' ' : c; }
+        if (!o.empty()) o[0] = (char)std::toupper((unsigned char)o[0]);
+        return o;
+    }
+    // one of a list (a stepper): its names from the avatars' data
+    void avStep(UIRenderer& ui, const char* name, const std::vector<std::string>& names, int& v, bool prettyNames = false) {
+        if (names.empty()) return;
+        std::vector<std::string> shown; for (const std::string& n : names) shown.push_back(prettyNames ? pretty(n) : n);
+        std::vector<const char*> c; for (const std::string& n : shown) c.push_back(n.c_str());
+        v = std::clamp(v, 0, (int)c.size() - 1);
+        label(ui, name); stepper(ui, c.data(), (int)c.size(), v);
+    }
+    const AvatarBase* avBase() const { return gAvatars.base(edit.avatar); }
+    std::vector<std::string> avPresets(const char* layer) const {
+        const AvatarBase* b = avBase(); if (!b) return {};
+        auto it = b->presetLabels.find(layer); return it == b->presetLabels.end() ? std::vector<std::string>() : it->second;
+    }
+    // Body: which body (the built one, or an avatar)
+    void bodyPick(UIRenderer& ui) {
+        if (!gAvatars.loaded()) return;
+        static const char* BODIES[] = { "Built", look::AVATARS[0], look::AVATARS[1], look::AVATARS[2], look::AVATARS[3] };
+        int n = std::min(1 + gAvatars.count(), 5), sel = edit.avatar + 1;
+        label(ui, "Body");
+        pickGrid(ui, BODIES, n, sel, 3);
+        if (sel - 1 != edit.avatar) {
+            int was = edit.avatar;
+            if (sel == 0) edit.avatar = -1;
+            else if (was < 0) { Appearance s = Appearance::starter(sel - 1); gAvatars.starterHair(s); s.skin = edit.skin; s.eyes = edit.eyes; s.voice = edit.voice; s.heightVoxels = edit.heightVoxels; edit = s; }
+            else edit.avatar = sel - 1;   // (another base: the same choices carry over)
+        }
+    }
+    void avBodyTab(UIRenderer& ui) {
+        bodyPick(ui);
+        label(ui, "Height");
+        int h = edit.heightVoxels - Appearance::MIN_HEIGHT;
+        pickGrid(ui, look::HEIGHTS, look::count(look::HEIGHTS), h, 3);
+        edit.heightVoxels = Appearance::MIN_HEIGHT + h;
+        // its proportions, each from the base as made (the middle); the skin colour is on the Face tab
+        struct S { const char* name; float* v; };
+        std::vector<S> rows = { { "Shoulders", &edit.shoulders }, { "Chest", &edit.avChest } };
+        if (edit.avatar <= 1) rows.push_back({ "Bust", &edit.avBust });   // (the two women)
+        for (S r : { S{ "Waist", &edit.avWaist }, S{ "Hips", &edit.hips }, S{ "Butt", &edit.avButt }, S{ "Arms", &edit.limbs },
+                     S{ "Legs", &edit.avThighs }, S{ "Arm length", &edit.avArmLen }, S{ "Leg length", &edit.avLegLen },
+                     S{ "Torso length", &edit.avTorsoLen }, S{ "Neck", &edit.avNeck }, S{ "Head", &edit.head } }) rows.push_back(r);
+        int id = 200;
+        sliderStep = 32.0f;
+        for (S& r : rows) { label(ui, r.name); slider(ui, id++, r.v, -1.0f, 1.0f); }
+        sliderStep = 38.0f;
+    }
+    void avFaceTab(UIRenderer& ui) {
+        auto names = [](const char* set) {
+            auto it = gAvatars.spriteNames.find(set); std::vector<std::string> v = it == gAvatars.spriteNames.end() ? std::vector<std::string>() : it->second;
+            v.erase(std::remove(v.begin(), v.end(), std::string("Closed")), v.end());   // (the blink)
+            return v;
+        };
+        label(ui, "Skin");
+        swatches(ui, gPalettes.skin, edit.skin);
+        avStep(ui, "Eyes", names("eyes"), edit.avEyes);
+        avStep(ui, "Brows", names("brows"), edit.avBrows);
+        avStep(ui, "Mouth", names("mouths"), edit.avMouth);
+        label(ui, "Eye colour");
+        swatches(ui, gPalettes.eyes, edit.eyes);
+        colourSliders(ui, 120, edit.eyes);
+        label(ui, "Lower lashes");
+        {
+            static const char* const ONOFF[] = { "Coloured", "Plain" };
+            int m = edit.makeupOn ? 0 : 1;
+            pickGrid(ui, ONOFF, 2, m, 2);
+            edit.makeupOn = m == 0;
+        }
+        if (edit.makeupOn) { label(ui, "Lash colour"); swatches(ui, gPalettes.makeup, edit.makeup); }
+        label(ui, "Eye height");
+        float v = (float)-edit.eyeHeight;
+        slider(ui, 90, &v, -(float)Appearance::EYE_SHIFT, (float)Appearance::EYE_SHIFT);
+        edit.eyeHeight = -(int)std::lround(v);
+    }
+    void avHairTab(UIRenderer& ui) {
+        label(ui, "Style");
+        const std::vector<int> ids = gAvatars.hairChoices(gAvatars.base(edit.avatar));
+        std::vector<const char*> h; int sel = -1;
+        for (int i : ids) { if (i == edit.avHair) sel = (int)h.size(); h.push_back(gAvatars.hairLabels[(size_t)i].c_str()); }
+        if (!h.empty()) { int s = sel; pickGrid(ui, h.data(), (int)h.size(), s, 3); if (s != sel && s >= 0) edit.avHair = ids[(size_t)s]; }
+        label(ui, "Colour");
+        swatches(ui, gPalettes.hair, edit.hair);
+        colourSliders(ui, 150, edit.hair);
+    }
+    void avOutfitTab(UIRenderer& ui) {
+        avStep(ui, "Underwear", avPresets("under"), edit.avUnder);
+        label(ui, "  colour"); swatches(ui, gPalettes.cloth, edit.topColor);
+        avStep(ui, "Legwear", avPresets("legs"), edit.avLegs);
+        label(ui, "  colour"); swatches(ui, gPalettes.cloth, edit.legColor);
+        avStep(ui, "Jeans", avPresets("bottoms"), edit.avJeans);
+        label(ui, "  colour"); swatches(ui, gPalettes.cloth, edit.bottomColor);
+        label(ui, "Bottom");
+        pickGrid(ui, avlook::BOTTOM_LABELS, 3, edit.avBottom, 3);
+        auto wearCols = [&](const char* name, int& v) {
+            if (const auto* p = gAvatars.wearPresets(name)) { std::vector<std::string> n; for (auto& q : *p) n.push_back(q.name); avStep(ui, "  colour", n, v); }
+        };
+        if (edit.avBottom > 0) wearCols(avlook::BOTTOMS[edit.avBottom], edit.avBottomCol);
+        label(ui, "Leg warmers");
+        pickGrid(ui, avlook::WARMER_LABELS, 2, edit.avWarmers, 2);
+        if (edit.avWarmers > 0) wearCols("Legwarmers", edit.avWarmersCol);
+        label(ui, "Shoes");
+        pickGrid(ui, avlook::SHOE_LABELS, 5, edit.avShoes, 5);
+    }
+
     void bodyTab(UIRenderer& ui) {
+        if (edit.isAvatar() && gAvatars.base(edit.avatar)) { avBodyTab(ui); return; }
+        bodyPick(ui);
         label(ui, "Build");
         pickGrid(ui, look::BUILDS, look::count(look::BUILDS), edit.build, 3);
         label(ui, "Height");
@@ -272,6 +392,7 @@ private:
     }
 
     void faceTab(UIRenderer& ui) {
+        if (edit.isAvatar() && gAvatars.base(edit.avatar)) { avFaceTab(ui); return; }
         // (too many eye styles for a grid: one at a time, < and >)
         label(ui, "Eyes");
         stepper(ui, look::EYES, look::count(look::EYES), edit.eyeStyle);
@@ -303,6 +424,7 @@ private:
     }
 
     void hairTab(UIRenderer& ui) {
+        if (edit.isAvatar() && gAvatars.base(edit.avatar)) { avHairTab(ui); return; }
         label(ui, "Style");
         pickGrid(ui, look::HAIRSTYLES, look::count(look::HAIRSTYLES), edit.hairStyle, 3);
         label(ui, "Colour");
@@ -312,6 +434,7 @@ private:
     }
 
     void outfitTab(UIRenderer& ui) {
+        if (edit.isAvatar() && gAvatars.base(edit.avatar)) { avOutfitTab(ui); return; }
         label(ui, "Top");
         pickGrid(ui, look::TOPS, look::count(look::TOPS), edit.top, 3);
         label(ui, "Top colour");
@@ -608,8 +731,9 @@ private:
             *v = lo + f * (hi - lo);
             if (lo < 0 && std::fabs(*v) < 0.06f) *v = 0.0f;                 // snap to the middle
         }
-        y += 38;
+        y += sliderStep;
     }
+    float sliderStep = 38.0f;   // a slider row's height (the avatar Body tab packs its rows tighter)
 
     // One of many, a step at a time: < name (n / N) >; advances y
     void stepper(UIRenderer& ui, const char* const* opts, int n, int& selected) {

@@ -1,0 +1,85 @@
+# ══════════════════════════════════════════════════════════
+# Avatars: the character builder's base models (character/Avatar.h)
+# ══════════════════════════════════════════════════════════
+# Made by tools/export_avatars.py from the builder (charbuilder): do
+# not edit by hand; export again. Each base: <id>/avatar.vav (its skeleton and
+# meshes), <id>/layer_*.png (the painted presets: a slot per texel),
+# <id>/hair_*.png (the baked hair: a colour key per texel).
+
+hairs = [["Spiked", "Long spiked"], ["Long", "Long layered"], ["Straight", "Long straight"], ["Wavy", "Side-swept wavy"], ["Twintails", "Twin tails"], ["Bob", "Blunt bob"], ["Ryuko", "Messy short"], ["Frieren", "Low twin tails"], ["Marcille", "Long braided"], ["Ruka", "Short layered"], ["Hualei", "Side braids"], ["Qxl", "Big twin tails"], ["Supa", "Long flowing"], ["Labi", "Shoulder length"], ["Hai", "High ponytail"], ["Liuying", "Long wavy"], ["Free6", "Short tousled"], ["Scarlet", "Two-tone buns"], ["None", "Bald"], ["VR2_1", "Side-swept short"], ["VR2_2", "Rounded bob"], ["VR2_3", "Spiky side lock"], ["VR2_4", "Side ponytail"], ["VR2_5", "Shaggy short"], ["VR2_6", "Long waves"], ["VR2_7", "Low braids"], ["VR2_8", "Bowl cut"], ["VR1_7", "Very long"], ["VR1_8", "Short parted"], ["VR_M4", "Braided locks"]]   # [mesh name, label]; None: the scalp cap only
+
+[sprites]   # face_sprites.png: cells of colour keys, rows of 8 a set
+keys = { L = [0, 0, 0], W = [255, 255, 255], I = [0, 160, 255], D = [0, 60, 140], H = [255, 255, 0], R = [255, 0, 0] }
+eyes = { cell = [30, 22], y = 0, names = ["Sharp", "Round", "Tired", "Narrow", "Wide", "Glare", "Happy", "Closed", "Spiky lash", "Heavy lid", "Big oval", "Tall iris", "Sleepy ring", "Droopy mole", "Heart", "Slit", "Red wing", "Star", "Lined", "Sparkle", "Half-lid", "Cat liner", "Sharp liner", "Upturned", "Fox", "Doe upturned"] }
+brows = { cell = [30, 7], y = 88, names = ["Soft", "Straight", "Angry", "Worried", "Thick", "Thin", "Arched", "Bold", "Short", "Long thin", "Tapered", "Blunt", "Sharp arch"] }
+mouths = { cell = [16, 10], y = 102, names = ["Neutral", "Smile", "Frown", "Small o", "Open smile", "Shout", "Cat", "Pout", "Grit", "Smug"] }
+cheeks = { cell = [8, 4], y = 122, names = ["None", "Hatch", "Lines", "Dots"] }
+noses = { cell = [8, 8], y = 126, names = ["None", "Line", "Wedge", "Hook", "Shine", "Dot", "Under"] }
+
+[colours]   # the builder's defaults: face sprite keys, the painted layers' slots
+face_eyes = { L = "#2a1c26", R = "#b4505c", W = "#ffffff", I = "#3fae9a", D = "#1d4a55", H = "#f2fff4" }
+face_brows = { L = "#6b3a3a", D = "#3a2026" }
+face_mouths = { L = "#6b2a30", D = "#5a1a24", W = "#ffffff", R = "#e06a78" }
+face_cheeks = { R = "#e77a7a" }
+face_noses = { L = "#a3574f", D = "#d28a78", W = "#fff1ea" }
+layer_details = ["#b5654f", "#7a3c3c", "#3d6fb8"]
+layer_legs = ["#1d1b22", "#e0512a", "#e9e6ee"]
+layer_under = ["#1f1c26", "#e9e6ee", "#e0512a"]
+layer_bottoms = ["#3d5a8c", "#22304f", "#9fb6d6"]
+
+[wear.Legwarmers]   # keys I main, D shade, W trim, L darkest, H accent
+accent = "#e2cf86"
+presets = [["Mustard", "#e3b52c", "#a9801a", "#f3efe4", "#5b3f2b"], ["Cream", "#efe6d2", "#c9bc9f", "#ffffff", "#6b4a35"], ["Black", "#2d2a33", "#18161c", "#e9e6ee", "#7a1f2b"], ["Pink", "#f2a7bd", "#c9758f", "#ffffff", "#6a3a4f"], ["Lilac", "#b9a2e3", "#8a72b8", "#f6f1ff", "#3f3359"], ["Mint", "#9fd9c2", "#6aa892", "#ffffff", "#2f5a4d"]]   # [name, I, D, W, L]
+
+[wear.Shorts]   # keys I main, D shade, W trim, L darkest, H accent
+accent = "#b9a7d8"
+presets = [["Charcoal", "#3e3d48", "#2a2931", "#e7e2f0", "#16151a"], ["Black", "#26242b", "#17161b", "#f2f0f5", "#0d0c10"], ["Navy", "#2b3456", "#1c2340", "#f2f0f5", "#11152a"], ["Red", "#b8323a", "#86222a", "#ffffff", "#3a0f14"], ["Pink", "#f2a7bd", "#c9758f", "#ffffff", "#6a3a4f"], ["White", "#ecebf1", "#c9c7d3", "#3e3d48", "#8a8794"]]   # [name, I, D, W, L]
+
+[wear.Skirt]   # keys I main, D shade, W trim, L darkest, H accent
+accent = "#c8323c"
+presets = [["Navy", "#2c3453", "#1b2139", "#d9dbe6", "#121116"], ["Black", "#2a2830", "#18171c", "#e9e6ee", "#0b0a0d"], ["Red", "#b8323a", "#86222a", "#f0e6e6", "#1a1214"], ["Grey", "#7d7f8c", "#5a5c68", "#f0f0f4", "#24252b"], ["Pink", "#f2a7bd", "#c9758f", "#ffffff", "#6a3a4f"], ["Cream", "#efe6d2", "#c9bc9f", "#ffffff", "#6b4a35"]]   # [name, I, D, W, L]
+
+[[base]]
+id = "zzz"
+name = "Woman"
+male = false
+height = 1.6530   # metres, the body's top
+shoe_k = 1.0000
+face = { w = 0.21387, cx = 0.00001, cz = 1.54814, eyes = [[-0.03779, 1.53107], [0.03856, 1.53105]], mouth = [0.0, 1.47597], nose = [6e-05, 1.50584] }
+presets = { legs = ["thighStripes", "thigh", "knee", "ankle", "tights", "mismatch", "none"], under = ["cups+briefs", "sports+briefs", "bandeau+high", "briefs", "none"], bottoms = ["skinny", "ripped", "cutoffs", "rolled", "none"] }
+preset_labels = { legs = ["Striped thigh-highs", "Thigh-highs", "Knee socks", "Ankle socks", "Tights", "Mismatched", "None"], under = ["Strapless cups + briefs", "Sports bra + briefs", "Bandeau + high-cut", "Briefs only", "None"], bottoms = ["Skinny jeans", "Ripped skinny jeans", "Frayed jean shorts", "Rolled jean shorts", "None"] }
+hairs = ["Bob", "Free6", "Frieren", "Hai", "Hualei", "Labi", "Liuying", "Long", "Marcille", "Qxl", "Ruka", "Ryuko", "Scarlet", "Spiked", "Straight", "Supa", "Twintails", "Wavy", "VR2_8", "VR_M4", "VR2_6", "VR2_7", "VR2_2", "VR2_5", "VR1_8", "VR2_1", "VR2_4", "VR2_3", "VR1_7"]
+
+[[base]]
+id = "thick"
+name = "Thick woman"
+male = false
+height = 1.6716   # metres, the body's top
+shoe_k = 1.0113
+face = { w = 0.22584, cx = 0.00000, cz = 1.56094, eyes = [[-0.0415, 1.54427], [0.0415, 1.54427]], mouth = [0, 1.48478], nose = [-0.00014, 1.51634] }
+presets = { legs = ["thighStripes", "thigh", "knee", "ankle", "tights", "mismatch", "none"], under = ["cups+briefs", "sports+briefs", "bandeau+high", "briefs", "none"], bottoms = ["skinny", "ripped", "cutoffs", "rolled", "none"] }
+preset_labels = { legs = ["Striped thigh-highs", "Thigh-highs", "Knee socks", "Ankle socks", "Tights", "Mismatched", "None"], under = ["Strapless cups + briefs", "Sports bra + briefs", "Bandeau + high-cut", "Briefs only", "None"], bottoms = ["Skinny jeans", "Ripped skinny jeans", "Frayed jean shorts", "Rolled jean shorts", "None"] }
+hairs = ["Bob", "Free6", "Frieren", "Hai", "Hualei", "Labi", "Liuying", "Long", "Marcille", "Qxl", "Ruka", "Ryuko", "Scarlet", "Spiked", "Straight", "Supa", "Twintails", "Wavy", "VR2_8", "VR_M4", "VR2_6", "VR2_7", "VR2_2", "VR2_5", "VR1_8", "VR2_1", "VR2_4", "VR2_3", "VR1_7"]
+
+[[base]]
+id = "young"
+name = "Young man"
+male = true
+height = 1.7570   # metres, the body's top
+shoe_k = 1.0629
+face = { w = 0.20383, cx = 0.00000, cz = 1.65705, eyes = [[-0.03873, 1.6391], [0.03873, 1.6391]], mouth = [0, 1.58475], nose = [-0.00062, 1.618] }
+presets = { legs = ["thighStripes", "thigh", "knee", "ankle", "tights", "mismatch", "none"], under = ["cups+briefs", "sports+briefs", "bandeau+high", "briefs", "none"], bottoms = ["skinny", "ripped", "cutoffs", "rolled", "none"] }
+preset_labels = { legs = ["Striped thigh-highs", "Thigh-highs", "Knee socks", "Ankle socks", "Tights", "Mismatched", "None"], under = ["Strapless cups + briefs", "Sports bra + briefs", "Bandeau + high-cut", "Briefs only", "None"], bottoms = ["Skinny jeans", "Ripped skinny jeans", "Frayed jean shorts", "Rolled jean shorts", "None"] }
+hairs = ["Bob", "Free6", "Frieren", "Hai", "Hualei", "Labi", "Liuying", "Long", "Marcille", "Qxl", "Ruka", "Ryuko", "Scarlet", "Spiked", "Straight", "Supa", "Twintails", "Wavy", "VR2_8", "VR_M4", "VR2_6", "VR2_7", "VR2_2", "VR2_5", "VR1_8", "VR2_1", "VR2_4", "VR2_3", "VR1_7"]
+
+[[base]]
+id = "buff"
+name = "Buffed man"
+male = true
+height = 1.9247   # metres, the body's top
+shoe_k = 1.1644
+face = { w = 0.20911, cx = 0.00000, cz = 1.82224, eyes = [[-0.04133, 1.82975], [0.04133, 1.82975]], mouth = [0, 1.7579], nose = [0, 1.78667] }
+presets = { legs = ["thighStripes", "thigh", "knee", "ankle", "tights", "mismatch", "none"], under = ["cups+briefs", "sports+briefs", "bandeau+high", "briefs", "none"], bottoms = ["skinny", "ripped", "cutoffs", "rolled", "none"] }
+preset_labels = { legs = ["Striped thigh-highs", "Thigh-highs", "Knee socks", "Ankle socks", "Tights", "Mismatched", "None"], under = ["Strapless cups + briefs", "Sports bra + briefs", "Bandeau + high-cut", "Briefs only", "None"], bottoms = ["Skinny jeans", "Ripped skinny jeans", "Frayed jean shorts", "Rolled jean shorts", "None"] }
+hairs = ["Bob", "Free6", "Frieren", "Hai", "Hualei", "Labi", "Liuying", "Long", "Marcille", "Qxl", "Ruka", "Ryuko", "Scarlet", "Spiked", "Straight", "Supa", "Twintails", "Wavy", "VR2_8", "VR_M4", "VR2_6", "VR2_7", "VR2_2", "VR2_5", "VR1_8", "VR2_1", "VR2_4", "VR2_3", "VR1_7"]
+

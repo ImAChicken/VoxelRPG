@@ -5,6 +5,72 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- SirLancelot hairstyles (2026-12-14, Claude; Eddie: "Here's another hair pack. Includes some male hair that we seem
+  to be missing"). Eleven more hairstyles for the four avatars (Side-swept short, Rounded bob, Spiky side lock, Side
+  ponytail, Shaggy short, Long waves, Low braids, Bowl cut, Very long, Short parted, Braided locks), pixel-baked like
+  the others; 30 in all, Bald listed last. New men start in Short parted or Side-swept short. They're in their own
+  files (data/avatars/<base>/hair_extra.vav, hair_VR*.png; free to use, privately and commercially, Eddie confirmed),
+  and the game runs without them. character/Avatar.h (hair_extra.vav, hairChoices, starterHair), ui/CharacterScreen.h,
+  tools/avatars/export_avatars.py, data/avatars/CREDITS.md, docs/engine/avatars.md.
+
+- Avatar bust and butt (2026-12-14, Claude; Eddie: "would bust and butt sizes be editable with these models? Butt
+  for all, if only the 2 support bust that's fine" … "For the chest, like the skeleton all models need that, but I'm
+  talking specifically the female assets"). The avatar Body tab gains Butt (all four bases) and Bust (the Woman and
+  Thick woman only); Chest is now the ribcage's size on every base. The rows sit closer so all fit. Avatar.h
+  (rear points in prepare, kButt, kBust), Appearance avButt/avBust (look_avshape now 9 floats), ui/CharacterScreen.h;
+  script command charturn for tests.
+
+- Avatar proportions (2026-12-14, Claude; Eddie: "I don't see the body sliders in the character builder. We should
+  be able to customize many proportions"). The avatar Body tab now has Height and 11 sliders: Shoulders, Chest,
+  Waist, Hips, Arms, Legs, Arm length, Leg length, Torso length, Neck, Head. The skeleton is rebuilt from them
+  (feet kept on the ground) and every mesh follows, clothes and hair included. Skin colour moved to the Face tab.
+  character/Avatar.h (avatarShape, avatarMove), Appearance look_avshape, ui/CharacterScreen.h; docs/engine/avatars.md.
+
+- Avatars: the character builder's four base models in the game (2026-12-14, Claude; Eddie: "throw our 4 new
+  avatars into game available in the character creator. I think these new avatars will be our defaults"). A
+  character can be the Woman, Thick woman, Young man or Buffed man (the creator's Body tab; Built keeps the old body);
+  new characters start as the Woman. Each has the builder's 18 pixel-baked hairstyles (and bald), its pixel face
+  sprites (25 eyes, 13 brows, 10 mouths, eye colour, lower lashes, blinking, talking mouths), painted underwear,
+  legwear and jeans, shorts or a pleated skirt, leg warmers and four shoes, with colours. Skinned to its own 23
+  bones, driven by the 15-bone body, so clips, the ragdoll and held items work unchanged. character/Avatar.h,
+  render/CharacterRenderer.h (uploadAvatar, drawAvatar), Appearance look_avatar, ui/CharacterScreen.h;
+  data/avatars/ (tools/avatars/export_avatars.py); docs/engine/avatars.md. Older looks read as the built body; the
+  default character from before avatars gives way to the Woman. Also: the clothes refitted on the three new bases
+  in the builder (leg warmers no longer balloon on the men, shoes scaled foot by foot, shorts pushed out of a bulge).
+
+- Runes painted on (2026-12-13, Claude; Eddie: "the run can just be drawn ontop of the wolves model texture. It seems
+  like they are made of voxels"). The rune wolves' runes are no longer raised voxel plates on the forehead: the shader
+  paints the glyph onto the skin itself (render/CharacterRenderer.h monBody: from where each pixel is at rest, cell by
+  cell, so it bends with the head and looks pixel-drawn like the rest). wolf_rune.vmon is now the wolf's own mesh
+  with its forehead's faces tagged as the canvas and its eyes tagged (tools/import_monster.py `--runes`: no geometry
+  added). The glyphs moved into the game (npc/NpcTypes.h `RUNE_GLYPHS`): a new rune is a new row of bits there, no
+  re-import. Where on the model it goes: npcs.toml body `rune_at`, `rune_axes`, `rune_cell` (the wolf's forehead by
+  default). wolf_test checks every glyph cell lands on the canvas.
+
+- Every weapon's air set, and the wolves hunt (2026-12-13, Claude; Eddie: "air attacks with the new weapons seem to be
+  incomplete. Wolves look good, but we should try to give them circle in hunting behavior. Our combat state should be
+  able to help guide this").
+  - **Air attacks for every melee weapon** (movesets.toml, each set's "its air set"): the axe, club and spear had no air
+    light, and every weapon's air heavy was the sword's Plunge. Now each has its own: an air light (the martial staff,
+    warhammer, greatsword and dagger a second one too: light again), going to its own plunge with heavy. The staff's
+    Return Strike and **Pillar Drop**, the warhammer's Backswing and **Meteor Hammer** (guard crush), the greatsword's
+    Air Cleave / Return Cleave / **Earthsplitter**, the axe's Air Chop / Splitting Drop, the club's Air Clout / Crashing
+    Drop, the spear's Air Sweep / Skewer Drop, the dagger's Air Slice / Air Flick / Drop Stab.
+  - **The plunge plays a clip** now (anim_map.toml `sword_plunge`: UAL2's Sword_GroundPound, every plunge's pose; it was
+    the hand-keyed pose): the weapon raised as it drops, the slam on landing. The second air swings play
+    Sword_Aerial_B.
+  - **A plunge spends focus** like any heavy (game/CombatMoves.h beginAttack): the staff's Pillar Drop grows with it.
+  - **Hunting** (npcs.toml style `"hunt"`, the wolves; NpcType `hunt`, `hunt_orbit`): the encounter gives each hunter a
+    place on a ring round its prey (npc/Encounters.h `huntSpot`, `hold_dist` out: 24, the rune wolves 30), spaced evenly
+    in the order they joined, the ring turning (`hunt_orbit` 0.45 rad/s, one way per prey) so the pack runs round you.
+    One at a time holds the attack token and darts in (from the ring: a pounce, or runs in and bites), the next one up
+    creeps in partway so you can see it coming, and after its swing it runs back out to the ring (npc/States.h:
+    Circle keeps its moving place, Recover is a run back out). Hunters don't open with a pounce on the way in any more:
+    they ring you first.
+  - Tests: combat_test "every weapon's air set" (each weapon's chain, and air light then plunge hitting two),
+    hit_test (every air attack plays a clip; a plunge's slam is the fastest after it hangs), wolf_test "the hunt" (four
+    wolves: one at a time, back out after each turn, the ring turns, spread round) and the hop back started by hand.
+
 - Wolf moves, packs, rune wolves and what wolves leave (2026-12-13, Claude; Eddie: "Lets expand their moveset ... they
   should spawn in packs. I also want a variant with a rune on its forehead that can cast spells ... a few sets of runes
   for different magic types. On cast, its eyes should glow the color of the rune/magic type", and "a pelt, 0-2 wolf

@@ -48,8 +48,8 @@ inline bool beginAttack(Human& h, AttackKind k, int chain = 0, const AttackDef* 
     h.move = Human::Move::None;                      // an air dodge burst ends
     h.sprinting = false;
     if (!h.grounded) h.hasAirAttack = false;
-    // a player's heavy spends their focus, every whole pip (a weapon's swing: not a bow's draw)
-    if (k == AttackKind::Heavy && h.isPlayer() && d->blade && d->effect != "arrow" && h.focus >= 1.0f) {
+    // a player's heavy (the plunge too) spends their focus, every whole pip (a weapon's swing: not a bow's draw)
+    if ((k == AttackKind::Heavy || k == AttackKind::AirHeavy) && h.isPlayer() && d->blade && d->effect != "arrow" && h.focus >= 1.0f) {
         h.attack.focus = (int)std::floor(h.focus);
         h.focus -= (float)h.attack.focus;
     }

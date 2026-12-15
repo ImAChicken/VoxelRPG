@@ -509,6 +509,7 @@ private:
         bool busy = n.attack.active() || n.move != Human::Move::None || n.hop.lunging;
         float aggression = n.type ? n.type->aggression : 0.7f;
         const bool horde = n.type && n.type->style == "horde";
+        const bool hunter = n.type && n.type->hunt;      // (style "hunt": rings its prey, darts in, back out)
         // the target is down (or just getting up): leave it be
         const bool targetDown = t.ragdoll.controlsLocked() || t.getUpGrace > 0.0f;
         if (targetDown && sub == Sub::Attack && !busy) { w.releaseAttack(n); to(Sub::Circle, 0.6f); }
@@ -582,8 +583,9 @@ private:
         };
         switch (sub) {
         case Sub::Approach:
-            // running in: a swinger may open with its gap closer (decided once)
-            if (swinger) {
+            // running in: a swinger may open with its gap closer (decided
+            // once). Not a hunter: it rings its prey first, and springs on its turn
+            if (swinger && !hunter) {
                 if (gapTry < 0) gapTry = n.rand01() < GAP_CLOSER_CHANCE ? 1 : 0;
                 if (gapTry == 1 && gapCloser()) break;
             }
@@ -611,7 +613,13 @@ private:
             [[fallthrough]];
         case Sub::Circle: {
             // hold its place: drift around it, keep facing the target
-            if (slotted) {
+            if (slotted && hunter) {
+                // the hunting ring: its place goes round the prey, so it
+                // runs to keep it (the way the ring turns), watching
+                side = huntWay(t.uuid);
+                in.move = w.contextSteer(n, spot, t, engage, reach, side);
+                in.speedScale = std::clamp(0.45f + offSpot * 0.06f, 0.45f, 1.0f);
+            } else if (slotted) {
                 // hold its place: steered to its spot, circling a little,
                 // clear of the others and out of the target's swing
                 in.move = w.contextSteer(n, spot, t, engage, reach, side);
@@ -683,7 +691,7 @@ private:
                 n.swing = k; n.swingT = 0.0f; n.swingDone = false; n.swingLeapt = false;
                 wasAttacking = true;
                 gapTry = -1;
-                to(Sub::Recover, n.randRange(0.4f, 0.9f));
+                to(Sub::Recover, hunter ? n.randRange(0.9f, 1.4f) : n.randRange(0.4f, 0.9f));
                 break;
             }
             if (dist > reach - 2.0f) { n.walkTo(w, tp, 1.0f, false, reach - 3.0f); n.facing = glm::vec3(dir.x, 0, dir.y); break; }
@@ -699,6 +707,13 @@ private:
             if (subTime <= 0.0f) to(Sub::Circle, n.randRange(0.4f, 1.0f));
             break;
         case Sub::Recover:
+            if (hunter) {
+                // hit and run: back out to the ring at a run, curving the way it goes round
+                in.move = glm::normalize(-dir + left * huntWay(t.uuid) * 0.5f);
+                in.speedScale = 1.0f;
+                if (subTime <= 0.0f || dist > n.type->holdDist * 0.9f) to(Sub::Circle, n.randRange(0.6f, 1.2f));
+                break;
+            }
             in.move = -dir * 0.4f + left * side * 0.3f;
             in.speedScale = 0.6f;
             if (subTime <= 0.0f) to(Sub::Circle, n.randRange(0.3f, 0.9f));

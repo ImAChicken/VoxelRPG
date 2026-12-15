@@ -94,7 +94,8 @@ id = "axe"                # the iron axe, drawn from a weapon slot
 ref_weight = 2.5
 light = ["axe_light"]
 heavy = "axe_heavy"
-air_heavy = "sword_plunge"
+air_light = "axe_air"
+air_heavy = "axe_plunge"
 
 [[attack]]
 id = "axe_light"
@@ -141,6 +142,47 @@ armor_from = 0.30
 # sword's light chain, rod-sized (its damage is small: items.toml). No heavy:
 # RT casts and reels; while the line is out the rod has its buttons
 # (Eddie, 2026-12-03). (Claude, 2026-12-04)
+
+# its air set (2026-12-13: Eddie, "air attacks with the new weapons seem to be incomplete"):
+# air lights on Sword_Aerial_A / _B, the plunge on Sword_GroundPound (anim_map.toml)
+[[attack]]
+id = "axe_air"
+display = "Air Chop"
+desc = "In the air: a chop. Heavy: Splitting Drop."
+pose = "sword_air_light"
+duration = 0.7
+active = [0.20, 0.32]
+damage = 1.1
+poise = 18
+stamina = 18
+reach = 9
+arc = [-70, 70]
+band = [-4, 14]
+knock = 18
+lift = 0.2
+cancel_from = 0.50
+combo_from = 0.38
+next_heavy = "axe_plunge"
+
+[[attack]]
+id = "axe_plunge"
+display = "Splitting Drop"
+desc = "Drop axe first and split the ground around you."
+pose = "sword_plunge"
+duration = 0.9
+active = [0.20, 0.30]
+damage = 2.2
+poise = 45
+stamina = 26
+reach = 12
+arc = [-180, 180]
+band = [-3, 8]
+knock = 30
+lift = 0.45
+knockdown = true
+cancel_from = 0.70
+armor_from = 0.0
+
 [[moveset]]
 id = "rod"
 ref_weight = 0.8
@@ -724,7 +766,8 @@ id = "club"
 ref_weight = 2.0
 light = ["club_light1", "club_light2"]
 heavy = "club_heavy"
-air_heavy = "sword_plunge"
+air_light = "club_air"
+air_heavy = "club_plunge"
 
 [[attack]]
 id = "club_light1"
@@ -786,6 +829,46 @@ charge = [0.50, 1.2]       # held: the wind-up waits here, up to that many s
 cancel_from = 1.0
 armor_from = 0.30
 
+# its air set (2026-12-13: Eddie, "air attacks with the new weapons seem to be incomplete"):
+# air lights on Sword_Aerial_A / _B, the plunge on Sword_GroundPound (anim_map.toml)
+[[attack]]
+id = "club_air"
+display = "Air Clout"
+desc = "In the air: a heavy clout. Heavy: Crashing Drop."
+pose = "sword_air_light"
+duration = 0.72
+active = [0.20, 0.32]
+damage = 1.1
+poise = 24
+stamina = 18
+reach = 9
+arc = [-70, 70]
+band = [-4, 14]
+knock = 22
+lift = 0.2
+cancel_from = 0.52
+combo_from = 0.40
+next_heavy = "club_plunge"
+
+[[attack]]
+id = "club_plunge"
+display = "Crashing Drop"
+desc = "Drop club first: a heavy slam all round that breaks poise."
+pose = "sword_plunge"
+duration = 0.9
+active = [0.20, 0.30]
+damage = 2.1
+poise = 60
+stamina = 26
+reach = 12
+arc = [-180, 180]
+band = [-3, 8]
+knock = 32
+lift = 0.45
+knockdown = true
+cancel_from = 0.70
+armor_from = 0.0
+
 # ── Spear: long, narrow thrusts; keep enemies at the tip ──
 #   grip = "thrust"  the spear turns to point along the thrust
 #                    (its model's 'thrust' direction)
@@ -794,7 +877,8 @@ id = "spear"
 ref_weight = 2.5
 light = ["spear_thrust", "spear_thrust"]
 heavy = "spear_lunge"
-air_heavy = "sword_plunge"
+air_light = "spear_air"
+air_heavy = "spear_plunge"
 
 [[attack]]
 id = "spear_thrust"
@@ -839,6 +923,46 @@ charge = [0.50, 0.8]       # held: the wind-up waits here, up to that many s
 cancel_from = 0.90
 armor_from = 0.35
 
+# its air set (2026-12-13: Eddie, "air attacks with the new weapons seem to be incomplete"):
+# air lights on Sword_Aerial_A / _B, the plunge on Sword_GroundPound (anim_map.toml)
+[[attack]]
+id = "spear_air"
+display = "Air Sweep"
+desc = "In the air: a long sweep with the shaft. Heavy: Skewer Drop."
+pose = "sword_air_light"
+duration = 0.66
+active = [0.18, 0.30]
+damage = 1.0
+poise = 14
+stamina = 16
+reach = 16
+arc = [-60, 60]
+band = [-4, 14]
+knock = 18
+lift = 0.2
+cancel_from = 0.48
+combo_from = 0.36
+next_heavy = "spear_plunge"
+
+[[attack]]
+id = "spear_plunge"
+display = "Skewer Drop"
+desc = "Drop point first and drive the spear into the ground: it reaches far around you."
+pose = "sword_plunge"
+duration = 0.9
+active = [0.20, 0.30]
+damage = 2.0
+poise = 40
+stamina = 24
+reach = 15
+arc = [-180, 180]
+band = [-3, 8]
+knock = 28
+lift = 0.45
+knockdown = true
+cancel_from = 0.70
+armor_from = 0.0
+
 # ── Quarterstaff: quick, wide, long sweeps; light damage, a
 #    knockdown sweep for the heavy ──
 [[moveset]]
@@ -847,7 +971,7 @@ ref_weight = 1.8
 light = ["ms_strike1", "ms_strike2", "ms_strike3", "ms_strike4", "ms_strike5"]
 heavy = "ms_smash"
 air_light = "ms_air"
-air_heavy = "sword_plunge"
+air_heavy = "ms_plunge"
 run_heavy = "ms_vault"
 run_heavy_charged = "ms_leap"
 
@@ -1051,7 +1175,7 @@ armor_from = 0.05
 [[attack]]
 id = "ms_air"
 display = "Air Strike"
-desc = "In the air: a quick strike. Heavy: the plunge."
+desc = "In the air: a quick strike. Light again: the Return Strike; heavy: Pillar Drop."
 pose = "ms_air"
 duration = 0.55
 active = [0.15, 0.26]
@@ -1064,7 +1188,49 @@ band = [-4, 14]
 knock = 16
 lift = 0.25
 cancel_from = 0.40
-next_heavy = "sword_plunge"
+combo_from = 0.30
+next_light = "ms_air2"
+next_heavy = "ms_plunge"
+
+# its air set (2026-12-13: Eddie, "air attacks with the new weapons seem to be incomplete"):
+# air lights on Sword_Aerial_A / _B, the plunge on Sword_GroundPound (anim_map.toml)
+[[attack]]
+id = "ms_air2"
+display = "Return Strike"
+desc = "The second strike in the air, back the other way. Heavy: Pillar Drop."
+pose = "ms_air"
+duration = 0.62
+active = [0.18, 0.32]
+damage = 1.0
+poise = 14
+stamina = 12
+reach = 15
+arc = [80, -80]
+band = [-4, 14]
+knock = 18
+lift = 0.3
+cancel_from = 0.50
+combo_from = 0.36
+next_heavy = "ms_plunge"
+
+[[attack]]
+id = "ms_plunge"
+display = "Pillar Drop"
+desc = "Drop with the staff overhead and drive it into the ground: it grows with your focus, and knocks down all round."
+pose = "sword_plunge"
+duration = 0.9
+active = [0.20, 0.30]
+damage = 2.2
+poise = 45
+stamina = 26
+reach = 16
+arc = [-180, 180]
+band = [-3, 8]
+knock = 30
+lift = 0.45
+knockdown = true
+cancel_from = 0.70
+armor_from = 0.0
 
 # ── Bow: arrows (effect = "arrow", sim/Simulation.h shoot) ─
 # The arrow leaves as the hit window opens: a player shoots along
@@ -1172,6 +1338,8 @@ id = "dagger"
 ref_weight = 0.5
 light = ["dagger_light1", "dagger_light2"]
 heavy = "dagger_heavy"
+air_light = "dagger_air"
+air_heavy = "dagger_plunge"
 
 [[attack]]
 id = "dagger_light1"
@@ -1227,6 +1395,66 @@ step = 10
 lunge_time = [0.30, 0.50]
 cancel_from = 0.62
 
+# its air set (2026-12-13: Eddie, "air attacks with the new weapons seem to be incomplete"):
+# air lights on Sword_Aerial_A / _B, the plunge on Sword_GroundPound (anim_map.toml)
+[[attack]]
+id = "dagger_air"
+display = "Air Slice"
+desc = "In the air: a quick slice. Light again: Air Flick; heavy: Drop Stab."
+pose = "sword_air_light"
+duration = 0.48
+active = [0.13, 0.22]
+damage = 1.0
+poise = 6
+stamina = 10
+reach = 8
+arc = [-60, 60]
+band = [-4, 14]
+knock = 10
+lift = 0.25
+cancel_from = 0.34
+combo_from = 0.24
+next_light = "dagger_air2"
+next_heavy = "dagger_plunge"
+
+[[attack]]
+id = "dagger_air2"
+display = "Air Flick"
+desc = "The second slice in the air. Heavy: Drop Stab."
+pose = "sword_air_light"
+duration = 0.54
+active = [0.16, 0.27]
+damage = 1.1
+poise = 7
+stamina = 10
+reach = 8
+arc = [60, -60]
+band = [-4, 14]
+knock = 12
+lift = 0.3
+cancel_from = 0.40
+combo_from = 0.30
+next_heavy = "dagger_plunge"
+
+[[attack]]
+id = "dagger_plunge"
+display = "Drop Stab"
+desc = "Drop blade first: a short, hard stab into the ground and anyone at your feet."
+pose = "sword_plunge"
+duration = 0.9
+active = [0.20, 0.30]
+damage = 2.4
+poise = 30
+stamina = 20
+reach = 9
+arc = [-180, 180]
+band = [-3, 8]
+knock = 22
+lift = 0.45
+knockdown = true
+cancel_from = 0.70
+armor_from = 0.0
+
 # ── Warhammer: the iron warhammer, two hands, slow and crushing ──
 # (Eddie, 2026-12-12.) On UAL's heavy sword clips the sword doesn't use (Sword_Heavy_D, Sword_GroundPound,
 # Sword_UpperCut) and a few it shares; strikes measured by the hammer's head (STRIKE_MODEL=warhammer
@@ -1242,7 +1470,7 @@ ref_weight = 5.5
 light = ["wh_swing", "wh_backhand", "wh_overhead"]
 heavy = "wh_hammerfall"
 air_light = "wh_air"
-air_heavy = "sword_plunge"
+air_heavy = "wh_meteor"
 run_heavy = "wh_rush"
 run_heavy_charged = "wh_leap"
 
@@ -1456,7 +1684,7 @@ guard_crush = 3.0
 [[attack]]
 id = "wh_air"
 display = "Air Swing"
-desc = "In the air: a heavy swing. Heavy: the plunge."
+desc = "In the air: a heavy swing. Light again: the Backswing; heavy: Meteor Hammer."
 pose = "wh_air"
 duration = 0.62
 active = [0.17, 0.28]
@@ -1469,8 +1697,52 @@ band = [-4, 14]
 knock = 22
 lift = 0.25
 cancel_from = 0.44
-next_heavy = "sword_plunge"
+combo_from = 0.32
+next_light = "wh_air2"
+next_heavy = "wh_meteor"
 guard_crush = 2.0
+
+# its air set (2026-12-13: Eddie, "air attacks with the new weapons seem to be incomplete"):
+# air lights on Sword_Aerial_A / _B, the plunge on Sword_GroundPound (anim_map.toml)
+[[attack]]
+id = "wh_air2"
+display = "Backswing"
+desc = "The second swing in the air, back the other way. Heavy: Meteor Hammer."
+pose = "wh_air"
+duration = 0.75
+active = [0.22, 0.38]
+damage = 1.4
+poise = 36
+stamina = 20
+reach = 10
+arc = [80, -80]
+band = [-4, 14]
+knock = 26
+lift = 0.2
+cancel_from = 0.56
+combo_from = 0.42
+next_heavy = "wh_meteor"
+guard_crush = 2.0
+
+[[attack]]
+id = "wh_meteor"
+display = "Meteor Hammer"
+desc = "Fall hammer first: the ground breaks all round, breaking guards and knocking everyone down."
+pose = "sword_plunge"
+duration = 0.9
+active = [0.20, 0.30]
+damage = 2.8
+poise = 80
+stamina = 30
+reach = 15
+arc = [-180, 180]
+band = [-3, 8]
+knock = 36
+lift = 0.45
+knockdown = true
+cancel_from = 0.70
+armor_from = 0.0
+guard_crush = 3.0
 
 # ── Greatsword: the Crypt Lord's (docs/world/dungeons.md step 5) ─
 # Slow and wide, swung by a giant (its body's scale lengthens the
@@ -1485,6 +1757,8 @@ id = "greatsword"
 ref_weight = 6.0
 light = ["gs_sweep", "gs_backsweep"]
 heavy = "gs_slam"
+air_light = "gs_air"
+air_heavy = "gs_plunge"
 specials = ["gs_charge"]
 
 [[attack]]
@@ -1577,6 +1851,66 @@ lunge_time = [0.55, 0.95]
 cancel_from = 1.40
 armor_from = 0.0
 track = 140
+
+# its air set (2026-12-13: Eddie, "air attacks with the new weapons seem to be incomplete"):
+# air lights on Sword_Aerial_A / _B, the plunge on Sword_GroundPound (anim_map.toml)
+[[attack]]
+id = "gs_air"
+display = "Air Cleave"
+desc = "In the air: a wide, slow cut. Light again: the Return Cleave; heavy: Earthsplitter."
+pose = "sword_air_light"
+duration = 0.8
+active = [0.26, 0.42]
+damage = 1.2
+poise = 30
+stamina = 22
+reach = 11
+arc = [-90, 90]
+band = [-4, 16]
+knock = 24
+lift = 0.2
+cancel_from = 0.60
+combo_from = 0.50
+next_light = "gs_air2"
+next_heavy = "gs_plunge"
+
+[[attack]]
+id = "gs_air2"
+display = "Return Cleave"
+desc = "The second cut in the air. Heavy: Earthsplitter."
+pose = "sword_air_light"
+duration = 0.9
+active = [0.30, 0.48]
+damage = 1.3
+poise = 32
+stamina = 22
+reach = 11
+arc = [90, -90]
+band = [-4, 16]
+knock = 26
+lift = 0.25
+cancel_from = 0.68
+combo_from = 0.56
+next_heavy = "gs_plunge"
+
+[[attack]]
+id = "gs_plunge"
+display = "Earthsplitter"
+desc = "Drop with the greatsword and split the ground: a wide slam that knocks down all round."
+pose = "sword_plunge"
+duration = 0.9
+active = [0.20, 0.30]
+damage = 2.4
+poise = 70
+stamina = 30
+reach = 14
+arc = [-180, 180]
+band = [-3, 8]
+knock = 34
+lift = 0.45
+knockdown = true
+cancel_from = 0.70
+armor_from = 0.0
 
 # ── Spells: an item's own attack (items.toml: cast = "...") ─
 # (The old way. Spells are data in spells.toml now, game/Spells.h:

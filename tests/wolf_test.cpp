@@ -54,32 +54,57 @@ int main() {
 
     std::printf("the rune model\n");
     {
+        // (painted on, not built on: the rune model is the wolf with its forehead and eyes tagged)
         const MonsterModel* m = gMonsters.find("wolf_rune");
-        check(m != nullptr, "wolf_rune.vmon is there");
-        if (m) {
+        const MonsterModel* w = gMonsters.find("wolf");
+        check(m && w && m->verts.size() == w->verts.size(), "wolf_rune.vmon is the wolf, nothing added");
+        if (m && w) {
             int head = -1;
             for (size_t i = 0; i < m->bones.size(); i++) if (m->bones[i].name == "Head") head = (int)i;
             std::map<int, int> tags;
-            bool onHead = true;
-            glm::vec3 eyeMid(0.0f), runeMid(0.0f); int ne = 0, nr = 0;
-            for (const MonsterVertex& v : m->verts) {
+            bool onHead = true, same = true;
+            int covered = 0;
+            for (size_t i = 0; i < m->verts.size(); i++) {
+                const MonsterVertex& v = m->verts[i];
                 tags[v.pad1]++;
-                if (v.pad1 >= 2) { onHead = onHead && v.bone[0] == head && v.weight[0] == 255; runeMid += glm::vec3(v.x, v.y, v.z); nr++; }
-                if (v.pad1 == 1) { eyeMid += glm::vec3(v.x, v.y, v.z); ne++; }
+                same = same && v.x == w->verts[i].x && v.r == w->verts[i].r;
+                if (v.pad1 == 2) onHead = onHead && v.bone[0] == head;
             }
-            check(tags[1] > 0, "its eyes are tagged (" + std::to_string(tags[1] / 3) + " triangles)");
-            bool every = true;
-            for (int r = 0; r < RUNE_COUNT; r++) every = every && tags[2 + r] > 0;
-            check(every && tags.size() == 2 + RUNE_COUNT, "a glyph for each rune, nothing else tagged");
-            check(onHead && head >= 0, "the glyphs ride its head");
-            if (ne && nr) {
-                eyeMid /= (float)ne; runeMid /= (float)nr;
-                check(runeMid.y > eyeMid.y && std::fabs(runeMid.x) < 0.05f && std::fabs(runeMid.z - eyeMid.z) < 0.4f,
-                      "the glyphs sit on its forehead, above and between its eyes");
-            }
-            const MonsterModel* w = gMonsters.find("wolf");
-            bool plain = w != nullptr;
-            if (w) for (const MonsterVertex& v : w->verts) plain = plain && v.pad1 == 0;
+            check(same, "  the same mesh and colours");
+            check(tags[1] > 0 && tags[2] > 0 && tags.size() == 3, "its eyes and its forehead's canvas tagged (" + std::to_string(tags[1] / 3) +
+                  " eye triangles, " + std::to_string(tags[2] / 3) + " canvas)");
+            check(onHead && head >= 0, "  the canvas rides its head");
+            // every lit cell of every glyph lands on the canvas (some canvas face under it, near the skin)
+            const NpcType* t = gNpcTypes.find("wolf_rune_fire");
+            glm::vec3 N = glm::normalize(glm::cross(t->runeRight, t->runeUp));
+            if (N.y < 0.0f) N = -N;
+            int cells = 0;
+            for (int g = 0; g < RUNE_COUNT; g++)
+                for (int y = 0; y < 7; y++)
+                    for (int x = 0; x < 7; x++) {
+                        if (!((RUNE_GLYPHS[g][y] >> x) & 1)) continue;
+                        cells++;
+                        glm::vec3 c = t->runeAt + t->runeRight * ((x - 3.0f + 0.2f) * t->runeCell) + t->runeUp * ((3.0f - y + 0.15f) * t->runeCell);   // (off the head's middle seam)
+                        bool hit = false;
+                        for (size_t i = 0; i + 2 < m->verts.size() && !hit; i += 3) {
+                            if (m->verts[i].pad1 != 2) continue;
+                            glm::vec3 a(m->verts[i].x, m->verts[i].y, m->verts[i].z), b(m->verts[i + 1].x, m->verts[i + 1].y, m->verts[i + 1].z),
+                                      d(m->verts[i + 2].x, m->verts[i + 2].y, m->verts[i + 2].z);
+                            // down the canvas's normal through the cell's middle: inside the triangle?
+                            glm::vec3 n = glm::cross(b - a, d - a);
+                            float den = glm::dot(n, N);
+                            if (std::fabs(den) < 1e-6f) continue;
+                            float s = glm::dot(n, a - c) / den;
+                            if (std::fabs(s) > t->runeCell * 4.0f) continue;
+                            glm::vec3 q = c + N * s;
+                            glm::vec3 c1 = glm::cross(b - a, q - a), c2 = glm::cross(d - b, q - b), c3 = glm::cross(a - d, q - d);
+                            hit = glm::dot(c1, n) >= 0 && glm::dot(c2, n) >= 0 && glm::dot(c3, n) >= 0;
+                        }
+                        covered += hit;
+                    }
+            check(covered == cells, "every glyph's cells land on the canvas (" + std::to_string(covered) + " of " + std::to_string(cells) + ")");
+            bool plain = true;
+            for (const MonsterVertex& v : w->verts) plain = plain && v.pad1 == 0;
             check(plain, "the plain wolf has no tags");
         }
     }
@@ -110,6 +135,68 @@ int main() {
         check(bw == 3 && blades.size() >= 5, "spawnpack wolf_blade: the same pack");
         auto alone = w.sim.npcs().spawnPack("dummy", glm::vec3(256, GROUND, 256), glm::vec3(0, 0, 1), 3);
         check(alone.size() == 1, "a kind with no spawn_pack: one alone");
+    }
+
+    std::printf("the hunt\n");
+    {
+        // four wolves round her: they ring her, go round together, and dart
+        // in one at a time, running back out after
+        World w;
+        Player& p = w.player(glm::vec3(256, GROUND, 256));
+        w.run(0.3f);
+        std::vector<Npc*> pack;
+        for (int i = 0; i < 4; i++) {
+            float a = 0.6f * i;
+            if (Npc* n = w.sim.npcs().spawn("wolf", glm::vec3(256 + std::cos(a) * 40.0f, GROUND, 256 + std::sin(a) * 40.0f), glm::vec3(0, 0, -1))) pack.push_back(n);
+        }
+        check(wolf->hunt && wolf->attackers == 1, "wolves hunt (style \"hunt\"): one at a time");
+        auto angleOf = [&](const Npc* n) { return std::atan2(n->position.z - p.position.z, n->position.x - p.position.x); };
+        int most = 0, attacks = 0, backOut = 0, outs = 0;
+        std::vector<int> swingWas(pack.size(), -1);
+        std::vector<float> since(pack.size(), -1.0f);
+        float turned = 0.0f, spreadMin = 9.0f;
+        std::vector<float> last(pack.size(), 0.0f);
+        bool haveLast = false;
+        float t = 0.0f;
+        w.until(24.0f, [&] {
+            p.health = p.maxHealth; t += DT;
+            int now = 0;
+            for (size_t i = 0; i < pack.size(); i++) {
+                Npc* n = pack[i];
+                now += n->swing >= 0;
+                if (n->swing >= 0 && swingWas[i] < 0) { attacks++; since[i] = 0.0f; }
+                if (since[i] >= 0.0f) {
+                    since[i] += DT;
+                    float d = glm::length(glm::vec2(n->position.x - p.position.x, n->position.z - p.position.z));
+                    if (n->swing < 0 && d > wolf->holdDist * 0.7f) { backOut++; since[i] = -1.0f; }
+                    else if (since[i] > 4.0f) { outs++; since[i] = -1.0f; }
+                }
+                swingWas[i] = n->swing;
+            }
+            most = std::max(most, now);
+            if (t > 6.0f) {
+                // the ring: how far round they've gone, the way they go, and how evenly they're spread
+                float sum = 0.0f;
+                for (size_t i = 0; i < pack.size(); i++) {
+                    float a = angleOf(pack[i]);
+                    if (haveLast) sum += std::remainder(a - last[i], 6.2831853f);
+                    last[i] = a;
+                }
+                if (haveLast) turned += sum / pack.size();
+                haveLast = true;
+                std::vector<float> as;
+                for (Npc* n : pack) if (n->swing < 0) as.push_back(angleOf(n));
+                std::sort(as.begin(), as.end());
+                for (size_t i = 0; i + 1 < as.size(); i++) spreadMin = std::min(spreadMin, as[i + 1] - as[i]);
+            }
+            return false;
+        });
+        std::printf("    %d attacks, at most %d at once; back out to the ring after %d (%d didn't); the ring turned %.1f rad, closest two %.2f rad apart\n",
+                    attacks, most, backOut, outs, turned, spreadMin);
+        check(attacks >= 3 && most <= 1, "they take turns: one darting in at a time");
+        check(backOut >= attacks - 1 && backOut > outs, "  after a turn, back out to the ring");
+        check(std::fabs(turned) > 2.0f, "the ring goes round her");
+        check(spreadMin > 0.25f, "  spread round her, not bunched");
     }
 
     std::printf("the pounce\n");
@@ -151,24 +238,24 @@ int main() {
 
     std::printf("the hop back\n");
     {
+        // (which swing it picks up close is chance: here the hop itself, started by hand)
         World w;
         Player& p = w.player(glm::vec3(256, GROUND, 256));
         w.run(0.3f);
-        Npc* n = w.sim.npcs().spawn("wolf", glm::vec3(256, GROUND, 262), glm::vec3(0, 0, -1));
+        Npc* n = w.sim.npcs().spawn("wolf", glm::vec3(256, GROUND, 263), glm::vec3(0, 0, -1));
         if (!n) return 1;
-        glm::vec3 from(0.0f);
-        bool backed = false;
-        w.until(40.0f, [&] {
-            p.health = p.maxHealth;
-            if (n->swing == hop && n->swingT < 0.05f) from = n->position;
-            if (n->swing == hop && n->swingT > 0.6f) {
-                backed = glm::length(glm::vec2(n->position.x - p.position.x, n->position.z - p.position.z)) >
-                         glm::length(glm::vec2(from.x - p.position.x, from.z - p.position.z)) + 3.0f;
-                return true;
-            }
-            return false;
-        });
-        check(backed, "up close, now and then it hops back away from her");
+        w.run(0.2f);
+        n->facing = glm::vec3(0, 0, -1);
+        n->swing = hop; n->swingT = 0.0f; n->swingDone = false; n->swingLeapt = false;
+        glm::vec3 from = n->position;
+        float top = from.y;
+        w.until(1.0f, [&] { p.health = p.maxHealth; top = std::max(top, n->position.y); return n->swing < 0; });
+        float back = n->position.z - from.z;
+        std::printf("    hopped %.1f vox back, %.1f up\n", back, top - from.y);
+        check(back > 4.0f && top - from.y > 0.3f, "its hop back: up and away from her, no blow");
+        bool pickable = false;
+        for (const NpcType::Swing& sw : wolf->swings) pickable = pickable || (&sw == &wolf->swings[hop] && sw.maxRange() >= 11.0f);
+        check(pickable, "  picked up close (in reach of a bite)");
     }
 
     std::printf("a rune wolf casts\n");

@@ -38,7 +38,7 @@ reference for the format. This page says what each file is for.
 
 | File | What it holds | Read by |
 |---|---|---|
-| `npcs.toml` | NPC types: body, look, weapon, style of fighting, faction, voice; a monster's `swings` (with `range` and `leap`: [combat](../engine/combat.md)), `spawn_pack`, `body.rune` | `npc/NpcTypes.h` |
+| `npcs.toml` | NPC types: body, look, weapon, style of fighting, faction, voice; a monster's `swings` (with `range` and `leap`: [combat](../engine/combat.md)), `spawn_pack`, `body.rune`, style `"hunt"` (`hunt_orbit`) | `npc/NpcTypes.h` |
 | `factions.toml` | who is on whose side | `npc/Factions.h` |
 | `roaming.toml` | groups of enemies that turn up in the world round each player | `sim/Roaming.h` |
 | `villagers.toml` | who lives in a generated village: names, jobs, haunts | `game/Villagers.h` |

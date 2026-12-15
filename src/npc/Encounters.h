@@ -93,6 +93,7 @@ struct Encounter {
     struct Claim { EntityId npc; EntityId target; Slot slot; };
     std::vector<Claim> claims;
     std::unordered_map<EntityId, glm::vec2> front;           // per target: the front direction (x, z)
+    std::unordered_map<EntityId, float> huntTurn;            // per target: how far its hunters' ring has turned (rad)
     std::unordered_map<EntityId, std::vector<EntityId>> tokens;   // per target: who may attack now
     // turns (duelists and packs): per target, when the next attack may
     // start, and who asked first while waiting (they go next)
@@ -270,6 +271,44 @@ public:
         out = (hooks.standNear && hooks.standNear(want, stand)) ? stand : want;
         return true;
     }
+    // A hunter's place (style "hunt": the wolves): its pack runs a ring
+    // round their prey, ring out, spaced evenly round it and all going
+    // round together ('orbit' rad/s, the way round from the target's id),
+    // each keeping its place in the order they joined. The one holding a
+    // token darts in (engageDist); the one next comes in partway, so you
+    // can see it coming. false if it has no place (not in an encounter)
+    bool huntSpot(EntityId npc, glm::vec3 targetPos, glm::vec3 npcPos, glm::vec3& out, bool& engage, float dt,
+                  float engageDist, float ring, float orbit) {
+        Encounter* e = of(npc);
+        if (!e) return false;
+        const Encounter::Claim* c = claimOf(*e, npc);
+        if (!c) return false;
+        engage = hasToken(*e, c->target, npc);
+        const bool next = !engage && nextUp(*e, c->target) == npc;
+        int idx = 0, count = 0;
+        for (const auto& x : e->claims) {
+            if (x.target != c->target || !e->has(e->active, x.npc)) continue;
+            if (x.npc == npc) idx = count;
+            count++;
+        }
+        count = std::max(count, 1);
+        const float way = huntWay(c->target);
+        auto [it, fresh] = e->huntTurn.try_emplace(c->target, 0.0f);
+        if (fresh) {
+            // the ring starts turned so this one's place is where it is now
+            glm::vec2 off(npcPos.x - targetPos.x, npcPos.z - targetPos.z);
+            if (glm::length(off) > 1e-3f) it->second = std::atan2(off.y, off.x) - 6.2831853f * idx / count;
+        }
+        if (idx == 0) it->second += way * orbit * dt;               // (the first in the ring turns it, once a tick)
+        float a = it->second + 6.2831853f * idx / count;
+        glm::vec2 dir(std::cos(a), std::sin(a));
+        float dist = engage ? engageDist : next ? ring * 0.75f : ring;
+        glm::vec3 want = targetPos + glm::vec3(dir.x, 0.0f, dir.y) * dist;
+        glm::vec3 stand;
+        out = (hooks.standNear && hooks.standNear(want, stand)) ? stand : want;
+        return true;
+    }
+
     // Ask to attack the target now; true = go. 'attackers': how many
     // may attack it at once (its type's style); 'turns': it waits its
     // turn (the pause after the last attack, and whoever asked first)

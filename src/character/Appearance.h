@@ -61,6 +61,8 @@ namespace look {
     inline constexpr const char* TOPS[]       = { "Tee", "Hoodie", "Crop jacket", "Tunic", "Vest", "Bodice" };
     inline constexpr const char* BOTTOMS[]    = { "Skirt", "Shorts", "Pants", "Overalls", "Long skirt" };
     inline constexpr const char* SHOES[]      = { "Sneakers", "Boots", "Clogs" };
+    // the character builder's base models (character/Avatar.h), drawn instead of the built body
+    inline constexpr const char* AVATARS[]    = { "Woman", "Thick woman", "Young man", "Buffed man" };
     template <size_t N> constexpr int count(const char* const (&)[N]) { return (int)N; }
 
     inline glm::u8vec3 hex(const char* s) {
@@ -148,6 +150,26 @@ struct Appearance {
     glm::u8vec3 topColor   = look::hex("#6f8db0");
     glm::u8vec3 bottomColor= look::hex("#3b3a4a");
 
+    // ── Avatar (character/Avatar.h) ─────────────────────
+    // One of the base models instead of the built body: -1 the built
+    // body (the sliders above shape it), else look::AVATARS. What it
+    // wears and how its face looks are its own choices below (indices
+    // into the lists data/avatars has; out of range: the first). The
+    // colours above still apply: skin, eyes, hair, makeup (the lower
+    // lashes), top colour (underwear), bottom colour (the jeans).
+    int avatar = -1;
+    int avHair = 0;                   // hairstyle (avatars.toml hairs)
+    int avEyes = 0, avBrows = 0, avMouth = 0;   // face sprites (eyes, brows, mouths)
+    int avLegs = 6, avUnder = 0, avJeans = 0;   // painted on: legwear, underwear, jeans (presets; avatars.toml's order)
+    int avBottom = 0, avWarmers = 0, avShoes = 3; // worn: none/shorts/skirt, none/leg warmers, Avatar.h avlook::SHOES
+    int avBottomCol = 0, avWarmersCol = 0;      // their colour presets
+    glm::u8vec3 legColor = look::hex("#2d2a33");
+    // Its proportions (-1 … 1, 0 as made; Avatar.h avatarShape). The body sliders above that
+    // mean the same thing are shared: shoulders (width), hips, limbs (the arms' thickness), head.
+    float avChest = 0.0f, avWaist = 0.0f, avThighs = 0.0f, avButt = 0.0f, avBust = 0.0f;   // ribcage; …; bust (the women)     // fullness; width; the legs' thickness
+    float avArmLen = 0.0f, avLegLen = 0.0f, avTorsoLen = 0.0f, avNeck = 0.0f;   // lengths
+    bool isAvatar() const { return avatar >= 0; }
+
     // ── Voice (audio/Voice.h: the creator's Voice tab) ────
     Voice voice;
 
@@ -175,6 +197,12 @@ struct Appearance {
         top        = std::clamp(top,        0, look::count(look::TOPS) - 1);
         bottom     = std::clamp(bottom,     0, look::count(look::BOTTOMS) - 1);
         shoes      = std::clamp(shoes,      0, look::count(look::SHOES) - 1);
+        avatar     = std::clamp(avatar, -1, look::count(look::AVATARS) - 1);
+        for (int* v : { &avHair, &avEyes, &avBrows, &avMouth, &avLegs, &avUnder, &avJeans, &avBottomCol, &avWarmersCol })
+            *v = std::clamp(*v, 0, 255);
+        for (float* f : { &avChest, &avWaist, &avThighs, &avArmLen, &avLegLen, &avTorsoLen, &avNeck, &avButt, &avBust })
+            *f = std::clamp(std::round(*f * 1000.0f) / 1000.0f, -1.0f, 1.0f);
+        avBottom = std::clamp(avBottom, 0, 2); avWarmers = std::clamp(avWarmers, 0, 1); avShoes = std::clamp(avShoes, 0, 4);
         voice.clamp();
     }
 
@@ -185,7 +213,13 @@ struct Appearance {
                extra == o.extra && top == o.top && bottom == o.bottom && shoes == o.shoes &&
                skin == o.skin && eyes == o.eyes && hair == o.hair && topColor == o.topColor &&
                makeup == o.makeup && makeupOn == o.makeupOn &&
-               bottomColor == o.bottomColor && voice == o.voice;
+               bottomColor == o.bottomColor && voice == o.voice &&
+               avatar == o.avatar && avHair == o.avHair && avEyes == o.avEyes && avBrows == o.avBrows && avMouth == o.avMouth &&
+               avLegs == o.avLegs && avUnder == o.avUnder && avJeans == o.avJeans && avBottom == o.avBottom &&
+               avWarmers == o.avWarmers && avShoes == o.avShoes && avBottomCol == o.avBottomCol &&
+               avWarmersCol == o.avWarmersCol && legColor == o.legColor &&
+               avChest == o.avChest && avWaist == o.avWaist && avThighs == o.avThighs && avArmLen == o.avArmLen &&
+               avLegLen == o.avLegLen && avTorsoLen == o.avTorsoLen && avNeck == o.avNeck && avButt == o.avButt && avBust == o.avBust;
     }
     bool operator!=(const Appearance& o) const { return !(*this == o); }
 
@@ -216,13 +250,41 @@ struct Appearance {
         return a;
     }
 
+    // The look a new character starts with: one of the avatars (each
+    // dressed the way the builder shows it), the given one or picked
+    static Appearance starter(int which = 0) {
+        Appearance a;
+        a.avatar = std::clamp(which, 0, look::count(look::AVATARS) - 1);
+        bool man = a.avatar >= 2;
+        a.avHair = man ? 6 : 0;                     // messy short / long spiked
+        a.avUnder = man ? 3 : 0;                    // briefs / cups and briefs (the presets' order: data/avatars/avatars.toml)
+        a.avLegs = 6; a.avJeans = 0; a.avShoes = 3; // no socks, skinny jeans, sneakers
+        a.hair = look::hex(man ? "#5a4033" : "#d9a3b5");
+        a.skin = look::hex("#f2dccb");
+        a.topColor = look::hex("#1f1c26"); a.bottomColor = look::hex("#3d5a8c");
+        return a;
+    }
+    // A random avatar look (the creator's Random button on an avatar)
+    static Appearance randomAvatar(uint32_t seed, int which) {
+        Appearance a = random(seed), s = starter(which);
+        std::mt19937 rng(seed ^ 0x9e3779b9u);
+        auto pick = [&](int n) { return n > 0 ? (int)(rng() % (uint32_t)n) : 0; };
+        a.avatar = s.avatar;
+        a.avHair = pick(19); a.avEyes = pick(26); a.avBrows = pick(13); a.avMouth = pick(3);
+        a.avUnder = s.avatar >= 2 ? 3 : pick(4); a.avJeans = pick(5); a.avLegs = pick(7);
+        a.avBottom = pick(3); a.avWarmers = pick(3) == 0 ? 1 : 0; a.avShoes = pick(5);
+        a.avBottomCol = pick(6); a.avWarmersCol = pick(6);
+        a.legColor = a.bottomColor;
+        return a;
+    }
+
     // ── Save / load ───────────────────────────────────────
     // "look_*" lines in player.dat, the default character file
     // and the favorites file. Older saves (the voxel bodies)
     // are read too: whatever still means something carries over.
     void write(std::ostream& out) const {
         char b[220];
-        std::snprintf(b, sizeof(b), "look_v=2\nlook_body=%d %d %.3f %.3f %.3f %.3f %.3f %d\n",
+        std::snprintf(b, sizeof(b), "look_v=3\nlook_body=%d %d %.3f %.3f %.3f %.3f %.3f %d\n",
                       build, heightVoxels, shoulders, chest, hips, limbs, head, face);
         out << b;
         std::snprintf(b, sizeof(b), "look_face=%d %d %d\nlook_hair=%d %d\nlook_outfit=%d %d %d\n",
@@ -238,6 +300,14 @@ struct Appearance {
         out << "look_voice=" << voice.text() << "\n";
         if (skeleton) out << "look_bones=1\n";
         if (scale != 1.0f) { std::snprintf(b, sizeof(b), "look_scale=%.3f\n", scale); out << b; }
+        if (avatar >= 0) {
+            std::snprintf(b, sizeof(b), "look_avatar=%d %d %d %d %d %d %d %d %d %d %d %d %d\n", avatar, avHair, avEyes, avBrows, avMouth,
+                          avLegs, avUnder, avJeans, avBottom, avWarmers, avShoes, avBottomCol, avWarmersCol);
+            out << b;
+            col("legc", legColor);
+            std::snprintf(b, sizeof(b), "look_avshape=%.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n", avChest, avWaist, avThighs, avArmLen, avLegLen, avTorsoLen, avNeck, avButt, avBust);
+            out << b;
+        }
     }
 
     bool read(const std::string& key, const std::string& value) {
@@ -245,7 +315,8 @@ struct Appearance {
         std::string k = key.substr(5);
         const char* v = value.c_str();
         if (k == "v") {
-            // version marker; nothing to do
+            // version marker: a look written before avatars is the built body
+            avatar = -1;
         } else if (k == "body") {
             float f[5] = {0, 0, 0, 0, 0};
             int n = std::sscanf(v, "%d %d %f %f %f %f %f %d", &build, &heightVoxels,
@@ -264,6 +335,11 @@ struct Appearance {
         } else if (k == "bones")  { skeleton = std::atoi(v) != 0;
         } else if (k == "makeupoff") { makeupOn = std::atoi(v) == 0;
         } else if (k == "scale")  { scale = (float)std::atof(v);
+        } else if (k == "avshape") {
+            std::sscanf(v, "%f %f %f %f %f %f %f %f %f", &avChest, &avWaist, &avThighs, &avArmLen, &avLegLen, &avTorsoLen, &avNeck, &avButt, &avBust);
+        } else if (k == "avatar") {
+            std::sscanf(v, "%d %d %d %d %d %d %d %d %d %d %d %d %d", &avatar, &avHair, &avEyes, &avBrows, &avMouth,
+                        &avLegs, &avUnder, &avJeans, &avBottom, &avWarmers, &avShoes, &avBottomCol, &avWarmersCol);
         } else if (k == "hairstyle") {                 // old voxel-body styles
             static const int MAP[5] = { 12, 2, 4, 12, 18 };  // short, long, ponytail, buzz, bald
             int o = std::atoi(v);
@@ -278,6 +354,7 @@ struct Appearance {
             else if (k == "hairc")                 hair = c;
             else if (k == "topc"  || k == "shirt") topColor = c;
             else if (k == "bottomc" || k == "pants") bottomColor = c;
+            else if (k == "legc")                  legColor = c;
         }
         clamp();
         return true;

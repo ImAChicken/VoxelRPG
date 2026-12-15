@@ -13,6 +13,7 @@
 #include "../character/HeldItemModel.h"
 #include "../character/FaceComposer.h"
 #include "../character/MonsterModel.h"
+#include "../character/Avatar.h"
 
 // ══════════════════════════════════════════════════════════
 // Character — one human's look, meshes, face and animation
@@ -54,9 +55,37 @@ public:
         look = a;
         hairMode = mode;
         wearing = gear;
-        model = CharacterModel::build(a, mode, &wearing);
+        model = CharacterModel::build(a, mode, a.isAvatar() ? nullptr : &wearing);
+        avBase = a.isAvatar() ? gAvatars.base(a.avatar) : nullptr;   // (no avatar data: the built body)
+        if (avBase) { avatarShape(*avBase, a, avShape); avatarFitModel(*avBase, avShape, model, avatarLift(*avBase, avShape, a, model.heightIn)); }
         upload();
         built = true;
+    }
+
+    // ── An avatar (character/Avatar.h) ────────────────────
+    // Its meshes on the GPU, each with its texture painted from
+    // the look; the face in its blink and mouth shapes.
+    const AvatarBase* avBase = nullptr;
+    AvatarShape       avShape;   // its proportions (the joints moved; the meshes moved at upload)
+    struct AvPart { GLuint vao = 0, vbo = 0, ebo = 0, tex = 0; GLsizei count = 0; AvatarPart kind = AvatarPart::Body; };
+    std::vector<AvPart> avParts;
+    GLuint avFace[2 * FaceComposer::MOUTHS] = {};
+    bool   isAvatar() const { return avBase != nullptr; }
+    GLuint avFaceNow() const { return avFace[(blinking() ? 1 : 0) * FaceComposer::MOUTHS + mouthShape()]; }
+    // how high the shoes' soles lift it (inches)
+    static float avatarLift(const AvatarBase& b, const AvatarShape& S, const Appearance& a, float heightIn) {
+        if (a.avShoes <= 0) return 0.0f;
+        const AvatarMesh* m = b.find(AvatarPart::Shoes, avlook::SHOES[a.avShoes]);
+        if (!m) return 0.0f;
+        float lo = 0.0f;
+        for (const AvatarVertex& v : m->v) lo = std::min(lo, avatarMove(b, S, { v.x, v.y, v.z }, v.bone, v.weight).y);
+        return -lo * heightIn / std::max(S.height, 0.5f);
+    }
+    // a mesh's points moved to this look's proportions
+    std::vector<AvatarVertex> shaped(const AvatarMesh& m) const {
+        std::vector<AvatarVertex> v = m.v;
+        for (AvatarVertex& q : v) { glm::vec3 p = avatarMove(*avBase, avShape, { q.x, q.y, q.z }, q.bone, q.weight); q.x = p.x; q.y = p.y; q.z = p.z; }
+        return v;
     }
 
     const Pose& animate(const AnimInput& in, float dt) {
@@ -155,7 +184,110 @@ private:
     float             offFor = 0.0f;
     HairMesh          offMode = HairMesh::Shards;
 
+    static GLuint avTexture(GLuint t, int w, int h, const uint8_t* px) {
+        if (!t) glGenTextures(1, &t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);   // (the pixel look)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        return t;
+    }
+    void releaseAvatar() {
+        for (AvPart& p : avParts) {
+            if (p.ebo) glDeleteBuffers(1, &p.ebo);
+            if (p.vbo) glDeleteBuffers(1, &p.vbo);
+            if (p.vao) glDeleteVertexArrays(1, &p.vao);
+            if (p.tex && p.kind != AvatarPart::Face) glDeleteTextures(1, &p.tex);
+        }
+        avParts.clear();
+        if (avFace[0]) glDeleteTextures(2 * FaceComposer::MOUTHS, avFace);
+        for (GLuint& t : avFace) t = 0;
+    }
+    void uploadAvatar() {
+        releaseAvatar();
+        if (!avBase) return;
+        const AvatarBase& B = *avBase;
+        const float k = model.avatarK;
+        auto add = [&](const AvatarMesh& m, GLuint tex, std::vector<AvatarVertex> v, std::vector<uint32_t> idx) {
+            if (idx.empty()) return;
+            AvPart p; p.kind = m.kind; p.tex = tex;
+            glGenVertexArrays(1, &p.vao); glGenBuffers(1, &p.vbo); glGenBuffers(1, &p.ebo);
+            glBindVertexArray(p.vao);
+            glBindBuffer(GL_ARRAY_BUFFER, p.vbo);
+            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(v.size() * sizeof(AvatarVertex)), v.data(), GL_STATIC_DRAW);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, p.ebo);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(idx.size() * 4), idx.data(), GL_STATIC_DRAW);
+            const GLsizei st = sizeof(AvatarVertex);
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, st, (void*)offsetof(AvatarVertex, x));
+            glVertexAttribPointer(1, 3, GL_BYTE, GL_TRUE, st, (void*)offsetof(AvatarVertex, nx));
+            glVertexAttribPointer(2, 2, GL_UNSIGNED_SHORT, GL_TRUE, st, (void*)offsetof(AvatarVertex, u));
+            glVertexAttribIPointer(3, 4, GL_UNSIGNED_BYTE, st, (void*)offsetof(AvatarVertex, bone));
+            glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, st, (void*)offsetof(AvatarVertex, weight));
+            for (int i = 0; i < 5; i++) glEnableVertexAttribArray(i);
+            glBindVertexArray(0);
+            p.count = (GLsizei)idx.size();
+            avParts.push_back(p);
+        };
+        std::vector<uint8_t> px;
+        // the body: painted; where a tight piece covers it, not drawn; in shoes, the feet tucked a little inside them
+        if (const AvatarMesh* m = B.find(AvatarPart::Body, "")) {
+            gAvatars.bodyTexture(B, look, px);
+            GLuint t = avTexture(0, 256, 256, px.data());
+            uint8_t hideBit = look.avBottom == 1 ? 1 : look.avBottom == 2 ? 2 : 0;
+            std::vector<uint32_t> idx;
+            for (size_t i = 0; i + 2 < m->idx.size(); i += 3) {
+                const AvatarVertex *a = &m->v[m->idx[i]], *b = &m->v[m->idx[i + 1]], *c = &m->v[m->idx[i + 2]];
+                if (hideBit && (a->hide & hideBit) && (b->hide & hideBit) && (c->hide & hideBit)) continue;
+                idx.insert(idx.end(), { m->idx[i], m->idx[i + 1], m->idx[i + 2] });
+            }
+            std::vector<AvatarVertex> v = shaped(*m);
+            if (look.avShoes > 0) {
+                static const float TOP[5] = { 0, 0.10f, 0.25f, 0.10f, 0.14f };   // (the builder's: how far up the shoe comes)
+                const float top = TOP[look.avShoes] * B.shoeK;
+                std::map<int, glm::vec3> bins;   // (side, 1 cm of height) → x, z sums and a count
+                auto key = [&](const AvatarVertex& q) { return (q.x > 0 ? 1000 : 0) + (int)std::floor(q.y / 0.01f); };
+                for (const AvatarVertex& q : v) if (q.y <= top) { glm::vec3& s = bins[key(q)]; s += glm::vec3(q.x, q.z, 1.0f); }
+                for (AvatarVertex& q : v) if (q.y <= top) {
+                    glm::vec3 s = bins[key(q)]; float cx = s.x / s.z, cz = s.y / s.z;
+                    float f = q.y < 0.09f ? 0.86f : 0.86f + 0.08f * std::min(1.0f, (q.y - 0.09f) / 0.06f);
+                    q.x = cx + (q.x - cx) * f; q.z = cz + (q.z - cz) * f;
+                }
+            }
+            add(*m, t, std::move(v), std::move(idx));
+        }
+        if (const AvatarMesh* m = B.find(AvatarPart::Face, "")) {
+            for (int f = 0; f < 2 * FaceComposer::MOUTHS; f++) {
+                gAvatars.faceTexture(B, look, f / FaceComposer::MOUTHS == 1, f % FaceComposer::MOUTHS, px);
+                avFace[f] = avTexture(0, AvatarLibrary::FR, AvatarLibrary::FR, px.data());
+            }
+            add(*m, avFace[0], shaped(*m), m->idx);
+        }
+        auto withTex = [&](const AvatarMesh* m, const AvatarImage& im) {
+            if (!m || !im.ok()) return;
+            add(*m, avTexture(0, im.w, im.h, im.px.data()), shaped(*m), m->idx);
+        };
+        AvatarImage im;
+        const AvatarMesh* cap = B.find(AvatarPart::Cap, "");
+        if (cap) { gAvatars.hairTexture(B, cap->name, look.hair, im); withTex(cap, im); }
+        if (!gAvatars.hairIds.empty()) {
+            const std::string& h = gAvatars.hairIds[(size_t)std::clamp(look.avHair, 0, (int)gAvatars.hairIds.size() - 1)];
+            if (const AvatarMesh* m = B.find(AvatarPart::Hair, h)) { gAvatars.hairTexture(B, h, look.hair, im); withTex(m, im); }
+        }
+        if (look.avShoes > 0) {
+            const char* n = avlook::SHOES[look.avShoes];
+            auto it = gAvatars.shoes.find(n);
+            if (it != gAvatars.shoes.end()) withTex(B.find(AvatarPart::Shoes, n), it->second);
+        }
+        if (look.avBottom > 0) { const char* n = avlook::BOTTOMS[look.avBottom]; gAvatars.wearTexture(n, look.avBottomCol, im); withTex(B.find(AvatarPart::Wear, n), im); }
+        if (look.avWarmers > 0) { gAvatars.wearTexture("Legwarmers", look.avWarmersCol, im); withTex(B.find(AvatarPart::Wear, "Legwarmers"), im); }
+        glBindTexture(GL_TEXTURE_2D, 0);
+        (void)k;
+    }
+
     void upload() {
+        uploadAvatar();
         std::vector<PartVertex> all;
         for (int b = 0; b < BONE_COUNT; b++) {
             first[b] = (GLint)all.size();
@@ -186,6 +318,7 @@ private:
         if (offVbo) glDeleteBuffers(1, &offVbo);
         if (offVao) glDeleteVertexArrays(1, &offVao);
         if (faceTex[0]) glDeleteTextures(2 * FaceComposer::MOUTHS, faceTex);
+        releaseAvatar();
         vao = vbo = heldVao = heldVbo = offVao = offVbo = 0;
         heldCount = offCount = 0; heldKind.clear(); offKind.clear();
         for (GLuint& t : faceTex) t = 0;
@@ -327,37 +460,47 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
 layout(location = 3) in uvec4 aBone;
 layout(location = 4) in vec4 aWeight;
-layout(location = 5) in uint aTag;   // 0 the body, 1 an eye, 2 + n rune glyph n (tools/import_monster.py --runes)
+layout(location = 5) in uint aTag;   // 0 the body, 1 an eye, 2 the rune's canvas (tools/import_monster.py --runes)
 uniform mat4 uViewProj; uniform mat4 uView; uniform vec3 uCamPos; uniform vec4 uClip;
 uniform mat4 uSkin[64];          // per bone: rest → posed, in the world
 out vec3 vColor; out vec3 vNormal; out vec3 vViewN; out float vDist; flat out uint vTag;
+out vec3 vRest;                  // where it is at rest (model units): the rune's paint is laid on by it
 void main() {
     mat4 M = uSkin[aBone.x] * aWeight.x + uSkin[aBone.y] * aWeight.y + uSkin[aBone.z] * aWeight.z + uSkin[aBone.w] * aWeight.w;
     vec4 world = M * vec4(aPos, 1.0);
     gl_ClipDistance[0] = dot(vec4(world.xyz, 1.0), uClip);
     vNormal = mat3(M) * aNormal;
     vViewN = mat3(uView) * vNormal;
-    vColor = aColor; vDist = length(world.xyz - uCamPos); vTag = aTag;
+    vColor = aColor; vDist = length(world.xyz - uCamPos); vTag = aTag; vRest = aPos;
     gl_Position = uViewProj * world;
 })";
         monBody = link(MON_VS, R"(#version 460 core
-in vec3 vColor; in vec3 vNormal; in vec3 vViewN; in float vDist; flat in uint vTag;
+in vec3 vColor; in vec3 vNormal; in vec3 vViewN; in float vDist; flat in uint vTag; in vec3 vRest;
 uniform vec3 uFogColor; uniform float uFogDensity;
 uniform vec3 uLightDir; uniform vec3 uSkyTint; uniform vec3 uBlockTint;
 uniform vec4 uFlash;             // rgb, a = how much (a hit's flash)
-uniform int  uRune;              // the rune glyph shown (-1: none; the others are hidden)
+uniform int  uRune;              // 1: it has a rune, painted on its canvas (0: none)
 uniform vec4 uRuneColor;         // its colour; a = how lit the eyes are (0..1, as it casts)
 uniform int  uRuneGlow;          // Settings > Rune glow: 0 plain (painted on, lit like the body), 1 glowing
+uniform vec3 uRuneAt, uRuneR, uRuneU;   // the glyph's middle at rest, its right and up (unit), model units
+uniform float uRuneCell;         // one of its 7 x 7 cells
+uniform int  uRuneRows[7];       // the glyph: a row each, top (toward uRuneU) first, bit i = column i from the left
 out vec4 outColor;
 void main() {
-    if (vTag >= 2u && int(vTag) - 2 != uRune) discard;
+    // the rune, painted on the canvas: which glyph cell this pixel is in, at rest
+    bool rune = false;
+    if (vTag == 2u && uRune == 1) {
+        vec3 p = vRest - uRuneAt;
+        float cx = dot(p, uRuneR) / uRuneCell + 3.5, cy = 3.5 - dot(p, uRuneU) / uRuneCell;
+        if (cx >= 0.0 && cx < 7.0 && cy >= 0.0 && cy < 7.0) rune = ((uRuneRows[int(cy)] >> int(cx)) & 1) != 0;
+    }
     // (the characters' toon light: three hard steps of the sun or moon over a soft fill)
     vec3 n = normalize(vNormal);
     float d = max(dot(n, uLightDir), 0.0);
     float ramp = d < 0.25 ? 0.49 : (d < 0.5 ? 0.76 : 1.0);
     vec3 fill = mix(vec3(0.80, 0.75, 0.93), vec3(1.0), n.y * 0.5 + 0.5);
     vec3 c = vColor * (uSkyTint * fill * (0.55 + 0.45 * ramp) + uBlockTint);
-    if (vTag >= 2u) {
+    if (rune) {
         // the rune: its own light, brighter as it casts (plain: paint, lit like the rest)
         vec3 lit = uRuneColor.rgb * (uSkyTint * fill * (0.55 + 0.45 * ramp) + uBlockTint);
         c = uRuneGlow == 1 ? uRuneColor.rgb * (0.8 + 0.6 * uRuneColor.a) : lit;
@@ -370,15 +513,63 @@ void main() {
     outColor = vec4(mix(c, uFogColor, fog), 1.0);
 })");
         monNormals = link(MON_VS, R"(#version 460 core
-in vec3 vColor; in vec3 vNormal; in vec3 vViewN; in float vDist; flat in uint vTag;
+in vec3 vColor; in vec3 vNormal; in vec3 vViewN; in float vDist;
 uniform vec4 uGlow;
-uniform int uRune;
 layout(location = 0) out vec4 outNormal;
 layout(location = 1) out vec4 outAlbedo;
 layout(location = 2) out vec4 outGlow;
 void main() {
-    if (vTag >= 2u && int(vTag) - 2 != uRune) discard;
     outNormal = vec4(normalize(vViewN) * 0.5 + 0.5, 1.0); outAlbedo = vec4(vColor, 0.0); outGlow = uGlow; }
+)");
+        // an avatar (character/Avatar.h): its meshes skinned to its 23 bones, textured, with the same light bands
+        static const char* AV_VS = R"(#version 460 core
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in uvec4 aBone;
+layout(location = 4) in vec4 aWeight;
+uniform mat4 uViewProj; uniform mat4 uView; uniform vec3 uCamPos; uniform vec4 uClip;
+uniform mat4 uSkin[23];          // per bone: rest (metres) → posed, in the world
+out vec3 vNormal; out vec3 vViewN; out vec2 vUv; out float vDist;
+void main() {
+    mat4 M = uSkin[aBone.x] * aWeight.x + uSkin[aBone.y] * aWeight.y + uSkin[aBone.z] * aWeight.z + uSkin[aBone.w] * aWeight.w;
+    vec4 world = M * vec4(aPos, 1.0);
+    gl_ClipDistance[0] = dot(vec4(world.xyz, 1.0), uClip);
+    vNormal = mat3(M) * aNormal;
+    vViewN = mat3(uView) * vNormal;
+    vUv = aUv; vDist = length(world.xyz - uCamPos);
+    gl_Position = uViewProj * world;
+})";
+        avBody = link(AV_VS, R"(#version 460 core
+in vec3 vNormal; in vec3 vViewN; in vec2 vUv; in float vDist;
+uniform sampler2D uTex;
+uniform int uBaked;              // 1: the hair, its light already painted in (lit only by the sky and lamps)
+uniform vec3 uFogColor; uniform float uFogDensity;
+uniform vec3 uLightDir; uniform vec3 uSkyTint; uniform vec3 uBlockTint;
+out vec4 outColor;
+void main() {
+    vec4 t = texture(uTex, vUv);
+    if (t.a < 0.5) discard;
+    vec3 n = normalize(vNormal); if (!gl_FrontFacing) n = -n;
+    float d = max(dot(n, uLightDir), 0.0);
+    float ramp = d < 0.25 ? 0.49 : (d < 0.5 ? 0.76 : 1.0);
+    vec3 fill = mix(vec3(0.80, 0.75, 0.93), vec3(1.0), n.y * 0.5 + 0.5);
+    vec3 light = uBaked == 1 ? uSkyTint * 0.95 + uBlockTint : uSkyTint * fill * (0.55 + 0.45 * ramp) + uBlockTint;
+    vec3 c = t.rgb * light;
+    float fog = 1.0 - exp(-vDist * uFogDensity);
+    outColor = vec4(mix(c, uFogColor, fog), 1.0);
+})");
+        avNormals = link(AV_VS, R"(#version 460 core
+in vec3 vNormal; in vec3 vViewN; in vec2 vUv; in float vDist;
+uniform sampler2D uTex; uniform vec4 uGlow; uniform float uPart;
+layout(location = 0) out vec4 outNormal;
+layout(location = 1) out vec4 outAlbedo;
+layout(location = 2) out vec4 outGlow;
+void main() {
+    vec4 t = texture(uTex, vUv);
+    if (t.a < 0.5) discard;
+    vec3 n = normalize(vViewN); if (!gl_FrontFacing) n = -n;
+    outNormal = vec4(n * 0.5 + 0.5, 1.0); outAlbedo = vec4(t.rgb, uPart / 255.0); outGlow = uGlow; }
 )");
         edges = link(R"(#version 460 core
 const vec2 P[3] = vec2[3](vec2(-1,-1), vec2(3,-1), vec2(-1,3));
@@ -473,8 +664,8 @@ void main() {
     }
 
     void cleanup() {
-        for (GLuint p : { body, face, normals, edges, monBody, monNormals }) if (p) glDeleteProgram(p);
-        body = face = normals = edges = monBody = monNormals = 0;
+        for (GLuint p : { body, face, normals, edges, monBody, monNormals, avBody, avNormals }) if (p) glDeleteProgram(p);
+        body = face = normals = edges = monBody = monNormals = avBody = avNormals = 0;
         for (auto& [m, g] : monMeshes) { if (g.vbo) glDeleteBuffers(1, &g.vbo); if (g.vao) glDeleteVertexArrays(1, &g.vao); }
         monMeshes.clear();
         if (quadVbo) glDeleteBuffers(1, &quadVbo);
@@ -520,7 +711,8 @@ void main() {
         glUniform4fv(loc(body, "uClip"), 1, glm::value_ptr(clip));
         GLint lm = loc(body, "uModel");
         glBindVertexArray(ch.vao);
-        drawBones(body, ch, mats, lm);
+        if (!ch.isAvatar()) drawBones(body, ch, mats, lm);
+        else glUniform1i(loc(body, "uSkinned"), 0);   // (the held items below: placed by uModel)
         if (ch.heldCount) {                       // the tool in the right hand
             glBindVertexArray(ch.heldVao);
             glm::mat4 hm = mats[B_WRIST_R] * ch.heldTurn();                 // a thrust turns the item
@@ -533,6 +725,20 @@ void main() {
             glUniformMatrix4fv(lm, 1, GL_FALSE, glm::value_ptr(mats[B_WRIST_L]));
             glDrawArrays(GL_TRIANGLES, 0, ch.offCount);
             glBindVertexArray(ch.vao);
+        }
+        if (ch.isAvatar()) {                      // an avatar: its own meshes, no face card
+            glUseProgram(avBody);
+            glUniformMatrix4fv(loc(avBody, "uViewProj"), 1, GL_FALSE, glm::value_ptr(viewProj));
+            glUniform3f(loc(avBody, "uCamPos"), camPos.x, camPos.y, camPos.z);
+            glUniform3f(loc(avBody, "uFogColor"), fogColor.r, fogColor.g, fogColor.b);
+            glUniform1f(loc(avBody, "uFogDensity"), fogDensity);
+            glUniform3f(loc(avBody, "uLightDir"), lightDir.x, lightDir.y, lightDir.z);
+            glUniform3f(loc(avBody, "uSkyTint"), skyTint.x, skyTint.y, skyTint.z);
+            glUniform3f(loc(avBody, "uBlockTint"), blockTint.x, blockTint.y, blockTint.z);
+            glUniform4fv(loc(avBody, "uClip"), 1, glm::value_ptr(clip));
+            drawAvatar(avBody, ch, mats, true);
+            glDisable(GL_CLIP_DISTANCE0);
+            return;
         }
         // face card on the front of the head
         glDisable(GL_CULL_FACE);
@@ -564,16 +770,20 @@ void main() {
         const Character* ch; glm::vec3 feet; glm::vec4 glow = glm::vec4(0.0f);
         glm::mat4 xform = glm::mat4(1.0f); glm::vec4 clip = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
         const MonsterModel* mon = nullptr; const std::vector<glm::mat4>* skin = nullptr;
-        int rune = -1;                                  // a monster's rune glyph (the rest of a rune model's hidden)
     };
 
     // Colour pass for a monster: skin = each bone's rest → posed matrix
     // in the world (MonsterModel::skin, then placed); flash: a hit's
-    // flash (rgb, a = how much); rune: the glyph shown (-1 none), runeColor
-    // its colour, a = how lit its eyes are (a rune caster casting)
+    // flash (rgb, a = how much); rune: what's painted on its forehead (a
+    // rune caster: npcs.toml body.rune), and how lit its eyes are
+    struct MonsterRune {
+        const uint8_t* rows = nullptr;                  // the glyph (NpcTypes.h RUNE_GLYPHS): null, none
+        glm::vec3 color{ 1.0f }; float eyes = 0.0f;
+        glm::vec3 at{ 0.0f }, right{ 1, 0, 0 }, up{ 0, 0, -1 }; float cell = 0.05f;
+    };
     void drawMonster(const MonsterModel& m, const std::vector<glm::mat4>& skin, const glm::mat4& viewProj,
                      glm::vec3 camPos, glm::vec3 fogColor, float fogDensity, glm::vec4 flash = glm::vec4(0.0f),
-                     int rune = -1, glm::vec4 runeColor = glm::vec4(0.0f)) {
+                     const MonsterRune* rune = nullptr) {
         const MonGpu* g = monMesh(m);
         if (!monBody || !g || skin.empty()) return;
         glEnable(GL_CLIP_DISTANCE0);
@@ -589,9 +799,18 @@ void main() {
         glUniform3f(loc(monBody, "uBlockTint"), blockTint.x, blockTint.y, blockTint.z);
         glUniform4fv(loc(monBody, "uClip"), 1, glm::value_ptr(clip));
         glUniform4fv(loc(monBody, "uFlash"), 1, glm::value_ptr(flash));
-        glUniform1i(loc(monBody, "uRune"), rune);
-        glUniform4fv(loc(monBody, "uRuneColor"), 1, glm::value_ptr(runeColor));
+        glUniform1i(loc(monBody, "uRune"), rune && rune->rows ? 1 : 0);
+        glUniform4fv(loc(monBody, "uRuneColor"), 1, glm::value_ptr(rune ? glm::vec4(rune->color, rune->eyes) : glm::vec4(0.0f)));
         glUniform1i(loc(monBody, "uRuneGlow"), runeGlow);
+        if (rune && rune->rows) {
+            glUniform3fv(loc(monBody, "uRuneAt"), 1, glm::value_ptr(rune->at));
+            glUniform3fv(loc(monBody, "uRuneR"), 1, glm::value_ptr(rune->right));
+            glUniform3fv(loc(monBody, "uRuneU"), 1, glm::value_ptr(rune->up));
+            glUniform1f(loc(monBody, "uRuneCell"), rune->cell);
+            GLint rows[7];
+            for (int i = 0; i < 7; i++) rows[i] = rune->rows[i];
+            glUniform1iv(loc(monBody, "uRuneRows[0]"), 7, rows);
+        }
         uploadSkin(monBody, skin);
         glBindVertexArray(g->vao);
         glDrawArrays(GL_TRIANGLES, 0, g->count);
@@ -638,7 +857,6 @@ void main() {
                 glUniformMatrix4fv(loc(monNormals, "uView"), 1, GL_FALSE, glm::value_ptr(view));
                 glUniform4fv(loc(monNormals, "uGlow"), 1, glm::value_ptr(p.glow));
                 glUniform4fv(loc(monNormals, "uClip"), 1, glm::value_ptr(p.clip));
-                glUniform1i(loc(monNormals, "uRune"), p.rune);
                 uploadSkin(monNormals, *p.skin);
                 glBindVertexArray(g->vao);
                 glDrawArrays(GL_TRIANGLES, 0, g->count);
@@ -651,8 +869,18 @@ void main() {
             std::array<glm::mat4, BONE_COUNT> mats;
             bodyMatrices(*p.ch, p.feet, mats);
             for (glm::mat4& m : mats) m = p.xform * m;
+            if (p.ch->isAvatar()) {                    // an avatar: its own program, then back for its held items
+                glUseProgram(avNormals);
+                glUniformMatrix4fv(loc(avNormals, "uViewProj"), 1, GL_FALSE, glm::value_ptr(vp));
+                glUniformMatrix4fv(loc(avNormals, "uView"), 1, GL_FALSE, glm::value_ptr(view));
+                glUniform4fv(loc(avNormals, "uGlow"), 1, glm::value_ptr(p.glow));
+                glUniform4fv(loc(avNormals, "uClip"), 1, glm::value_ptr(p.clip));
+                drawAvatar(avNormals, *p.ch, mats, false);
+                glUseProgram(normals);
+                glUniform1i(loc(normals, "uSkinned"), 0);
+            }
             glBindVertexArray(p.ch->vao);
-            drawBones(normals, *p.ch, mats, lm);
+            if (!p.ch->isAvatar()) drawBones(normals, *p.ch, mats, lm);
             if (p.ch->heldCount) {
                 glBindVertexArray(p.ch->heldVao);
                 glm::mat4 hm = mats[B_WRIST_R] * p.ch->heldTurn();
@@ -723,7 +951,31 @@ void main() {
     }
 
 private:
-    GLuint body = 0, face = 0, normals = 0, edges = 0, monBody = 0, monNormals = 0;
+    GLuint body = 0, face = 0, normals = 0, edges = 0, monBody = 0, monNormals = 0, avBody = 0, avNormals = 0;
+    // An avatar's parts with one program (its colour pass or its normals): skinned to its 23 bones from the body's
+    // 15; the hair and clothes drawn from both sides (thin sheets), the body and face from the front
+    void drawAvatar(GLuint prog, const Character& ch, const std::array<glm::mat4, BONE_COUNT>& mats, bool colour) {
+        std::array<glm::mat4, AJ_COUNT> skin;
+        avatarSkin(ch.avShape, ch.getModel(), mats, skin);
+        glUniformMatrix4fv(loc(prog, "uSkin"), AJ_COUNT, GL_FALSE, glm::value_ptr(skin[0]));
+        glActiveTexture(GL_TEXTURE0);
+        glUniform1i(loc(prog, "uTex"), 0);
+        for (const Character::AvPart& p : ch.avParts) {
+            bool sheet = p.kind == AvatarPart::Hair || p.kind == AvatarPart::Cap || p.kind == AvatarPart::Wear || p.kind == AvatarPart::Shoes;
+            if (sheet) glDisable(GL_CULL_FACE); else glEnable(GL_CULL_FACE);
+            glBindTexture(GL_TEXTURE_2D, p.kind == AvatarPart::Face ? ch.avFaceNow() : p.tex);
+            if (colour) glUniform1i(loc(prog, "uBaked"), p.kind == AvatarPart::Hair || p.kind == AvatarPart::Cap ? 1 : 0);
+            else {   // (a line where hair meets skin, shoes or clothes: the parts differ; not between body and face)
+                float part = p.kind == AvatarPart::Hair || p.kind == AvatarPart::Cap ? 201.0f : p.kind == AvatarPart::Shoes ? 202.0f :
+                             p.kind == AvatarPart::Wear ? 203.0f : 200.0f;
+                glUniform1f(loc(prog, "uPart"), part);
+            }
+            glBindVertexArray(p.vao);
+            glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, nullptr);
+        }
+        glBindVertexArray(0);
+        glEnable(GL_CULL_FACE);
+    }
     // each monster model's mesh on the GPU, made the first time it's drawn
     struct MonGpu { GLuint vao = 0, vbo = 0; GLsizei count = 0; };
     std::map<const MonsterModel*, MonGpu> monMeshes;

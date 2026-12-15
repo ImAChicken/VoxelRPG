@@ -196,6 +196,7 @@ int main() {
                 if (has || id.rfind(gItems.get(i).moveset + "_", 0) == 0) item = i;
                 if (id.rfind("wh_", 0) == 0 && std::string(w) == "iron_warhammer") item = i;   // (the warhammer's are wh_)
                 if (id.rfind("ms_", 0) == 0 && std::string(w) == "quarterstaff") item = i;     // (the martial staff's are ms_)
+                if (id.rfind("gs_", 0) == 0 && std::string(w) == "crypt_greatsword") item = i;  // (the greatsword's are gs_)
             }
             // bare hands (the Restless Dead's grave_claws: no model in the hand): no blade to sweep, the
             // hit is reach and arc (CombatHits.h); their marks are set from the hands' and head's speed
@@ -232,6 +233,9 @@ int main() {
                 last = tip; have = true;
                 if (t < 0.07f || t > a->duration - 0.13f) continue;
                 bool inside = t >= a->activeStart && t <= a->activeEnd;
+                // (a plunge: the weapon goes up while it hangs, before the drop, so only after the
+                // slam counts against it: the slam must be the fastest the weapon then moves)
+                if (!inside && a->pose == "sword_plunge" && t < a->activeStart) continue;
                 if (inside && v > inPeak) { inPeak = v; inAt = t; }
                 if (!inside && v > outPeak) { outPeak = v; outAt = t; }
             }
@@ -315,6 +319,18 @@ int main() {
         bool chain = ms && ms->light.size() == 5 && ms->heavy && ms->heavy->id == "ms_smash" && ms->runHeavy && ms->runHeavyCharged;
         for (size_t i = 0; chain && i < ms->light.size(); i++) chain = ms->light[i]->nextHeavy == ms->heavy && gAnimMap.attackClip(gAnimMap.attackKey(ms->light[i]->id, ms->light[i]->pose)) >= 0;
         check(chain, "the martial staff: five strikes, each one's heavy the Smash, each with its clip");
+        {
+            // every weapon's air set plays clips (Sword_Aerial_A / _B, the plunge on Sword_GroundPound)
+            bool all = true; std::string missing;
+            for (const char* id : { "sword", "axe", "club", "spear", "martial_staff", "dagger", "warhammer", "greatsword" }) {
+                const Moveset* ms = gMovesets.find(id);
+                for (const AttackDef* a : { ms ? ms->airLight : nullptr, ms && ms->airLight ? ms->airLight->nextLight : nullptr, ms ? ms->airHeavy : nullptr }) {
+                    if (!a) continue;
+                    if (gAnimMap.attackClip(gAnimMap.attackKey(a->id, a->pose)) < 0) { all = false; missing += " " + a->id; }
+                }
+            }
+            check(all, "every weapon's air lights and plunge play clips" + (missing.empty() ? std::string() : " (none:" + missing + ")"));
+        }
         check(gItems.get(gItems.find("quarterstaff")).displayName == "Martial Staff" && gItems.get(gItems.find("quarterstaff")).moveset == "martial_staff",
               "the quarterstaff is the Martial Staff");
         // three strikes that land build a pip

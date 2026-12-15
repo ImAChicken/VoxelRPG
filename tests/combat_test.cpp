@@ -428,6 +428,40 @@ int main() {
         check(hitSpeed(n2) >= Ragdoll::KNOCKDOWN_DV, "and knocks them down");
     }
 
+    std::printf("every weapon's air set\n");
+    {
+        // (Eddie, 2026-12-13: "air attacks with the new weapons seem to be incomplete")
+        for (const char* id : { "sword", "axe", "club", "spear", "martial_staff", "dagger", "warhammer", "greatsword" }) {
+            const Moveset* ms = gMovesets.find(id);
+            if (!ms) { check(false, std::string(id) + ": its moveset"); continue; }
+            const AttackDef* al = ms->airLight;
+            const AttackDef* ah = ms->airHeavy;
+            bool chain = al && ah && al->nextHeavy == ah && (!al->nextLight || al->nextLight->nextHeavy == ah);
+            bool own = ah && (std::string(id) == "sword" || ah->id != "sword_plunge");
+            check(chain && own, std::string(id) + ": an air light" + (al && al->nextLight ? " (and a second)" : "") +
+                  ", each going to its own plunge (" + (ah ? ah->id : std::string("none")) + ")");
+            // in the air: light lands on one ahead, then heavy plunges and slams everyone round
+            Human p, n1, n2;
+            stand(p, {0, 8, 0}, F); p.grounded = false; p.hasAirAttack = true;
+            p.moveset = ms; p.weaponWeight = ms->refWeight;
+            stand(n1, {0, 8, -6}, -F); n1.grounded = false;
+            stand(n2, {0, 0, 7}, F);
+            tick({&p, &n1, &n2}, {press(true)});
+            bool light = p.attack.active() && p.attack.kind == AttackKind::AirLight;
+            auto ev = runFor(0.35f, {&p, &n1, &n2});
+            tick({&p, &n1, &n2}, {press(false, true)});
+            for (int i = 0; i < 90 && !(p.attack.active() && p.attack.kind == AttackKind::AirHeavy); i++) tick({&p, &n1, &n2}, {press(false, true)});
+            bool plunge = p.attack.active() && p.attack.kind == AttackKind::AirHeavy;
+            n1.position = glm::vec3(0, 0, -6); n1.grounded = true; n1.velocity = glm::vec3(0.0f);
+            runFor(0.3f, {&p, &n1, &n2});
+            p.position.y = 0.0f; p.grounded = true;
+            n1.health = n2.health = 100.0f;
+            auto slam = runFor(0.4f, {&p, &n1, &n2});
+            check(light && plunge && slam.size() == 2,
+                  std::string("  ") + id + ": air light, then the plunge; the slam hits both (" + std::to_string(slam.size()) + ")");
+        }
+    }
+
     std::printf("death\n");
     {
         Human a, b;

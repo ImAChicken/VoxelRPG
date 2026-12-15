@@ -351,6 +351,7 @@ int main() {
     gAnims.load("data/animations", "data/animations/retarget.toml");
     gAnimMap.load("data/animations/anim_map.toml"); gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
     std::cout << "Monster models: " << gMonsters.load("data/models/monsters") << " from data/models/monsters\n";
+    std::cout << "Avatars: " << gAvatars.load("data/avatars") << " from data/avatars\n";
     gOutlineFx.load("data/registry/outline.toml");
     gParticles.load("data/registry/particles.toml");
     decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
@@ -437,15 +438,18 @@ int main() {
     // last chosen in the character creator
     const char* DEFAULT_CHARACTER = "saves/default_character.txt";
     auto loadDefaultCharacter = [&]() {
-        Appearance a;
+        // (none chosen yet: the first avatar, the builder's woman)
+        Appearance a = Appearance::starter(0); gAvatars.starterHair(a);
         std::ifstream f(DEFAULT_CHARACTER);
         std::string line;
+        Appearance saved;
+        bool current = false;   // (chosen since there were avatars: older choices give way to them as the default)
         while (std::getline(f, line)) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
             size_t eq = line.find('=');
-            if (eq != std::string::npos) a.read(line.substr(0, eq), line.substr(eq + 1));
+            if (eq != std::string::npos) { saved.read(line.substr(0, eq), line.substr(eq + 1)); if (line.rfind("look_v=", 0) == 0) current = std::atoi(line.c_str() + 7) >= 3; }
         }
-        return a;
+        return current ? saved : a;
     };
     auto saveDefaultCharacter = [&](const Appearance& a) {
         std::filesystem::create_directories("saves");
@@ -2374,8 +2378,14 @@ int main() {
                     float& eye = np->eyeGlow;                        // (drawn state, kept on the body)
                     eye = casting ? std::min(1.0f, eye + frameDt * 5.0f) : std::max(0.0f, eye - frameDt * 1.2f);
                     charRenderer.runeGlow = gSettings.runeGlow;
+                    CharacterRenderer::MonsterRune rune;
+                    if (n.type->rune >= 0) {
+                        rune.rows = RUNE_GLYPHS[n.type->rune];
+                        rune.color = n.type->runeColor; rune.eyes = eye;
+                        rune.at = n.type->runeAt; rune.right = n.type->runeRight; rune.up = n.type->runeUp; rune.cell = n.type->runeCell;
+                    }
                     charRenderer.drawMonster(*mm, skin, proj * view, camera.position, OpenGLRenderer::FOG_COLOR, OpenGLRenderer::fogDensity, flash,
-                                             n.type->rune, glm::vec4(n.type->runeColor, n.type->rune >= 0 ? eye : 0.0f));
+                                             n.type->rune >= 0 ? &rune : nullptr);
                     charRenderer.resetPortal();
                     const glm::vec4 glow = gOutlineFx.glowFor(n);
                     if (glm::length(at - camera.position) < EDGE_RANGE || glow.a > 0.0f) {
@@ -2383,7 +2393,6 @@ int main() {
                         placed.back().clip = cut;
                         placed.back().mon = mm;
                         placed.back().skin = &skin;
-                        placed.back().rune = n.type->rune;
                     }
                 } else if (blob) drawBlob(*np, at, proj * view);
                 else {
@@ -3737,6 +3746,17 @@ int main() {
             settingsScreen.showPage(pg, sc);
             gState = GameState::Settings;
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        } else if (w == "charanim") {             // charanim <category> <entry>: the creator's Moves tab plays that (testing)
+            int c = 0, e = 0; ls >> c >> e; characterScreen.setAnim(c, e);
+        } else if (w == "charturn") {             // charturn <degrees>: turn the creator's preview (testing; it holds on the Moves tab)
+            float t = 0; ls >> t; characterScreen.setTurn(t);
+        } else if (w == "appearance") {           // appearance <look_key>=<value>: one line of the player's look, as a save has it (testing: look_avatar=…)
+            std::string kv; std::getline(ls >> std::ws, kv);
+            size_t eq = kv.find('=');
+            if (eq != std::string::npos) {
+                player.appearance.read(kv.substr(0, eq), kv.substr(eq + 1));
+                if (gState == GameState::Character) characterScreen.editing().read(kv.substr(0, eq), kv.substr(eq + 1));
+            }
         } else if (w == "charscreen") {           // charscreen <tab> [eyeStyle] [eye r g b] [makeup r g b | off]: the creator (testing)
             int tab = 0, st = -1; ls >> tab >> st;
             characterScreen.begin(player.appearance);

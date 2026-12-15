@@ -65,6 +65,9 @@ struct CharacterModel {
     float rootHeight = 34.0f;   // root joint above the soles when standing straight
     float footHeight = 2.5f;    // ankle joint above the sole
     float thighLen   = 15.0f, shinLen = 15.5f;
+    // An avatar's body (character/Avatar.h avatarFitModel): its inches a
+    // metre (0: the built body), and how much higher it stands (soles)
+    float avatarK = 0.0f, avatarLift = 0.0f;
 
     // The painted face card, in the head bone's frame
     glm::vec3 faceCenter = {0, 4, 4.7f};

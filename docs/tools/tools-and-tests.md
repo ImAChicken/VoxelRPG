@@ -20,7 +20,8 @@ change the next time the tool runs.** Run each from the repo root.
 | `tools/gen_font_glyphs.py` | missing glyphs in the UI font | a symbol the font lacks |
 | `tools/gen_pad_glyphs.py` | controller button pictures | |
 | `tools/make_heights.py` | a pack's `heights.png` for Settings > Surface depth | a pack's tiles |
-| `tools/import_monster.py <file.gltf>` | `data/models/monsters/<name>.vmon` from a rigged glTF; `--hold <held.vxm> --hold-bone … --hold-at … --hold-axes … --hold-scale … --name …` adds a held model riding one bone (the Bladefang's sword: the command is in its docstring and in npcs.toml); `--runes [--rune-at … --rune-axes … --rune-cell …]` adds the rune glyphs to the forehead and tags the eyes (wolf_rune.vmon) | importing a monster |
+| `tools/avatars/export_avatars.py <builder dir> data/avatars` | data/avatars/ from the character builder (served on :8766; run `builder_consts.py <builder dir>` first): each base's skeleton and meshes, painted presets, baked hair (docs/engine/avatars.md) | the builder's bases change |
+| `tools/import_monster.py <file.gltf>` | `data/models/monsters/<name>.vmon` from a rigged glTF; `--hold <held.vxm> --hold-bone … --hold-at … --hold-axes … --hold-scale … --name …` adds a held model riding one bone (the Bladefang's sword: the command is in its docstring and in npcs.toml); `--runes [--rune-at … --rune-axes … --rune-cell …]` tags the forehead's faces as the rune's canvas and the eyes (wolf_rune.vmon; the game paints the glyph on) | importing a monster |
 | `tools/import_eye_sheets.py` | the painted eye styles from `art/eye_sheets/` | an eye sheet |
 
 Browser tools (open the html; they're also artifacts): `tools/vertical_slice_map.html`

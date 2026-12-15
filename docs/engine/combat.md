@@ -58,6 +58,27 @@ attacks `ms_*`), in the style of Black Myth: Wukong's staff:
 Only the Smash stance for now; Wukong's Pillar and Thrust stances, the staff
 spin and spells for staves are in ROADMAP.md.
 
+## Air attacks
+
+Every melee weapon has an air set (movesets.toml `air_light`, `air_heavy`):
+an air light (light in the air: a lurch up; light again, where it has one,
+the second), and heavy its plunge: it hangs (`PLUNGE_HANG`), drops, and slams
+all round on landing (knockdown). Every plunge plays Sword_GroundPound
+(anim_map.toml `sword_plunge`: the weapon held raised while it falls), the
+air lights Sword_Aerial_A and _B. A plunge spends focus like a heavy.
+
+| Weapon | Air lights | Plunge |
+|---|---|---|
+| Sword | Air Slash, Air Cross | Plunge |
+| Martial staff | Air Strike, Return Strike | Pillar Drop (grows with focus) |
+| Warhammer | Air Swing, Backswing | Meteor Hammer (guard crush) |
+| Greatsword | Air Cleave, Return Cleave | Earthsplitter |
+| Axe | Air Chop | Splitting Drop |
+| Club | Air Clout | Crashing Drop |
+| Spear | Air Sweep | Skewer Drop (reaches far) |
+| Dagger | Air Slice, Air Flick | Drop Stab |
+| Fist | Air Jab, Air Cross | Meteor Drop |
+
 ## Monster moves: swings, gap closers, packs and runes
 
 A monster with its own model (no weapon of ours) fights with `swings` in
@@ -76,6 +97,14 @@ you down: step aside as it springs), and a **hop back** (up close, back out
 to circle again). The Bladefang adds a **dash cut** (`aim = false`: it
 carries on past you, cutting as it goes).
 
+**Hunting** (style `"hunt"`, the wolves): the encounter (npc/Encounters.h
+`huntSpot`) gives each hunter a place on a ring round its prey, `hold_dist`
+out, spaced evenly and turning (`hunt_orbit` rad/s, one way per prey), so the
+pack runs round you. The fight's sub-states guide it: **Circle** keeps the
+moving place, **Attack** is its turn (one at a time: `attackers = 1`; the next
+one up creeps in partway), a pounce from the ring or a run in and a bite,
+and **Recover** runs back out to the ring.
+
 **Packs**: `spawn_pack = { size = [min, max], with = { … }, rest = { … } }` on
 a type: the `spawnpack <type>` console command (NpcManager::spawnPack) makes
 every one `with` names (the one it has fewest of leads, in the middle), then up
@@ -85,11 +114,16 @@ wolf pack: 3 wolves and a Bladefang, then 1 to 3 rune wolves of any kind.
 Roaming groups (roaming.toml) still make their own packs.
 
 **Rune casters**: `body.rune` (fire, frost, storm, nature: `RUNE_NAMES`) and
-`rune_color` pick the glyph on a rune model's forehead (made with
-`tools/import_monster.py --runes`: every glyph is in the mesh, tagged in
-each vertex's spare byte, and the shader hides the rest). It glows in that
+`rune_color` pick the glyph painted on a rune model's forehead. The model
+(`tools/import_monster.py --runes`) is the plain one with its forehead's
+faces tagged as the canvas and its eyes tagged, in each vertex's spare byte;
+the shader paints the glyph (npc/NpcTypes.h `RUNE_GLYPHS`, 7 x 7 cells) onto
+the canvas from where each pixel is at rest, so it bends with the head.
+Where it goes: body `rune_at`, `rune_axes`, `rune_cell` (the wolf's forehead
+by default; the same values the model was imported with). It glows in its
 colour, and as the monster casts (its `casts`, or a swing with a `spell`)
 its eyes light up in it, fading after (`Npc::eyeGlow`, main.cpp). Settings >
-Characters > Rune glow: Plain paints the rune on and leaves the eyes alone.
+Characters > Rune glow: Plain paints the rune in, lit like the body, and
+leaves the eyes alone.
 The four rune wolves: Emberfang (firebolts), Frostfang (ice spikes, a frost
 nova up close), Stormfang (spark fans), Mossfang (spore clouds, bark skin).

@@ -6,16 +6,25 @@ to them as new ideas come up. More than one agent may be working at
 once: before starting an item, check HANDOFF.md "In progress" and
 mark yours there.
 
+## Avatars (built 2026-12-14: CHANGELOG "Avatars"; docs/engine/avatars.md)
+- Hair bones (Eddie: "we want to give the hair animation bones later"), then hair clipping.
+- Worn gear on avatars (armour and the built body's outfit pieces aren't drawn on them yet).
+- NPCs as avatars (presets.toml), and levels of detail for crowds.
+
 ## Wolves (built 2026-12-13: CHANGELOG "Wolves and the Bladefang")
 
 Built since: the pounce, hop back and dash cut, packs (`spawn_pack`), the four rune wolves, pelts, meat and bones
 (CHANGELOG "Wolf moves, packs, rune wolves").
 
+Built since: the hunt (style "hunt": the ring round the prey, one darting in at a time, back out).
+
 Next:
+- Hunting before the fight: stalking (low, slow, downwind) until one breaks cover; the ring tightening as the prey
+  tires or bleeds.
 - A howl that calls the pack in (no howl clip in the pack: maybe Idle_2 with the head raised), and packs that move
   as one (a leader the rest follow, not only a shared home).
 - Pelts, meat and bones to use: leather work, bone crafts, a meat stew in the pot (recipes.toml).
-- More rune types (arcane, wind) need a glyph each in import_monster.py RUNES and a re-import of wolf_rune.
+- More rune types (arcane, wind): a glyph each in npc/NpcTypes.h RUNE_GLYPHS (and RUNE_NAMES), no re-import.
 - NPC swings aren't sent to network clients (pre-existing: a joined player sees a monster's swings as idle); the
   rune wolves' eye glow there follows its casts only.
 - The pack's Fox and Husky as more animals (a fox thief, a sled dog); the Stag, Deer, Horse and others as wildlife.
