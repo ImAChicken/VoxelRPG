@@ -46,6 +46,8 @@ notes are in docs/project/handoff-history.md.
 - **Claude (2026-12-16): hair bones (tools/avatars/hair_bones.py, character/HairSim.h)** done (CHANGELOG "Hair that
   swings"). Re-run hair_bones.py after an export that changes the hair meshes.
   Rough edges tabled in ROADMAP "Avatars".
+- **Claude (2026-12-16): dev menu shows every item (game/DevMenuPages.h, dev_menu_test)** done (CHANGELOG).
+- **Claude (2026-12-16): console Tab completion (game/Completion.h, completion_test)** done (CHANGELOG).
 
 - **Claude (2026-12-13): every weapon's air set (own air lights and plunge, the plunge on Sword_GroundPound), wolves hunt (style "hunt": Encounters::huntSpot)** done (CHANGELOG; docs/engine/combat.md "Air attacks", "Hunting").
 - **Claude (2026-12-13): wolf moves (swing `range`/`leap`, gap closers), packs (`spawn_pack`), rune wolves (`--runes`, `body.rune`, eye glow), wolf loot (pelt, meat, bone)** done (CHANGELOG; docs/engine/combat.md "Monster moves"). New test wolf_test (CMake changed).

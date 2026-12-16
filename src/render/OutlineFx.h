@@ -135,6 +135,7 @@ public:
         auto it = effects.find(id);
         return it == effects.end() ? nullptr : &it->second;
     }
+    std::vector<std::string> ids() const { std::vector<std::string> v; for (auto& [k, e] : effects) v.push_back(k); return v; }   // (console Tab)
 
 private:
     struct Running { const Effect* fx; float left; };

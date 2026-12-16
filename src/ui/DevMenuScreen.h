@@ -5,6 +5,7 @@
 #include "../game/DevTools.h"
 #include "../game/BuildTool.h"
 #include "../game/ItemRegistry.h"
+#include "../game/DevMenuPages.h"
 #include "../input/InputManager.h"
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -20,7 +21,8 @@
 // page later is one addPage() call in the constructor — a
 // page is just a title and a draw function.
 //
-// Item pages (Blocks, Player Tools, Weapons, Dev Tools):
+// Item pages (Blocks … Other, game/DevMenuPages.h): every item is on at least one: "Other" has whatever no other page
+// shows, so a new kind of item can't go missing from the menu (dev_menu_test checks it).
 //   left click   put the item in the selected toolbar slot
 //                (weapons go to the weapon slot)
 //   right click  on a block: make it the dev tools' material
@@ -34,17 +36,14 @@
 class DevMenuScreen : public UIScreen {
 public:
     explicit DevMenuScreen(GLFWwindow* win) : window(win) {
-        addItemPage("Blocks",       IC_BLOCK, IC_DETAILED);
-        addItemPage("Detailed Blocks", IC_DETAILED);   // (game/DetailedBlocks.h: hi-res pictures with depth; Eddie, 2026-12-11)
-        addItemPage("Player Tools", IC_TOOL);
-        addItemPage("Weapons",      IC_WEAPON);
-        addItemPage("Gear",         IC_WORN);
-        addItemPage("Dev Tools",    IC_DEV);
-        addItemPage("Decorations",  IC_DECOR);
+        for (const devmenu::ItemPage& pg : devmenu::itemPages())     // (game/DevMenuPages.h)
+            addPage(pg.title, [this, &pg](UIRenderer& ui, const PageArea& a) { drawItemGrid(ui, a, devmenu::itemsOn(pg)); });
         addPage("Structures", [this](UIRenderer& ui, const PageArea& a) {
             drawStructures(ui, a);
         });
     }
+
+    void setPage(int i) { if (i >= 0 && i < (int)pages.size()) { current = (size_t)i; scroll = 0.0f; } }   // (testing: script "devmenu")
 
     // What the menu edits; set before showing it
     void setContext(Player* p, DevTools* d, BuildTool* b) {
@@ -91,22 +90,24 @@ public:
         for (const Page& pg : pages) tabsW += (float)ui.textWidth(pg.title, 2) + 30.0f;
         bool titleFits = tabsW < pw - 186.0f;
         if (titleFits) ui.drawText("Dev Menu", px + 16, py + 14, theme.title, 2);
-        float tx = px + (titleFits ? 170.0f : 16.0f);
-        for (size_t i = 0; i < pages.size(); i++) {
+        float tx = px + (titleFits ? 170.0f : 16.0f), ty = py + 8;
+        for (size_t i = 0; i < pages.size(); i++) {      // (more than a row: they wrap, and the rest moves down)
             float w = (float)ui.textWidth(pages[i].title, 2) + 24.0f;
-            bool on = (i == current), hov = hovered(tx, py + 8, w, 30);
-            ui.drawRect(tx, py + 8, w, 30,
+            if (tx + w > px + pw - 16.0f && tx > px + 16.0f) { tx = px + 16.0f; ty += 36.0f; }
+            bool on = (i == current), hov = hovered(tx, ty, w, 30);
+            ui.drawRect(tx, ty, w, 30,
                         on ? theme.buttonBgHover : (hov ? theme.bgHover : theme.buttonBg));
-            ui.drawBorder(tx, py + 8, w, 30, on ? theme.accent : theme.buttonBorder,
+            ui.drawBorder(tx, ty, w, 30, on ? theme.accent : theme.buttonBorder,
                           on ? 2.0f : 1.0f);
-            ui.drawTextCentered(pages[i].title, tx, py + 8, w, 30,
+            ui.drawTextCentered(pages[i].title, tx, ty, w, 30,
                                 on ? theme.textHover : theme.text, 2);
             if (hov && clicked()) { current = i; scroll = 0.0f; }
             tx += w + 6.0f;
         }
+        const float tabRows = ty - (py + 8);           // extra rows' height
 
         // ── Which inventory receives items ────────────────
-        float gy = py + 50.0f;
+        float gy = py + 50.0f + tabRows;
         ui.drawText("Giving to:", px + 16, gy + 8, theme.textDim, 2);
         toggle(ui, "Dev inventory",    px + 190, gy, !giveToPlayer, false);
         toggle(ui, "Player inventory", px + 486, gy,  giveToPlayer, true);
@@ -117,7 +118,7 @@ public:
                     theme.accent, 2);
 
         // ── Current page ──────────────────────────────────
-        PageArea area { px + 16, py + 92, pw - 32, ph - 92 - 120 };
+        PageArea area { px + 16, py + 92 + tabRows, pw - 32, ph - 92 - 120 - tabRows };
         if (current < pages.size()) pages[current].draw(ui, area);
 
         // ── Toolbar of the receiving inventory ────────────
@@ -192,13 +193,7 @@ private:
 
     // ── A grid of every item in one category ──────────────
     // (but: those also in 'except': the Blocks page leaves the detailed ones to their own)
-    void addItemPage(const std::string& title, uint32_t category, uint32_t except = 0) {
-        addPage(title, [this, category, except](UIRenderer& ui, const PageArea& a) {
-            std::vector<uint16_t> ids = gItems.inCategory(category);
-            if (except) ids.erase(std::remove_if(ids.begin(), ids.end(), [&](uint16_t i) { return gItems.get(i).is(except); }), ids.end());
-            drawItemGrid(ui, a, ids);
-        });
-    }
+
 
     void drawItemGrid(UIRenderer& ui, const PageArea& a,
                       const std::vector<uint16_t>& ids) {

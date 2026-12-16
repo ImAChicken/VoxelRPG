@@ -23,6 +23,7 @@
 #include "../render/OutlineFx.h"
 #include "../npc/Factions.h"
 #include "DebugView.h"
+#include "Completion.h"
 #include "../physics/IPhysics.h"
 #include "../render/Sky.h"
 #include "../world/WorldSaveManager.h"
@@ -110,6 +111,17 @@ public:
 
     const std::map<std::string, Command>& all() const { return commands; }
 
+    // ── Tab in the console (game/Completion.h) ────────────
+    // A list of names for <name> in usage lines: argList("item", …) completes every <item>
+    void argList(const std::string& name, completion::List fn) { lists[name] = std::move(fn); }
+    completion::Result complete(const std::string& line) const {
+        std::vector<std::string> names;
+        for (auto& [n, c] : commands) names.push_back(n);
+        return completion::complete(line, names,
+            [this](const std::string& n) -> const std::string* { auto it = commands.find(n); return it == commands.end() ? nullptr : &it->second.usage; },
+            lists);
+    }
+
     // ── Parsing helpers for command bodies ────────────────
     static Args split(const std::string& line) {
         Args out;
@@ -152,6 +164,7 @@ public:
 
 private:
     std::map<std::string, Command> commands;   // sorted for help
+    completion::Lists              lists;
 };
 
 // ── The built-in commands ─────────────────────────────────
@@ -1533,4 +1546,23 @@ inline void registerDefaultCommands(CommandRegistry& reg) {
             }
             if (!line.empty()) c.log(line);
         });
+
+    // What Tab offers for the <…> in the usage lines above (game/Completion.h)
+    auto itemNames = [](uint32_t cat) {
+        std::vector<std::string> v;
+        for (const ItemDef& d : gItems.all()) if (d.valid() && (!cat || d.is(cat))) v.push_back(d.name);
+        return v;
+    };
+    reg.argList("item",  [itemNames] { return itemNames(0); });
+    auto blocks = [itemNames] { auto v = itemNames(IC_BLOCK); v.push_back("air"); return v; };
+    reg.argList("block", blocks);
+    reg.argList("from",  blocks);
+    reg.argList("to",    blocks);
+    reg.argList("command", [&reg] { std::vector<std::string> v; for (auto& [n, c] : reg.all()) v.push_back(n); return v; });
+    reg.argList("spell", [] { std::vector<std::string> v; for (auto& d : gSpells.all()) v.push_back(d->id); return v; });
+    reg.argList("type",  [] { return gNpcTypes.ids(); });
+    reg.argList("table", [] { return gLoot.names(); });
+    reg.argList("structure", [] { std::vector<std::string> v; for (uint16_t id : gStructures.all()) v.push_back(gStructures.get(id)->name); return v; });
+    reg.argList("emitter", [] { return gParticles.emitterIds(); });
+    reg.argList("effect",  [] { return gOutlineFx.ids(); });
 }

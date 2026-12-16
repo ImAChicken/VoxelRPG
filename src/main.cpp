@@ -193,6 +193,8 @@ void scrollCallback(GLFWwindow* window,
         gControls->onScroll((float)yoffset);
     if (gState == GameState::Settings && gSettingsScreen)
         gSettingsScreen->onScroll((float)yoffset);
+    if (gState == GameState::Console && gConsole)
+        gConsole->onScroll((float)yoffset);
 }
 
 void charCallback(GLFWwindow* window,
@@ -534,6 +536,7 @@ int main() {
     hud.build = &build;
     CommandRegistry   commands;
     registerDefaultCommands(commands);
+    console.completer = [&commands](const std::string& line) { return commands.complete(line); };   // Tab
     dev.log   = say;
     hands.log = say;
 
@@ -3757,6 +3760,23 @@ int main() {
                 player.appearance.read(kv.substr(0, eq), kv.substr(eq + 1));
                 if (gState == GameState::Character) characterScreen.editing().read(kv.substr(0, eq), kv.substr(eq + 1));
             }
+        } else if (w == "console") {              // console [tabs] [text…]: the console open with that typed, Tab pressed 'tabs' times (testing)
+            int tabs = 0; ls >> tabs;
+            std::string text; std::getline(ls, text);
+            if (!text.empty() && text[0] == ' ') text.erase(0, 1);
+            if (!console.open) console.toggle();
+            gState = GameState::Console;
+            gConsoleLines.clear();
+            console.setTyped(text);
+            for (int i = 0; i < tabs; i++) console.tab(false);
+        } else if (w == "devmenu") {              // devmenu [page]: the dev menu, on that page (testing)
+            int pg = 0; ls >> pg;
+            menuReturn = GameState::Playing;
+            devMenu.setContext(&player, &dev, &build);
+            devMenu.onEnter();
+            devMenu.setPage(pg);
+            gState = GameState::DevMenu;
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         } else if (w == "charscreen") {           // charscreen <tab> [eyeStyle] [eye r g b] [makeup r g b | off]: the creator (testing)
             int tab = 0, st = -1; ls >> tab >> st;
             characterScreen.begin(player.appearance);

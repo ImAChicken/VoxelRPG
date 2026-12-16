@@ -50,7 +50,7 @@ and the `foreach`, and CMake's configure step re-run.
 | Rendering data | `impostor_test`, `biome_colors_test`, `icon_test` (also: no block uses a tile a sprite spans), `glass_test` |
 | Building | `build_test`, `parts_test`, `piece_test`, `plan_test`, `blueprint_test`, `village2_test`, `home_test`, `shack_test` |
 | People and fights | `sim_test`, `npc_test`, `steer_test`, `combat_test`, `hit_test`, `bow_test`, `boss_test`, `slime_test`, `mushroom_test`, `monster_test`, `wolf_test`, `ragdoll_test`, `anim_test`, `villager_test`, `roaming_test`, `spawner_test` |
-| Gameplay | `inventory_test`, `chest_test`, `fishing_test`, `farm_test`, `woodcut_test`, `grapple_test`, `magic_test`, `spell_test`, `atv_test`, `controls_test`, `slope_test` |
+| Gameplay | `dev_menu_test` (every item is on a [dev menu page](#the-dev-menu); from the repo root), `completion_test` ([console Tab](#the-console)), `inventory_test`, `chest_test`, `fishing_test`, `farm_test`, `woodcut_test`, `grapple_test`, `magic_test`, `spell_test`, `atv_test`, `controls_test`, `slope_test` |
 | Portals and dungeons | `portal_test`, `seamless_test`, `dungeon_test`, `tile_test` |
 | Network and sound | `net_test`, `server_test`, `sound_test` |
 
@@ -64,6 +64,36 @@ script** drives it a line a frame: set `VOXELRPG_SCRIPT=<file>` with lines
 like `world <name>`, `camat x y z`, `look yaw pitch`, `wait <frames>`,
 `shot <file.png>`, `quit`, plus console commands (`cmd time noon`), and a few
 that stand in for the player's hands: `hold <item>`, `attack light|heavy`,
-`rest` (sit at the nearest fire), `restpick roast|craft|getup`. That's how
+`rest` (sit at the nearest fire), `restpick roast|craft|getup`, `devmenu <page>` (the dev menu open on that page,
+counting from 0), `console <tabs> <text>` (the console open with that typed and Tab pressed that many times). That's how
 visual changes are checked: take a shot before and after. `AGENTS.md` has the
 exact commands.
+
+## The dev menu
+
+Pause > Dev Menu gives any item to the player (or a villager). Its item pages are listed in
+`src/game/DevMenuPages.h`: Blocks, Detailed Blocks, Player Tools, Weapons, Gear, Dev Tools, Decorations,
+Spellbooks, Shields & Charms, Food & Drink (anything you eat or drink, raw or cooked), Fishing (everything
+`fish.toml` can catch, bait and lures) and **Other**, which has whatever no other page shows (seeds, crops,
+materials, coins), so a new kind of item is never missing from the menu. Structures comes last. The tabs wrap onto
+more rows when they don't fit. `dev_menu_test` checks every item is on a page.
+
+## The console
+
+` opens it; `help` lists the commands (src/game/Commands.h). Up/Down go back through earlier lines; PageUp/PageDown
+and the mouse wheel scroll back through what's been printed.
+
+**Tab** completes the word being typed: a command name, or what that command takes next. One match is filled in;
+several: what they all start with, then each Tab goes to the next (Shift+Tab back). While typing, the matches and the
+command's usage line show above the input. What a command takes comes from its usage line
+(src/game/Completion.h), so a new command completes with nothing extra:
+
+| In the usage line | Tab offers |
+|---|---|
+| `<item>`, `<block>`, `<spell>`, `<type>`, `<table>`, `<structure>`, `<emitter>`, `<effect>`, `<command>` | those names (the lists are at the end of `registerDefaultCommands`: `reg.argList`) |
+| `[player\|dev]`, `<x\|z>`, `[list \| place <name> \| reload]` | the words (for a choice, the word it starts with) |
+| `<x y z>`, `[radius 4-256]`, `[count]` | nothing: a value to type (`x y z` is three) |
+| `<item>...` | as many items as you like |
+
+A new kind of name: add a list with `reg.argList("<name>", …)` and use `<name>` in the usage line.
+`completion_test` checks it against copies of real usage lines.

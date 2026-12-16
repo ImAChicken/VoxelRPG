@@ -117,6 +117,7 @@ public:
     }
     const Emitter* emitter(const std::string& id) const { auto it = emitters.find(id); return it == emitters.end() ? nullptr : &it->second; }
     size_t emitterCount() const { return emitters.size(); }
+    std::vector<std::string> emitterIds() const { std::vector<std::string> v; for (auto& [k, e] : emitters) v.push_back(k); return v; }   // (console Tab)
 
     // ── Spawning ─────────────────────────────────────────
     // A burst of emitter 'id' at 'at', thrown along 'dir' (any length;

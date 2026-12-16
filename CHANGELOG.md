@@ -5,6 +5,23 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Console Tab completion (2026-12-16, Claude; Eddie: "We should be able to press tab to auto complete and scroll
+  through console commands"). Tab completes the command, then what it takes next: item, block, spell, NPC type, loot
+  table, structure, particle and outline names, and the command's own words (give … player|dev, time noon, mode
+  survival, blueprint place …). Several matches: Tab fills in what they share, then goes through them (Shift+Tab
+  back). The matches and the command's usage show above the line while typing. PageUp/PageDown and the mouse wheel
+  scroll back through the output. Read from each command's usage line (src/game/Completion.h;
+  CommandRegistry::argList / complete), so new commands complete with nothing extra. New test: completion_test.
+  Script command `console <tabs> <text>`. docs/tools/tools-and-tests.md "The console".
+
+- Dev menu shows every item (2026-12-16, Claude; Eddie: "are all the items we created accessible from the dev menu …
+  i am not seeing some food items"). 120 of the 377 items were on no page: all the food and drink (bread, pie, stews,
+  roasted fish, beer, soda …), every fish and catch, bait and lures, the 16 spellbooks, the wooden shield, seeds and
+  crops, coins, the wolf pelt, meat and bone, grave claws. New pages: Spellbooks, Shields & Charms, Food & Drink,
+  Fishing, and Other (whatever no other page shows, so nothing new goes missing). The tabs wrap onto a second row.
+  The pages are in src/game/DevMenuPages.h (ui/DevMenuScreen.h draws them). New test: dev_menu_test. Script
+  command `devmenu <page>`. docs/tools/tools-and-tests.md "The dev menu".
+
 - Hair that swings (2026-12-16, Claude; Eddie: "Okay try and put the bones in the hair"). Every avatar hairstyle on
   every base has bones down the hair that hangs free: long hair, side locks, ponytails, twin tails, braids swing,
   lag behind the head, fall when upside down (rolls) and settle back to the hairstyle's shape, and stay out of the
