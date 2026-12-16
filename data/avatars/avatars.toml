@@ -39,6 +39,18 @@ presets = [["Charcoal", "#3e3d48", "#2a2931", "#e7e2f0", "#16151a"], ["Black", "
 accent = "#c8323c"
 presets = [["Navy", "#2c3453", "#1b2139", "#d9dbe6", "#121116"], ["Black", "#2a2830", "#18171c", "#e9e6ee", "#0b0a0d"], ["Red", "#b8323a", "#86222a", "#f0e6e6", "#1a1214"], ["Grey", "#7d7f8c", "#5a5c68", "#f0f0f4", "#24252b"], ["Pink", "#f2a7bd", "#c9758f", "#ffffff", "#6a3a4f"], ["Cream", "#efe6d2", "#c9bc9f", "#ffffff", "#6b4a35"]]   # [name, I, D, W, L]
 
+[wear.Tee]   # keys I main, D shade / stripes / plaid bands, W thin lines, L darkest, H buttons (add_shirts.py)
+accent = "#d8d2c2"
+presets = [["White", "#eeeeea", "#cfcfc9", "#ffffff", "#3a3a40"], ["Black", "#2a282e", "#1c1b20", "#4a4850", "#0e0d10"], ["Heather grey", "#a9a9ad", "#8c8c92", "#c8c8cc", "#3e3e44"], ["Navy", "#2b3456", "#1f2742", "#47507a", "#11152a"], ["Red", "#b8323a", "#94262d", "#d8656b", "#3a0f14"], ["Mustard", "#d9a930", "#b48a22", "#efcf74", "#4a3810"], ["Sage", "#9cb39a", "#7f977d", "#c4d6c2", "#2f3d2e"]]   # [name, I, D, W, L]
+
+[wear.StripedTee]   # keys I main, D shade / stripes / plaid bands, W thin lines, L darkest, H buttons (add_shirts.py)
+accent = "#d8d2c2"
+presets = [["Navy stripe", "#f0ede4", "#26345f", "#ffffff", "#121a33"], ["Red stripe", "#f3eee6", "#b8323a", "#ffffff", "#3a0f14"], ["Black stripe", "#efefec", "#26242b", "#ffffff", "#0d0c10"], ["Green stripe", "#efe9d8", "#3f6b4a", "#ffffff", "#1c2f21"], ["Pink stripe", "#fbf3f4", "#e48aa6", "#ffffff", "#6a3a4f"], ["Mustard stripe", "#f3efe2", "#cf9e2b", "#ffffff", "#4a3810"]]   # [name, I, D, W, L]
+
+[wear.Flannel]   # keys I main, D shade / stripes / plaid bands, W thin lines, L darkest, H buttons (add_shirts.py)
+accent = "#ddd5c4"
+presets = [["Red", "#b02428", "#781619", "#d8786e", "#22161a"], ["Blue", "#2f5f9e", "#1d3b66", "#8fb4e0", "#111a2a"], ["Green", "#3f7a4a", "#24492b", "#9cc79f", "#0f1d12"], ["Grey", "#8a8a90", "#55555c", "#d2d2d6", "#1c1c20"], ["Yellow", "#d9b13a", "#8a6a1c", "#f3e3a0", "#2a2010"], ["Purple", "#6e4a96", "#43295f", "#c3a9e0", "#1a1024"]]   # [name, I, D, W, L]
+
 [[base]]
 id = "zzz"
 name = "Woman"

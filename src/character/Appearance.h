@@ -163,6 +163,7 @@ struct Appearance {
     int avLegs = 6, avUnder = 0, avJeans = 0;   // painted on: legwear, underwear, jeans (presets; avatars.toml's order)
     int avBottom = 0, avWarmers = 0, avShoes = 3; // worn: none/shorts/skirt, none/leg warmers, Avatar.h avlook::SHOES
     int avBottomCol = 0, avWarmersCol = 0;      // their colour presets
+    int avTop = 0, avTopCol = 0;                // worn on top: Avatar.h avlook::TOPS, and its colour preset
     glm::u8vec3 legColor = look::hex("#2d2a33");
     // Its proportions (-1 … 1, 0 as made; Avatar.h avatarShape). The body sliders above that
     // mean the same thing are shared: shoulders (width), hips, limbs (the arms' thickness), head.
@@ -198,11 +199,11 @@ struct Appearance {
         bottom     = std::clamp(bottom,     0, look::count(look::BOTTOMS) - 1);
         shoes      = std::clamp(shoes,      0, look::count(look::SHOES) - 1);
         avatar     = std::clamp(avatar, -1, look::count(look::AVATARS) - 1);
-        for (int* v : { &avHair, &avEyes, &avBrows, &avMouth, &avLegs, &avUnder, &avJeans, &avBottomCol, &avWarmersCol })
+        for (int* v : { &avHair, &avEyes, &avBrows, &avMouth, &avLegs, &avUnder, &avJeans, &avBottomCol, &avWarmersCol, &avTopCol })
             *v = std::clamp(*v, 0, 255);
         for (float* f : { &avChest, &avWaist, &avThighs, &avArmLen, &avLegLen, &avTorsoLen, &avNeck, &avButt, &avBust })
             *f = std::clamp(std::round(*f * 1000.0f) / 1000.0f, -1.0f, 1.0f);
-        avBottom = std::clamp(avBottom, 0, 2); avWarmers = std::clamp(avWarmers, 0, 1); avShoes = std::clamp(avShoes, 0, 4);
+        avBottom = std::clamp(avBottom, 0, 2); avTop = std::clamp(avTop, 0, 3); avWarmers = std::clamp(avWarmers, 0, 1); avShoes = std::clamp(avShoes, 0, 4);
         voice.clamp();
     }
 
@@ -217,7 +218,7 @@ struct Appearance {
                avatar == o.avatar && avHair == o.avHair && avEyes == o.avEyes && avBrows == o.avBrows && avMouth == o.avMouth &&
                avLegs == o.avLegs && avUnder == o.avUnder && avJeans == o.avJeans && avBottom == o.avBottom &&
                avWarmers == o.avWarmers && avShoes == o.avShoes && avBottomCol == o.avBottomCol &&
-               avWarmersCol == o.avWarmersCol && legColor == o.legColor &&
+               avWarmersCol == o.avWarmersCol && avTop == o.avTop && avTopCol == o.avTopCol && legColor == o.legColor &&
                avChest == o.avChest && avWaist == o.avWaist && avThighs == o.avThighs && avArmLen == o.avArmLen &&
                avLegLen == o.avLegLen && avTorsoLen == o.avTorsoLen && avNeck == o.avNeck && avButt == o.avButt && avBust == o.avBust;
     }
@@ -274,6 +275,7 @@ struct Appearance {
         a.avUnder = s.avatar >= 2 ? 3 : pick(4); a.avJeans = pick(5); a.avLegs = pick(7);
         a.avBottom = pick(3); a.avWarmers = pick(3) == 0 ? 1 : 0; a.avShoes = pick(5);
         a.avBottomCol = pick(6); a.avWarmersCol = pick(6);
+        a.avTop = pick(4); a.avTopCol = pick(6);
         a.legColor = a.bottomColor;
         return a;
     }
@@ -301,8 +303,8 @@ struct Appearance {
         if (skeleton) out << "look_bones=1\n";
         if (scale != 1.0f) { std::snprintf(b, sizeof(b), "look_scale=%.3f\n", scale); out << b; }
         if (avatar >= 0) {
-            std::snprintf(b, sizeof(b), "look_avatar=%d %d %d %d %d %d %d %d %d %d %d %d %d\n", avatar, avHair, avEyes, avBrows, avMouth,
-                          avLegs, avUnder, avJeans, avBottom, avWarmers, avShoes, avBottomCol, avWarmersCol);
+            std::snprintf(b, sizeof(b), "look_avatar=%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", avatar, avHair, avEyes, avBrows, avMouth,
+                          avLegs, avUnder, avJeans, avBottom, avWarmers, avShoes, avBottomCol, avWarmersCol, avTop, avTopCol);
             out << b;
             col("legc", legColor);
             std::snprintf(b, sizeof(b), "look_avshape=%.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n", avChest, avWaist, avThighs, avArmLen, avLegLen, avTorsoLen, avNeck, avButt, avBust);
@@ -338,8 +340,9 @@ struct Appearance {
         } else if (k == "avshape") {
             std::sscanf(v, "%f %f %f %f %f %f %f %f %f", &avChest, &avWaist, &avThighs, &avArmLen, &avLegLen, &avTorsoLen, &avNeck, &avButt, &avBust);
         } else if (k == "avatar") {
-            std::sscanf(v, "%d %d %d %d %d %d %d %d %d %d %d %d %d", &avatar, &avHair, &avEyes, &avBrows, &avMouth,
-                        &avLegs, &avUnder, &avJeans, &avBottom, &avWarmers, &avShoes, &avBottomCol, &avWarmersCol);
+            avTop = 0; avTopCol = 0;   // (a line from before the tops: 13 numbers)
+            std::sscanf(v, "%d %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &avatar, &avHair, &avEyes, &avBrows, &avMouth,
+                        &avLegs, &avUnder, &avJeans, &avBottom, &avWarmers, &avShoes, &avBottomCol, &avWarmersCol, &avTop, &avTopCol);
         } else if (k == "hairstyle") {                 // old voxel-body styles
             static const int MAP[5] = { 12, 2, 4, 12, 18 };  // short, long, ponytail, buzz, bald
             int o = std::atoi(v);

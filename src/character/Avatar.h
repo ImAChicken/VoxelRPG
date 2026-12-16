@@ -46,7 +46,8 @@
 struct AvatarVertex {               // (the file's layout, and the GPU's)
     float    x, y, z;               // metres, at rest (model space: +Y up, +Z front, +X the body's left)
     int8_t   nx, ny, nz;
-    uint8_t  hide;                  // the body: bit 0 under shorts, bit 1 under the skirt (not drawn there)
+    uint8_t  hide;                  // the body: bit 0 under shorts, bit 1 under the skirt, bits 2-4 under the T-shirt,
+                                    // striped tee, flannel (not drawn there); the shorts and skirt: bits 2-4 too
     uint16_t u, v;                  // / 65535
     uint8_t  bone[4];
     uint8_t  weight[4];             // / 255
@@ -146,6 +147,9 @@ namespace avlook {
     inline constexpr const char* SHOE_LABELS[] = { "Barefoot", "Chunky", "Ankle boots", "Sneakers", "High-tops" };
     inline constexpr const char* BOTTOMS[]     = { "None", "Shorts", "Skirt" };
     inline constexpr const char* BOTTOM_LABELS[] = { "None", "Shorts", "Pleated skirt" };
+    inline constexpr const char* TOPS[]        = { "None", "Tee", "StripedTee", "Flannel" };   // (tools/avatars/add_shirts.py)
+    inline constexpr const char* TOP_LABELS[]  = { "None", "T-shirt", "Striped tee", "Flannel" };
+    inline constexpr uint8_t     TOP_HIDE[]    = { 0, 4, 8, 16 };   // the hide bit of the skin (and shorts / skirt) under each
     inline constexpr const char* WARMERS[]     = { "None", "Legwarmers" };
     inline constexpr const char* WARMER_LABELS[] = { "None", "Leg warmers" };
     inline constexpr const char* LAYERS[]      = { "legs", "under", "bottoms" };   // painted on, bottom to top over the skin

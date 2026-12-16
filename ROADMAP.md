@@ -8,7 +8,13 @@ mark yours there.
 
 ## Avatars (built 2026-12-14: CHANGELOG "Avatars"; docs/engine/avatars.md)
 - Hair bones (Eddie: "we want to give the hair animation bones later"), then hair clipping.
-- Worn gear on avatars (armour and the built body's outfit pieces aren't drawn on them yet).
+- Worn gear on avatars (armour and the built body's outfit pieces aren't drawn on them yet). Plan: tops and
+  armour that follow the body are draped from each base's body like the shirts (tools/avatars/add_shirts.py);
+  rigid pieces (helmets, pauldrons, plates) one model per piece on a single bone, placed per base.
+- Shirts' rough edges (tabled by Eddie 2026-12-16): the hem doesn't ride up when the arms go up (corrective shapes);
+  no swing on loose hems (the same extra bones as hair); the flannel hangs long on the Woman (hem length per base,
+  not one offset from the pelvis); the flannel's collar is small and should stand up at the back; more tops
+  (long sleeves, tank top, hoodie) once these are settled.
 - NPCs as avatars (presets.toml), and levels of detail for crowds.
 
 ## Wolves (built 2026-12-13: CHANGELOG "Wolves and the Bladefang")

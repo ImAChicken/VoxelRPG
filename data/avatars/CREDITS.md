@@ -46,3 +46,5 @@ the builder's credits. The CC BY 4.0 pieces need their credit shown in the game'
   face mask cleaned (painted eyes, lashes, brows and mouth parts removed, eye openings closed, lips and lids smoothed),
   levels of detail made. Their painted textures aren't used.
 - Every hairstyle, shoe and clothing piece above was also refitted onto these three bodies (same credits apply).
+- Tops (T-shirt, Striped tee, Flannel; wear_Tee/StripedTee/Flannel.png): our own, generated from each base's body by
+  tools/avatars/add_shirts.py (no third-party assets).

@@ -5,6 +5,17 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Avatar tops (2026-12-16, Claude; Eddie: "table the rough edges issue and put them in the game for all 4 models with
+  color options"). The avatar Outfit tab gains a Top: T-shirt, Striped tee or Flannel, each on all four bases with
+  colour presets (T-shirt 7, striped tee 6, flannel 6). They're draped, not skin-tight: the shirt hangs from the
+  shoulders, chest and bust instead of following the skin back in, the sleeves flare, the flannel has long sleeves,
+  a button strip, a shirt-tail hem and a collar. The skin under a shirt isn't drawn, nor the top of the shorts or
+  skirt under it. Generated from each base's own body by tools/avatars/add_shirts.py (+ drape.py), run after
+  export_avatars.py; the meshes are in each avatar.vav, the colour keys in wear_Tee/StripedTee/Flannel.png, the
+  presets in avatars.toml. character/Avatar.h (avlook::TOPS, TOP_HIDE), Appearance avTop/avTopCol (look_avatar now
+  15 numbers; older lines read as no top), render/CharacterRenderer.h, ui/CharacterScreen.h, docs/engine/avatars.md.
+  Rough edges are tabled (ROADMAP "Avatars").
+
 - SirLancelot hairstyles (2026-12-14, Claude; Eddie: "Here's another hair pack. Includes some male hair that we seem
   to be missing"). Eleven more hairstyles for the four avatars (Side-swept short, Rounded bob, Spiky side lock, Side
   ponytail, Shaggy short, Long waves, Low braids, Bowl cut, Very long, Short parted, Braided locks), pixel-baked like

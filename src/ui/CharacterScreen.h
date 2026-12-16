@@ -358,11 +358,14 @@ private:
         label(ui, "  colour"); swatches(ui, gPalettes.cloth, edit.legColor);
         avStep(ui, "Jeans", avPresets("bottoms"), edit.avJeans);
         label(ui, "  colour"); swatches(ui, gPalettes.cloth, edit.bottomColor);
-        label(ui, "Bottom");
-        pickGrid(ui, avlook::BOTTOM_LABELS, 3, edit.avBottom, 3);
         auto wearCols = [&](const char* name, int& v) {
             if (const auto* p = gAvatars.wearPresets(name)) { std::vector<std::string> n; for (auto& q : *p) n.push_back(q.name); avStep(ui, "  colour", n, v); }
         };
+        label(ui, "Top");
+        pickGrid(ui, avlook::TOP_LABELS, 4, edit.avTop, 4);
+        if (edit.avTop > 0) wearCols(avlook::TOPS[edit.avTop], edit.avTopCol);
+        label(ui, "Bottom");
+        pickGrid(ui, avlook::BOTTOM_LABELS, 3, edit.avBottom, 3);
         if (edit.avBottom > 0) wearCols(avlook::BOTTOMS[edit.avBottom], edit.avBottomCol);
         label(ui, "Leg warmers");
         pickGrid(ui, avlook::WARMER_LABELS, 2, edit.avWarmers, 2);

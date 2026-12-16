@@ -235,11 +235,11 @@ private:
         if (const AvatarMesh* m = B.find(AvatarPart::Body, "")) {
             gAvatars.bodyTexture(B, look, px);
             GLuint t = avTexture(0, 256, 256, px.data());
-            uint8_t hideBit = look.avBottom == 1 ? 1 : look.avBottom == 2 ? 2 : 0;
+            const uint8_t hideBit = (uint8_t)((look.avBottom == 1 ? 1 : look.avBottom == 2 ? 2 : 0) | avlook::TOP_HIDE[std::clamp(look.avTop, 0, 3)]);
             std::vector<uint32_t> idx;
             for (size_t i = 0; i + 2 < m->idx.size(); i += 3) {
                 const AvatarVertex *a = &m->v[m->idx[i]], *b = &m->v[m->idx[i + 1]], *c = &m->v[m->idx[i + 2]];
-                if (hideBit && (a->hide & hideBit) && (b->hide & hideBit) && (c->hide & hideBit)) continue;
+                if ((a->hide & hideBit) && (b->hide & hideBit) && (c->hide & hideBit)) continue;
                 idx.insert(idx.end(), { m->idx[i], m->idx[i + 1], m->idx[i + 2] });
             }
             std::vector<AvatarVertex> v = shaped(*m);
@@ -280,7 +280,20 @@ private:
             auto it = gAvatars.shoes.find(n);
             if (it != gAvatars.shoes.end()) withTex(B.find(AvatarPart::Shoes, n), it->second);
         }
-        if (look.avBottom > 0) { const char* n = avlook::BOTTOMS[look.avBottom]; gAvatars.wearTexture(n, look.avBottomCol, im); withTex(B.find(AvatarPart::Wear, n), im); }
+        // a top: drawn over the rest; the shorts or skirt under it lose what it covers (their waistband stays inside)
+        const uint8_t topBit = avlook::TOP_HIDE[std::clamp(look.avTop, 0, 3)];
+        if (look.avBottom > 0) {
+            const char* n = avlook::BOTTOMS[look.avBottom]; gAvatars.wearTexture(n, look.avBottomCol, im);
+            if (const AvatarMesh* m = B.find(AvatarPart::Wear, n); m && im.ok()) {
+                std::vector<uint32_t> idx;
+                for (size_t i = 0; i + 2 < m->idx.size(); i += 3) {
+                    if (topBit && (m->v[m->idx[i]].hide & topBit) && (m->v[m->idx[i + 1]].hide & topBit) && (m->v[m->idx[i + 2]].hide & topBit)) continue;
+                    idx.insert(idx.end(), { m->idx[i], m->idx[i + 1], m->idx[i + 2] });
+                }
+                add(*m, avTexture(0, im.w, im.h, im.px.data()), shaped(*m), std::move(idx));
+            }
+        }
+        if (look.avTop > 0) { const char* n = avlook::TOPS[look.avTop]; gAvatars.wearTexture(n, look.avTopCol, im); withTex(B.find(AvatarPart::Wear, n), im); }
         if (look.avWarmers > 0) { gAvatars.wearTexture("Legwarmers", look.avWarmersCol, im); withTex(B.find(AvatarPart::Wear, "Legwarmers"), im); }
         glBindTexture(GL_TEXTURE_2D, 0);
         (void)k;
