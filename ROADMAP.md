@@ -7,7 +7,8 @@ once: before starting an item, check HANDOFF.md "In progress" and
 mark yours there.
 
 ## Avatars (built 2026-12-14: CHANGELOG "Avatars"; docs/engine/avatars.md)
-- Hair bones (Eddie: "we want to give the hair animation bones later"), then hair clipping.
+- Hair bones: done 2026-12-16 (CHANGELOG "Hair that swings"). Left: the hair between chain points can still cut a
+  shoulder in a big swing (capsules round the upper arms, or more points); wind; bangs that sway.
 - Worn gear on avatars (armour and the built body's outfit pieces aren't drawn on them yet). Plan: tops and
   armour that follow the body are draped from each base's body like the shirts (tools/avatars/add_shirts.py);
   rigid pieces (helmets, pauldrons, plates) one model per piece on a single bone, placed per base.

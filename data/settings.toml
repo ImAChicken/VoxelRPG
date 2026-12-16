@@ -9,7 +9,7 @@ mouse_sensitivity = 0.1   # 0.02 - 0.4
 pad_glyphs = 0   # button pictures: 0 auto (by the controller), 1 Xbox, 2 PlayStation, 3 positions
 
 [view]
-chunk_distance  = 13   # chunks drawn as voxels, 2 - 16
+chunk_distance  = 6   # chunks drawn as voxels, 2 - 16
 render_distance = 160   # distant terrain, chunks, 16 - 160 (160 = whole world)
 load_threads = 0   # threads loading the world: 0 auto (the CPU's less 2, at most 6), 2, 4, 6 or 8
 eye_height      = 16   # first-person eye height, voxels (4 in each), 13 - 17.5
@@ -20,6 +20,7 @@ render_scale    = 0   # 0 full, 1 auto, 2 85%, 3 70%, 4 50%: the 3D view drawn s
 edges      = 1   # 0 off, 1 lines, 2 lines + colour echo
 line_color = 0   # 0 black, 1 tinted
 hair_mesh  = 1   # 0 voxels, 1 shards, 2 soft shards
+rune_glow  = 1   # monsters' runes: 0 plain, 1 glowing (eyes lit as they cast)
 
 [world]
 plants = 1   # 0 plain pictures, 1 natural: off-grid, rounded light, wind

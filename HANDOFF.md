@@ -43,6 +43,8 @@ notes are in docs/project/handoff-history.md.
   **After every export run tools/avatars/add_shirts.py data/avatars** (it puts the tops back: export rewrites
   avatar.vav and avatars.toml without them; needs `pip install bpy scikit-image scipy pillow`).
 - **Claude (2026-12-16): avatar tops (T-shirt, striped tee, flannel; tools/avatars/add_shirts.py)** done (CHANGELOG).
+- **Claude (2026-12-16): hair bones (tools/avatars/hair_bones.py, character/HairSim.h)** done (CHANGELOG "Hair that
+  swings"). Re-run hair_bones.py after an export that changes the hair meshes.
   Rough edges tabled in ROADMAP "Avatars".
 
 - **Claude (2026-12-13): every weapon's air set (own air lights and plunge, the plunge on Sword_GroundPound), wolves hunt (style "hunt": Encounters::huntSpot)** done (CHANGELOG; docs/engine/combat.md "Air attacks", "Hunting").

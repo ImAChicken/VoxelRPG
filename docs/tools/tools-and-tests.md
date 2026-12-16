@@ -46,6 +46,7 @@ and the `foreach`, and CMake's configure step re-run.
 | Area | Tests |
 |---|---|
 | Worlds and generation | `flat_test`, `valley_test` (Valley and Vertical Slice), `slice2_test` (Vertical Slice 2: the same world as its preview, its ground, places and Glimmer portal), `sky_test`, `smooth_test`, `worlds_test` |
+| Characters | `hair_test` (hair that swings, and every avatar base's hair bones; from the repo root) |
 | Rendering data | `impostor_test`, `biome_colors_test`, `icon_test` (also: no block uses a tile a sprite spans), `glass_test` |
 | Building | `build_test`, `parts_test`, `piece_test`, `plan_test`, `blueprint_test`, `village2_test`, `home_test`, `shack_test` |
 | People and fights | `sim_test`, `npc_test`, `steer_test`, `combat_test`, `hit_test`, `bow_test`, `boss_test`, `slime_test`, `mushroom_test`, `monster_test`, `wolf_test`, `ragdoll_test`, `anim_test`, `villager_test`, `roaming_test`, `spawner_test` |

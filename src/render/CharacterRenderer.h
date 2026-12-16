@@ -69,6 +69,11 @@ public:
     AvatarShape       avShape;   // its proportions (the joints moved; the meshes moved at upload)
     struct AvPart { GLuint vao = 0, vbo = 0, ebo = 0, tex = 0; GLsizei count = 0; AvatarPart kind = AvatarPart::Body; };
     std::vector<AvPart> avParts;
+    // the hair's swing (character/HairSim.h): stepped by the first draw after animate(), the other draws (normals,
+    // edges, a portal's copy) use the same bones; the spheres it keeps out of (shaped, metres, on their joints)
+    mutable HairSim hairSim;
+    mutable float   hairDt = 0.0f;
+    std::vector<HairSphere> hairSph;
     GLuint avFace[2 * FaceComposer::MOUTHS] = {};
     bool   isAvatar() const { return avBase != nullptr; }
     GLuint avFaceNow() const { return avFace[(blinking() ? 1 : 0) * FaceComposer::MOUTHS + mouthShape()]; }
@@ -90,6 +95,7 @@ public:
 
     const Pose& animate(const AnimInput& in, float dt) {
         blinkClock += dt;
+        hairDt += dt;                       // (the hair steps when it's next drawn: it needs the world pose)
         animatedOnce = true;
         return animator.update(model, in, dt);
     }
@@ -273,7 +279,29 @@ private:
         if (cap) { gAvatars.hairTexture(B, cap->name, look.hair, im); withTex(cap, im); }
         if (!gAvatars.hairIds.empty()) {
             const std::string& h = gAvatars.hairIds[(size_t)std::clamp(look.avHair, 0, (int)gAvatars.hairIds.size() - 1)];
-            if (const AvatarMesh* m = B.find(AvatarPart::Hair, h)) { gAvatars.hairTexture(B, h, look.hair, im); withTex(m, im); }
+            hairSim.clear(); hairSph.clear();
+            if (const AvatarMesh* m = B.find(AvatarPart::Hair, h)) {
+                gAvatars.hairTexture(B, h, look.hair, im);
+                auto rig = B.hairRigs.find(h);
+                if (rig == B.hairRigs.end() || !im.ok()) withTex(m, im);
+                else {   // hair that swings: its points on the hair's bones (after the 23 joints), its chains shaped too
+                    std::vector<AvatarVertex> v = shaped(*m);
+                    for (size_t i = 0; i < v.size(); i++)
+                        for (int j = 0; j < 4; j++) {
+                            uint8_t b = rig->second.pts[i][(size_t)j];
+                            v[i].bone[j] = (uint8_t)(b == 0 ? AJ_HEAD : AJ_COUNT + b - 1); v[i].weight[j] = rig->second.pts[i][(size_t)j + 4];
+                        }
+                    const uint8_t hb[4] = { (uint8_t)AJ_HEAD, 0, 0, 0 }, hw[4] = { 255, 0, 0, 0 };
+                    std::vector<std::vector<glm::vec3>> chains = rig->second.chains;
+                    for (auto& c : chains) for (glm::vec3& p : c) p = avatarMove(B, avShape, p, hb, hw);
+                    hairSim.setup(chains, rig->second.links);
+                    for (const HairSphere& s : B.hairSpheres) {
+                        const uint8_t sb[4] = { (uint8_t)s.joint, 0, 0, 0 };
+                        hairSph.push_back({ s.joint, avatarMove(B, avShape, s.c, sb, hw), s.r });
+                    }
+                    add(*m, avTexture(0, im.w, im.h, im.px.data()), std::move(v), m->idx);
+                }
+            }
         }
         if (look.avShoes > 0) {
             const char* n = avlook::SHOES[look.avShoes];
@@ -542,7 +570,7 @@ layout(location = 2) in vec2 aUv;
 layout(location = 3) in uvec4 aBone;
 layout(location = 4) in vec4 aWeight;
 uniform mat4 uViewProj; uniform mat4 uView; uniform vec3 uCamPos; uniform vec4 uClip;
-uniform mat4 uSkin[23];          // per bone: rest (metres) → posed, in the world
+uniform mat4 uSkin[64];          // per bone: rest (metres) → posed, in the world (the 23 joints, then the hair's: AV_SKIN)
 out vec3 vNormal; out vec3 vViewN; out vec2 vUv; out float vDist;
 void main() {
     mat4 M = uSkin[aBone.x] * aWeight.x + uSkin[aBone.y] * aWeight.y + uSkin[aBone.z] * aWeight.z + uSkin[aBone.w] * aWeight.w;
@@ -968,9 +996,24 @@ private:
     // An avatar's parts with one program (its colour pass or its normals): skinned to its 23 bones from the body's
     // 15; the hair and clothes drawn from both sides (thin sheets), the body and face from the front
     void drawAvatar(GLuint prog, const Character& ch, const std::array<glm::mat4, BONE_COUNT>& mats, bool colour) {
-        std::array<glm::mat4, AJ_COUNT> skin;
-        avatarSkin(ch.avShape, ch.getModel(), mats, skin);
-        glUniformMatrix4fv(loc(prog, "uSkin"), AJ_COUNT, GL_FALSE, glm::value_ptr(skin[0]));
+        std::array<glm::mat4, AV_SKIN> skin;
+        std::array<glm::mat4, AJ_COUNT> joints;
+        avatarSkin(ch.avShape, ch.getModel(), mats, joints);
+        std::copy(joints.begin(), joints.end(), skin.begin());
+        int n = AJ_COUNT;
+        if (const int hb = ch.hairSim.bones(); hb > 0) {   // the hair's bones: stepped once a frame, after the head's
+            if (ch.hairDt > 0.0f) {
+                std::vector<glm::vec4> sph;
+                const float S = glm::length(glm::vec3(joints[AJ_HEAD][0]));
+                for (const HairSphere& s : ch.hairSph) sph.push_back(glm::vec4(glm::vec3(joints[(size_t)s.joint] * glm::vec4(s.c, 1.0f)), s.r * S));
+                ch.hairSim.step(joints[AJ_HEAD], sph, ch.hairDt);
+                ch.hairDt = 0.0f;
+            }
+            const auto& L = ch.hairSim.local();
+            for (int i = 0; i < hb && AJ_COUNT + i < AV_SKIN; i++) skin[(size_t)(AJ_COUNT + i)] = joints[AJ_HEAD] * L[(size_t)i];
+            n = std::min(AV_SKIN, AJ_COUNT + hb);
+        }
+        glUniformMatrix4fv(loc(prog, "uSkin"), n, GL_FALSE, glm::value_ptr(skin[0]));
         glActiveTexture(GL_TEXTURE0);
         glUniform1i(loc(prog, "uTex"), 0);
         for (const Character::AvPart& p : ch.avParts) {

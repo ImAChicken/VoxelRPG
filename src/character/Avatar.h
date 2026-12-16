@@ -27,6 +27,7 @@
 // (Claude, 2026-12-14)
 #include "Appearance.h"
 #include "CharacterModel.h"
+#include "HairSim.h"
 #include "../vendor/stb_image.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -63,6 +64,9 @@ enum AvatarJoint : int {
 };
 
 enum class AvatarPart : uint8_t { Body, Face, Cap, Hair, Shoes, Wear };
+
+// the avatar shader's skin matrices: the 23 joints, then the hair's bones (character/HairSim.h)
+inline constexpr int AV_SKIN = 64, AV_HAIR_BONES = AV_SKIN - AJ_COUNT;
 
 struct AvatarMesh {
     std::string name, tex;
@@ -101,6 +105,12 @@ struct AvatarBase {
     std::map<std::string, std::vector<std::string>> presetLabels;  // … and what they're called
     std::map<std::string, std::vector<uint8_t>>     layer;         // "layer/name" → 256 × 256 slots (0 none, 1..3)
     std::map<std::string, AvatarImage>              hairKeys;      // mesh name → its baked keys (R: 0..3, A: drawn)
+    // hair that swings (character/HairSim.h; tools/avatars/hair_bones.py → <id>/hair_bones.bin): per hairstyle its
+    // chains' points at rest and its points' hair weights (bone 0 the head, k ≥ 1 hair bone k-1); the spheres the
+    // hair stays out of
+    struct HairRig { std::vector<std::vector<glm::vec3>> chains; std::vector<std::pair<int, int>> links; std::vector<std::array<uint8_t, 8>> pts; };
+    std::map<std::string, HairRig>                  hairRigs;
+    std::vector<HairSphere>                         hairSpheres;
 
     // worked out once at load (prepare): each joint's tail (its child, or a stub along it), the chest's front points
     std::array<glm::vec3, AJ_COUNT> tail{};
@@ -289,6 +299,7 @@ public:
                         if (d && w == 256 && h == 256) B.layer[k + "/" + n].assign(d, d + 256 * 256);
                         if (d) stbi_image_free(d);
                     }
+                readHairBones((bd / "hair_bones.bin").string(), B);   // (optional: without it the hair stays on the head)
                 for (const AvatarMesh& m : B.meshes)
                     if (m.kind == AvatarPart::Hair || m.kind == AvatarPart::Cap) {
                         AvatarImage im; if (im.load((bd / ("hair_" + m.name + ".png")).string())) B.hairKeys[m.name] = std::move(im);
@@ -430,6 +441,42 @@ private:
             int X = x0 + x, Y = y0 + y; if (X < 0 || Y < 0 || X >= FR || Y >= FR) continue;
             size_t j = ((size_t)Y * FR + X) * 4; img[j] = c->second.r; img[j + 1] = c->second.g; img[j + 2] = c->second.b; img[j + 3] = 255;
         }
+    }
+    // <id>/hair_bones.bin (tools/avatars/hair_bones.py has the layout); a rig whose point count isn't its mesh's is left out
+    static bool readHairBones(const std::string& path, AvatarBase& B) {
+        std::ifstream f(path, std::ios::binary);
+        if (!f) return false;
+        char magic[4]; f.read(magic, 4); if (!f || std::memcmp(magic, "VHB2", 4) != 0) return false;
+        uint32_t ns = 0; f.read((char*)&ns, 4); if (ns > 64) return false;
+        for (uint32_t i = 0; i < ns; i++) {
+            uint8_t j[4]; float v[4]; f.read((char*)j, 4); f.read((char*)v, 16);
+            if (j[0] < AJ_COUNT) B.hairSpheres.push_back({ (int)j[0], { v[0], v[1], v[2] }, v[3] });
+        }
+        uint32_t nr = 0; f.read((char*)&nr, 4); if (!f || nr > 1000) return false;
+        for (uint32_t r = 0; r < nr; r++) {
+            char name[32]; uint32_t np = 0, nc = 0;
+            f.read(name, 32); f.read((char*)&np, 4); f.read((char*)&nc, 4);
+            if (!f || nc > 64 || np > 1000000) return false;
+            AvatarBase::HairRig R;
+            for (uint32_t c = 0; c < nc; c++) {
+                uint8_t k[4]; f.read((char*)k, 4);
+                std::vector<glm::vec3> js(k[0]);
+                for (auto& p : js) f.read((char*)&p, 12);
+                R.chains.push_back(std::move(js));
+            }
+            uint32_t nl = 0; f.read((char*)&nl, 4); if (!f || nl > 256) return false;
+            for (uint32_t l = 0; l < nl; l++) {
+                uint8_t ab[4]; f.read((char*)ab, 4);
+                if (ab[0] < nc && ab[1] < nc) R.links.push_back({ ab[0], ab[1] });
+            }
+            R.pts.resize(np); f.read((char*)R.pts.data(), (std::streamsize)np * 8);
+            if (!f) return false;
+            std::string n(name, strnlen(name, 32));
+            const AvatarMesh* m = B.find(AvatarPart::Hair, n);
+            int bones = 0; for (auto& c : R.chains) bones += (int)c.size() - 1;
+            if (m && m->v.size() == np && bones <= AV_HAIR_BONES) B.hairRigs[n] = std::move(R);
+        }
+        return true;
     }
     static bool readVav(const std::string& path, AvatarBase& B) {
         std::ifstream f(path, std::ios::binary);

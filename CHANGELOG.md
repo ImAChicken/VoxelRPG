@@ -5,6 +5,15 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Hair that swings (2026-12-16, Claude; Eddie: "Okay try and put the bones in the hair"). Every avatar hairstyle on
+  every base has bones down the hair that hangs free: long hair, side locks, ponytails, twin tails, braids swing,
+  lag behind the head, fall when upside down (rolls) and settle back to the hairstyle's shape, and stay out of the
+  head, neck, chest and shoulders. Made by tools/avatars/hair_bones.py (data/avatars/<id>/hair_bones.bin: chains
+  per hairstyle, weights, linked neighbours, body spheres); swung by src/character/HairSim.h; drawn with the hair
+  bones after the 23 joints (CharacterRenderer.h: uSkin[64], stepped once a frame, the other passes reuse it).
+  Avatar.h loads the files (optional: without one the hair follows the head as before). New test: hair_test.
+  docs/engine/avatars.md "Hair that swings".
+
 - Avatar tops (2026-12-16, Claude; Eddie: "table the rough edges issue and put them in the game for all 4 models with
   color options"). The avatar Outfit tab gains a Top: T-shirt, Striped tee or Flannel, each on all four bases with
   colour presets (T-shirt 7, striped tee 6, flannel 6). They're draped, not skin-tight: the shirt hangs from the

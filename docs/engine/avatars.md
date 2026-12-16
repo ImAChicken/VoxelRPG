@@ -75,15 +75,40 @@ as one panel), lays out its texture (torso round the body, seam at the back; the
 pattern in metres (same size on every base) as colour keys, and marks what it covers. The settings per top are at
 the top of `add_shirts.py` (`SHIRTS`, `PRESETS`). A new top: add an entry there and to `avlook::TOPS`.
 
+## Hair that swings
+Every hairstyle on every base has bones down the hair that hangs free (`data/avatars/<id>/hair_bones.bin`, made by
+`tools/avatars/hair_bones.py`); without the file the hair just follows the head, as before.
+- **The rig** (`hair_bones.py`): hair below the ears, or standing well off the skull (ponytails, twin tails), is
+  free; the scalp, crown and fringe stay on the head. The free hair is cut into 12 slices round the head; a slice that
+  hangs at least 8 cm gets a chain of 3–5 points down the middle of its hair; neighbouring chains that run close
+  together are made one (a ponytail down the middle of the back); chains in neighbouring slices are **linked**. Each
+  point of the hair is weighted along its chain and to the chains of the slices either side (no seams); hair hugging
+  the scalp at the top of a chain stays on the head. At most 40 bones a hairstyle. Also per base: spheres for the
+  skull, neck, chest, upper back and shoulders.
+- **The swing** (`src/character/HairSim.h`, no GL): each chain's points fall with gravity, keep moving (damped)
+  when the head moves, are pulled back toward the hairstyle's shape (more at the root), keep their lengths, don't
+  bend more than 40° from the hairstyle's shape at a joint (more folds the mesh), keep their distance from the linked
+  chains (the hair moves as a sheet), and stay out of the spheres. Steps at 60 a second; a teleport puts it back in
+  shape. The settings are at the top of the class.
+- **Drawing** (`render/CharacterRenderer.h`): the hair's points use skin matrices after the 23 joints (`AV_SKIN` = 64,
+  `uSkin[64]` in the avatar shader). `Character::animate` banks the frame's time; the first draw after it steps the
+  hair (it needs the world pose), and the other draws that frame (normals, edges, a portal's copy) use the same
+  bones, kept relative to the head. The spheres and the chains' rest points are moved with the body's proportions.
+- `tests/hair_test.cpp`: the swing (keeps shape, lags and settles, lengths, spheres, links, teleport) and every
+  base's hair bones (every hairstyle rigged, weights sane).
+
 ## Updating the data
 `tools/avatars/export_avatars.py <builder dir> data/avatars` with the builder served on :8766 (it reads what the
 builder computes, the presets' painting and the hair bake, through `window.__export`); `tools/avatars/builder_consts.py
 <builder dir>` first for the colour presets. The base models themselves are made in the builder project
 (`tools/basemodels/` there). Then `tools/avatars/add_shirts.py data/avatars` puts the tops back in (the export
-rewrites avatar.vav and avatars.toml without them); it needs numpy, scipy, scikit-image, Pillow and `bpy`.
+rewrites avatar.vav and avatars.toml without them); it needs numpy, scipy, scikit-image, Pillow and `bpy`. And
+`tools/avatars/hair_bones.py data/avatars` (numpy only, a few seconds) whenever the hair meshes change: the game
+leaves out a hairstyle's bones if its point count no longer matches.
 
 ## Not done yet
-- Hair has no bones of its own (it follows the head); hair clipping is left for then.
+- Hair: the chains only keep their points out of the body spheres; the hair between points can still cut a
+  shoulder in big swings. Bangs and the crown don't move. No wind.
 - The tops' rough edges (ROADMAP "Avatars"): the hem doesn't ride up with raised arms, loose hems don't swing.
 - Worn gear (armour, the outfit pieces of the built body) isn't drawn on avatars; held items are.
 - One level of detail; NPCs don't use avatars.
