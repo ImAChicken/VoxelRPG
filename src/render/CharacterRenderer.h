@@ -12,6 +12,7 @@
 #include "../character/CharacterAnimator.h"
 #include "../character/HeldItemModel.h"
 #include "../character/FaceComposer.h"
+#include "../character/FaceMotion.h"
 #include "../character/MonsterModel.h"
 #include "../character/AvatarPieces.h"
 
@@ -54,7 +55,9 @@ public:
     std::vector<HairSphere> hairSph;
     GLuint avFace[2 * FaceComposer::MOUTHS] = {};
     bool   isAvatar() const { return avBase != nullptr; }
-    GLuint avFaceNow() const { return avFace[(blinking() ? 1 : 0) * FaceComposer::MOUTHS + mouthShape()]; }
+    FaceMotion expression;
+    mutable glm::ivec3 cachedMotion[2 * FaceComposer::MOUTHS] = {};
+    GLuint avFaceNow() const;
     // how high the shoes' soles lift it (inches)
     static float avatarLift(const AvatarBase& b, const AvatarShape& S, const Appearance& a, float heightIn);
     // a mesh's points moved to this look's proportions
@@ -64,7 +67,8 @@ public:
         return v;
     }
 
-    const Pose& animate(const AnimInput& in, float dt) {
+    const Pose& animate(const AnimInput& in, float dt, float gazeYaw=0) {
+        if (isAvatar() && !in.stopped) expression.step(dt,gazeYaw,in.lookPitchDeg,talkOpen);
         blinkClock += dt;
         hairDt += dt;                       // (the hair steps when it's next drawn: it needs the world pose)
         animatedOnce = true;
@@ -80,7 +84,7 @@ public:
     const Pose&           pose()       const { return animator.current(); }
     bool                  ready()      const { return built && vao != 0; }
     bool                  animatedOnce = false;
-    void                  resetAnimation()   { animator.reset(); }
+    void                  resetAnimation()   { animator.reset(); expression={}; }
 
     // What the right hand holds (character/HeldItemModel.h).
     // Rebuilt only when it, the body or the hair mesh mode

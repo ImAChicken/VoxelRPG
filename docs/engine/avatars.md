@@ -4,28 +4,63 @@ A character can be one of four base models from the character builder (charbuild
 **Woman, Thick woman, Young man, Buffed man**. New characters start as the Woman; the creator's Body tab picks any
 of the four, or **OG** for the original body (sliders, voxel hair). NPCs keep the built body for now.
 
-## Using Style
+## Design and Presets
 
-In the pause menu choose Character and select a modern body. Open **Style → Looks** to try Ember, Solstice, Volt or Flint.
-Use Apply to borrow just the hair, face or outfit. All loads the complete preset, including the base.
+The Body waist slider extends to 3.5 for fuller builds. Its midpoint stays at zero, and values through 1 retain their previous shapes.
+
+In the pause menu choose Character and select a modern body. Open **Presets → Built-in** to try Ember, Solstice, Volt or Flint.
+Use Load to borrow just the hair, face or outfit. All loads the complete preset, including the base.
 Undo and Redo remember up to 64 edits during the session. A slider drag counts as one edit.
-Random respects the sections marked Keep under Looks. Reset style clears the extra layers and dyes.
+Random respects the sections marked Keep under Design > Tools. Reset style clears the extra layers and dyes.
 
 - **Details** adds a resting expression, brow height, a nose, cheeks, a marking and eye details.
   Different gives the character's left iris its own colour. Natural restores the brows and mouth from Face.
   Blinks and speaking mouth shapes still play. Left and right always refer to the character.
+- **Design > Shape** offers independent mustaches, beards and glasses.
+  Choose a shape and then a finish separately for the mustache and beard.
+  Painted keeps the original pixel art. Sculpted builds a head-bound mesh
+  in the hair color. Salt & pepper adds lighter locks to the sculpted beard.
+  Both kinds can be mixed. Masks hide sculpted facial hair until removed.
+  AvatarPieces::facialHair samples the base face at the roots and builds
+  overlapping sections around a clear opening for the talking sprites.
+  Round, Square and Browline are 3D head accessories. Their rims, bridges
+  and temples follow head scale and eye height. The lens openings are clear.
+  Preset thumbnails show the face texture only. Select a look to see its 3D accessories.
+  The two finish fields follow glasses in look_style. Missing fields default
+  to painted, preserving older characters. Load Face copies both finishes.
+- **Design > Layers > Lower > Sweatpants** uses Fabric color and the cloth
+  profile for lower 5. A lowered elastic band gathers at the hips with two drawcords. The cuffs stay fitted while two cloth drivers move
+  the folds above the ankles. Sweats cover legwarmers and boot tops.
+  The suit takes precedence when enabled.
+- **Presets > Built-in** includes editable Asmongold, Hasan and Jack Black examples made from
+  the supplied photos. Use Load All for their complete outfits and bases.
+- **Facial motion** follows camera direction in the creator and local view.
+  A speaking avatar within eight world units glances toward the player when
+  in front. FaceMotion.h smooths yaw and pitch to two horizontal pixels and
+  one vertical pixel. Speech raises the existing brows up to two pixels,
+  easing down between phrases. Each of the six cached face slots refreshes
+  only when drawn with different offsets. No extra save or network fields.
+- **Face > Iris** keeps the selected lids and lashes. Original uses the eye's
+  own artwork. Eight alternatives reuse iris pixels from the eye sheet before
+  tilt, size and pupil adjustments. The irisDesign field selects the iris
+  and defaults to zero for older saves. Closed lids hide it.
+- **Face > Mouth** adds Fang, Wry, Tiny, Uneasy, Grin and Doll after the ten
+  atlas mouths. Natural uses the chosen mouth. Other moods use their expression's
+  mouth. Each has rest, soft and wide poses in AvatarFace.h using the atlas palette.
+  The Voice preview and game use the existing mumble amplitude thresholds of
+  0.18 and 0.55. The renderer caches each pose with eyes open and blinking.
 - **Shape** adjusts eye tilt, iris size, brow width, mouth width and the pixel offset of the face marking.
-- **Hair** offers Library, Kite bob, Tide sweep, Reed fall, Original and six short cuts. Library uses sculpted profiles. Original shows the imported mesh and rig at the same saved index. Both accept the existing fringe and extensions. The first three shaped cuts have their own bangs and back sections.
+- **Hair** offers Library, Kite bob, Tide sweep, Reed fall, Original and nine additional cuts. Waves has four moving sections that fall to the shoulders. High part sweeps the temples back above long locks. Curls layers short curved locks over a tapered cap. Library uses sculpted profiles. Original shows the imported mesh and rig at the same saved index. Both accept the existing fringe and extensions. The first three shaped cuts have their own bangs and back sections.
   Kite bob has a short flipped outline, Tide sweep has a side part and Reed fall
-  has a blunt fringe and long shoulder locks. Try Ember, Solstice and Volt in Looks.
+  has a blunt fringe and long shoulder locks. Try Ember, Solstice and Volt in Presets.
   The shaped cuts replace the library mesh while selected. The Side locks selector controls
   the colour placement on the face-framing sections. Short also shortens them.
-  Hair colour, dye placement and Highlights remain editable. **Style → Hair** adds a dye region,
+  Hair colour, dye placement and Highlights remain editable. **Design → Hair** adds a dye region,
   individual locks, a fringe, a crown piece and a tail or twins. Left / dye colours the left lock and
   dyed region. Right colours the right lock and optionally the shine. Try short hair under a fringe.
-- **Outfit** selects the garments. **Style → Gear** adds masks, collars, earrings, belts, back pieces,
+- **Outfit** selects the garments. **Design → Gear** adds masks, collars, earrings, belts, back pieces,
   arm pieces, wrist and shin bands. Link sides copies left to right. Unlink to edit each side.
-- **Style → Suit** outfits any modern base in a dress shirt and trousers.
+- **Design → Suit** outfits any modern base in a dress shirt and trousers.
   Switch Suit on and set Jacket to Buttoned, Open or None. Tie works in all
   three states. Colour selects Jacket, Trousers, Shirt or Tie. Choose a swatch
   or adjust Hue, Sat. and Light. Copy and Paste match two pieces.
@@ -44,7 +79,7 @@ Random respects the sections marked Keep under Looks. Reset style clears the ext
   Lower adds a pleated overskirt or cargo shorts. Boot tops adds laced cuffs or greaves
   above your selected shoes. Boot tops hide the Gear shin bands until you select None.
   Fabric, Trim and Metal share the Dyes palette. To borrow these pieces without
-  changing your face or body, choose Looks, set Apply to Outfit and select a preset.
+  changing your face or body, choose Presets, set Load to Outfit and select a preset.
   Try Ember for the asymmetric jacket, Solstice for plate, Volt for the bomber and
   Flint for a mixed set. Set individual layers to None to see the underlying outfit.
   These pieces have no stats. The overskirt responds to thigh movement. High kicks can
@@ -53,11 +88,13 @@ Random respects the sections marked Keep under Looks. Reset style clears the ext
   and Trim. Right leg can override the legwear selected in Outfit. Choose Right leg in Channel
   to change its colour or Match left in the garment selector to link the two again. The same channels colour accessories. Metal controls hard accents. Copy a colour, switch
   channel and Paste to reuse it. Original restores each garment's own palette.
-- **Favorites** saves the full character. The Load selector also lets you reuse individual sections from
+- **Presets** saves the full character. Type a name and choose Save or press Enter.
+  Saving the same name updates that personal preset. My presets includes earlier favorites.
+  Built-in looks remain unchanged. The Load selector also lets you reuse individual sections from
   a saved modern look. Named sections of `saves/character_favorites.txt` can be shared between installs.
   Append a section under a unique name with the game closed to preserve your other favorites.
-  Looks → Export writes the complete modern look to `saves/character_exchange.txt`, replacing that
-  exchange file. Import reads the first modern preset in the file using the current Apply selection.
+  Design → Tools → Export writes the complete modern look to `saves/character_exchange.txt`, replacing that
+  exchange file. Import reads the first modern preset in the file using the current Load selection.
 
 Pause the turntable to inspect an angle. Drag to rotate. Auto cycles through Body, Bust and Face framing.
 The button below the preview cycles between Studio, Sunset, Moon and the current world light.
@@ -93,14 +130,17 @@ the eyes, temple outline and tied sections from both sides and in Moves.
 
 ### Suit
 
-The last three look_style fields are suit (0 off, 1 on), jacket (0 buttoned,
+The three suit fields in look_style are suit (0 off, 1 on), jacket (0 buttoned,
 1 open, 2 none) and noTie (0 tie, 1 bare collar). Missing values default to
 zero. Four RGB keys store the colours independently, look_avcoat,
 look_avtrousers, look_avshirt and look_avtie. Applying Outfit also copies them.
 AvatarPieces::layers fits the suit to the shaped body. The jacket fronts use
 the suit/1 canvas profile in clothing.toml. An exposed tie uses suit/2 cloth.
 A buttoned jacket holds the tie against the shirt. The sleeves and trousers
-follow the arm and leg joints. Check cuffs and shoes during extreme poses.
+follow the arm and leg joints. The sleeves use two forearm cross sections
+to centre the taper and oval cuffs. The raised collar uses neck length and
+local mesh bounds, including vertices weighted to the clavicles or head.
+Check cuffs, shoulders and shoes during extreme poses.
 
 ### Imported garments
 
@@ -161,7 +201,7 @@ commercial distribution. Keep source assets outside the repository.
 Only the skirt checks thigh contact. There is no general cloth collision
 between layers. The original shirt meshes and OG body use their existing rig.
 
-To inspect motion, load Ember or Volt in Looks, then open Moves and try walking
+To inspect motion, load Ember or Volt in Presets, then open Moves and try walking
 and turning. Compare Solstice's rigid plate with her moving mantle. Run
 `hair_test` from the repository root for motion and skinning checks.
 
@@ -177,8 +217,8 @@ the silhouette at gameplay distance from the front, side and back on each base.
 - `Avatar.h` composites sprites into the 128 × 128 face, clips iris changes to the eye whites, and
   applies garment dyes to the existing colour keys. The renderer groups dyed hair triangles in the rest
   pose so the colour stays with moving locks. A border may follow the edges of a large triangle.
-- The final value of `look_style` selects Library (0), Kite bob (1), Tide sweep (2)
-  Reed fall (3), Original (4), Crew fade (5), Rough crop (6), Side part (7), Quiff (8), Hawk (9) and Curtains (10). Old saves default to Library. Short styles fit all four bases. In AvatarPieces::haircut, each short cut specifies six fringe heights and sweeps, temple and nape lengths, flare and crown lift. The ridged panels and broken highlights stay attached to the head. The first three shaped cuts use the scalp
+- The cut field of `look_style` selects Library (0), Kite bob (1), Tide sweep (2)
+  Reed fall (3), Original (4), Crew fade (5), Rough crop (6), Side part (7), Quiff (8), Hawk (9), Curtains (10), High part (11), Curls (12) and Waves (13). Old saves default to Library. Short styles fit all four bases. In AvatarPieces::haircut, each short cut specifies six fringe heights and sweeps, temple and nape lengths, flare and crown lift. The ridged panels and broken highlights stay attached to the head. The first three shaped cuts use the scalp
   width, top and depth measured relative to the eyes. Each has two rear and two
   front chains, sharing eight skin matrices. The crown and fringe follow the head.
   Check the profile and rear view when pairing long hair with a mantle.
@@ -189,7 +229,7 @@ the silhouette at gameplay distance from the front, side and back on each base.
 - `hair_test` checks serialization, all four bases, expression frames and the accessory vertices.
   From the repo root, run `python3 tools/avatars/preview.py > preview.txt` and start the client with
   `VOXELRPG_SCRIPT=preview.txt` in a scratch directory containing a copy of the game data and shaders.
-  The script writes face, outfit and rear views for each preset and exits. On the Style tab the optional
+  The script writes face, outfit and rear views for each preset and exits. Use `charscreen 4` for Presets. On the Design tab the optional
   second number in `charscreen 7 <page>` selects the page, starting at zero.
 
 ## Where things are

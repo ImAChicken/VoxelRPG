@@ -199,6 +199,153 @@ auto AvatarPieces::band(V centre,V axis,float rx,float rz,float length,int type)
 
 // Build in face-width units relative to the eyes. Scalp dimensions vary
 // independently of face width on the four bases.
+// The guides are in face widths relative to the mouth. Sample the actual
+// triangles at the roots so a beard follows each base and its head scale.
+void AvatarPieces::facialHair(const AvatarBase& b,const Appearance& a,V origin,float scale) {
+    const auto& s=a.style;
+    const auto& face=*b.find(AvatarPart::Face,"");
+    float front=0,chin=b.mouth.y;
+    for (const auto& p:face.v) {
+        front=std::max(front,p.z);
+        chin=std::min(chin,p.y);
+    }
+    origin+=scale*V(b.mouth.x,b.mouth.y-b.eyes.front().y,0)/b.faceW;
+    auto world=[&](V p){ return origin+p*scale; };
+    auto surface=[&](float x,float y) {
+        float X=b.mouth.x+x*b.faceW,Y=b.mouth.y+y*b.faceW;
+        float z=-.45f;
+        for (size_t i=0;i+2<face.idx.size();i+=3) {
+            const auto& u=face.v[face.idx[i]];
+            const auto& v=face.v[face.idx[i+1]];
+            const auto& w=face.v[face.idx[i+2]];
+            float dx=v.x-u.x,dy=v.y-u.y,ex=w.x-u.x,ey=w.y-u.y;
+            float det=dx*ey-dy*ex;
+            if (std::abs(det)<1e-10f) continue;
+            float t=((X-u.x)*ey-(Y-u.y)*ex)/det;
+            float r=((Y-u.y)*dx-(X-u.x)*dy)/det;
+            if (t<-.001f || r<-.001f || t+r>1.001f) continue;
+            z=std::max(z,(u.z+t*(v.z-u.z)+r*(w.z-u.z)-front)/b.faceW);
+        }
+        return V(x,y,z);
+    };
+    if (s.beard3D && s.beard) {
+        const bool bushy=s.beard==5, silver=s.beard3D==2;
+        const int pale=palette.w-3;
+        const bool full=s.beard>=4, goatee=s.beard==2, stubble=s.beard==1;
+        int shadowTint=silver?pale+1:stubble?palette.w-1:Half;
+        float drop=(b.mouth.y-chin)/b.faceW;
+        float bulk=bushy?.105f:stubble?.009f:full?.066f:goatee?.047f:.033f;
+        // A continuous cheek-to-chin shell under overlapping tapered locks.
+        for (float d:{-1.f,1.f}) {
+            std::array<V,5> prev{};
+            int count=goatee?4:10;
+            for (int i=0;i<=count;i++) {
+                float t=i/10.f;
+                float x=d*(.25f*t);
+                float y=-.052f+.058f*glm::smoothstep(.26f,.5f,t)
+                    +.164f*glm::smoothstep(.52f,1.12f,t);
+                if (full) y+=.018f*glm::smoothstep(.32f,.58f,t);
+                if (goatee) y-=.012f*t;
+                if (bushy) y+=.012f*std::sin(i*2.f+d)*t;
+                if (!goatee) y+=(bushy?.065f:.026f)*glm::smoothstep(.45f,.9f,t);
+                V root=surface(x,y);
+                V out(d*t,0,1-.75f*t);
+                float volume=bulk*(1-(bushy?.09f:.44f)*t);
+                float bottom=-drop-bulk*1.16f+(.095f+drop+bulk)*t*t;
+                float endX=x*(bushy?1.16f:.84f+.25f*t);
+                if (goatee) endX=x*.85f;
+                V point(endX,bottom,-.15f-.21f*t*t);
+                if (bushy) {
+                    point.y+=.016f*std::sin(i*2.2f)*t;
+                    point.x+=d*.055f*std::sin(t*3.14f);
+                }
+                if (!goatee && !stubble) point.x+=d*.025f*std::sin(t*3.14f);
+                V middle=glm::mix(root,point,.54f)+out*volume;
+                if (bushy) middle.x+=d*.044f*std::sin(t*2.6f);
+                middle.z=std::max(middle.z,surface(middle.x,middle.y).z+volume);
+                std::array<V,5> row={root-out*.008f,root+out*volume*.48f-V(0,.012f,0),
+                    middle,point+out*volume*.48f,point-V(0,0,.097f*(1-t))};
+                if (i) {
+                    for (int k=0;k<4;k++) {
+                        int ink=stubble?shadowTint:k==3?Shade:i%3==0?Half:Base;
+                        if (silver) ink=pale+(k==3?2:k==0 || i<6?1:0);
+                        quad(world(prev[k]),world(row[k]),world(row[k+1]),world(prev[k+1]),ink);
+                    }
+                    V start=(prev[1]+row[1])*.5f,mid=(prev[2]+row[2])*.5f;
+                    V tip=(prev[3]+row[3])*.5f;
+                    if (stubble) {
+                        for (int k=0;k<3;k++) {
+                            V p=glm::mix(start,mid,.15f+.32f*k)+V(d*.005f*(k%2),0,.003f);
+                            triangle(world(p),world(p+V(.005f,0,0)),world(p+V(.002f,-.011f,.002f)),Shade);
+                        }
+                    } else {
+                        // Sweep side locks down toward the chin. Vary the ends
+                        // and overlap the underlying panels at the cheek line.
+                        float wave=std::sin(i*2.45f+d*.81f);
+                        float cheek=glm::smoothstep(.4f,.84f,t);
+                        V across=glm::normalize(V(d,0,-t*.86f));
+                        float reach=volume*(.26f+.19f*wave)+.043f*cheek;
+                        tip+=V(-d*cheek*.041f,-reach,.022f+.065f*cheek);
+                        V bend=mid+V(-d*.014f*cheek,-.014f*cheek,.009f)+out*(.012f+.012f*wave);
+                        V wide=across*(.023f+.018f*cheek+.005f*wave);
+                        int highlight=silver?pale+(i>=3 && i<=5):i%3?Base:Half;
+                        int shadow=silver?pale+(i==4?2:1):i%2?Half:Shade;
+                        blade(world(start),world(bend),world(tip),wide*scale,highlight,shadow);
+                        if (bushy || (full && i%2)) {
+                            V upper=glm::mix(start,bend,.34f)+out*.016f;
+                            V lower=glm::mix(bend,tip,.61f)+V(-d*.009f,-.011f,.019f);
+                            V ridge=glm::mix(upper,lower,.58f)+out*.026f;
+                            blade(world(upper),world(ridge),world(lower),wide*(.63f*scale),
+                                  silver && i!=4?pale:highlight,silver && i<3?pale:shadow);
+                        }
+                    }
+                }
+                prev=row;
+            }
+            if (!goatee) {
+                // Sideburns turn back toward the ears, closing the profile.
+                V ear=surface(d*.267f,.219f);
+                V rear(d*.292f,.16f,-.40f);
+                V fold(d*(bushy?.35f:.30f),.12f,-.275f);
+                if (stubble) fold.x*=.94f;
+                int ink=shadowTint;
+                quad(world(prev[0]),world(ear),world(fold),world(prev[2]),ink);
+                triangle(world(prev[1]),world(prev[0]),world(prev[2]),ink);
+                quad(world(ear),world(rear),world(prev[3]),world(fold),silver?pale+2:Shade);
+                triangle(world(prev[2]),world(fold),world(prev[3]),silver?pale:Base);
+            }
+            if (goatee) for (int k=1;k<4;k++)
+                triangle(world(prev[0]),world(prev[k]),world(prev[k+1]),Shade);
+        }
+    }
+    if (s.moustache3D && s.moustache) {
+        bool pencil=s.moustache==1, curl=s.moustache==3;
+        for (float d:{-1.f,1.f}) {
+            std::array<V,4> prev{};
+            for (int i=0;i<=7;i++) {
+                float t=i/7.f;
+                float x=d*(.003f+t*(curl?.201f:pencil?.107f:.135f));
+                float y=.057f+.002f*std::sin(t*4.f)-.066f*glm::smoothstep(.48f,1.f,t);
+                if (curl) y+=.122f*glm::smoothstep(.68f,1.f,t);
+                if (pencil) y+=.018f*t;
+                V p=surface(x,y);
+                if (curl) p.z=std::max(p.z,-.094f+.045f*t*t);
+                if (!pencil && t<.7f) p.z=std::max(p.z,-.098f-.03f*t);
+                float r=(pencil?.011f:.024f)*(.87f+.34f*std::sin(t*3.72f));
+                if (i==7) r=.002f;
+                V crest=p+V(0,0,r*1.14f+.009f);
+                std::array<V,4> row={p+V(0,r,.006f),crest,p+V(0,-r,.009f),p-V(0,0,.018f)};
+                if (i) for (int k=0;k<4;k++) {
+                    int n=(k+1)%4;
+                    quad(world(prev[k]),world(row[k]),world(row[n]),world(prev[n]),
+                         k==0?(i==4?Half:Base):k==1?Half:Shade);
+                }
+                prev=row;
+            }
+        }
+    }
+}
+
 void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,float scale,const HairProfile* profile) {
     const auto& s=a.style;
     const std::string fringe=profile?profile->fringe:"";
@@ -224,7 +371,9 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
         rx+=profile->spread*0.066f;
         if (backStyle=="crop" || backStyle=="bowl") rx-=0.026f;
     }
-    const bool shortCut=s.cut>=5;
+    const bool waves=s.cut==13;
+    const bool highPart=s.cut==11 || waves, curls=s.cut==12;
+    const bool shortCut=s.cut>=5 && !highPart;
     if (shortCut) {
         rx-=0.047f;
         rz-=0.042f;
@@ -245,6 +394,12 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
         float radius=radii[k]*(1+(profile?0.025f:0.012f)*std::sin(8*angle+0.34f*k));
         float y=levels[k]*cy;
         if (k>6) y=glm::mix(y,0.282f+0.012f*(8-k),glm::smoothstep(0.35f,0.70f,f));
+        if (highPart && k>=4) {
+            float recede=glm::smoothstep(.43f,.78f,f);
+            float edge=.354f+.045f*std::sin(std::abs(angle)*3.2f);
+            y=glm::mix(y,glm::mix(cy*.72f,edge,(k-4)*.25f),recede);
+            radius-=.045f*recede;
+        }
         if (shortCut && k>6) {
             // Close taper above the ears, dropping toward the nape.
             float edge=glm::mix(-0.29f,0.032f,glm::smoothstep(-0.94f,-0.14f,f));
@@ -257,14 +412,14 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
     for (int i=-16;i<16;i++) for (int k=0;k<8;k++) {
         int tint=dye(i,0.70f-k*0.11f,std::abs(i)<5);
         if (shortCut && k>=5 && std::abs(i)>=5) tint=tint==Accent?AccentDark:Shade;
-        else if (k==4 && i%5!=0 && (!shortCut || std::abs(i)<4)) tint=shine;
+        else if (!curls && k==4 && i%5!=0 && (!shortCut || std::abs(i)<4)) tint=shine;
         else if (k>5 && std::abs(i)>6) tint=tint==Accent?AccentDark:Shade;
         else if (i%4==0 && tint==Base) tint=Half;
         quad(dome(i,k),dome(i,k+1),dome(i+1,k+1),dome(i+1,k),tint);
     }
     // Broad fringe with a bevel under each cut end and a broken band of light.
     const float ends[]={-0.98f,-0.72f,-0.40f,-0.16f,0.17f,0.44f,0.76f,0.98f};
-    if (!shortCut && (!profile || (!s.fringe && fringe!="open"))) for (int i=0;i<7;i++) {
+    if (!highPart && !shortCut && (!profile || (!s.fringe && fringe!="open"))) for (int i=0;i<7;i++) {
         auto bang=[&](float u,int row) {
             static constexpr float heights[]={0.925f,0.77f,0.61f,0.52f,0.438f,0.0f,0.0f};
             static constexpr float reach[]={0.52f,0.84f,0.97f,1.017f,1.033f,1.02f,0.99f};
@@ -376,7 +531,7 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
             {{.09f,.19f,.11f,.16f,.21f,.06f},{-.33f,-.29f,-.16f,.11f,.34f,.41f},.06f,.25f,.62f,.52f,.10f},
             {{-.24f,-.04f,.11f,.08f,-.06f,-.22f},{-.07f,-.16f,-.19f,.25f,.19f,.08f},.13f,.47f,.68f,.13f,.03f}
         };
-        const auto& cut=cuts[s.cut-5];
+        const auto& cut=cuts[curls?0:s.cut-5];
         for (int i=-9;i<9;i++) {
             int n=i<0?-i-1:i;
             float sign=i<0?-1.f:1.f;
@@ -412,10 +567,38 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
             for (int row=0;row<6;row++) for (int col=0;col<4;col++) {
                 int ink=dye(i,row<2?.58f:row==5?tip:.25f,bang);
                 if (col>=2) ink=ink==Accent?AccentDark:Shade;
-                else if (row==3 && (i+9)%4!=0 && (col==0 || n%2)) ink=shine;
+                else if (!curls && row==3 && (i+9)%4!=0 && (col==0 || n%2)) ink=shine;
                 else if (col==1 && ink==Base && (n%2 || row>=4)) ink=Half;
                 int next=(col+1)%4;
                 quad(point(row,col),point(row+1,col),point(row+1,next),point(row,next),ink);
+            }
+        }
+        if (curls) {
+            // Stagger overlapping C-shaped locks around the top and hairline.
+            for (int band=0;band<3;band++) {
+                int count=band==0?9:band==1?8:5;
+                for (int i=0;i<count;i++) {
+                    float u=(i-(count-1)*.5f)*.276f;
+                    float a=u+.08f*band+.039f*std::sin(i*3.7f);
+                    float sweep=band==0?.97f:band==1?.89f:.61f;
+                    float lift=band==0?.46f:band==1?.67f:.88f;
+                    V center(rx*sweep*std::sin(a),cy*lift+.061f*std::sin(i*4.f+band*2.f),
+                             rz*sweep*std::cos(a)-depth*.5f);
+                    V side(std::cos(a),0,-std::sin(a)),out(std::sin(a),0,std::cos(a));
+                    float r=.073f+.018f*std::cos(i*2.f);
+                    auto curl=[&](int k,int edge) {
+                        float t=k*.55f+1.47f*i+band;
+                        float w=k==8?.014f:k==7?.049f:.081f;
+                        V radial=side*std::sin(t)+V(0,std::cos(t),0);
+                        return P(center+radial*(r+(edge==0?w:edge==2?-w:0))+
+                            out*(.039f+(edge==1?w:edge==3?-w:0)+.004f*k));
+                    };
+                    for (int k=0;k<8;k++) for (int e=0;e<4;e++) {
+                        int next=(e+1)%4;
+                        int ink=e>=2?Shade:e==1?Half:dye(i,.4f,true);
+                        quad(curl(k,e),curl(k+1,e),curl(k+1,next),curl(k,next),ink);
+                    }
+                }
             }
         }
         // Break the round contour with swept crown and temple locks.
@@ -645,7 +828,15 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
 
     for (int sign:{-1,1}) {
         float d=float(sign);
-        float length=bob?0.54f:sweep?(sign>0?1.83f:1.49f):2.04f;
+        if (highPart) {
+            for (int k=0;k<3;k++) {
+                float v=.06f*k;
+                lock({V(d*.025f,cy*.81f,-.25f-v),V(d*.14f,cy*.69f,-.052f-v),
+                      V(d*.34f,.38f,-.035f-v),V(d*.45f,.19f,-.091f-v),
+                      V(d*.49f,-.19f-v,-.14f-v)},V(.53f,d*.84f,-d*.21f),.094f,k==1?Half:Base,-1);
+            }
+        }
+        float length=waves?.94f:bob?0.54f:sweep?(sign>0?1.83f:1.49f):2.04f;
         int chain=AJ_COUNT+2*(int)locks.size();
         locks.push_back({P({d*0.27f,0.28f,-depth}),P({d*0.35f,-length*0.4f,-depth-0.09f}),
                          P({d*0.43f,-length,-depth-0.57f})});
@@ -653,14 +844,32 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
             float a0=0.22f+k*0.40f;
             float x=rx*std::sin(a0), back=-0.5f*depth-rz*std::cos(a0);
             float reach=length*(1.f-0.095f*((k*3+(sign>0?1:0))%4));
-            float trail=bob?0.095f:0.56f+0.13f*k;
-            float wave=bob ? 0.025f : (sweep?0.17f:0.11f);
+            float trail=waves?.18f:bob?0.095f:0.56f+0.13f*k;
+            float wave=waves?.22f:bob ? 0.025f : (sweep?0.17f:0.11f);
             float sway=(k%2?1.f:-1.f)*wave;
             lock({V(d*x*0.55f,cy*0.76f,back+0.11f),V(d*x*1.04f,0.22f,back-0.024f),
                   V(d*(x*1.08f+wave*0.5f),-reach*0.29f,back-trail*0.48f),
                   V(d*(x+(bob?0.08f:0.185f)+sway*0.65f),-reach*(k%2?0.63f:0.74f),back-trail*0.85f+sway*0.55f),
                   V(d*(x+(k%2?0.17f:0.065f)-sway*0.72f),-reach,back-trail-0.10f*k+sway)},
                  V(std::cos(a0),0,-d*std::sin(a0)),0.18f,dye(sign*(k+1),0,false),chain);
+        }
+        if (waves) {
+            // Fan the temple sections back into a wavy, shoulder-length bob.
+            int side=AJ_COUNT+2*(int)locks.size();
+            locks.push_back({P({d*.38f,.25f,-.24f}),P({d*.49f,-.14f,-.28f}),P({d*.52f,-.61f,-.52f})});
+            for (int k=0;k<5;k++) {
+                float t=k*.25f,z=-.12f-.59f*t;
+                float wave=.049f*std::sin(4.f*k+d);
+                lock({V(d*.22f,cy*.82f,z-.12f),V(d*.47f,.32f,z),
+                      V(d*(.44f+wave),.015f,z-.064f),
+                      V(d*(.59f-wave),-.29f-t*.09f,z+.018f),
+                      V(d*(.49f+wave),-.54f-t*.29f,z-.14f)},
+                     V(.66f,0,-d*.83f),.144f,k%2?Half:Base,side);
+                lock({V(d*.065f,cy*.85f,-.27f),V(d*.23f,cy*.91f,-.21f-t*.32f),
+                      V(d*.43f,cy*.62f,-.19f-t*.29f),V(d*.52f,.25f,z),
+                      V(d*(.53f-wave),.066f,z-.15f)},V(.83f,.38f*d,-d*.52f),.09f,Base,-1);
+            }
+            continue;
         }
         if (sweep && sign>0) {
             // Swept forelock over the part, distinct from the shorter panels.
@@ -711,6 +920,17 @@ AvatarPieces::AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Ap
                         s.tie,RGB(glm::mix(V(s.tie),V(255),.046f)),s.trousers,RGB(V(s.trousers)*.72f),RGB(V(s.coat)*.29f)})
                 palette.px.insert(palette.px.end(),{c.r,c.g,c.b,255});
         }
+        int rim=int(palette.px.size()/4);
+        if (!profile && s.glasses) {
+            RGB frame=s.glasses==1?RGB(167,122,70):RGB(28,24,29);
+            palette.px.insert(palette.px.end(),{frame.r,frame.g,frame.b,255});
+        }
+        if (!profile && s.beard==1 && s.beard3D==1) {
+            RGB tint=RGB(glm::mix(V(a.skin),V(a.hair),.41f));
+            palette.px.insert(palette.px.end(),{tint.r,tint.g,tint.b,255});
+        }
+        if (!profile && s.beard && s.beard3D==2)
+            palette.px.insert(palette.px.end(),{192,184,171,255,135,128,119,255,88,81,77,255});
         palette.w=(int)palette.px.size()/4; palette.h=1;
         joint=AJ_HEAD;
         const auto& j=shape.rest;
@@ -726,6 +946,69 @@ AvatarPieces::AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Ap
             mesh.kind=AvatarPart::Hair;
             haircut(b,a,origin,scale,profile);
             return;
+        }
+        if (!s.mask && ((s.beard3D && s.beard) || (s.moustache3D && s.moustache)))
+            facialHair(b,a,origin,scale);
+        if (s.glasses) {
+            // Solid stepped frames in head space. Keep the lens openings empty.
+            auto block=[&](V lo,V hi,int ink) {
+                V p=origin+scale*lo;
+                V x((hi.x-lo.x)*scale,0,0),y(0,(hi.y-lo.y)*scale,0),z(0,0,(hi.z-lo.z)*scale);
+                quad(p,p+y,p+x+y,p+x,ink);
+                quad(p+z,p+x+z,p+x+y+z,p+y+z,ink);
+                quad(p,p+z,p+y+z,p+y,ink);
+                quad(p+x,p+x+y,p+x+y+z,p+x+z,ink);
+                quad(p+y,p+y+z,p+x+y+z,p+x+y,ink);
+                quad(p,p+x,p+x+z,p+z,ink);
+            };
+            float y=.015f-a.eyeHeight/256.f;
+            // Fit against the bridge and brow, rather than the tip of the nose.
+            float bridge=-.12f, temple=-.19f;
+            for (auto& p:face->v) {
+                float x=std::abs(p.x)/b.faceW;
+                float dy=(p.y-b.eyes.front().y)/b.faceW-y;
+                float depth=(p.z-front)/b.faceW;
+                if (x<.06f && std::abs(dy-.02f)<.05f) bridge=std::max(bridge,depth);
+                if (x>.22f && x<.35f && std::abs(dy)<.14f) temple=std::max(temple,depth);
+            }
+            float z=s.mask?.076f:std::min(.014f,bridge+.017f);
+            float bend=s.mask?.064f:glm::clamp(z-temple-.054f,.06f,.115f);
+            float center=std::abs(b.eyes.front().x)/b.faceW-.012f;
+            float width=center-.042f;
+            float thick=s.glasses==1?.009f:.013f;
+            block({-.05f,y+.012f,z},{.05f,y+.029f,z+.018f},rim);
+            for (float d:{-1.f,1.f}) {
+                auto bar=[&](float l,float r,float low,float high,float back,float front,int ink) {
+                    block({d>0?l:-r,y+low,back},{d>0?r:-l,y+high,front},ink);
+                };
+                // Polygonal rims with a heavier upper edge on browline frames.
+                auto corner=[&](int i,bool inner,float depth) {
+                    float t=i*6.2831853f/20;
+                    float x=std::cos(t),v=std::sin(t);
+                    if (s.glasses!=1) {
+                        x=std::copysign(std::sqrt(std::abs(x)),x);
+                        v=std::copysign(std::sqrt(std::abs(v)),v);
+                    }
+                    if (s.glasses==3 && v<0) v*=1.f-.22f*x*x;
+                    float h=inner?thick*(v>0 && s.glasses==3?1.85f:1.f):0;
+                    float u=center+x*(width-(inner?thick:0.f));
+                    return head(d*u,y+v*((s.glasses==1?.107f:.096f)-h),z+depth-bend*(u-.042f)/(2*width));
+                };
+                for (int i=0;i<20;i++) {
+                    V a0=corner(i,false,0),a1=corner(i+1,false,0);
+                    V b0=corner(i,true,0),b1=corner(i+1,true,0);
+                    V step(0,0,.018f*scale);
+                    quad(a0,a1,b1,b0,rim);
+                    quad(a0+step,b0+step,b1+step,a1+step,rim);
+                    quad(a0,a0+step,a1+step,a1,rim);
+                    quad(b0,b1,b1+step,b0+step,rim);
+                }
+                float outer=center+width;
+                bar(outer-.024f,.39f,.014f,.045f,z-bend,z-bend+.023f,rim);
+                bar(.369f,.39f,.014f,.044f,-.42f,z-bend+.018f,rim);
+                bar(.369f,.39f,-.014f,.024f,-.48f,-.39f,rim);
+                bar(outer+.006f,outer+.021f,.023f,.036f,z-bend+.023f,z-bend+.027f,Metal);
+            }
         }
         if (s.mask) {
             // Shaped over the nose, narrow at the chin, with side straps.
@@ -935,7 +1218,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
     scan(b.find(AvatarPart::Body,""));
     if (!s.suit && a.avTop && s.outer!=4) scan(b.find(AvatarPart::Wear,avlook::TOPS[a.avTop]));
     if (!s.suit && a.avBottom && s.lower<3) scan(b.find(AvatarPart::Wear,avlook::BOTTOMS[a.avBottom]));
-    if (!s.suit && a.avWarmers) scan(b.find(AvatarPart::Wear,"Legwarmers"));
+    if (!s.suit && s.lower!=5 && a.avWarmers) scan(b.find(AvatarPart::Wear,"Legwarmers"));
     const float hip=j[AJ_PELVIS].y, neck=j[AJ_NECK].y, h=neck-hip;
     const float tau=6.2831853f;
     // Intersect adjacent tangent planes of the horizontal convex hull.
@@ -1004,10 +1287,12 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         }
         return first;
     };
-    if (s.suit) {
+    const bool sweats=!s.suit && s.lower==5;
+    if (s.suit || sweats) {
         const bool coat=s.jacket!=2, open=s.jacket==1;
         // Matching indices in the suit-only extension of the gear palette.
-        enum { Wool=14, Shadow, Lapel, Cotton, Fold, Silk, Knot, Trouser, Crease, Button };
+        enum { Wool=14, Shadow, Lapel, Cotton, Fold, Silk, Knot, Button=23 };
+        const int Trouser=sweats?7:21, Crease=sweats?10:22;
         auto spine=[&](size_t first,int free=-1,float limit=0.f) {
             for (size_t i=first;i<mesh.v.size();i++) {
                 auto& q=mesh.v[i];
@@ -1026,6 +1311,8 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 q.weight[0]=255-amount-q.weight[1];
             }
         };
+        size_t begin=mesh.v.size();
+        if (s.suit) {
         auto stud=[&](V p,float r,int tint) {
             for (int i=0;i<8;i++) {
                 auto rim=[&](float a){return p+r*V(std::sin(a),std::cos(a),0);};
@@ -1036,6 +1323,24 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         constexpr float levels[]={-.105f,.025f,.125f,.18f,.27f,.39f,.50f,.61f,.70f,.78f,.84f,.90f,.96f,1.02f};
         constexpr int last=13;
         Ring body[last+1];
+        // Centre the stand on the shaped neck. Several bases weight the
+        // neck to the head or clavicles, and its centre can sit behind the joint.
+        float neckLength=j[AJ_HEAD].y-neck;
+        float topY=neck+.44f*neckLength;
+        V low(1.f),high(-1.f);
+        int samples=0;
+        for (int bone:{AJ_NECK,AJ_HEAD,AJ_SPINE3,AJ_CLAV_L,AJ_CLAV_R}) for (V p:limb[bone]) {
+            if (std::abs(p.y-topY)>.14f*neckLength || std::abs(p.x)>.09f || std::abs(p.z)>.11f) continue;
+            low=glm::min(low,p); high=glm::max(high,p);
+            ++samples;
+        }
+        float collarX=samples?glm::clamp((high.x-low.x)*.5f+.005f,.036f,.081f):.054f;
+        float collarZ=samples?glm::clamp((high.z-low.z)*.5f+.005f,.034f,.078f):.052f;
+        float centreZ=samples?(high.z+low.z)*.5f:0;
+        auto collar=[&](int i,float ease,float y) {
+            float a0=(i%N)*tau/N;
+            return V((collarX+ease)*std::sin(a0),y,centreZ+(collarZ+ease)*std::cos(a0));
+        };
         float breadth=glm::clamp(std::abs(j[AJ_UARM_L].x)*.38f,.066f,.094f);
         for (int k=0;k<=last;k++) {
             float t=levels[k];
@@ -1043,7 +1348,8 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
             for (int i=0;i<=N;i++) {
                 auto& p=body[k][i];
                 if (k>=11) p.y+=.023f-.15f*std::abs(p.x);
-                if (k==last) p=V(.077f*std::sin(i*tau/N),neck+.022f,.078f*std::cos(i*tau/N));
+                if (k==12) p.y+=.009f;
+                if (k==last) p=collar(i,.009f,neck+.31f*neckLength);
             }
         }
         auto front=[&](int k,float x,float extra) {
@@ -1052,7 +1358,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
             return p;
         };
         joint=AJ_PELVIS;
-        size_t begin=mesh.v.size();
+        begin=mesh.v.size();
         for (int k=2;k<last;k++) {
             for (int i=0;i<N;i++)
                 quad(body[k][i],body[k][i+1],body[k+1][i+1],body[k+1][i],Cotton);
@@ -1061,6 +1367,13 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 quad(placket(k,-1),placket(k,1),placket(k+1,1),placket(k+1,-1),Fold);
                 if (s.noTie && k>=4 && k%2==0) stud(front(k,0,.008f),.0065f,Button);
             }
+        }
+        spine(begin);
+        begin=mesh.v.size();
+        for (int i=0;i<N;i++) {
+            V a0=collar(i,0,topY), a1=collar(i+1,0,topY);
+            quad(body[last][i],body[last][i+1],a1,a0,Cotton);
+            quad(a0,a1,collar(i+1,-.007f,topY-.003f),collar(i,-.007f,topY-.003f),Fold);
         }
         spine(begin);
         if (!s.noTie) {
@@ -1072,7 +1385,8 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
             };
             for (int k=bottom;k<12;k++) for (int d:{-1,1})
                 quad(ribbon(k,0),ribbon(k,d),ribbon(k+1,d),ribbon(k+1,0),d<0?Silk:Knot);
-            quad(front(12,-.017f,.024f),front(12,.017f,.024f),front(13,.029f,.021f),front(13,-.029f,.021f),Silk);
+            V knot=collar(0,.020f,topY-.003f), half(.023f,0,0);
+            quad(front(12,-.017f,.024f),front(12,.017f,.024f),knot+half,knot-half,Silk);
             auto m=gClothing.get("suit",2);
             m.travel*=.27f;
             int tip=bottom==3?driver(front(3,0,.016f),AJ_SPINE1,m):-1;
@@ -1091,12 +1405,16 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                     if (open && k<5) gap+=.019f*(5-k)/5.f;
                     V p=body[k][d>0?n:N-n];
                     float a0=n*tau/N;
-                    p+=V(d*std::sin(a0),0,std::cos(a0))*(k==0?.029f:.016f);
+                    p+=V(d*std::sin(a0),0,std::cos(a0))*(k==0?.029f:k<=3?.032f:.016f);
+                    if (k==last) {
+                        p+=V(d*.013f*std::sin(a0),-.005f,.013f*std::cos(a0));
+                        gap=std::min(gap,collarX*.75f);
+                    }
                     if (n<=2) {
                         V edge=front(k,d*gap,.032f);
                         if (k==0) edge.y+=.023f;
                         if (n==0) return edge;
-                        V end=body[k][d>0?3:N-3]+V(.012f*d,0,.014f);
+                        V end=body[k][d>0?3:N-3]+V((k==last?.033f:.012f)*d,0,.014f);
                         p=glm::mix(edge,end,n/3.f);
                         p.z+=.012f;
                     }
@@ -1128,17 +1446,42 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         }
         begin=mesh.v.size();
         for (int d:{-1,1}) {
-            V point=front(11,d*.053f,.046f);
-            V edge=front(13,d*.021f,.032f);
-            V corner=front(13,d*.080f,.031f);
-            triangle(edge,point,corner,Cotton);
-            triangle(point,front(12,d*.084f,.045f),corner,Fold);
-            triangle(edge,point,front(11,d*.046f,.037f),Fold);
+            V point=front(11,d*.048f,.041f);
+            V edge=collar(0,.017f,topY)+V(d*.019f,0,0);
+            V corner=collar(d>0?4:N-4,.011f,topY-.003f);
+            V crease=front(12,d*.031f,.037f);
+            V outer=front(12,d*.071f,.034f);
+            quad(edge,crease,outer,corner,Cotton);
+            triangle(crease,point,outer,Fold);
         }
         spine(begin);
+        }
         // Fit each sleeve and trouser leg to its own two-bone chain.
         Ring waist=ring(.198f,.030f,false), belt=ring(.139f,.031f,false), seat=ring(-.058f,.026f,false);
-        if (!coat || open) {
+        if (sweats) {
+            joint=AJ_PELVIS;
+            waist=ring(.139f,.012f,false);
+            belt=ring(.086f,.015f,false);
+            seat=ring(-.058f,.021f,false);
+            Ring lip=ring(.144f,.003f,false);
+            for (int i=0;i<N;i++) {
+                float sag=.009f*std::max(0.f,std::cos(i*tau/N));
+                waist[i].y-=sag; belt[i].y-=sag; lip[i].y-=sag;
+            }
+            lip[N]=lip[0]; waist[N]=waist[0]; belt[N]=belt[0];
+            for (int i=0;i<N;i++) quad(lip[i],lip[i+1],waist[i+1],waist[i],Fabric);
+            for (float d:{-1.f,1.f}) {
+                V top=glm::mix(waist[0],belt[0],.44f)+V(.009f*d,0,.006f);
+                V mid=belt[0]+V(.013f*d,-.012f,.013f);
+                V end=glm::mix(belt[0],seat[0],d>0?.86f:.68f)+V(.019f*d,0,.015f);
+                V w(.0025f,0,0);
+                quad(top-w,top+w,mid+w,mid-w,Trim);
+                quad(mid-w,mid+w,end+w,end-w,Trim);
+                V tip(0,-.009f,0);
+                quad(end-w,end+w,end+tip+w,end+tip-w,Metal);
+            }
+        }
+        if (!sweats && (!coat || open)) {
             begin=mesh.v.size();
             V top=waist[0]+V(0,0,.007f),bottom=belt[0]+V(0,0,.007f),w(.024f,0,0);
             quad(top-w,top+w,bottom+w,bottom-w,Metal);
@@ -1149,15 +1492,38 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         }
         for (auto* row:{&waist,&belt,&seat}) (*row)[0].x=(*row)[N].x=(*row)[12].x=0;
         for (int d:{-1,1}) for (bool leg:{false,true}) {
+            if (sweats && !leg) continue;
             int root=leg?(d>0?AJ_THIGH_L:AJ_THIGH_R):(d>0?AJ_UARM_L:AJ_UARM_R);
             V axis=glm::normalize(j[root+2]-j[root]);
             V x=glm::normalize(glm::cross(V(0,0,1),axis)),z=glm::cross(axis,x);
             float r=leg?shape.kLeg*.104f:shape.kArm*(b.male?.073f:.061f);
+            // The forearm bone runs forward of the mesh centre. Sample two
+            // cross sections away from the hand and interpolate their offsets.
+            auto armOffset=[&](float t) {
+                V axisArm=j[root+2]-j[root+1];
+                V mid=j[root+1]+axisArm*t;
+                glm::vec2 lo(1.f),hi(-1.f);
+                for (V p:limb[root+1]) {
+                    V delta=p-mid;
+                    if (std::abs(glm::dot(delta,axisArm))>.12f*glm::dot(axisArm,axisArm)) continue;
+                    glm::vec2 uv(glm::dot(x,delta),glm::dot(z,delta));
+                    lo=glm::min(lo,uv);
+                    hi=glm::max(hi,uv);
+                }
+                glm::vec2 offset=(lo+hi)*.5f;
+                return x*offset.x+z*offset.y;
+            };
+            V elbowOffset=leg?V(0):armOffset(.18f);
+            V wristOffset=leg?V(0):armOffset(.77f);
             auto loop=[&](float t,float width) {
                 std::array<V,12> row;
                 V center=t<=1?glm::mix(j[root],j[root+1],t):glm::mix(j[root+1],j[root+2],t-1);
                 float radius=r*width;
-                if (t>-.09f) for (int bone:{root,root+1}) for (V p:limb[bone]) {
+                bool tapered=!leg && t>.5f;
+                if (tapered) {
+                    float u=glm::smoothstep(1.18f,1.77f,t);
+                    center+=glm::mix(elbowOffset,wristOffset,u)*glm::smoothstep(.45f,1.15f,t);
+                } else if (t>-.09f) for (int bone:{root,root+1}) for (V p:limb[bone]) {
                     V delta=p-center;
                     float along=glm::dot(delta,axis);
                     if (std::abs(along)<.032f)
@@ -1165,11 +1531,17 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 }
                 for (int i=0;i<12;i++) {
                     float angle=d*i*tau/12;
-                    float ridge=leg && (i==0 || i==6)?.009f:0.f;
-                    row[i]=center+radius*x*std::sin(angle)+(radius+ridge)*z*std::cos(angle);
+                    float ridge=leg && !sweats && (i==0 || i==6)?.009f:0.f;
+                    row[i]=center+radius*(tapered?.91f:1.f)*x*std::sin(angle)+(radius+ridge)*z*std::cos(angle);
                 }
                 return row;
             };
+            int foldBone=-1;
+            if (sweats) {
+                auto knit=gClothing.get("lower",5);
+                knit.travel*=.22f;
+                foldBone=driver(glm::mix(j[root+1],j[root+2],.68f),root+1,knit);
+            }
             auto prev=loop(leg?.32f:-.18f,leg?1.02f:.48f);
             auto bind=[&](size_t first) {
                 for (size_t k=first;k<mesh.v.size();k++) {
@@ -1187,6 +1559,12 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                     }
                     q.bone[0]=uint8_t(root); q.bone[1]=uint8_t(other);
                     q.weight[1]=uint8_t(w*255); q.weight[0]=255-q.weight[1];
+                    if (foldBone>=0 && t>1.24f) {
+                        float follow=glm::smoothstep(1.24f,1.63f,t)*(1-glm::smoothstep(1.73f,1.88f,t));
+                        q.bone[0]=uint8_t(foldBone);
+                        q.weight[0]=uint8_t(follow*190);
+                        q.weight[1]=255-q.weight[0];
+                    }
                 }
             };
             if (leg) {
@@ -1201,7 +1579,15 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 for (int i=0;i<12;i++) {
                     if (i<6) {
                         quad(seam(waist,i),seam(waist,i+1),seam(belt,i+1),seam(belt,i),Crease);
-                        quad(seam(belt,i),seam(belt,i+1),seam(seat,i+1),seam(seat,i),Trouser);
+                        if (sweats) {
+                            auto gather=[&](int k) {
+                                V p=glm::mix(seam(belt,k),seam(seat,k),.34f);
+                                V dir=glm::normalize(V(p.x,0,p.z));
+                                return p+dir*(k%2?.007f:.002f);
+                            };
+                            quad(seam(belt,i),seam(belt,i+1),gather(i+1),gather(i),Fabric);
+                            quad(gather(i),gather(i+1),seam(seat,i+1),seam(seat,i),Fabric);
+                        } else quad(seam(belt,i),seam(belt,i+1),seam(seat,i+1),seam(seat,i),Trouser);
                     }
                     quad(seam(seat,i),seam(seat,i+1),prev[(i+1)%12],prev[i],Trouser);
                 }
@@ -1212,12 +1598,20 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 begin=mesh.v.size();
                 for (int i=0;i<12;i++) {
                     int n=(i+1)%12;
-                    quad(prev[i],prev[n],next[n],next[i],leg && i==6?Crease:tint);
+                    quad(prev[i],prev[n],next[n],next[i],leg && !sweats && i==6?Crease:tint);
                 }
                 bind(begin);
                 prev=next;
             };
-            if (leg) {
+            if (sweats) {
+                // Loose knit pools over a narrow ribbed ankle cuff.
+                section(.55f,1.15f,Trouser); section(.86f,1.08f,Trouser);
+                section(.99f,1.02f,Trouser); section(1.12f,1.11f,Trouser);
+                section(1.36f,1.03f,Trouser); section(1.65f,.98f,Trouser);
+                section(1.73f,.90f,Trouser); section(1.81f,.99f,Trouser);
+                section(1.86f,.91f,Trouser); section(1.88f,.63f,Crease);
+                section(1.97f,.60f,Crease); section(1.97f,.33f,Crease);
+            } else if (leg) {
                 section(.59f,.94f,Trouser); section(.88f,.81f,Trouser);
                 section(1.f,.79f,Trouser); section(1.18f,.80f,Trouser);
                 section(1.45f,.77f,Trouser); section(1.78f,.68f,Trouser);
@@ -1225,13 +1619,17 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
             } else {
                 int main=coat?Wool:Cotton;
                 section(-.05f,1.08f,main); section(.12f,1.14f,main);
-                section(.55f,.97f,main); section(.87f,.89f,main);
-                section(1.f,.92f,main); section(1.14f,.89f,main);
-                section(1.73f,.73f,main); section(1.82f,.74f,coat?Shadow:Fold);
-                section(1.84f,.64f,Fold); section(1.94f,.63f,Cotton); section(1.94f,.38f,Fold);
+                section(.55f,coat?1.04f:1.f,main); section(.87f,coat?.94f:.90f,main);
+                section(1.f,coat?.89f:.85f,main);
+                section(1.16f,coat?.82f:.78f,main);
+                section(1.42f,coat?.70f:.66f,main);
+                section(1.70f,coat?.59f:.55f,main);
+                section(1.80f,coat?.56f:.52f,coat?Shadow:Fold);
+                section(1.82f,.49f,Fold); section(1.93f,.48f,Cotton);
+                section(1.93f,.34f,Fold);
             }
         }
-        return;
+        if (s.suit) return;
     }
     int jacket=-1, pleats=-1;
 
@@ -1616,9 +2014,9 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         if (s.outer<4 && s.arms==2) tube(arm,-0.14f,0.44f,r*1.24f,2);
         if (s.outer<4 && (s.arms==3 || (s.arms==1 && left))) sleeve(arm,r);
         if (s.lower==2) tube(leg,0.34f,0.90f,shape.kLeg*0.092f,4);
-        if (s.gaiters) tube(leg+1,0.25f,a.avShoes==2?0.81f:0.93f,shape.kLeg*0.065f,s.gaiters==1?5:2);
+        if (!sweats && s.gaiters) tube(leg+1,0.25f,a.avShoes==2?0.81f:0.93f,shape.kLeg*0.065f,s.gaiters==1?5:2);
     }
-    if (s.outer>=4 || s.lower>=3) {
+    if (s.outer>=4 || s.lower==3 || s.lower==4) {
         // Row zero retains the existing gear swatches and their normalized U.
         // Each imported vertex keeps its original UV in the remaining rows.
         auto swatches=palette.px;
@@ -1627,7 +2025,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         palette.w=280; palette.h=separate?841:561;
         palette.px.reserve(palette.w*palette.h*4);
         for (int i=0;i<palette.w;i++) {
-            auto first=swatches.begin()+4*(i/20);
+            auto first=swatches.begin()+4*(i*(swatches.size()/4)/palette.w);
             palette.px.insert(palette.px.end(),first,first+4);
         }
         using RGB=glm::u8vec3;

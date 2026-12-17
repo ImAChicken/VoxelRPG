@@ -1,6 +1,7 @@
 // Avatar.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "Avatar.h"
+#include "AvatarFace.h"
 
 auto AvatarBase::prepare() -> void {
         auto R = [&](int j) { return rest[(size_t)j]; };
@@ -75,6 +76,9 @@ auto AvatarLibrary::load(const std::string& dir) -> int {
                 sets[std::string(set.str())] = S;
             }
         }
+        spriteNames["irises"]={"Original","Sharp","Round","Wide","Tall iris","Heart","Slit","Star","Sparkle"};
+        for (const auto& m:avatarFace::mouths)
+            if (*m.rest) spriteNames["mouths"].push_back(m.name);
         if (auto* c = t["colours"].as_table())
             for (auto& [k, v] : *c) {
                 std::string key(k.str());
@@ -177,7 +181,7 @@ auto AvatarLibrary::bodyTexture(const AvatarBase& b, const Appearance& a, std::v
         }
     }
 
-auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool blink, int mouthShape, std::vector<uint8_t>& out) const -> void {
+auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool blink, int mouthShape, std::vector<uint8_t>& out, glm::ivec3 motion) const -> void {
         out.assign((size_t)FR * FR * 4, 255);
         for (int i = 0; i < FR * FR; i++) { out[(size_t)i * 4] = a.skin.r; out[(size_t)i * 4 + 1] = a.skin.g; out[(size_t)i * 4 + 2] = a.skin.b; }
         std::map<std::string, glm::u8vec3> col = faceCols;
@@ -208,6 +212,10 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
                 result.k[y*src.w+x]=(X<0 || X>=src.w || Y<0 || Y>=src.h) ? 0 : src.k[Y*src.w+X];
             }
             return result;
+        };
+        auto paint=[&](int x,int y,glm::u8vec3 rgb) {
+            if (x<0 || x>=FR || y<0 || y>=FR) return;
+            for (int c=0;c<3;c++) out[(y*FR+x)*4+c]=rgb[c];
         };
         for (const glm::vec2& e : b.eyes) {
             bool flip = e.x > 0; float side = flip ? 1.0f : -1.0f;
@@ -243,8 +251,10 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
                 } else { dot(5,12); dot(6,12); dot(6,13); }
             }
             stamp(out, resizeSprite(sprite("brows", name("brows", mood ? brows[mood] : a.avBrows)),st.browWidth,0), "brows", col,
-                  p.x + side, p.y - 13.0f + lifts[std::clamp(st.browLift,0,4)], flip);
+                  p.x + side, p.y - 13.0f - motion.z + lifts[std::clamp(st.browLift,0,4)], flip);
             AvatarSprite eye = sprite("eyes", blink ? std::string("Closed") : name("eyes", a.avEyes));
+            if (!blink && st.irisDesign)
+                avatarFace::transplant(eye,sprite("eyes",name("irises",st.irisDesign)),name("eyes",a.avEyes)=="Heart");
             eye=resizeSprite(eye,0,st.gaze);
             // the frame (the whites where the iris was), then the iris inside the whites
             AvatarSprite frame = eye, iris = eye;
@@ -281,13 +291,47 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
                     key=dark ? 'D' : 'I';
                 }
             }
+            if (!blink && (motion.x || motion.y)) {
+                // The second eye is mirrored at stamp time. Move both in screen space.
+                const auto src=iris.k;
+                for (int y=0;y<eye.h;y++) for (int x=0;x<eye.w;x++) {
+                    int i=y*eye.w+x, u=x+(flip ? motion.x : -motion.x), v=y-motion.y;
+                    iris.k[i]=frame.k[i]=='W' && u>=0 && u<eye.w && v>=0 && v<eye.h ? src[v*eye.w+u] : 0;
+                }
+            }
             stamp(out, frame, "eyes", col, p.x, p.y, flip);
             if (!blink) stamp(out, iris, "eyes", col, p.x, p.y, flip);
         }
         stamp(out, sprite("noses", name("noses", st.nose)), "noses", col, px(b.nose).x + 0.5f, px(b.nose).y - 1.0f, false);
-        std::string m = mouthShape == 1 ? "Small o" : mouthShape == 2 ? "Open smile" : name("mouths", mood ? mouths[mood] : a.avMouth);
+        std::string m = name("mouths", mood ? mouths[mood] : a.avMouth);
+        AvatarSprite mouth = sprite("mouths",m);
+        for (const auto& design:avatarFace::mouths)
+            if (m==design.name && (mouthShape || *design.rest))
+                mouth=avatarFace::pose(design,mouthShape);
         glm::vec2 mp = px(b.mouth);
-        stamp(out, resizeSprite(sprite("mouths", m),st.lips,0), "mouths", col, mp.x, mp.y, false);
+        // Taper from the sideburns towards the chin, leaving the lip sprites clear.
+        if ((st.beard && !st.beard3D) || (st.moustache && !st.moustache3D)) {
+            int cx=int(std::round(mp.x)),cy=int(std::round(mp.y));
+            for (int y=-23;y<22;y++) for (int x=-47;x<=47;x++) {
+                int d=std::abs(x),grain=(x*x+17*y+3*x+1024)%11;
+                bool full=st.beard>=4;
+                int edge=(st.beard==5?-2:full?1:5)-std::max(0,d-11)*(full?11:10)/10;
+                if (st.beard==1) edge+=3;
+                bool jaw=!st.beard3D && st.beard && y>=edge+grain/5 && d<=45 && (d>9 || y>=5);
+                if (st.beard==2) jaw=jaw && d<14-y/4;
+                if (st.beard==1) jaw=jaw && grain<4;
+                int arch=-8+d*d/33;
+                bool lip=!st.moustache3D && st.moustache && d<= (st.moustache==1?11:16) && y>=arch &&
+                    y<arch+(st.moustache==1?2:6) && (d>=2 || y>=-5);
+                if (!st.moustache3D && st.moustache==3 && d>=13 && d<22) lip=std::abs(y+1+(d-16)*(d-16)/5)<2;
+                if (jaw || lip) {
+                    auto tone=scale(a.hair,grain<3?.74f:grain<8?.95f:1.12f);
+                    if (!lip && st.beard==1) tone=toward(tone,a.skin,.45f);
+                    paint(cx+x,cy+y,tone);
+                }
+            }
+        }
+        stamp(out, resizeSprite(mouth,st.lips,0), "mouths", col, mp.x, mp.y, false);
     }
 
 auto AvatarLibrary::hairTexture(const AvatarBase& b, const std::string& mesh, glm::u8vec3 hair, AvatarImage& out) const -> void {
@@ -419,7 +463,7 @@ auto avatarShape(const AvatarBase& b, const Appearance& a, AvatarShape& S) -> vo
     auto f = [](float v, float range) { return 1.0f + std::clamp(v, -1.0f, 1.0f) * range; };
     const float kTorso = f(a.avTorsoLen, 0.14f), kNeck = f(a.avNeck, 0.45f), kArmL = f(a.avArmLen, 0.12f), kLegL = f(a.avLegLen, 0.12f);
     const float kSh = f(a.shoulders, 0.16f);
-    S.kHip = f(a.hips, 0.14f); S.kWaist = f(a.avWaist, 0.16f); S.kArm = f(a.limbs, 0.3f); S.kLeg = f(a.avThighs, 0.25f);
+    S.kHip = f(a.hips, 0.14f); S.kWaist = 1.f + .16f * std::clamp(a.avWaist,-1.f,3.5f); S.kArm = f(a.limbs, 0.3f); S.kLeg = f(a.avThighs, 0.25f);
     S.kChest = f(a.avChest, 0.14f); S.kBust = a.avatar <= 1 ? f(a.avBust, 0.6f) : 1.0f; S.kHead = f(a.head, 0.12f); S.kButt = f(a.avButt, 0.55f);
     const auto& R = b.rest;
     auto& J = S.rest; J = R;
@@ -464,8 +508,13 @@ auto avatarMove(const AvatarBase& b, const AvatarShape& S, glm::vec3 p, const ui
     if (wT > 0.0f && S.kWaist != 1.0f) {
         float fade = std::clamp(1.0f - (p.y - waistY) / std::max(shY - waistY, 0.05f) * 0.65f, 0.35f, 1.0f);
         if (p.y < waistY) fade = std::clamp(1.0f - (waistY - p.y) / 0.12f, 0.0f, 1.0f);   // (fading out to the hips)
-        q.x *= 1.0f + (S.kWaist - 1.0f) * wT * fade;
-        q.z = cz + (q.z - cz) * (1.0f + (S.kWaist - 1.0f) * 0.6f * wT * fade);
+        float extra=std::max(0.f,S.kWaist-1.16f);
+        float growth=(S.kWaist-1.f-extra)*fade;
+        // Spread the extended range across the abdomen, fading before the shoulders.
+        float belly=extra*glm::smoothstep(waistY-.23f,waistY-.035f,p.y)*
+            (1.f-glm::smoothstep(waistY+.06f,shY,p.y));
+        q.x *= 1.f + (growth+belly)*wT;
+        q.z = cz + (q.z-cz)*(1.f+(.6f*growth+belly)*wT)+.045f*belly*wT;
     }
     // the hips: wider round the hip joints' height
     if (S.kHip != 1.0f) {

@@ -1992,7 +1992,7 @@ int main() {
             // (in combat: the loadout's off hand, a shield …)
             playerBody->setOffhandModel(Simulation::offHandOf(player));
             playerBody->setTalk(sound::gAudio.mouthOf(player.uuid));
-            playerBody->animate(in, frameDt);
+            playerBody->animate(in, frameDt, in.facingYawDeg-camera.yaw);
             if (plantable(in) && !player.riding) playerBody->plantFeet(controller.renderPosition, drawnGround, frameDt);
 
             // Ragdoll: follows this pose (at the physics position);
@@ -2112,7 +2112,13 @@ int main() {
                             if (clip >= 0) { nin.activityClip = clip; nin.activityTime = at; }
                         }
                         const float stepDt = owed;
-                        ch->animate(nin, owed);
+                        float glance=0;
+                        if (ch->isAvatar() && ch->expression.speech>.04f) {
+                            auto delta=player.position-n.position;
+                            if (glm::dot(delta,delta)<64.f && delta.x*delta.x+delta.z*delta.z>.01f)
+                                glance=nin.facingYawDeg-glm::degrees(std::atan2(delta.z,delta.x));
+                        }
+                        ch->animate(nin, owed, glance);
                         owed = 0.0f;
                         if (plantable(nin) && dist < 100.0f) {
                             const auto tf = std::chrono::steady_clock::now();
@@ -6112,7 +6118,7 @@ int main() {
                 }
                 previewBody->setHeldModel(held);
                 previewBody->setTalk(sound::gAudio.mouthOf(sound::SoundDirector::PREVIEW));   // the Voice tab's test line
-                previewBody->animate(idle, dt);
+                previewBody->animate(idle, dt, characterScreen.previewTurn());
                 charRenderer.drawPreview(*previewBody, pr.x, pr.y, pr.w, pr.h,
                                          gRenderer->getScreenWidth(), gRenderer->getScreenHeight(),
                                          characterScreen.previewTurn(), edgeStyle(),

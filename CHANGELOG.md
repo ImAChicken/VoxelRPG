@@ -5,6 +5,36 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Facial hair and Jack Black (2026-12-17, Codex). Design > Shape offers
+  independent painted and sculpted finishes. The seventh built-in preset
+  showcases Waves, a Bushy salt-and-pepper beard and a chevron mustache.
+  AvatarPieces fits the sculpted styles. hair_test checks head weights,
+  speech textures and saved looks across all four bases.
+
+- Presets and 3D frames (2026-12-17, Codex). The Presets tab combines
+  built-in characters with personal saves. Design retains the other Style
+  controls. AvatarPieces builds three frame meshes, High part for Asmongold,
+  Curls for Hasan and a gathered waist with drawcords for the sweatpants.
+  hair_test covers frame geometry, both cuts and personal preset round trips.
+
+- Creator accessories (2026-12-17, Codex). Three mustaches, four beards,
+  three glasses styles and baggy sweatpants. Two new looks demonstrate
+  the options. Avatar.cpp paints the face details and AvatarPieces.cpp fits
+  the pants. hair_test checks speech, driver counts and saved looks.
+
+- Facial animation (2026-12-17, Codex). The four avatar bases follow the
+  view with their eyes and lift their brows on accented mumble syllables.
+  FaceMotion.h and CharacterRenderer handle timing and texture updates.
+  hair_test checks gaze, recovery, blinking and talking.
+
+- Avatar faces (2026-12-17, Codex). Face now offers eight iris swaps and six
+  more mouths. All 16 mouth designs follow soft and loud mumble sounds.
+  AvatarFace.h holds the pixel patterns. hair_test checks poses and iris saves.
+
+- Suit fit (2026-12-17, Codex). Jacket and shirt sleeves taper to the wrists.
+  The raised collar follows the neck and meets the knot. AvatarPieces fits
+  each shaped base. hair_test checks both arms and neck length extremes.
+
 - Settings and Controls layout (2026-12-17, Claude; Eddie: "Lets fix all the settings menus and such to be more
   usable. Lets not delete or hide any features, just cleanup layout"). Nothing removed or hidden.
   - **Settings:** seven tabs (Game, Display, World, Nature, Light, Characters, Sound) instead of three. Graphics was

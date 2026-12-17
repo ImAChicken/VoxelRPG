@@ -3,8 +3,10 @@
 //
 // Run from the repo root (it reads data/avatars).
 #include "character/HairSim.h"
+#include "character/FaceMotion.h"
 #include "character/AvatarPieces.h"
 #include <cstdio>
+#include <chrono>
 #include <string>
 
 static int failures = 0;
@@ -116,7 +118,7 @@ int main() {
         check(valid && count==29,base.id+": library geometry, weights and head extremes");
         check(motion,base.id+": simulated library chains remain finite");
     }
-    for (int mode:{0,4,5,6,7,8,9,10}) {
+    for (int mode:{0,4,5,6,7,8,9,10,11,12,13}) {
         AvatarStyle hair; hair.cut=mode; hair.fringe=2; hair.extension=3;
         std::ostringstream stream; hair.write(stream);
         AvatarStyle saved; saved.read(stream.str().substr(11));
@@ -126,11 +128,38 @@ int main() {
     FavoriteLooks samples;
     samples.path = "data/avatars/looks.txt";
     samples.load();
-    check(samples.list.size() == 4, "four showcase looks");
+    check(samples.list.size() == 7, "seven showcase looks");
+    if (samples.list.size()==7) {
+        FavoriteLooks saved;
+        saved.path=std::filesystem::temp_directory_path()/
+            ("voxel-presets-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".txt");
+        auto custom=samples.list.back().second;
+        bool ok=saved.put("Personal",custom);
+        saved.load();
+        ok &= saved.list.size()==1 && saved.list.front().second==custom;
+        custom.style.cut=11;
+        custom.style.lower=5;
+        custom.style.suit=0;
+        ok &= saved.put("Personal",custom);
+        saved.load();
+        ok &= saved.list.size()==1 && saved.list.front().second==custom;
+        std::filesystem::remove(saved.path);
+        check(ok,"presets save, update and reload with sculpted hair, frames and sweats");
+    }
     Appearance legacy;
     legacy.style.dye=4;
     legacy.read("look_v","3");
     check(!legacy.isAvatar() && legacy.style==AvatarStyle{}, "old looks keep the OG body without style layers");
+    AvatarStyle oldPaint;
+    oldPaint.read(std::string("0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 4 0"));
+    check(oldPaint.beard==4 && oldPaint.moustache==2 && !oldPaint.beard3D && !oldPaint.moustache3D,
+          "existing facial hair saves keep their painted finish");
+    Appearance wide;
+    wide.read("look_v","3");
+    wide.read("look_avshape","0.12 3.35 0.50 -0.22 -0.48 0.14 -0.35 0.15 0");
+    check(wide.avChest==.12f && wide.avWaist==3.35f && wide.avThighs==.5f &&
+          wide.avArmLen==-.22f && wide.avLegLen==-.48f && wide.avNeck==-.35f,
+          "extended waist preserves neighbouring shape values");
     AvatarStyle malformed;
     malformed.read("-42 7 9 bad");
     check(malformed.nose==0 && malformed.cheeks==3 && malformed.marks==5 && malformed.side==0,
@@ -147,7 +176,7 @@ int main() {
     std::string invalid;
     for (int i=0;i<34;i++) invalid+="0 ";
     malformed.read(invalid+"90 -1 98 55");
-    check(malformed.outer==5 && malformed.arms==0 && malformed.lower==4 && malformed.gaiters==2,
+    check(malformed.outer==5 && malformed.arms==0 && malformed.lower==5 && malformed.gaiters==2,
           "new wardrobe fields clamp independently");
     bool layered=true;
     for (int i=0;i<n;i++) {
@@ -202,10 +231,10 @@ int main() {
         check(AvatarPieces(b,shape,tailored).mesh.v.size()==fitted.mesh.v.size(),
               b.id+": sleeves cover wrist and arm gear");
         bool cuts=true;
-        for (int cut:{1,2,3,5,6,7,8,9,10}) {
+        for (int cut:{1,2,3,5,6,7,8,9,10,11,12,13}) {
             tailored.style.cut=cut;
             AvatarPieces hair(b,shape,tailored);
-            cuts &= hair.locks.size()==(cut<=3?4u:0u) && hair.mesh.v.size()>fitted.mesh.v.size()+500;
+            cuts &= hair.locks.size()==(cut<=3 || cut==11 || cut==13?4u:0u) && hair.mesh.v.size()>fitted.mesh.v.size()+500;
             auto maxBone=AJ_COUNT+2*hair.locks.size()+hair.cloth.points.size();
             for (auto& v:hair.mesh.v) {
                 int sum=0;
@@ -289,6 +318,24 @@ int main() {
             int tris=(top==4?1738:4858)+(lower==3?710:11225);
             check(ok && textured>=tris*3*99/100,b.id+": imported outfit topology, palette and binding");
         }
+        for (float length:{-1.f,1.f}) {
+            Appearance look=a;
+            look.avNeck=length;
+            look.style.suit=1;
+            look.style.jacket=2;
+            look.style.noTie=1;
+            AvatarShape fit; avatarShape(b,look,fit);
+            AvatarPieces shirt(b,fit,look);
+            float neck=fit.rest[AJ_NECK].y;
+            float stand=glm::mix(neck,fit.rest[AJ_HEAD].y,.44f);
+            float span=0;
+            int points=0;
+            for (auto& v:shirt.mesh.v) if (std::abs(v.y-stand)<.0001f) {
+                span=std::max(span,std::abs(v.x));
+                ++points;
+            }
+            check(points>=24 && span>.03f && span<=.082f,b.id+": collar follows neck length");
+        }
         for (int jacket=0;jacket<3;jacket++) for (int noTie=0;noTie<2;noTie++) {
             Appearance formal=a;
             auto& style=formal.style;
@@ -316,10 +363,83 @@ int main() {
                 valid &= total==255 && std::isfinite(q.x+q.y+q.z);
             }
             check(valid,b.id+": suit choices, colours, layers and weights");
+            if (noTie) continue;
+            // Measure diameters across the sleeve, independent of bone offset.
+            bool tapered=true;
+            for (int root:{AJ_UARM_L,AJ_UARM_R}) {
+                const auto& j=shape.rest;
+                auto forearm=j[root+2]-j[root+1];
+                auto side=glm::normalize(glm::cross(glm::vec3(0,0,1),j[root+2]-j[root]));
+                auto width=[&](float t) {
+                    float lo=10,hi=-10;
+                    for (auto& q:suit.mesh.v) if (q.bone[0]==root) {
+                        auto delta=glm::vec3(q.x,q.y,q.z)-j[root+1];
+                        if (std::abs(glm::dot(delta,forearm)/glm::dot(forearm,forearm)-t)>.055f) continue;
+                        float x=glm::dot(delta,side);
+                        lo=std::min(lo,x); hi=std::max(hi,x);
+                    }
+                    return hi-lo;
+                };
+                float upper=width(.16f), mid=width(.42f), wrist=width(.93f);
+                tapered &= wrist>0 && wrist<mid && mid<upper && wrist<upper*.68f;
+            }
+            check(tapered,b.id+": both sleeves taper towards the wrist");
         }
+        Appearance casual=a;
+        casual.style={};
+        casual.style.lower=5;
+        AvatarPieces sweats(b,shape,casual);
+        check(sweats.cloth.points.size()==2,b.id+": cloth folds on both sweatpant legs");
+        std::vector<uint8_t> bare,painted,talking;
+        gAvatars.faceTexture(b,casual,false,0,bare);
+        bool distinct=true;
+        for (int* slot:{&casual.style.beard,&casual.style.moustache,&casual.style.glasses}) {
+            for (int option=1;option<=(slot==&casual.style.beard?5:3);option++) {
+                *slot=option;
+                gAvatars.faceTexture(b,casual,false,0,painted);
+                gAvatars.faceTexture(b,casual,false,2,talking);
+                if (slot==&casual.style.glasses) {
+                    AvatarPieces framed(b,shape,casual);
+                    distinct &= bare==painted && framed.mesh.idx.size()>sweats.mesh.idx.size();
+                } else distinct &= bare!=painted;
+                distinct &= painted!=talking;
+            }
+            *slot=0;
+        }
+        check(distinct,b.id+": facial accessories preserve speech");
+        bool sculpted=true;
+        for (int beard=0;beard<=5;beard++) for (int lip=0;lip<=3;lip++) {
+            if (!beard && !lip) continue;
+            Appearance look;
+            look.style.beard=beard;
+            look.style.moustache=lip;
+            look.style.beard3D=look.style.moustache3D=1;
+            AvatarPieces groom(b,shape,look);
+            sculpted &= !groom.mesh.idx.empty();
+            for (auto& p:groom.mesh.v)
+                sculpted &= p.bone[0]==AJ_HEAD && p.weight[0]==255 && std::isfinite(p.x+p.y+p.z);
+            for (int level=0;level<3;level++) {
+                gAvatars.faceTexture(b,look,false,level,painted);
+                gAvatars.faceTexture(b,Appearance{},false,level,bare);
+                sculpted &= painted==bare;
+            }
+        }
+        for (int beard3D:{0,1,2}) for (int lip3D:{0,1}) {
+            Appearance combo;
+            combo.style.moustache=2; combo.style.beard=5;
+            combo.style.moustache3D=lip3D; combo.style.beard3D=beard3D;
+            AvatarPieces groom(b,shape,combo);
+            auto expected=combo;
+            if (lip3D) expected.style.moustache=0;
+            if (beard3D) expected.style.beard=0;
+            gAvatars.faceTexture(b,combo,false,2,painted);
+            gAvatars.faceTexture(b,expected,false,2,bare);
+            sculpted &= bare==painted && groom.mesh.idx.empty()==(!lip3D && !beard3D);
+        }
+        check(sculpted,b.id+": sculpted facial hair is head bound and preserves speech pixels");
         bool isolated=true;
         for (int* slot:{&a.style.outer,&a.style.arms,&a.style.lower,&a.style.gaiters}) {
-            int count=slot==&a.style.outer?5:slot==&a.style.lower?4:slot==&a.style.gaiters?2:3;
+            int count=slot==&a.style.outer?5:slot==&a.style.lower?5:slot==&a.style.gaiters?2:3;
             for (int option=1;option<=count;option++) {
                 *slot=option;
                 AvatarPieces single(b,shape,a);
@@ -348,6 +468,62 @@ int main() {
         gAvatars.wearTexture("Tee",0,dyed,&a.style);
         layered &= base.ok() && base.px!=dyed.px && base.px.size()==dyed.px.size();
     }
+    FaceMotion motion;
+    for (int i=0;i<20;i++) motion.step(1.f/60,40,30,1);
+    bool tracking=motion.pixels==glm::ivec3(2,-1,2);
+    motion.step(1.f/60,40,30,0);
+    tracking &= motion.pixels.z==2;
+    for (int i=0;i<30;i++) motion.step(1.f/30,-40,-25,0);
+    tracking &= motion.pixels==glm::ivec3(-2,1,0);
+    for (int i=0;i<30;i++) motion.step(1.f/30,180,0,0);
+    check(tracking && motion.pixels==glm::ivec3(0),"gaze limits, speech hold and return to authored face");
+    bool moving=true;
+    for (const auto& base:gAvatars.bases) {
+        Appearance a;
+        a.style.irisDesign=7;
+        a.style.mood=3;
+        std::vector<uint8_t> still,shift,lift;
+        for (int level=0;level<3;level++) for (bool shut:{false,true}) {
+            gAvatars.faceTexture(base,a,shut,level,still);
+            gAvatars.faceTexture(base,a,shut,level,shift,{2,-1,0});
+            gAvatars.faceTexture(base,a,shut,level,lift,{0,0,2});
+            moving &= (still==shift)==shut && still!=lift;
+            int mouthTop=int(128*(.5f-(base.mouth.y-base.faceCz)/base.faceW))-5;
+            for (int i=128*mouthTop*4;i<int(still.size());i++)
+                moving &= still[i]==shift[i] && still[i]==lift[i];
+        }
+    }
+    check(moving,"all bases move brows and open eyes independently of talking mouths");
+    bool poses=gAvatars.spriteNames.at("mouths").size()==16, eyes=true;
+    for (const auto& base:gAvatars.bases) {
+        Appearance a;
+        std::vector<uint8_t> rest,soft,wide;
+        for (int m=0;m<16;m++) for (int size=0;size<3;size++) {
+            a.avMouth=m;
+            a.style.lips=size;
+            gAvatars.faceTexture(base,a,false,0,rest);
+            gAvatars.faceTexture(base,a,false,1,soft);
+            gAvatars.faceTexture(base,a,false,2,wide);
+            poses &= rest!=soft && soft!=wide && rest!=wide;
+        }
+        for (int i=0;i<8;i++) {
+            a.style.irisDesign=0;
+            gAvatars.faceTexture(base,a,true,0,rest);
+            gAvatars.faceTexture(base,a,false,0,soft);
+            a.style.irisDesign=i+1;
+            gAvatars.faceTexture(base,a,true,0,wide);
+            eyes &= rest==wide;
+            gAvatars.faceTexture(base,a,false,0,wide);
+            if (i>0) eyes &= soft!=wide;
+            std::stringstream saved;
+            a.style.write(saved);
+            AvatarStyle loaded;
+            loaded.read(saved.str().substr(11));
+            eyes &= loaded==a.style;
+        }
+    }
+    check(poses,"16 distinct rest, soft and wide poses at every lip size and base");
+    check(eyes,"iris swaps preserve blinks and survive look saves");
     check(layered, "optional layers, independent iris, dyes and moving extensions on every base");
     for (const auto& item : samples.list) {
         const Appearance& sample=item.second;

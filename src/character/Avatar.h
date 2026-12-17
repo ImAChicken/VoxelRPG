@@ -179,7 +179,7 @@ public:
     // The face, as the builder draws it: the skin, then cheeks, brows, the eyes (frame, then the iris on its own),
     // nose and mouth, each a sprite of colour keys in this look's colours. mouthShape: 0 the look's own, 1 a little
     // open, 2 open (talking); blink: the closed eyes.
-    void faceTexture(const AvatarBase& b, const Appearance& a, bool blink, int mouthShape, std::vector<uint8_t>& out) const;
+    void faceTexture(const AvatarBase& b, const Appearance& a, bool blink, int mouthShape, std::vector<uint8_t>& out, glm::ivec3 motion = glm::ivec3(0)) const;
 
     // The baked hair in a colour: its base, the shade, the shine and the deepest shade from the hair colour
     void hairTexture(const AvatarBase& b, const std::string& mesh, glm::u8vec3 hair, AvatarImage& out) const;

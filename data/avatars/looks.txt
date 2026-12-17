@@ -57,3 +57,39 @@ look_aviris=249 175 22
 look_eyes=131 189 241
 look_bottomc=56 41 63
 look_avink=102 55 58
+
+[Asmongold]
+look_v=3
+look_avatar=2 2 0 2 0 6 3 0 0 0 1 0 0 1 0
+look_style=2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 5 0 11 0 0 0 0 2 4 0 1 1
+look_hairc=99 67 50
+look_skin=239 190 163
+look_eyes=82 60 47
+look_bottomc=79 81 91
+look_avcloth=79 81 91
+look_avtrim=194 199 206
+
+[Hasan]
+look_v=3
+look_avatar=3 0 0 4 1 6 3 4 0 0 1 0 0 0 0
+look_style=2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 12 1 0 0 0 2 3 3 1 1
+look_hairc=68 46 35
+look_skin=220 162 125
+look_eyes=90 63 45
+look_avcoat=175 137 100
+look_avshirt=214 223 237
+look_avtie=41 45 72
+look_avtrousers=42 47 69
+
+[Jack Black]
+look_v=3
+look_body=1 16 -0.52 0.25 0.64 0.21 0.92 0
+look_avatar=3 0 0 2 5 6 3 0 0 0 1 0 0 1 0
+look_avshape=0.12 3.35 0.50 -0.22 -0.48 0.14 -0.35 0.15 0
+look_style=2 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 2 2 0 0 0 0 0 0 0 0 0 0 0 13 0 0 0 0 2 5 0 1 2
+look_skin=226 170 133
+look_eyes=78 56 43
+look_hairc=82 57 43
+look_avcloth=12 154 169
+look_avtrim=20 114 142
+look_bottomc=42 73 101

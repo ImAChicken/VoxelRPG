@@ -56,6 +56,7 @@ struct AvatarPieces {
     // Accessory draw has its own matrix range after the body joints.
     std::vector<std::vector<V>> locks, tails;
 
+    void facialHair(const AvatarBase& b,const Appearance& a,V origin,float scale);
     void haircut(const AvatarBase& b,const Appearance& a,V origin,float scale,const HairProfile* profile=nullptr);
     void layers(const AvatarBase& b,const AvatarShape& shape,const Appearance& a);
     void triangle(V a, V b, V c, int tint);

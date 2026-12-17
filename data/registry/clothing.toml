@@ -124,3 +124,9 @@ name = "necktie"
 slot = "suit"
 id = 2
 material = "cloth"
+
+[[garment]]
+name = "baggy_sweatpants"
+slot = "lower"
+id = 5
+material = "cloth"

@@ -12,6 +12,8 @@ struct AvatarStyle {
     int gaze=0, irisSize=0, lips=0, browWidth=0, markX=0, markY=0, mask=0;
     int sleevesL=0, sleevesR=0, extension=0;
     int outer=0, arms=0, lower=0, gaiters=0, cut=0;
+    int irisDesign=0, moustache=0, beard=0, glasses=0;
+    int moustache3D=0, beard3D=0;
     int suit=0, jacket=0, noTie=0; // jacket: buttoned, open, off
     glm::u8vec3 coat{28,44,47}, trousers{27,37,42}, shirt{183,218,220}, tie{16,19,26};
     int rightLeg=0; // zero links both sides, otherwise one plus the legwear index
@@ -23,7 +25,7 @@ struct AvatarStyle {
                         dye, locks, fringe, crest, collar, belt, wristL, wristR,
                         cuffL, cuffR, fabric, pattern, shine, wings, earrings,
                         gaze, irisSize, lips, browWidth, markX, markY, mask, sleevesL, sleevesR, extension, rightLeg,
-                        outer, arms, lower, gaiters, cut, suit, jacket, noTie);
+                        outer, arms, lower, gaiters, cut, suit, jacket, noTie, irisDesign, moustache, beard, glasses, moustache3D, beard3D);
     }
     bool operator==(const AvatarStyle& o) const {
         return choices()==o.choices() && coat==o.coat && trousers==o.trousers && shirt==o.shirt && tie==o.tie &&
@@ -46,7 +48,8 @@ struct AvatarStyle {
         take(gaze,4); take(irisSize,2); take(lips,2); take(browWidth,2);
         take(markX,4); take(markY,4); take(mask,2);
         take(sleevesL,2); take(sleevesR,2); take(extension,3); take(rightLeg,7);
-        take(outer,5); take(arms,3); take(lower,4); take(gaiters,2); take(cut,10);
-        take(suit,1); take(jacket,2); take(noTie,1);
+        take(outer,5); take(arms,3); take(lower,5); take(gaiters,2); take(cut,13);
+        take(suit,1); take(jacket,2); take(noTie,1); take(irisDesign,8);
+        take(moustache,3); take(beard,5); take(glasses,3); take(moustache3D,1); take(beard3D,2);
     }
 };

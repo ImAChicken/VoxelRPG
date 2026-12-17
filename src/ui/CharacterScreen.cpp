@@ -81,13 +81,14 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         if (button(ui,views[zoom],px+170+3*cell,py+5,cell,28)) zoom=(zoom+1)%4;
 
         // Tabs
-        static const char* TABS[] = { "Body", "Face", "Hair", "Outfit", "Favorites", "Moves", "Voice", "Style" };
+        static const char* TABS[] = { "Body", "Face", "Hair", "Outfit", "Presets", "Moves", "Voice", "Design" };
         {
             const int NT = edit.isAvatar() && avBase() ? 8 : 7;
             if (tab>=NT) tab=0;
             float tx = px + 16, tw = (pw - 32 - 4 * (NT - 1)) / (float)NT, ty = py + 40, th = 30;
-            for (int i = 0; i < NT; i++) {
-                float bx = tx + i * (tw + 4);
+            for (int index = 0; index < NT; index++) {
+                int i=NT==8 && index==4 ? 7 : NT==8 && index==7 ? 4 : index;
+                float bx = tx + index * (tw + 4);
                 bool sel = tab == i, hov = hovered(bx, ty, tw, th);
                 ui.drawRect(bx, ty, tw, th, sel ? theme.buttonBgHover : (hov ? theme.bgHover : theme.buttonBg));
                 ui.drawBorder(bx, ty, tw, th, sel ? theme.accent : theme.buttonBorder, sel ? 2.0f : 1.0f);
@@ -217,7 +218,15 @@ auto CharacterScreen::avBodyTab(UIRenderer& ui) -> void {
                      S{ "Torso length", &edit.avTorsoLen }, S{ "Neck", &edit.avNeck }, S{ "Head", &edit.head } }) rows.push_back(r);
         int id = 200;
         sliderStep = 32.0f;
-        for (S& r : rows) { label(ui, r.name); slider(ui, id++, r.v, -1.0f, 1.0f); }
+        for (S& r : rows) {
+            label(ui,r.name);
+            if (r.v==&edit.avWaist) {
+                // Keep zero in the centre and give extra fullness the last quarter.
+                float u=*r.v>1.f ? .5f+(*r.v-1.f)/5.f : *r.v>0 ? *r.v*.5f : *r.v;
+                slider(ui,id++,&u,-1.f,1.f);
+                *r.v=u>.5f ? 1.f+(u-.5f)*5.f : u>0 ? u*2.f : u;
+            } else slider(ui,id++,r.v,-1.f,1.f);
+        }
         sliderStep = 38.0f;
     }
 
@@ -234,7 +243,8 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
         } else if (part==2) {
             edit.avEyes=source.avEyes; edit.avBrows=source.avBrows; edit.avMouth=source.avMouth;
             edit.eyes=source.eyes; edit.makeup=source.makeup; edit.makeupOn=source.makeupOn; edit.eyeHeight=source.eyeHeight;
-            d.gaze=s.gaze; d.irisSize=s.irisSize; d.browWidth=s.browWidth; d.lips=s.lips;
+            d.gaze=s.gaze; d.irisSize=s.irisSize; d.irisDesign=s.irisDesign; d.browWidth=s.browWidth; d.lips=s.lips;
+            d.moustache=s.moustache; d.beard=s.beard; d.moustache3D=s.moustache3D; d.beard3D=s.beard3D; d.glasses=s.glasses;
             d.markX=s.markX; d.markY=s.markY;
             d.mood=s.mood; d.nose=s.nose; d.cheeks=s.cheeks; d.pupil=s.pupil; d.browLift=s.browLift;
             d.splitEyes=s.splitEyes; d.iris=s.iris; d.ink=s.ink; d.side=s.side; d.marks=s.marks;
@@ -257,8 +267,8 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
 
 auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
         auto& s=edit.style;
-        static const char* pages[]={"Details","Hair","Gear","Dyes","Looks","Shape","Layers","Suit"};
-        label(ui,"Style"); pickGrid(ui,pages,8,stylePage,8);
+        static const char* pages[]={"Details","Hair","Gear","Dyes","Tools","Shape","Layers","Suit"};
+        label(ui,"Design"); pickGrid(ui,pages,8,stylePage,8);
         y+=8;
         if (stylePage==0) {
             avStep(ui,"Mood",{"Natural","Happy","Angry","Worried","Surprised","Smug"},s.mood);
@@ -272,7 +282,7 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             label(ui,"Left eye"); swatches(ui,gPalettes.eyes,s.iris);
             label(ui,"Mark ink"); swatches(ui,gPalettes.cloth,s.ink);
         } else if (stylePage==1) {
-            avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains"},s.cut);
+            avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains","High part","Curls","Waves"},s.cut);
             avStep(ui,"Hair dye",{"Solid","Split","Tips","Roots","Front","Streaks"},s.dye);
             avStep(ui,"Side locks",{"None","Short","Long","Left","Right"},s.locks);
             if (s.cut==0 || s.cut==4) avStep(ui,"Fringe",{"None","Blunt","Swept","Split"},s.fringe);
@@ -332,7 +342,7 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
         } else if (stylePage==6) {
             avStep(ui,"Outerwear",{"None","Crop moto","Sun plate","Bomber","Sailor crop","Harbor shirt"},s.outer);
             avStep(ui,"Arms",{"None","Solo bolero","Pauldrons","Puff sleeves"},s.arms);
-            avStep(ui,"Lower",{"None","Box pleats","Cargo","Sailor skirt","Trail shorts"},s.lower);
+            avStep(ui,"Lower",{"None","Box pleats","Cargo","Sailor skirt","Trail shorts","Sweatpants"},s.lower);
             avStep(ui,"Boot tops",{"None","Laced","Greaves"},s.gaiters);
             label(ui,"Fabric"); swatches(ui,gPalettes.cloth,s.cloth);
             label(ui,"Trim"); swatches(ui,gPalettes.cloth,s.trim);
@@ -343,30 +353,15 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             avStep(ui,"Eye tilt",{"Original","Raised","Down","Sharp","Soft"},s.gaze);
             avStep(ui,"Iris size",{"Original","Small","Large"},s.irisSize);
             avStep(ui,"Brow width",sizes,s.browWidth);
+            avStep(ui,"Mustache",{"None","Pencil","Chevron","Handlebar"},s.moustache);
+            if (s.moustache) avStep(ui,"Finish",{"Painted","Sculpted"},s.moustache3D);
+            avStep(ui,"Beard",{"None","Stubble","Goatee","Short","Full","Bushy"},s.beard);
+            if (s.beard) avStep(ui,"Finish",{"Painted","Sculpted","Salt & pepper"},s.beard3D);
+            avStep(ui,"Glasses",{"None","Round","Square","Browline"},s.glasses);
             avStep(ui,"Mouth",sizes,s.lips);
             avStep(ui,"Mark X",shift,s.markX);
             avStep(ui,"Mark Y",shift,s.markY);
         } else {
-            avStep(ui,"Apply",{"All","Hair","Face","Outfit"},loadPart);
-            for (size_t i=0;i<samples.list.size() && i<5;i++) {
-                auto& item=samples.list[i];
-                const auto& a=item.second;
-                const auto& face=sampleFaces[i];
-                // Thumbnail of the face paint alongside the five outfit swatches.
-                if (!face.empty()) for (int row=0;row<34;row++) for (int x=0;x<44;x++) {
-                    size_t k=((row*2+47)*AvatarLibrary::FR + x*2+20)*4;
-                    float pixel[]={float(face[k]),float(face[k+1]),float(face[k+2]),255};
-                    ui.drawRect(left+x,y+2+row,1,1,pixel);
-                }
-                float sx=left+49;
-                for (auto chip : {a.skin,a.hair,a.style.accent,a.style.cloth,a.style.trim}) {
-                    float rgb[]={float(chip.r),float(chip.g),float(chip.b),255};
-                    ui.drawRect(sx,y+2,14,34,rgb);
-                    sx+=16;
-                }
-                if (button(ui,item.first.c_str(),cx,y,cw,38)) applyPart(item.second,loadPart);
-                y+=48;
-            }
             if (button(ui,"Reset style",cx,y,cw,30)) s=AvatarStyle{};
             y+=50;
             label(ui,"Random");
@@ -412,6 +407,7 @@ auto CharacterScreen::avFaceTab(UIRenderer& ui) -> void {
         label(ui, "Skin");
         swatches(ui, gPalettes.skin, edit.skin);
         avStep(ui, "Eyes", names("eyes"), edit.avEyes);
+        avStep(ui, "Iris", names("irises"), edit.style.irisDesign);
         avStep(ui, "Brows", names("brows"), edit.avBrows);
         avStep(ui, "Mouth", names("mouths"), edit.avMouth);
         label(ui, "Eye colour");
@@ -432,7 +428,7 @@ auto CharacterScreen::avFaceTab(UIRenderer& ui) -> void {
     }
 
 auto CharacterScreen::avHairTab(UIRenderer& ui) -> void {
-        avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains"},edit.style.cut);
+        avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains","High part","Curls","Waves"},edit.style.cut);
         if (edit.style.cut==0 || edit.style.cut==4) {
             const std::vector<int> ids = gAvatars.hairChoices(gAvatars.base(edit.avatar));
             std::vector<const char*> h; int sel = -1;
@@ -605,8 +601,47 @@ auto CharacterScreen::favoritesTab(UIRenderer& ui, float px, float pw, float bot
         ui.drawRect(x, y, w, 1, theme.border);
         y += 10;
 
+        static const char* groups[]={"Built-in","My presets"};
+        int oldPage=presetPage;
+        pickGrid(ui,groups,2,presetPage,2);
+        if (oldPage!=presetPage) { nameFocus=false; confirmDelete=-1; favPage=0; }
+        if (!presetPage) {
+            int rows=std::max(1,int((bottom-y)/42));
+            if ((int)samples.list.size()>rows) {
+                rows=std::max(1,int((bottom-y-40)/42));
+                int pages=((int)samples.list.size()+rows-1)/rows;
+                if (button(ui,"<",x,bottom-34,40,28)) --favPage;
+                if (button(ui,">",x+w-40,bottom-34,40,28)) ++favPage;
+                favPage=std::clamp(favPage,0,pages-1);
+            } else favPage=0;
+            int first=favPage*rows;
+            for (int i=first;i<std::min(first+rows,(int)samples.list.size());i++) {
+                auto& item=samples.list[i];
+                const auto& a=item.second;
+                const auto& face=sampleFaces[i];
+                // Thumbnail of the face paint alongside the five outfit swatches.
+                if (!face.empty()) for (int row=0;row<34;row++) for (int x=0;x<44;x++) {
+                    size_t k=((row*2+47)*AvatarLibrary::FR + x*2+20)*4;
+                    float pixel[]={float(face[k]),float(face[k+1]),float(face[k+2]),255};
+                    ui.drawRect(left+x,y+2+row,1,1,pixel);
+                }
+                float sx=left+49;
+                for (auto chip : {a.skin,a.hair,a.style.accent,a.style.cloth,a.style.trim}) {
+                    float rgb[]={float(chip.r),float(chip.g),float(chip.b),255};
+                    ui.drawRect(sx,y+2,14,34,rgb);
+                    sx+=16;
+                }
+                if (button(ui,item.first.c_str(),cx,y,cw,38)) {
+                    applyPart(item.second,loadPart);
+                    favName.clear();
+                    status="Loaded "+item.first;
+                }
+                y+=42;
+            }
+            return;
+        }
         if (favorites.list.empty()) {
-            ui.drawText("No favorites yet.", x, y + 4, theme.textDim, 2);
+            ui.drawText("No saved presets yet.", x, y + 4, theme.textDim, 2);
             return;
         }
         // list, a page at a time
@@ -662,7 +697,13 @@ auto CharacterScreen::saveFavorite() -> void {
         if (n.empty()) { status = "Type a name first"; nameFocus = true; return; }
         bool replaced = false;
         for (auto& e : favorites.list) if (e.first == n) replaced = true;
-        favorites.put(n, edit);
+        if (!favorites.put(n, edit)) {
+            status="Could not save preset";
+            return;
+        }
+        presetPage=1;
+        if (!replaced) favPage=(int)favorites.list.size();
+        confirmDelete=-1;
         status = (replaced ? "Updated " : "Saved ") + n;
         favName.clear();
         nameFocus = false;

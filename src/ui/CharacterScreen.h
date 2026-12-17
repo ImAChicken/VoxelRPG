@@ -120,7 +120,7 @@ private:
     // favorites tab
     std::string favName, status;
     bool   nameFocus = false, escUsed = false;
-    int    confirmDelete = -1, favPage = 0;
+    int    confirmDelete = -1, favPage = 0, presetPage = 0;
 
     // row layout, set each frame
     float labelW = 140, cx = 0, cw = 0, y = 0, left = 0;

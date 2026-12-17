@@ -74,6 +74,21 @@ auto Character::avTexture(GLuint t, int w, int h, const uint8_t* px) -> GLuint {
         return t;
     }
 
+GLuint Character::avFaceNow() const {
+    bool closed=blinking();
+    int mouth=mouthShape(), slot=(closed ? FaceComposer::MOUTHS : 0)+mouth;
+    auto motion=expression.pixels;
+    if (closed) motion.x=motion.y=0;
+    if (cachedMotion[slot]!=motion) {
+        std::vector<uint8_t> px;
+        gAvatars.faceTexture(*avBase,look,closed,mouth,px,motion);
+        glBindTexture(GL_TEXTURE_2D,avFace[slot]);
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,AvatarLibrary::FR,AvatarLibrary::FR,GL_RGBA,GL_UNSIGNED_BYTE,px.data());
+        cachedMotion[slot]=motion;
+    }
+    return avFace[slot];
+}
+
 auto Character::releaseAvatar() -> void {
         for (AvPart& p : avParts) {
             if (p.ebo) glDeleteBuffers(1, &p.ebo);
@@ -118,22 +133,28 @@ auto Character::uploadAvatar() -> void {
         if (const AvatarMesh* m = B.find(AvatarPart::Body, "")) {
             gAvatars.bodyTexture(B, look, px);
             GLuint t = avTexture(0, 256, 256, px.data());
-            const uint8_t hideBit = (uint8_t)((look.style.suit || look.style.lower==4 || shownBottom == 1 ? 1 : shownBottom == 2 ? 2 : 0) | avlook::TOP_HIDE[std::clamp(shownTop, 0, 3)]);
+            const uint8_t hideBit = (uint8_t)((look.style.suit || look.style.lower>=4 || shownBottom == 1 ? 1 : shownBottom == 2 ? 2 : 0) | avlook::TOP_HIDE[std::clamp(shownTop, 0, 3)]);
             std::vector<uint32_t> idx, right;
             for (size_t i = 0; i + 2 < m->idx.size(); i += 3) {
                 const AvatarVertex *a = &m->v[m->idx[i]], *b = &m->v[m->idx[i + 1]], *c = &m->v[m->idx[i + 2]];
                 // The suit covers the torso and legs continuously. Keep the neck,
                 // hands and feet visible past the three garment openings.
-                if (look.style.suit) {
+                if (look.style.suit || look.style.lower==5) {
                     auto covered=[&](const AvatarVertex& q) {
                         int bone=q.bone[0];
+                        if (!look.style.suit) {
+                            if (bone==AJ_PELVIS) return q.y<B.rest[AJ_PELVIS].y;
+                            if (bone==AJ_THIGH_L || bone==AJ_THIGH_R) return true;
+                            if (bone!=AJ_CALF_L && bone!=AJ_CALF_R) return false;
+                        }
                         if (bone==AJ_HEAD || bone==AJ_NECK || bone==AJ_HAND_L || bone==AJ_HAND_R ||
                             bone==AJ_FOOT_L || bone==AJ_FOOT_R || bone==AJ_BALL_L || bone==AJ_BALL_R) return false;
                         if (bone==AJ_LARM_L || bone==AJ_LARM_R || bone==AJ_CALF_L || bone==AJ_CALF_R) {
                             auto axis=B.rest[bone+1]-B.rest[bone];
                             return glm::dot(glm::vec3(q.x,q.y,q.z)-B.rest[bone],axis)<.84f*glm::dot(axis,axis);
                         }
-                        return q.y<B.rest[AJ_NECK].y-.019f;
+                        // Hide the shoulder shelf under the raised shirt collar.
+                        return q.y<B.rest[AJ_NECK].y+.018f;
                     };
                     if (covered(*a) && covered(*b) && covered(*c)) continue;
                 }
@@ -182,6 +203,7 @@ auto Character::uploadAvatar() -> void {
         if (const AvatarMesh* m = B.find(AvatarPart::Face, "")) {
             for (int f = 0; f < 2 * FaceComposer::MOUTHS; f++) {
                 gAvatars.faceTexture(B, look, f / FaceComposer::MOUTHS == 1, f % FaceComposer::MOUTHS, px);
+                cachedMotion[f]=glm::ivec3(0);
                 avFace[f] = avTexture(0, AvatarLibrary::FR, AvatarLibrary::FR, px.data());
             }
             add(*m, avFace[0], shaped(*m), m->idx);
@@ -278,7 +300,7 @@ auto Character::uploadAvatar() -> void {
             }
         }
         if (shownTop > 0) { const char* n = avlook::TOPS[look.avTop]; gAvatars.wearTexture(n, look.avTopCol, im, (look.style.fabric & 1) ? &look.style : nullptr); withTex(B.find(AvatarPart::Wear, n), im); }
-        if (!look.style.suit && look.avWarmers > 0) { gAvatars.wearTexture("Legwarmers", look.avWarmersCol, im); withTex(B.find(AvatarPart::Wear, "Legwarmers"), im); }
+        if (!look.style.suit && look.style.lower!=5 && look.avWarmers > 0) { gAvatars.wearTexture("Legwarmers", look.avWarmersCol, im); withTex(B.find(AvatarPart::Wear, "Legwarmers"), im); }
         AvatarPieces pieces(B,avShape,look);
         lockSim.setup(pieces.locks);
         lockSim.gravity=1.5f;

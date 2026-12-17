@@ -41,6 +41,23 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Facial hair (Codex, 2026-12-17)**. Mustache and beard finish fields
+  append to look_style. Zero keeps the painted versions. AvatarPieces
+  generates the sculpted versions. The seventh preset uses cut 13, Waves.
+  Keep the earlier favorites path and see docs/engine/avatars.md.
+- **Presets and 3D frames (Codex, 2026-12-17)**. Creator tab 4 is Presets
+  (existing favorites file), tab 7 is Design. Design > Shape controls 3D
+  glasses. Cuts 11 and 12 are High part and Curls. AvatarPieces now fits
+  the sweatpants waistband and drawcords. See docs/engine/avatars.md.
+- **Creator accessories (Codex, 2026-12-17)**. Style > Shape has facial
+  hair and glasses. Lower 5 is sweatpants. The two streamer looks use
+  ordinary creator fields in data/avatars/looks.txt. No photos shipped.
+- **Face animation (Codex, 2026-12-17)**. FaceMotion is local to Character.
+  Avatar.cpp shifts iris pixels inside the whites and lifts the active brows.
+  See docs/engine/avatars.md for tracking and cache details.
+- **Avatar faces (Codex, 2026-12-17)**. Shaped bases use AvatarFace.h with the
+  existing mumble envelope. Keep the first ten mouth indices and append any
+  new iris options after Sparkle. See docs/engine/avatars.md.
 - **Settings and Controls layout (Claude, 2026-12-17)**: done (CHANGELOG). Seven tabs with headings and a help
   sentence per row (ui/SettingsScreen.cpp); the script's `settings <tab>` numbers changed (0 Game … 6 Sound). A new
   setting goes under a heading with its sentence: docs/engine/settings.md.
@@ -53,6 +70,7 @@ notes are in docs/project/handoff-history.md.
   - Use `RealmServer::closeAll`, not `worlds.closeAll`: the hosts go first.
   - Left: ROADMAP "Multiplayer" (trying it on two machines, the whole console on a server, the camera near a gate).
   - The page: docs/engine/multiplayer.md. Files: src/server, src/client, src/net, tests/net_test.cpp.
+- **Suit fit (Codex, 2026-12-17)** Sleeve rings follow forearm offsets. Collar uses shaped neck samples. See hair_test for taper and collar checks.
 - **Suit (Codex, 2026-12-17)** Style page 7. Jacket Buttoned/Open/None, optional tie, four RGB keys. Suit off restores layers. See docs/engine/avatars.md and hair_test.
 - **Waist fit (Codex, 2026-12-17)** Harbor shirt clears the Trail waistband via a fitted hem and separate dye rows. Check arm contact on wide strides.
 - **Mesh imports (Codex, 2026-12-17)** Outerwear 4/5 and Lower 3/4 use actual GLB and OBJ geometry. Keep IDs stable. See docs/engine/avatars.md for regeneration, clipping checks and unverified commercial rights.

@@ -203,8 +203,9 @@ struct Appearance {
         avatar     = std::clamp(avatar, -1, look::count(look::AVATARS) - 1);
         for (int* v : { &avHair, &avEyes, &avBrows, &avMouth, &avLegs, &avUnder, &avJeans, &avBottomCol, &avWarmersCol, &avTopCol })
             *v = std::clamp(*v, 0, 255);
-        for (float* f : { &avChest, &avWaist, &avThighs, &avArmLen, &avLegLen, &avTorsoLen, &avNeck, &avButt, &avBust })
+        for (float* f : { &avChest, &avThighs, &avArmLen, &avLegLen, &avTorsoLen, &avNeck, &avButt, &avBust })
             *f = std::clamp(std::round(*f * 1000.0f) / 1000.0f, -1.0f, 1.0f);
+        avWaist = std::clamp(std::round(avWaist * 1000.0f) / 1000.0f, -1.0f, 3.5f);
         avBottom = std::clamp(avBottom, 0, 2); avTop = std::clamp(avTop, 0, 3); avWarmers = std::clamp(avWarmers, 0, 1); avShoes = std::clamp(avShoes, 0, 4);
         voice.clamp();
     }
@@ -434,10 +435,18 @@ struct FavoriteLooks {
     }
 
     // Save under a name (replaces a favorite with the same name)
-    void put(const std::string& name, const Appearance& a) {
-        for (auto& e : list) if (e.first == name) { e.second = a; save(); return; }
+    bool put(const std::string& name, const Appearance& a) {
+        for (auto& e : list) if (e.first == name) {
+            auto previous=e.second;
+            e.second=a;
+            if (save()) return true;
+            e.second=previous;
+            return false;
+        }
         list.push_back({ name, a });
-        save();
+        if (save()) return true;
+        list.pop_back();
+        return false;
     }
 
     void remove(size_t i) {
