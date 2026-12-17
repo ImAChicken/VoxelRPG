@@ -36,3 +36,7 @@ data/textures/sunichawa/
 # whoever opens docs/ as a vault, and the website mkdocs build writes
 .obsidian/
 /site/
+
+# The orchestrator (tools/orchestrator/): keys and what it makes (threads, Meshy models) stay on the machine
+tools/orchestrator/secrets.toml
+tools/orchestrator/out/

@@ -1,0 +1,187 @@
+// CombatKit.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
+// rather than in everything that includes it). Declarations and the small inline ones are in the header.
+#include "CombatKit.h"
+
+auto CombatKit::upIndex(int i) const -> int {
+        if (i < 0 || i > 2) return -1;
+        const WeaponSet& w = current();
+        int a = w.at[i] % PER_SLOT;
+        if (w.slots[i][a]) return a;
+        for (int n = 0; n < PER_SLOT; n++) if (w.slots[i][n]) return n;
+        return -1;
+    }
+
+auto CombatKit::cycleSlot(int i) -> void {
+        int u = upIndex(i);
+        if (u < 0) return;
+        WeaponSet& w = current();
+        for (int k = 1; k <= PER_SLOT; k++) {
+            int n = (u + k) % PER_SLOT;
+            if (w.slots[i][n]) { w.at[i] = n; return; }
+        }
+    }
+
+auto CombatKit::tidy(const Inventory& inv) -> void {
+        // gone from the inventory, or no longer fits (an old save, a
+        // changed rule): out
+        auto keep = [&](uint16_t& id, bool (*fits)(uint16_t)) { if (id && (inv.find(id) < 0 || !fits(id))) id = 0; };
+        for (WeaponSet& w : sets) {
+            keep(w.off, fitsOff);
+            for (auto& s : w.slots) for (uint16_t& id : s) keep(id, fitsAbility);
+            for (uint16_t& id : w.charms) keep(id, fitsCharm);
+        }
+        for (uint16_t& q : quick) keep(q, fitsAbility);
+        if (!made) makeDefaults(inv);
+        if (!hooked) placeGrapple(inv);
+        follow(inv);
+    }
+
+auto CombatKit::makeDefaults(const Inventory& inv) -> void {
+        made = true;
+        // the first shield carried: both loadouts' off hand
+        for (const ItemStack& s : inv.slots)
+            if (!s.empty() && gItems.get(s.itemID).shield) {
+                for (WeaponSet& w : sets) if (!w.off) w.off = s.itemID;
+                break;
+            }
+        // the drinks carried: X (Eddie, 2026-12-03: "a 6 pack of all drinks
+        // should be equipped in the X slots"; game/Drinks.h); the spells then
+        // in Y, or in X as before when there are no drinks
+        auto fill = [&](int button, auto&& wanted) {
+            int n = 0;
+            for (uint16_t x : sets[0].slots[(size_t)button]) n += x != 0;
+            for (const ItemStack& s : inv.slots) {
+                if (s.empty() || !wanted(gItems.get(s.itemID)) || n >= PER_SLOT) continue;
+                bool have = false;
+                for (uint16_t x : sets[0].slots[(size_t)button]) have = have || x == s.itemID;
+                if (have) continue;
+                for (WeaponSet& w : sets) w.slots[(size_t)button][(size_t)n] = s.itemID;
+                n++;
+            }
+            return n;
+        };
+        const int drinksIn = fill(0, [](const ItemDef& d) { return d.drink(); });
+        fill(drinksIn > 0 ? 1 : 0, [](const ItemDef& d) { return d.is(IC_SPELL); });
+    }
+
+auto CombatKit::placeGrapple(const Inventory& inv) -> void {
+        uint16_t hook = 0;
+        for (const ItemStack& s : inv.slots)
+            if (!s.empty() && gItems.get(s.itemID).grappleRange > 0.0f) { hook = s.itemID; break; }
+        if (!hook) return;
+        hooked = true;
+        if (has(hook)) return;
+        for (WeaponSet& w : sets)
+            for (uint16_t& id : w.slots[2]) if (!id) { id = hook; break; }
+    }
+
+auto CombatKit::has(uint16_t id) const -> bool {
+        if (!id) return false;
+        for (const WeaponSet& w : sets) {
+            if (w.off == id) return true;
+            for (auto& s : w.slots) for (uint16_t x : s) if (x == id) return true;
+        }
+        for (uint16_t q : quick) if (q == id) return true;
+        return false;
+    }
+
+auto CombatKit::grappleReady(bool combat, int* button) const -> uint16_t {
+        auto hook = [](uint16_t id) { return id && gItems.get(id).grappleRange > 0.0f; };
+        if (button) *button = -1;
+        if (combat) {
+            for (int i = 0; i < 3; i++) if (hook(slotItem(i))) { if (button) *button = i; return slotItem(i); }
+            if (hook(current().off)) { if (button) *button = 3; return current().off; }
+        }
+        for (int i = 0; i < QUICK; i++) if (hook(quick[(size_t)i])) { if (button) *button = 4 + i; return quick[(size_t)i]; }
+        return 0;
+    }
+
+auto CombatKit::itemKind(uint16_t id) -> std::string {
+        const ItemDef& d = gItems.get(id);
+        if (!d.valid()) return std::string();
+        if (d.is(IC_DEV))       return "Dev tool - Test Play only, from the hotbar";
+        if (d.shield)           return "Shield - goes in a loadout's off hand";
+        if (d.is(IC_SPELLBOOK)) return "Spellbook - ability slots, quick options or off hand";
+        if (d.is(IC_CHARM))     return "Charm - charm slots";
+        if (d.grappleRange > 0.0f) return "Grapple - ability slots, quick options or off hand";
+        if (d.is(IC_TOOL) && d.canFight()) return "Tool and weapon - the hotbar, or a Weapon slot";
+        if (d.is(IC_TOOL))      return "Tool - used from the hotbar";
+        if (d.is(IC_WEAPON))    return "Weapon - a Weapon slot or the off hand";
+        if (d.drink())          return "Drink - ability slots (X / Y / B) or quick options; or use from the hotbar";
+        if (!d.cast.empty() || !d.spell.empty()) return "Usable - ability slots or quick options";
+        if (d.worn >= 0 || !d.accessory.empty()) return "Worn - its equipment slot";
+        if (d.is(IC_BLOCK) || d.is(IC_DECOR)) return "Placeable - from the hotbar";
+        return std::string();
+    }
+
+auto CombatKit::whyNot(uint16_t id, const char* slotName) -> std::string {
+        std::string k = itemKind(id);
+        std::string what = k.substr(0, k.find(" - "));
+        for (char& c : what) c = (char)std::tolower((unsigned char)c);
+        // (the UI font has no brackets or apostrophes)
+        return gItems.get(id).displayName + " is a " + (what.empty() ? "item" : what) + " - it does not go in " + slotName;
+    }
+
+auto CombatKit::special(uint16_t mainWeapon, uint16_t* castItem) const -> Special {
+        uint16_t off = current().off;
+        if (off) {
+            const ItemDef& d = gItems.get(off);
+            if (!d.cast.empty() || !d.spell.empty() || d.grappleRange > 0.0f) { if (castItem) *castItem = off; return Special::Cast; }
+            if (d.special == "heavy") return Special::Heavy;
+            return Special::Guard;                 // a shield, or a second blade held to guard
+        }
+        if (!mainWeapon) return Special::None;
+        const ItemDef& d = gItems.get(mainWeapon);
+        if (d.special == "heavy") return Special::Heavy;
+        if (!d.cast.empty() || !d.spell.empty()) { if (castItem) *castItem = mainWeapon; return Special::Cast; }
+        return Special::Guard;                     // no off hand: the primary's block / parry
+    }
+
+auto CombatKit::write(std::ostream& out) const -> void {
+        auto name = [](uint16_t id) { return id ? gItems.get(id).name : std::string("-"); };
+        auto list = [&](const uint16_t* v, int n) {
+            std::string s;
+            for (int i = 0; i < n; i++) s += (i ? "," : "") + name(v[i]);
+            return s;
+        };
+        out << "kit.made=" << (made ? 1 : 0) << "\n";
+        out << "kit.hooked=" << (hooked ? 1 : 0) << "\n";
+        for (int i = 0; i < SETS; i++) {
+            const WeaponSet& w = sets[i];
+            std::string p = "kit.set" + std::to_string(i) + ".";
+            out << p << "off=" << name(w.off) << "\n";
+            const char* k[3] = { "x", "y", "b" };
+            for (int j = 0; j < 3; j++) out << p << k[j] << "=" << list(w.slots[j].data(), PER_SLOT) << "\n";
+            out << p << "at=" << w.at[0] << " " << w.at[1] << " " << w.at[2] << "\n";
+            out << p << "charms=" << list(w.charms.data(), CHARMS) << "\n";
+        }
+        out << "kit.quick=" << list(quick.data(), QUICK) << "\n";
+    }
+
+auto CombatKit::read(const std::string& key, const std::string& value) -> bool {
+        if (key.rfind("kit.", 0) != 0) return false;
+        std::string f = key.substr(4);
+        auto id = [](const std::string& n) -> uint16_t { return n == "-" || n.empty() ? 0 : gItems.find(n); };
+        auto list = [&](const std::string& v, uint16_t* out, int n) {
+            std::stringstream ss(v);
+            std::string s;
+            for (int i = 0; i < n && std::getline(ss, s, ','); i++) out[i] = id(s);
+        };
+        if (f == "made") { made = value == "1"; return true; }
+        if (f == "hooked") { hooked = value == "1"; return true; }
+        if (f == "quick") { list(value, quick.data(), QUICK); return true; }
+        if (f.rfind("set", 0) == 0 && f.size() > 5 && f[4] == '.') {
+            int i = f[3] - '0';
+            if (i < 0 || i >= SETS) return true;
+            WeaponSet& w = sets[i];
+            std::string k = f.substr(5);
+            if (k == "off") w.off = id(value);
+            else if (k == "x") list(value, w.slots[0].data(), PER_SLOT);
+            else if (k == "y") list(value, w.slots[1].data(), PER_SLOT);
+            else if (k == "b") list(value, w.slots[2].data(), PER_SLOT);
+            else if (k == "charms") list(value, w.charms.data(), CHARMS);
+            else if (k == "at") std::sscanf(value.c_str(), "%d %d %d", &w.at[0], &w.at[1], &w.at[2]);
+            for (int& a : w.at) a = std::clamp(a, 0, PER_SLOT - 1);
+        }
+        return true;
+    }

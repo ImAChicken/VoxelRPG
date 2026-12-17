@@ -35,8 +35,31 @@ cmake --build build -j8
 ```
 
 **Adding a `.cpp` file or changing `CMakeLists.txt` means re-running CMake's
-configure step** (the sources are a glob). Most of the engine is header-only,
-so this is rare.
+configure step** (the sources are a glob).
+
+### How the code is split into files
+
+A system is a header plus, for the big ones, a `.cpp` with its function bodies
+(`ui/CharacterScreen.h` and `ui/CharacterScreen.cpp`). Small functions stay inline
+in the header; that's where the hot ones are.
+
+- **New code:** put the bodies of big functions in the header's `.cpp` (make one if
+  there isn't one). Or write them in the header and run
+  `python tools/outline_header.py src/<path>.h`: it moves every function body of 6
+  lines or more out (declarations stay, with their comments), appending to the
+  `.cpp`. It leaves templates, `constexpr`, `auto`-returning functions, operators
+  and anything inside an `#if` where they are.
+- **Which target a `.cpp` belongs to:** if its header's includes reach OpenGL
+  (`glad`), GLFW or miniaudio, it's the game's: CMake finds it by itself. Otherwise
+  add it to `CORE_SOURCES` in `CMakeLists.txt`, so the server and the tests link it
+  (a test that calls a function only in a game `.cpp` won't link).
+- **Why:** before 2026-12-16 the engine was nearly all headers, so `main.cpp`
+  compiled all of it and `main.obj` reached about 140 MB. MSVC's linker failed on it
+  (`LNK1430: invalid or corrupt COFF object`). With the bodies in their own files,
+  `main.obj` is a fraction of that, and changing one screen recompiles that screen's
+  `.cpp`, not the whole game.
+- **A header must compile on its own** (each `.cpp` includes only its header): give it
+  the includes it uses rather than relying on what main.cpp included before it.
 
 ## Run
 

@@ -5,6 +5,25 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Engine code split into .cpp files (2026-12-16, Claude; Eddie hit "main.obj: fatal error LNK1430: invalid or corrupt
+  COFF object" after Avatar Style). The engine was nearly all headers, so main.cpp compiled all of it and main.obj
+  reached about 140 MB on MSVC. tools/outline_header.py (new) moved the function bodies of the 98 biggest headers
+  (about 41,000 lines) into a .cpp beside each, leaving declarations and the small inline functions; nothing
+  else changed. main.cpp's object went from 13.2 MB to 3.5 MB here (6,370 functions to 2,144), and changing one
+  system now recompiles its .cpp rather than the whole game. 72 of the .cpp files are in voxelrpg_core (no OpenGL,
+  GLFW or sound: the server and tests link them), 26 in the game. vendor/stb_image.cpp moved into the core (the
+  avatars load images there). Headers that didn't compile on their own got their includes (npc/Encounters.h,
+  ui/ItemIcon.h, render/PropRenderer.h). Docs: building-and-running.md "How the code is split into files",
+  overview.md, AGENTS.md, HANDOFF rule 10, tools-and-tests.md. Housekeeping: HANDOFF's font rule (every ASCII
+  character draws now) and Avatar Style marked done (Astra).
+
+- The orchestrator (2026-12-16, Claude; Eddie: "I want an orchestrator setup so you can talk to chatgpt and later
+  meshy and local agents"). Claude Code gets tools to ask other AIs: ChatGPT through the OpenAI API, local models
+  through Ollama / LM Studio, and Meshy's text and image to 3D (downloads the .glb). Conversations are kept as
+  threads. Agents and their roles are data in tools/orchestrator/agents.toml; keys in a git-ignored secrets.toml.
+  tools/orchestrator/server.py (standard-library MCP server, started from .mcp.json); `--selftest`.
+  docs/tools/orchestrator.md.
+
 - Avatar Style (2026-12-16, Codex). The original body is now OG. The four modern bodies keep their
   meshes. Character → Style adds painted facial details, multicolour hair, fitted accessories, garment
   patterns and four example looks. Try loading just a favorite's hair, face or outfit. The preview has

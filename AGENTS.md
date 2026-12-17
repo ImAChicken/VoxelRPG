@@ -53,8 +53,12 @@ Binaries: `build/bin/[Release/]VoxelRPG`, `VoxelRPG-Server`, `*_test`.
   (they load `data/`). Each ends with "all passed". `tests/TestWorld.h` gives a
   flat stone world with real physics and a Simulation. A new test also needs a
   line in `CMakeLists.txt`, in both the `add_executable` list and the `foreach`.
-- `voxelrpg_core` (CMake) holds the few `.cpp` files: registries, loader, lz4,
-  noise, animations. Everything else is header-only and compiled into each exe.
+- **Headers and their .cpp files:** a system is a header plus, for big ones, a `.cpp`
+  of the same name with the function bodies (2026-12-16: `tools/outline_header.py` moved
+  them out after main.obj broke MSVC's linker, LNK1430). Put big new functions in the
+  `.cpp`, not the header; keep headers compiling on their own. `voxelrpg_core` (CMake
+  `CORE_SOURCES`) holds every `.cpp` with no OpenGL / GLFW / miniaudio: the server and the
+  tests link it. docs/getting-started/building-and-running.md "How the code is split into files".
 - The game window needs OpenGL 4.6. Without a GPU it still runs under Xvfb with
   Mesa's software renderer, slowly. Prefer headless tests for logic, but **do look
   at UI and visual changes in game**: it catches overflowing text and layout bugs.
@@ -190,6 +194,7 @@ sections, then read only the range you need.
   - `world/VoxelVolume.h`: a detached box of voxels, with rotation
 - **Spells:** data in `data/registry/spells.toml` (`game/Spells.h`, `gSpells`: deliveries, uses, effects, triggers, look; each spell's cast attack `spell:<id>`); run by `sim/SpellSystem.h` (the Simulation is its `SpellWorld`); cast poses in `anim_map.toml [casts]`; books `items.toml spell = "<id>"`; NPCs `npcs.toml casts`; console `cast`, `spells`. Test: `magic_test`
 - **The grapple:** `game/Grapple.h` (aim, constants), `game/GrappleState.h` (on `Human`), `VoxelPhysics::grappleTick` / `swingStep`, `Simulation::grappleOk` / `followGrapple`; blocks flagged `grapple`; items with `grapple = { range, speed }`; input action `grapple`. Test: `grapple_test`
+- **Other AIs (the orchestrator):** `tools/orchestrator/` (MCP server from `.mcp.json`: `ask` ChatGPT / local models, `meshy_*`); agents in `agents.toml`, keys in git-ignored `secrets.toml`. docs/tools/orchestrator.md
 - **Console:** `game/Commands.h` (`reg.add(name, usage, help, fn)`)
 - **Items / inventory:** `game/ItemRegistry.h` (`items.toml`, tools via `ToolKind`), `game/Inventory.h` (50 slots, equipment links)
 - **Modes:** `game/GameMode.h`: Survival vs Test Play is per *player*; `rules.*` flags

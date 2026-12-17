@@ -24,6 +24,12 @@ change the next time the tool runs.** Run each from the repo root.
 | `tools/import_monster.py <file.gltf>` | `data/models/monsters/<name>.vmon` from a rigged glTF; `--hold <held.vxm> --hold-bone … --hold-at … --hold-axes … --hold-scale … --name …` adds a held model riding one bone (the Bladefang's sword: the command is in its docstring and in npcs.toml); `--runes [--rune-at … --rune-axes … --rune-cell …]` tags the forehead's faces as the rune's canvas and the eyes (wolf_rune.vmon; the game paints the glyph on) | importing a monster |
 | `tools/import_eye_sheets.py` | the painted eye styles from `art/eye_sheets/` | an eye sheet |
 
+Code tools:
+
+| Tool | Does | When |
+|---|---|---|
+| `tools/outline_header.py <header.h> …` | moves a header's function bodies (6 lines or more) into its `.cpp`, leaving declarations ([how the code is split](../getting-started/building-and-running.md#how-the-code-is-split-into-files)); `--dry-run` says what would move | big code written in a header |
+
 Browser tools (open the html; they're also artifacts): `tools/vertical_slice_map.html`
 (the Vertical Slice's map rules), `tools/vertical_slice2_map.html` (Vertical Slice 2's:
 its generator is the one `worldgen/SliceChart2.h` ports, so a seed there is the

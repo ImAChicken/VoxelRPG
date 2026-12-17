@@ -7,6 +7,7 @@
 #include "Sky.h"
 #include "TerrainLight.h"
 #include "AtlasTexture.h"
+#include "DetailTextures.h"   // gDetailTex
 #include "../physics/RigidVoxelBody.h"
 #include <cstddef>
 #include <functional>

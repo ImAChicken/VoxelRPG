@@ -94,6 +94,80 @@ set(CORE_SOURCES
     src/net/EnetTransport.cpp
     src/app/CrashReport.cpp
     src/app/Threads.cpp
+    src/vendor/stb_image.cpp
+    # The engine's function bodies, moved out of their headers (tools/outline_header.py, 2026-12-16): each header's
+    # big functions compile once, in its .cpp, rather than in main.cpp and every test. Headers whose includes reach
+    # OpenGL, GLFW or miniaudio keep theirs in the game (CMake finds those .cpp files itself)
+    src/audio/Sfx.cpp
+    src/audio/SoundDirector.cpp
+    src/audio/VoiceSynth.cpp
+    src/character/Avatar.cpp
+    src/character/AvatarPieces.cpp
+    src/character/CharacterAnimator.cpp
+    src/character/CharacterModel.cpp
+    src/chunk/TerrainGenerator.cpp
+    src/client/ClientWorld.cpp
+    src/dungeon/Layout.cpp
+    src/dungeon/Run.cpp
+    src/dungeon/StarterTiles.cpp
+    src/dungeon/Tile.cpp
+    src/entity/Player.cpp
+    src/game/Blueprint.cpp
+    src/game/BuildPlan.cpp
+    src/game/Combat.cpp
+    src/game/CombatHits.cpp
+    src/game/CombatKit.cpp
+    src/game/CombatMoves.cpp
+    src/game/DevTools.cpp
+    src/game/Fishing.cpp
+    src/game/HomeGen.cpp
+    src/game/Inventory.cpp
+    src/game/MusicPlayer.cpp
+    src/game/Portals.cpp
+    src/game/RoadPlots.cpp
+    src/game/RoadVillage.cpp
+    src/game/Spells.cpp
+    src/game/Village.cpp
+    src/game/Villagers.cpp
+    src/game/WorldActions.cpp
+    src/net/Protocol.cpp
+    src/npc/Encounters.cpp
+    src/npc/NpcManager.cpp
+    src/npc/NpcTypes.cpp
+    src/npc/Pathfinder.cpp
+    src/npc/Routine.cpp
+    src/npc/States.cpp
+    src/physics/Ragdoll.cpp
+    src/physics/RigidVoxelBody.cpp
+    src/physics/VoxelPhysics.cpp
+    src/render/ImpostorBake.cpp
+    src/render/Particles.cpp
+    src/server/GameSession.cpp
+    src/sim/Atv.cpp
+    src/sim/Roaming.cpp
+    src/sim/Simulation.cpp
+    src/sim/SpellSystem.cpp
+    src/ui/WorldMap.cpp
+    src/world/Decorations.cpp
+    src/world/Farms.cpp
+    src/world/LightBake.cpp
+    src/world/PlanManager.cpp
+    src/world/RoadVillageBuild.cpp
+    src/world/StructureManager.cpp
+    src/world/TerrainOps.cpp
+    src/world/Woodcutting.cpp
+    src/world/WorldEditor.cpp
+    src/world/WorldSaveManager.cpp
+    src/worldgen/BiomeCollapse.cpp
+    src/worldgen/IslandGenerator.cpp
+    src/worldgen/SkyGenerator.cpp
+    src/worldgen/SliceChart.cpp
+    src/worldgen/SliceChart2.cpp
+    src/worldgen/SliceGenerator.cpp
+    src/worldgen/StarterGenerator.cpp
+    src/worldgen/TerrainBake.cpp
+    src/worldgen/ValleyChart.cpp
+    src/worldgen/ValleyGenerator.cpp
 )
 add_library(voxelrpg_core STATIC ${CORE_SOURCES})
 target_include_directories(voxelrpg_core PUBLIC src)
@@ -225,17 +299,17 @@ if(VOXELRPG_TESTS)
     add_executable(spawner_test tests/spawner_test.cpp)
     add_executable(chest_test tests/chest_test.cpp)
     # (and the faces: FaceComposer reads the resource pack's PNGs)
-    add_executable(icon_test tests/icon_test.cpp src/render/ResourcePack.cpp src/vendor/stb_image.cpp)
+    add_executable(icon_test tests/icon_test.cpp src/render/ResourcePack.cpp)
     add_executable(build_test tests/build_test.cpp)
     add_executable(piece_test tests/piece_test.cpp)
     add_executable(glass_test tests/glass_test.cpp)
-    add_executable(smooth_test tests/smooth_test.cpp src/render/ResourcePack.cpp src/vendor/stb_image.cpp)
+    add_executable(smooth_test tests/smooth_test.cpp src/render/ResourcePack.cpp)
     add_executable(parts_test tests/parts_test.cpp)
     # the far trees' pictures (render/ImpostorBake.h): tree_impostors bakes them into
     # data/textures (or a resource pack's textures with --pack <name>); impostor_test
     # checks them and that they match the trees as they are now
-    add_executable(tree_impostors tests/tree_impostors.cpp src/vendor/stb_image.cpp)
-    add_executable(impostor_test tests/impostor_test.cpp src/vendor/stb_image.cpp)
+    add_executable(tree_impostors tests/tree_impostors.cpp)
+    add_executable(impostor_test tests/impostor_test.cpp)
     add_executable(biome_colors_test tests/biome_colors_test.cpp)
     add_executable(blueprint_test tests/blueprint_test.cpp)
     add_executable(villager_test tests/villager_test.cpp)
@@ -268,7 +342,7 @@ if(VOXELRPG_TESTS)
     add_executable(dev_menu_test tests/dev_menu_test.cpp)
     add_executable(completion_test tests/completion_test.cpp)   # console Tab (game/Completion.h)
     # hair_test reads data/avatars: run it from the repo root
-    add_executable(hair_test tests/hair_test.cpp src/vendor/stb_image.cpp)
+    add_executable(hair_test tests/hair_test.cpp)
     add_executable(grapple_test tests/grapple_test.cpp)
     add_executable(magic_test tests/magic_test.cpp)
     add_executable(plan_test tests/plan_test.cpp)

@@ -6,6 +6,7 @@
 #include "../game/ItemRegistry.h"
 #include "../voxel/VoxelRegistry.h"
 #include "../render/ResourcePack.h"
+#include "../render/DetailTextures.h"   // gDetailTex, gDetailOn
 #include <glm/glm.hpp>
 #include <toml++/toml.hpp>
 #include <algorithm>

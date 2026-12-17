@@ -29,15 +29,19 @@ notes are in docs/project/handoff-history.md.
 6. **Windows/MSVC gotchas:** windows.h macros (`near`, `far`, `FAR`, `small`, `min`, `max`) break code that comes after
    them; never include `<windows.h>` from a header, keep Windows calls in their own .cpp (audio/AudioEngine.cpp,
    input/Rumble.cpp). A MinGW cross-compile (`x86_64-w64-mingw32-g++ -fsyntax-only`) catches most of these here.
-7. **The UI font:** `' ( ) + & ? ;` were added by `tools/gen_font_glyphs.py`; `\` and `^` are still blank. Check any
-   other symbol on screen before using it in a label.
+7. **The UI font:** every printable ASCII character is drawn now (`tools/gen_font_glyphs.py` filled the gaps, the last
+   being `|`, `~`, `\`, `^`, `` ` ``, `{` and `}` on 2026-12-16). Anything outside ASCII (é, —, ✓) still draws blank: check before using one.
 8. **Say who changed what:** a session's work gets a CHANGELOG.md entry naming it (e.g. "docs pass (Claude, date)").
 9. **Logs are pushed:** `logs/` is tracked by git so agents can read Eddie's logs and crash reports; don't
    ignore it. Only `logs/*.dmp` (big binary dumps) and `screenshots/` stay out.
+10. **Function bodies go in .cpp files, not headers** (2026-12-16): main.cpp included the whole header-only engine and
+    main.obj broke MSVC's linker (LNK1430, about 140 MB). `tools/outline_header.py` moved the big headers' bodies into
+    `.cpp` files; keep it that way: big new functions in the `.cpp` (or write them in the header and run the tool).
+    A `.cpp` with no OpenGL / GLFW / miniaudio in its header's includes goes in `CORE_SOURCES`.
 
 ## In progress (more than one agent may be working; mark what you take)
 
-- Avatar Style (Codex, 2026-12-16). See docs/engine/avatars.md for the controls and preview script.
+- **Avatar Style (Astra, 2026-12-16)** done: pushed by Eddie (27afd81). See docs/engine/avatars.md for the controls and preview script.
   Preserve the four base meshes. The old Built label is OG. The cosmetic gear is separate from equipped gear.
   Keep data/avatars/looks.txt when exporting. Review fit on extreme shapes and during motion.
 - **Avatars** (2026-12-14, Claude): the character builder's four base models are characters (docs/engine/avatars.md).

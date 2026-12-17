@@ -113,6 +113,11 @@ These come from the owner and are repeated in `AGENTS.md`:
 | `voxel/` | the block registry |
 | `dungeon/` | dungeon tiles and how runs are laid out |
 
-Most of it is header-only; `voxelrpg_core` (CMake) holds the few `.cpp` files.
+Each system is a header (what it is: its classes, declarations and small inline functions) and, for the bigger
+ones, a `.cpp` of the same name with the function bodies. Until 2026-12-16 nearly everything was header-only, so
+main.cpp compiled the whole engine in one object file; that file outgrew what MSVC's linker reads (LNK1430), and
+`tools/outline_header.py` moved the bodies of the 98 biggest headers out ([the build](../getting-started/building-and-running.md#how-the-code-is-split-into-files)).
+`voxelrpg_core` (CMake) holds every `.cpp` that doesn't touch OpenGL, GLFW or the sound device: the server and the
+tests link it. The rest (renderers, screens, sound) is in the game only.
 Each file opens with a banner comment saying what the system is; big files are
 split by `// ──` section banners.

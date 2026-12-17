@@ -1,0 +1,55 @@
+# The orchestrator's agents (tools/orchestrator/server.py; docs/tools/orchestrator.md).
+# Claude Code reaches these through the `ask` tool. Edit freely: it's read again on
+# every call, so a change takes effect without restarting anything.
+#
+# A provider is a server and how to reach it; an agent is a model on a provider
+# with a role. Several agents can share one provider (two GPT roles, say).
+# Keys are named by env var (key_env) and found in the environment or in
+# secrets.toml beside this file (git-ignored; copy secrets.example.toml).
+
+default_agent = "chatgpt"
+
+# Said to every agent that has no system prompt of its own.
+system = """You are helping on VoxelRPG, a C++17 voxel RPG engine (OpenGL 4.6, Windows/MSVC and Linux).
+Another AI (Claude) is asking on the developer's behalf. Be direct and practical. When you
+suggest code, keep it standard C++17. Say when you are unsure."""
+
+# ── Providers ──
+
+[provider.openai]
+kind     = "openai"                          # the Chat Completions shape
+base_url = "https://api.openai.com/v1"
+key_env  = "OPENAI_API_KEY"                  # an API key from platform.openai.com (not the ChatGPT subscription)
+
+[provider.ollama]                            # local models on this PC's GPU: https://ollama.com
+kind     = "openai"
+base_url = "http://localhost:11434/v1"       # LM Studio: http://localhost:1234/v1, llama.cpp server: http://localhost:8080/v1
+timeout  = 900
+
+# ── Agents ──
+
+[agent.chatgpt]
+provider = "openai"
+model    = "gpt-5"                           # any model your key can use: list_agents probe shows if it answers
+about    = "ChatGPT: a second opinion, design talk, reviews"
+
+[agent.gpt-reviewer]
+provider = "openai"
+model    = "gpt-5"
+about    = "Code review with a fixed brief"
+system   = """You review C++17 game-engine code for a voxel RPG. Look for real bugs first
+(undefined behaviour, off-by-one, lifetime, threading), then clear simplifications. Rank
+findings by severity, cite line numbers or code, and skip style nits."""
+
+[agent.local]
+provider = "ollama"
+model    = "qwen2.5-coder:7b"                # fits the RTX 5060's 8 GB; `ollama pull qwen2.5-coder:7b`
+about    = "Local model on the GPU: free, private, slower and less capable"
+
+# ── Meshy (text / image to 3D): https://www.meshy.ai/api ──
+
+[meshy]
+key_env   = "MESHY_API_KEY"
+base_url  = "https://api.meshy.ai"
+art_style = "realistic"                      # or "sculpture"
+# extra = { topology = "quad", target_polycount = 8000 }   # any other fields Meshy's API takes, added to each new job

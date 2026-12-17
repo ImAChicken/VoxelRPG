@@ -69,6 +69,7 @@ nav:
       - Registries: data/registries.md
   - Tools:
       - Tools and tests: tools/tools-and-tests.md
+      - The orchestrator (other AIs): tools/orchestrator.md
   - Project:
       - Working on these docs: project/working-on-the-docs.md
       - Handoff history: project/handoff-history.md
