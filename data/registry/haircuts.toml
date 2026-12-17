@@ -1,0 +1,34 @@
+# F6 reload. Each key is an existing mesh name in data/avatars/avatars.toml.
+# Length and side measure the drop from the eyes in face widths. Wave bends
+# the mid-length, spread opens the silhouette, lift adds height at the crown.
+# A missing profile falls back to the original mesh and rig.
+[styles]
+Spiked = { fringe = "fang", back = "spikes", length = 1.66, side = 0.65, wave = 0.21, spread = 0.24, lift = 0.07 }
+Long = { fringe = "split", back = "layers", length = 2.28, side = 0.47, wave = 0.14, spread = 0.12, lift = 0.05 }
+Straight = { fringe = "open", back = "sheet", length = 2.04, side = 0.85, wave = 0.015, spread = 0.02, lift = 0.00 }
+Wavy = { fringe = "sweep", back = "wave", length = 1.82, side = 1.34, wave = 0.26, spread = 0.18, lift = 0.09 }
+Twintails = { fringe = "fang", back = "twins", length = 1.90, side = 0.59, wave = 0.19, spread = 0.40, lift = 0.02 }
+Bob = { fringe = "blunt", back = "bob", length = 0.54, side = 0.34, wave = 0.025, spread = 0.10, lift = 0.00 }
+Ryuko = { fringe = "jagged", back = "spikes", length = 0.61, side = 0.44, wave = 0.12, spread = 0.15, lift = 0.04 }
+Frieren = { fringe = "part", back = "lowtails", length = 2.55, side = 1.09, wave = 0.08, spread = 0.32, lift = 0.00 }
+Marcille = { fringe = "open", back = "crown", length = 2.02, side = 0.74, wave = 0.16, spread = 0.15, lift = 0.04 }
+Ruka = { fringe = "petal", back = "crop", length = 0.35, side = 0.20, wave = 0.05, spread = 0.03, lift = 0.03 }
+Hualei = { fringe = "arch", back = "wings", length = 0.71, side = 0.50, wave = 0.13, spread = 0.30, lift = 0.01 }
+Qxl = { fringe = "split", back = "twins", length = 2.37, side = 0.68, wave = 0.32, spread = 0.58, lift = 0.09 }
+Supa = { fringe = "point", back = "sheet", length = 2.47, side = 0.68, wave = 0.13, spread = 0.16, lift = 0.08 }
+Labi = { fringe = "point", back = "layers", length = 1.25, side = 1.02, wave = 0.07, spread = 0.05, lift = 0.01 }
+Hai = { fringe = "blunt", back = "pony", length = 2.00, side = 0.60, wave = 0.09, spread = 0.17, lift = 0.02 }
+Liuying = { fringe = "arch", back = "wave", length = 2.41, side = 0.82, wave = 0.23, spread = 0.24, lift = 0.05 }
+Free6 = { fringe = "jagged", back = "tousle", length = 0.46, side = 0.24, wave = 0.18, spread = 0.31, lift = 0.14 }
+Scarlet = { fringe = "part", back = "buns", length = 1.53, side = 0.56, wave = 0.16, spread = 0.23, lift = 0.04 }
+VR2_1 = { fringe = "sweep", back = "crop", length = 0.42, side = 0.41, wave = 0.06, spread = 0.08, lift = 0.015 }
+VR2_2 = { fringe = "arch", back = "bob", length = 0.73, side = 0.62, wave = 0.055, spread = 0.04, lift = 0.06 }
+VR2_3 = { fringe = "fang", back = "side", length = 0.60, side = 1.10, wave = 0.15, spread = 0.12, lift = 0.08 }
+VR2_4 = { fringe = "part", back = "pony_side", length = 1.94, side = 0.78, wave = 0.125, spread = 0.46, lift = 0.04 }
+VR2_5 = { fringe = "petal", back = "tousle", length = 0.68, side = 0.44, wave = 0.09, spread = 0.16, lift = 0.05 }
+VR2_6 = { fringe = "split", back = "wave", length = 1.69, side = 1.29, wave = 0.27, spread = 0.32, lift = 0.09 }
+VR2_7 = { fringe = "petal", back = "braids", length = 0.44, side = 0.54, wave = 0.04, spread = 0.07, lift = 0.015 }
+VR2_8 = { fringe = "blunt", back = "bowl", length = 0.38, side = 0.25, wave = 0.01, spread = 0.01, lift = 0.055 }
+VR1_7 = { fringe = "sweep", back = "sheet", length = 3.10, side = 0.91, wave = 0.06, spread = 0.10, lift = 0.025 }
+VR1_8 = { fringe = "part", back = "layers", length = 0.58, side = 0.56, wave = 0.10, spread = 0.07, lift = 0.055 }
+VR_M4 = { fringe = "jagged", back = "braids", length = 0.55, side = 0.47, wave = 0.08, spread = 0.16, lift = 0.085 }

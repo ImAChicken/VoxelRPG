@@ -318,6 +318,10 @@ struct Appearance {
                 col("avcloth", style.cloth);
                 col("avtrim", style.trim);
                 col("avmetal", style.metal);
+                col("avcoat",style.coat);
+                col("avtrousers",style.trousers);
+                col("avshirt",style.shirt);
+                col("avtie",style.tie);
                 col("avright", style.rightLegColour);
             }
             std::snprintf(b, sizeof(b), "look_avshape=%.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n", avChest, avWaist, avThighs, avArmLen, avLegLen, avTorsoLen, avNeck, avButt, avBust);
@@ -380,6 +384,10 @@ struct Appearance {
             else if (k == "avtrim") style.trim = c;
             else if (k == "avright") style.rightLegColour = c;
             else if (k == "avmetal") style.metal = c;
+            else if (k == "avcoat") style.coat = c;
+            else if (k == "avtrousers") style.trousers = c;
+            else if (k == "avshirt") style.shirt = c;
+            else if (k == "avtie") style.tie = c;
             else if (k == "legc")                  legColor = c;
         }
         clamp();

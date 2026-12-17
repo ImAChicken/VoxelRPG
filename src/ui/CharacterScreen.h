@@ -43,7 +43,7 @@ public:
 
     FavoriteLooks favorites;
     int previewLight=0;
-    void setStylePage(int page) { stylePage=std::clamp(page,0,5); }
+    void setStylePage(int page) { stylePage=std::clamp(page,0,7); }
 
     // Start editing a look
     void begin(const Appearance& current);
@@ -150,7 +150,7 @@ private:
     // Body: which body (the built one, or an avatar)
     void bodyPick(UIRenderer& ui);
     void avBodyTab(UIRenderer& ui);
-    int stylePage=0, paletteSlot=0, zoom=0, loadPart=0;
+    int stylePage=0, suitSlot=0, paletteSlot=0, zoom=0, loadPart=0;
     bool linked=false, spinningPreview=true, lockHair=false, lockFace=false, lockOutfit=false;
     glm::u8vec3 copied{255};
     FavoriteLooks samples, exchange;

@@ -229,7 +229,7 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
             auto available=gAvatars.hairChoices(avBase());
             if (std::find(available.begin(),available.end(),source.avHair)!=available.end()) edit.avHair=source.avHair;
             edit.hair=source.hair;
-            d.extension=s.extension; d.locks=s.locks; d.fringe=s.fringe; d.crest=s.crest; d.dye=s.dye;
+            d.cut=s.cut; d.extension=s.extension; d.locks=s.locks; d.fringe=s.fringe; d.crest=s.crest; d.dye=s.dye;
             d.accent=s.accent; d.second=s.second; d.shine=s.shine;
         } else if (part==2) {
             edit.avEyes=source.avEyes; edit.avBrows=source.avBrows; edit.avMouth=source.avMouth;
@@ -244,6 +244,9 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
             edit.avLegs=source.avLegs; edit.avJeans=source.avJeans; edit.avUnder=source.avUnder;
             edit.topColor=source.topColor; edit.bottomColor=source.bottomColor; edit.legColor=source.legColor;
             edit.avShoes=source.avShoes;
+            d.suit=s.suit; d.jacket=s.jacket; d.noTie=s.noTie;
+            d.coat=s.coat; d.shirt=s.shirt; d.trousers=s.trousers; d.tie=s.tie;
+            d.outer=s.outer; d.arms=s.arms; d.lower=s.lower; d.gaiters=s.gaiters;
             d.rightLeg=s.rightLeg; d.rightLegColour=s.rightLegColour;
             d.mask=s.mask; d.sleevesL=s.sleevesL; d.sleevesR=s.sleevesR;
             d.collar=s.collar; d.belt=s.belt; d.earrings=s.earrings; d.wings=s.wings;
@@ -254,8 +257,8 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
 
 auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
         auto& s=edit.style;
-        static const char* pages[]={"Details","Hair","Gear","Dyes","Looks","Shape"};
-        label(ui,"Style"); pickGrid(ui,pages,6,stylePage,6);
+        static const char* pages[]={"Details","Hair","Gear","Dyes","Looks","Shape","Layers","Suit"};
+        label(ui,"Style"); pickGrid(ui,pages,8,stylePage,8);
         y+=8;
         if (stylePage==0) {
             avStep(ui,"Mood",{"Natural","Happy","Angry","Worried","Surprised","Smug"},s.mood);
@@ -269,11 +272,12 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             label(ui,"Left eye"); swatches(ui,gPalettes.eyes,s.iris);
             label(ui,"Mark ink"); swatches(ui,gPalettes.cloth,s.ink);
         } else if (stylePage==1) {
+            avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains"},s.cut);
             avStep(ui,"Hair dye",{"Solid","Split","Tips","Roots","Front","Streaks"},s.dye);
             avStep(ui,"Side locks",{"None","Short","Long","Left","Right"},s.locks);
-            avStep(ui,"Fringe",{"None","Blunt","Swept","Split"},s.fringe);
+            if (s.cut==0 || s.cut==4) avStep(ui,"Fringe",{"None","Blunt","Swept","Split"},s.fringe);
             avStep(ui,"Crown",{"None","Cowlick","Ears","Horns"},s.crest);
-            avStep(ui,"Extension",{"None","High tail","Twins","Short twins"},s.extension);
+            if (s.cut==0 || s.cut==4) avStep(ui,"Extension",{"None","High tail","Twins","Short twins"},s.extension);
             avStep(ui,"Highlights",{"Natural","Use right dye"},s.shine);
             label(ui,"Left / dye"); swatches(ui,gPalettes.cloth,s.accent);
             label(ui,"Right"); swatches(ui,gPalettes.cloth,s.second);
@@ -314,6 +318,25 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             ui.drawRect(cx,y,cw*0.3f,30,chip);
             if (button(ui,"Copy",cx+cw*0.32f,y,cw*0.32f,30)) copied=colour;
             if (button(ui,"Paste",cx+cw*0.66f,y,cw*0.34f,30)) colour=copied;
+        } else if (stylePage==7) {
+            avStep(ui,"Suit",{"Off","On"},s.suit);
+            avStep(ui,"Jacket",{"Buttoned","Open","None"},s.jacket);
+            avStep(ui,"Tie",{"On","Off"},s.noTie);
+            avStep(ui,"Colour",{"Jacket","Trousers","Shirt","Tie"},suitSlot);
+            glm::u8vec3* colours[]={&s.coat,&s.trousers,&s.shirt,&s.tie};
+            auto& colour=*colours[suitSlot];
+            swatches(ui,gPalettes.cloth,colour);
+            colourSliders(ui,350+suitSlot*3,colour);
+            if (button(ui,"Copy",cx,y,cw*.48f,30)) copied=colour;
+            if (button(ui,"Paste",cx+cw*.52f,y,cw*.48f,30)) colour=copied;
+        } else if (stylePage==6) {
+            avStep(ui,"Outerwear",{"None","Crop moto","Sun plate","Bomber","Sailor crop","Harbor shirt"},s.outer);
+            avStep(ui,"Arms",{"None","Solo bolero","Pauldrons","Puff sleeves"},s.arms);
+            avStep(ui,"Lower",{"None","Box pleats","Cargo","Sailor skirt","Trail shorts"},s.lower);
+            avStep(ui,"Boot tops",{"None","Laced","Greaves"},s.gaiters);
+            label(ui,"Fabric"); swatches(ui,gPalettes.cloth,s.cloth);
+            label(ui,"Trim"); swatches(ui,gPalettes.cloth,s.trim);
+            label(ui,"Metal"); swatches(ui,gPalettes.cloth,s.metal);
         } else if (stylePage==5) {
             const std::vector<std::string> sizes={"Original","Narrow","Wide"};
             const std::vector<std::string> shift={"Centre","-6","-3","+3","+6"};
@@ -409,11 +432,13 @@ auto CharacterScreen::avFaceTab(UIRenderer& ui) -> void {
     }
 
 auto CharacterScreen::avHairTab(UIRenderer& ui) -> void {
-        label(ui, "Style");
-        const std::vector<int> ids = gAvatars.hairChoices(gAvatars.base(edit.avatar));
-        std::vector<const char*> h; int sel = -1;
-        for (int i : ids) { if (i == edit.avHair) sel = (int)h.size(); h.push_back(gAvatars.hairLabels[(size_t)i].c_str()); }
-        if (!h.empty()) { int s = sel; pickGrid(ui, h.data(), (int)h.size(), s, 3); if (s != sel && s >= 0) edit.avHair = ids[(size_t)s]; }
+        avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains"},edit.style.cut);
+        if (edit.style.cut==0 || edit.style.cut==4) {
+            const std::vector<int> ids = gAvatars.hairChoices(gAvatars.base(edit.avatar));
+            std::vector<const char*> h; int sel = -1;
+            for (int i : ids) { if (i == edit.avHair) sel = (int)h.size(); h.push_back(gAvatars.hairLabels[(size_t)i].c_str()); }
+            if (!h.empty()) { int s = sel; pickGrid(ui, h.data(), (int)h.size(), s, 3); if (s != sel && s >= 0) edit.avHair = ids[(size_t)s]; }
+        }
         label(ui, "Colour");
         swatches(ui, gPalettes.hair, edit.hair);
         colourSliders(ui, 150, edit.hair);

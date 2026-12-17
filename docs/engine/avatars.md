@@ -15,11 +15,40 @@ Random respects the sections marked Keep under Looks. Reset style clears the ext
   Different gives the character's left iris its own colour. Natural restores the brows and mouth from Face.
   Blinks and speaking mouth shapes still play. Left and right always refer to the character.
 - **Shape** adjusts eye tilt, iris size, brow width, mouth width and the pixel offset of the face marking.
-- **Hair** on the main row selects the existing hairstyle. **Style → Hair** adds a dye region,
+- **Hair** offers Library, Kite bob, Tide sweep, Reed fall, Original and six short cuts. Library uses sculpted profiles. Original shows the imported mesh and rig at the same saved index. Both accept the existing fringe and extensions. The first three shaped cuts have their own bangs and back sections.
+  Kite bob has a short flipped outline, Tide sweep has a side part and Reed fall
+  has a blunt fringe and long shoulder locks. Try Ember, Solstice and Volt in Looks.
+  The shaped cuts replace the library mesh while selected. The Side locks selector controls
+  the colour placement on the face-framing sections. Short also shortens them.
+  Hair colour, dye placement and Highlights remain editable. **Style → Hair** adds a dye region,
   individual locks, a fringe, a crown piece and a tail or twins. Left / dye colours the left lock and
   dyed region. Right colours the right lock and optionally the shine. Try short hair under a fringe.
 - **Outfit** selects the garments. **Style → Gear** adds masks, collars, earrings, belts, back pieces,
   arm pieces, wrist and shin bands. Link sides copies left to right. Unlink to edit each side.
+- **Style → Suit** outfits any modern base in a dress shirt and trousers.
+  Switch Suit on and set Jacket to Buttoned, Open or None. Tie works in all
+  three states. Colour selects Jacket, Trousers, Shirt or Tie. Choose a swatch
+  or adjust Hue, Sat. and Light. Copy and Paste match two pieces.
+  The buckle uses Metal. Shoes stay selected. Turn Suit off to restore the
+  previous clothing and covered gear. The suit is cosmetic.
+- **Layers** includes four garments extracted from the supplied models.
+  Select Sailor crop or Harbor shirt under Outerwear, then Sailor skirt or
+  Trail shorts under Lower. Mix them freely. Both tops include sleeves and
+  temporarily cover the Arms layer. Sailor crop also covers the Outfit shirt.
+  Harbor shirt stays open over it. Both bottoms cover the Outfit bottom.
+  With Harbor shirt and Trail shorts together the shirt sits outside the
+  waistband. The shorts use a darker shade of Fabric with unchanged trim
+  and hardware. The pairing needs no extra save fields.
+  Set a layer back to None to restore the underlying selection.
+  Other Outerwear options include an open cropped jacket, a sun plate and a bomber. Arms adds a left sleeve, paired pauldrons or puff sleeves.
+  Lower adds a pleated overskirt or cargo shorts. Boot tops adds laced cuffs or greaves
+  above your selected shoes. Boot tops hide the Gear shin bands until you select None.
+  Fabric, Trim and Metal share the Dyes palette. To borrow these pieces without
+  changing your face or body, choose Looks, set Apply to Outfit and select a preset.
+  Try Ember for the asymmetric jacket, Solstice for plate, Volt for the bomber and
+  Flint for a mixed set. Set individual layers to None to see the underlying outfit.
+  These pieces have no stats. The overskirt responds to thigh movement. High kicks can
+  still pass through its limited range of motion. Long shirts can show below cropped jackets.
 - **Dyes** overrides the existing preset on a worn top, shorts or skirt. Pick a pattern and edit Fabric
   and Trim. Right leg can override the legwear selected in Outfit. Choose Right leg in Channel
   to change its colour or Match left in the garment selector to link the two again. The same channels colour accessories. Metal controls hard accents. Copy a colour, switch
@@ -34,6 +63,108 @@ Pause the turntable to inspect an angle. Drag to rotate. Auto cycles through Bod
 The button below the preview cycles between Studio, Sunset, Moon and the current world light.
 Settings → Graphics → Avatar light switches between Painted and Classic shading.
 
+## Sculpted hair library
+
+Choose **Hair > Cut > Library** and pick a tile. Each of the 29 named styles
+uses the same index as before. Bald still shows the scalp cap. Select Original
+to compare the same tile with the imported version. The choice travels with
+a favorite, an exported look or the Hair section of a saved look. Older looks
+open with Library. The three standalone cuts use their own geometry.
+
+The keys in `data/registry/haircuts.toml` match the mesh IDs from
+`data/avatars/avatars.toml`. Keep those IDs stable. Adjust the fringe, back,
+length, side length, wave, spread and crown lift there, then press F6 in game.
+Distances are in face widths. Invalid profiles reject the reload. A missing
+profile leaves that tile on its original mesh. Adding a completely new tile
+also requires a catalog entry and a mesh on each supported base.
+
+At upload, AvatarPieces builds a scalp shell, fringe panels and tapered locks
+for the shaped head. Separate guides drive rear sections, side locks, tied
+tails and plaits. Two-tone buns use the accent dye. A manual fringe replaces
+the profile bangs. Manual side locks and extensions use the accessory pass.
+The generated hair uses its own chains with limited bend. Original uses the
+imported mesh, baked weights and collision spheres. Long Library hair can
+pass through shoulders or a mantle, especially on a sharp turn.
+
+Run `hair_test` from the project root after editing the profiles. Inspect
+the eyes, temple outline and tied sections from both sides and in Moves.
+
+## Clothing materials
+
+### Suit
+
+The last three look_style fields are suit (0 off, 1 on), jacket (0 buttoned,
+1 open, 2 none) and noTie (0 tie, 1 bare collar). Missing values default to
+zero. Four RGB keys store the colours independently, look_avcoat,
+look_avtrousers, look_avshirt and look_avtie. Applying Outfit also copies them.
+AvatarPieces::layers fits the suit to the shaped body. The jacket fronts use
+the suit/1 canvas profile in clothing.toml. An exposed tie uses suit/2 cloth.
+A buttoned jacket holds the tie against the shirt. The sleeves and trousers
+follow the arm and leg joints. Check cuffs and shoes during extreme poses.
+
+### Imported garments
+
+Outerwear 4 and Lower 3 use the clothing primitive in ryuko/source/Ryuuko_post6.glb.
+Outerwear 5 and Lower 4 use the tops and bottoms groups in free6/source/untitled.obj,
+excluding a detached wristband. To regenerate from charbuilder_source_models.zip,
+run `python tools/avatars/extract_outfit.py PATH_TO_ZIP src/character/OutfitMesh.h`
+using Python 3, NumPy and Pillow. Rebuild after generation. The header contains
+actual garment geometry, UVs and dye masks derived from the source textures.
+Source bodies, original skeletons and full textures are excluded. Commercial
+distribution rights for these assets have not been verified.
+
+AvatarPieces::layers maps each garment to the current body and remaps sleeve
+and leg influences to the local joints. Cloth drivers move cuffs and the skirt
+hem. Fabric, Trim and Metal colour the UV masks. Gear uses the first atlas row.
+Check high strides and shoulders on all bases. Cloth layers can still intersect.
+
+### Material profiles
+
+Each garment in `data/registry/clothing.toml` uses its saved slot and option ID.
+Keep these numbers stable. A piece's `material` selects a shared profile. Cloth is
+loose, canvas holds its shape, leather moves a little and metal stays rigid.
+Changing a dye only changes the colour. The Metal swatch can paint a buckle on
+a cloth garment without changing the movement of the surrounding cloth.
+
+Press **F6** in game after editing the table. A successful load refreshes the
+material settings the next time the renderer builds the look. A rejected table
+leaves the last successful load intact. Keep slot and ID pairs unique.
+Set `travel` to zero to make a layer rigid. For flexible hems it limits movement
+in metres. Raise `spring` to restore the original shape faster. Smaller `damping`
+retains less velocity. `gravity` pulls free edges down in metres per second squared.
+
+The renderer advances clothing once per animation frame, in 60 Hz steps.
+The pleated skirt has a closed ring of 12 connected points. Open jackets have
+a break at the front. The upper seams follow the skeleton. Sleeve ends, cargo
+shorts and soft boot tops use shorter travel. The split mantle still uses the
+two linked hair chains, with material travel mapped to a bend limit.
+Bolero and puff sleeves use a continuous mesh with a gradual elbow bend.
+Long sleeves hide Gear wrist and arm pieces on that side without clearing the selection.
+Cargo shorts share a waistband and a centre seam between the legs.
+The cuff is pinned at the wrist, with a loose fold above it. The skirt transfers
+some weight from pelvis to thigh toward the hem. The centre stays more mobile
+so the pleats can bridge a stride. The cropped jacket and bomber use the torso outline from the supplied
+charbuilder pack. The bolero and puff sleeves use its upper sleeve sections.
+Box pleats use its skirt outline. These are rebuilt on the four modern bodies
+using the current skeleton, fitted body envelope and existing material drivers.
+The original triangles, textures and rig are not loaded by the game.
+
+To regenerate the measurements with Python 3 and NumPy from the repo root, run
+`python tools/avatars/bake_garments.py PATH_TO_ZIP src/character/GarmentFit.h`
+with charbuilder_source_models.zip. The tool intersects the clothing triangles
+in ryuko/source/Ryuuko_post6.glb with horizontal planes and transverse arm
+planes. The header stores radii and offsets in millimetres. Rebuild after edits.
+F6 reloads material settings only for these pieces. The archive contained no
+license file for this model that we could confirm. Review provenance before
+commercial distribution. Keep source assets outside the repository.
+
+Only the skirt checks thigh contact. There is no general cloth collision
+between layers. The original shirt meshes and OG body use their existing rig.
+
+To inspect motion, load Ember or Volt in Looks, then open Moves and try walking
+and turning. Compare Solstice's rigid plate with her moving mantle. Run
+`hair_test` from the repository root for motion and skinning checks.
+
 ## Art direction and implementation
 
 Keep the four base meshes, natural proportions and smooth body normals. Put hard edges on sculpted hair,
@@ -46,6 +177,11 @@ the silhouette at gameplay distance from the front, side and back on each base.
 - `Avatar.h` composites sprites into the 128 × 128 face, clips iris changes to the eye whites, and
   applies garment dyes to the existing colour keys. The renderer groups dyed hair triangles in the rest
   pose so the colour stays with moving locks. A border may follow the edges of a large triangle.
+- The final value of `look_style` selects Library (0), Kite bob (1), Tide sweep (2)
+  Reed fall (3), Original (4), Crew fade (5), Rough crop (6), Side part (7), Quiff (8), Hawk (9) and Curtains (10). Old saves default to Library. Short styles fit all four bases. In AvatarPieces::haircut, each short cut specifies six fringe heights and sweeps, temple and nape lengths, flare and crown lift. The ridged panels and broken highlights stay attached to the head. The first three shaped cuts use the scalp
+  width, top and depth measured relative to the eyes. Each has two rear and two
+  front chains, sharing eight skin matrices. The crown and fringe follow the head.
+  Check the profile and rear view when pairing long hair with a mantle.
 - `AvatarPieces.h` generates palette-indexed geometry at appearance upload. Joint positions come from
   the shaped skeleton. The final accessory draw reuses the matrix slots after the 23 body joints for
   secondary motion on side locks, tails and the split mantle. Rigid accessories can intersect other pieces,

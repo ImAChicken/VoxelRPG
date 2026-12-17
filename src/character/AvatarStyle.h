@@ -11,6 +11,9 @@ struct AvatarStyle {
     int cuffL=0, cuffR=0, fabric=0, pattern=0, shine=0, wings=0, earrings=0;
     int gaze=0, irisSize=0, lips=0, browWidth=0, markX=0, markY=0, mask=0;
     int sleevesL=0, sleevesR=0, extension=0;
+    int outer=0, arms=0, lower=0, gaiters=0, cut=0;
+    int suit=0, jacket=0, noTie=0; // jacket: buttoned, open, off
+    glm::u8vec3 coat{28,44,47}, trousers{27,37,42}, shirt{183,218,220}, tie{16,19,26};
     int rightLeg=0; // zero links both sides, otherwise one plus the legwear index
     glm::u8vec3 rightLegColour{50,44,67};
     glm::u8vec3 iris{255,161,58}, accent{255,69,58}, second{57,198,211}, ink{123,50,74};
@@ -19,10 +22,12 @@ struct AvatarStyle {
         return std::tie(nose, cheeks, marks, side, splitEyes, pupil, mood, browLift,
                         dye, locks, fringe, crest, collar, belt, wristL, wristR,
                         cuffL, cuffR, fabric, pattern, shine, wings, earrings,
-                        gaze, irisSize, lips, browWidth, markX, markY, mask, sleevesL, sleevesR, extension, rightLeg);
+                        gaze, irisSize, lips, browWidth, markX, markY, mask, sleevesL, sleevesR, extension, rightLeg,
+                        outer, arms, lower, gaiters, cut, suit, jacket, noTie);
     }
     bool operator==(const AvatarStyle& o) const {
-        return choices()==o.choices() && rightLegColour==o.rightLegColour && iris==o.iris && accent==o.accent && second==o.second &&
+        return choices()==o.choices() && coat==o.coat && trousers==o.trousers && shirt==o.shirt && tie==o.tie &&
+                rightLegColour==o.rightLegColour && iris==o.iris && accent==o.accent && second==o.second &&
                ink==o.ink && cloth==o.cloth && trim==o.trim && metal==o.metal;
     }
     void write(std::ostream& out) const {
@@ -41,5 +46,7 @@ struct AvatarStyle {
         take(gaze,4); take(irisSize,2); take(lips,2); take(browWidth,2);
         take(markX,4); take(markY,4); take(mask,2);
         take(sleevesL,2); take(sleevesR,2); take(extension,3); take(rightLeg,7);
+        take(outer,5); take(arms,3); take(lower,4); take(gaiters,2); take(cut,10);
+        take(suit,1); take(jacket,2); take(noTie,1);
     }
 };

@@ -41,6 +41,16 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Suit (Codex, 2026-12-17)** Style page 7. Jacket Buttoned/Open/None, optional tie, four RGB keys. Suit off restores layers. See docs/engine/avatars.md and hair_test.
+- **Waist fit (Codex, 2026-12-17)** Harbor shirt clears the Trail waistband via a fitted hem and separate dye rows. Check arm contact on wide strides.
+- **Mesh imports (Codex, 2026-12-17)** Outerwear 4/5 and Lower 3/4 use actual GLB and OBJ geometry. Keep IDs stable. See docs/engine/avatars.md for regeneration, clipping checks and unverified commercial rights.
+- **Garment fitting (Codex, 2026-12-17)** See docs/engine/avatars.md for the ZIP measurement tool and provenance caveat. Check shirt overlap at the shoulders and shorts during strides. Slot IDs and material tags are unchanged.
+- **Short hair (Codex, 2026-12-17)** Cut IDs 5 through 10 are standalone panel cuts in AvatarPieces.cpp. Keep saved indices stable. See docs/engine/avatars.md.
+- **Library hair (Codex, 2026-12-17)** implemented for all 29 styles. Keep IDs stable. Hair > Cut > Original compares the imported rig. See data/registry/haircuts.toml and docs/engine/avatars.md.
+- **Avatar art pass (Codex, 2026-12-17)** implemented. Hair > Cut includes Library and three shaped cuts. Preview Ember, Solstice and Volt. Check mantles under long hair. See docs/engine/avatars.md and hair_test.
+- **Garment fit (Codex, 2026-12-17)** implemented. Continuous sleeves, thigh-weighted pleats and joined cargo shorts. Check Looks > Ember, Volt and Flint in Moves. Source pack only used for measurements.
+- **Clothing physics (Codex, 2026-12-17)** implemented. See docs/engine/avatars.md and data/registry/clothing.toml. Keep slot IDs stable. Test with hair_test and preview Moves.
+- **Cosmetic avatar layers (Codex, 2026-12-16)** implemented in AvatarPieces, CharacterScreen and looks.txt. No changes to equipment or the base meshes.
 - **Death and respawning (Claude, 2026-12-16)** done (CHANGELOG; docs/engine/death-and-respawn.md). Not yet: losing
   anything on death, clicking the menu with the mouse, other ways to revive (items, helping someone up, NPC healers).
 - **Avatar Style (Astra, 2026-12-16)** done: pushed by Eddie (27afd81). See docs/engine/avatars.md for the controls and preview script.

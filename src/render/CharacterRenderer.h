@@ -47,6 +47,8 @@ public:
     std::vector<AvPart> avParts;
     // the hair's swing (character/HairSim.h): stepped by the first draw after animate(), the other draws (normals,
     // edges, a portal's copy) use the same bones; the spheres it keeps out of (shaped, metres, on their joints)
+    mutable ClothSim cloth;
+    unsigned clothingRevision=0, hairRevision=0;
     mutable HairSim hairSim, lockSim, mantleSim;
     mutable float   hairDt = 0.0f;
     std::vector<HairSphere> hairSph;

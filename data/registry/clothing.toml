@@ -1,0 +1,126 @@
+# F6 reloads this table. Slot and id select an existing cosmetic mesh.
+# Stable creator slot and option numbers match look_style. Dye channels are independent.
+# travel = max free movement (metres), spring = pull toward pose per 60 Hz tick,
+# damping = velocity retained per tick, gravity in m/s^2. Zero travel is rigid.
+[materials.cloth]
+travel = 0.090
+spring = 0.085
+damping = 0.86
+gravity = 3.5
+
+[materials.canvas]
+travel = 0.045
+spring = 0.16
+damping = 0.80
+gravity = 2.5
+
+[materials.leather]
+travel = 0.023
+spring = 0.24
+damping = 0.72
+gravity = 1.8
+
+[materials.metal]
+travel = 0.0
+
+[[garment]]
+name = "crop_moto"
+slot = "outer"
+id = 1
+material = "leather"
+
+[[garment]]
+name = "sun_plate"
+slot = "outer"
+id = 2
+material = "metal"
+
+[[garment]]
+name = "bomber"
+slot = "outer"
+id = 3
+material = "canvas"
+
+[[garment]]
+name = "solo_bolero"
+slot = "arms"
+id = 1
+material = "leather"
+
+[[garment]]
+name = "pauldrons"
+slot = "arms"
+id = 2
+material = "metal"
+
+[[garment]]
+name = "puff_sleeves"
+slot = "arms"
+id = 3
+material = "canvas"
+
+[[garment]]
+name = "box_pleats"
+slot = "lower"
+id = 1
+material = "cloth"
+
+[[garment]]
+name = "cargo"
+slot = "lower"
+id = 2
+material = "canvas"
+
+[[garment]]
+name = "laced"
+slot = "gaiters"
+id = 1
+material = "leather"
+
+[[garment]]
+name = "greaves"
+slot = "gaiters"
+id = 2
+material = "metal"
+
+[[garment]]
+name = "split_mantle"
+slot = "back"
+id = 3
+material = "cloth"
+
+[[garment]]
+name = "sailor_crop"
+slot = "outer"
+id = 4
+material = "canvas"
+
+[[garment]]
+name = "sailor_skirt"
+slot = "lower"
+id = 3
+material = "cloth"
+
+[[garment]]
+name = "harbor_shirt"
+slot = "outer"
+id = 5
+material = "cloth"
+
+[[garment]]
+name = "trail_shorts"
+slot = "lower"
+id = 4
+material = "canvas"
+
+[[garment]]
+name = "suit_jacket"
+slot = "suit"
+id = 1
+material = "canvas"
+
+[[garment]]
+name = "necktie"
+slot = "suit"
+id = 2
+material = "cloth"

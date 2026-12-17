@@ -1,17 +1,63 @@
 #pragma once
 #include "Avatar.h"
 
+// Material is independent of a piece's painted colours. Unknown pieces stay rigid.
+struct ClothMaterial {
+    float travel=0, spring=0.16f, damping=0.8f, gravity=0;
+};
+struct ClothingTable {
+    std::map<std::pair<std::string,int>,ClothMaterial> entries;
+    unsigned revision=0;
+    bool load(const std::string& path="data/registry/clothing.toml");
+    ClothMaterial get(const std::string& slot,int id) const;
+};
+inline ClothingTable gClothing;
+
+// One simulated point drives multiple vertices. State lives on each rendered
+// character, never in a save or network message. Offsets are local metres.
+struct ClothSim {
+    using V=glm::vec3;
+    struct Point {
+        V bind;
+        int parent;
+        ClothMaterial fabric;
+        int neighbour=-1;
+        bool skirt=false;
+        V last{0}, position{0}, previous{0}, offset{0};
+    };
+    std::vector<Point> points;
+    float elapsed=0;
+    bool ready=false;
+    void step(const AvatarShape& shape,const std::array<glm::mat4,AJ_COUNT>& pose,float dt);
+};
+
+
+// Names match avatars.toml, so the saved hair index stays independent of the profile.
+struct HairProfile {
+    std::string fringe, back;
+    float length, side, wave, spread, lift;
+};
+struct HairProfiles {
+    std::map<std::string,HairProfile> styles;
+    unsigned revision=0;
+    bool load(const std::string& path="data/registry/haircuts.toml");
+};
+inline HairProfiles gHairProfiles;
+
 // A small palette mesh per outfit. All coordinates are in the shaped rest pose.
 // Hard edges live on the accessories only. Body normals and topology stay intact.
 struct AvatarPieces {
     using V = glm::vec3;
+    ClothSim cloth;
     AvatarMesh mesh;
     AvatarImage palette;
-    enum Tint { Base, Shade, Light, Accent, AccentDark, Second, SecondDark, Fabric, Trim, Metal, Dark };
+    enum Tint { Base, Shade, Light, Accent, AccentDark, Second, SecondDark, Fabric, Trim, Metal, Dark, Half, Glint, Piping };
     int joint = AJ_HEAD;
     // Accessory draw has its own matrix range after the body joints.
     std::vector<std::vector<V>> locks, tails;
 
+    void haircut(const AvatarBase& b,const Appearance& a,V origin,float scale,const HairProfile* profile=nullptr);
+    void layers(const AvatarBase& b,const AvatarShape& shape,const Appearance& a);
     void triangle(V a, V b, V c, int tint);
     void quad(V a,V b,V c,V d,int tint) {
         triangle(a,b,c,tint); triangle(c,d,a,tint);
@@ -20,5 +66,5 @@ struct AvatarPieces {
     void blade(V root,V bend,V tip,V width,int tint,int shadow);
     void band(V centre,V axis,float rx,float rz,float length,int type);
 
-    AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Appearance& a);
+    AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Appearance& a,const HairProfile* profile=nullptr);
 };

@@ -20,7 +20,10 @@ auto uploadPartMesh(const std::vector<PartVertex>& v, GLuint& vao, GLuint& vbo) 
 
 auto Character::setAppearance(const Appearance& a, HairMesh mode, bool force,
                        const std::vector<GearLook>& gear) -> void {
-        if (!force && built && a == look && mode == hairMode && gear == wearing) return;
+        if (!force && built && a == look && mode == hairMode && gear == wearing &&
+            (!a.isAvatar() || (clothingRevision==gClothing.revision && hairRevision==gHairProfiles.revision))) return;
+        clothingRevision=gClothing.revision;
+        hairRevision=gHairProfiles.revision;
         look = a;
         hairMode = mode;
         wearing = gear;
@@ -109,20 +112,52 @@ auto Character::uploadAvatar() -> void {
             avParts.push_back(p);
         };
         std::vector<uint8_t> px;
+        const int shownTop=(look.style.suit || look.style.outer==4)?0:look.avTop;
+        const int shownBottom=(look.style.suit || look.style.lower>=3)?0:look.avBottom;
         // the body: painted; where a tight piece covers it, not drawn; in shoes, the feet tucked a little inside them
         if (const AvatarMesh* m = B.find(AvatarPart::Body, "")) {
             gAvatars.bodyTexture(B, look, px);
             GLuint t = avTexture(0, 256, 256, px.data());
-            const uint8_t hideBit = (uint8_t)((look.avBottom == 1 ? 1 : look.avBottom == 2 ? 2 : 0) | avlook::TOP_HIDE[std::clamp(look.avTop, 0, 3)]);
+            const uint8_t hideBit = (uint8_t)((look.style.suit || look.style.lower==4 || shownBottom == 1 ? 1 : shownBottom == 2 ? 2 : 0) | avlook::TOP_HIDE[std::clamp(shownTop, 0, 3)]);
             std::vector<uint32_t> idx, right;
             for (size_t i = 0; i + 2 < m->idx.size(); i += 3) {
                 const AvatarVertex *a = &m->v[m->idx[i]], *b = &m->v[m->idx[i + 1]], *c = &m->v[m->idx[i + 2]];
+                // The suit covers the torso and legs continuously. Keep the neck,
+                // hands and feet visible past the three garment openings.
+                if (look.style.suit) {
+                    auto covered=[&](const AvatarVertex& q) {
+                        int bone=q.bone[0];
+                        if (bone==AJ_HEAD || bone==AJ_NECK || bone==AJ_HAND_L || bone==AJ_HAND_R ||
+                            bone==AJ_FOOT_L || bone==AJ_FOOT_R || bone==AJ_BALL_L || bone==AJ_BALL_R) return false;
+                        if (bone==AJ_LARM_L || bone==AJ_LARM_R || bone==AJ_CALF_L || bone==AJ_CALF_R) {
+                            auto axis=B.rest[bone+1]-B.rest[bone];
+                            return glm::dot(glm::vec3(q.x,q.y,q.z)-B.rest[bone],axis)<.84f*glm::dot(axis,axis);
+                        }
+                        return q.y<B.rest[AJ_NECK].y-.019f;
+                    };
+                    if (covered(*a) && covered(*b) && covered(*c)) continue;
+                }
                 if ((a->hide & hideBit) && (b->hide & hideBit) && (c->hide & hideBit)) continue;
                 // Select by rest position, independent of the UV islands or the pose.
                 auto& side = look.style.rightLeg && a->x+b->x+c->x < 0 ? right : idx;
                 side.insert(side.end(), { m->idx[i], m->idx[i + 1], m->idx[i + 2] });
             }
             std::vector<AvatarVertex> v = shaped(*m);
+            if (!look.style.suit && look.style.lower==4) {
+                // Tuck the covered thigh into the shorts. Fade out before
+                // the cuff so the visible knee keeps its original width.
+                for (auto& p:v) {
+                    int leg=p.bone[0];
+                    if (leg!=AJ_THIGH_L && leg!=AJ_THIGH_R) continue;
+                    auto start=avShape.rest[leg];
+                    auto axis=avShape.rest[leg+1]-start;
+                    glm::vec3 pos(p.x,p.y,p.z);
+                    float t=glm::dot(pos-start,axis)/glm::dot(axis,axis);
+                    float tuck=.28f*glm::smoothstep(-.1f,.16f,t)*(1-glm::smoothstep(.51f,.73f,t));
+                    auto offset=(start+axis*t-pos)*tuck;
+                    p.x+=offset.x; p.y+=offset.y; p.z+=offset.z;
+                }
+            }
             if (look.avShoes > 0) {
                 static const float TOP[5] = { 0, 0.10f, 0.25f, 0.10f, 0.14f };   // (the builder's: how far up the shoe comes)
                 const float top = TOP[look.avShoes] * B.shoeK;
@@ -158,10 +193,18 @@ auto Character::uploadAvatar() -> void {
         AvatarImage im;
         const AvatarMesh* cap = B.find(AvatarPart::Cap, "");
         if (cap) { gAvatars.hairTexture(B, cap->name, look.hair, im); withTex(cap, im); }
-        if (!gAvatars.hairIds.empty()) {
+        hairSim.clear(); hairSph.clear();
+        hairSim.gravity=9.8f; hairSim.maxBend=0.70f;
+        if ((look.style.cut==0 || look.style.cut==4) && !gAvatars.hairIds.empty()) {
             const std::string& h = gAvatars.hairIds[(size_t)std::clamp(look.avHair, 0, (int)gAvatars.hairIds.size() - 1)];
-            hairSim.clear(); hairSph.clear();
-            if (const AvatarMesh* m = B.find(AvatarPart::Hair, h)) {
+            auto profile=gHairProfiles.styles.find(h);
+            if (look.style.cut==0 && profile!=gHairProfiles.styles.end()) {
+                AvatarPieces groom(B,avShape,look,&profile->second);
+                hairSim.setup(groom.locks);
+                hairSim.gravity=2.6f; hairSim.maxBend=0.30f;
+                const auto& palette=groom.palette;
+                add(groom.mesh,avTexture(0,palette.w,1,palette.px.data()),std::move(groom.mesh.v),std::move(groom.mesh.idx));
+            } else if (const AvatarMesh* m = B.find(AvatarPart::Hair, h)) {
                 gAvatars.hairTexture(B, h, look.hair, im);
                 auto rig = B.hairRigs.find(h);
                 if (im.ok()) {
@@ -222,8 +265,8 @@ auto Character::uploadAvatar() -> void {
             if (it != gAvatars.shoes.end()) withTex(B.find(AvatarPart::Shoes, n), it->second);
         }
         // a top: drawn over the rest; the shorts or skirt under it lose what it covers (their waistband stays inside)
-        const uint8_t topBit = avlook::TOP_HIDE[std::clamp(look.avTop, 0, 3)];
-        if (look.avBottom > 0) {
+        const uint8_t topBit = avlook::TOP_HIDE[std::clamp(shownTop, 0, 3)];
+        if (shownBottom > 0) {
             const char* n = avlook::BOTTOMS[look.avBottom]; gAvatars.wearTexture(n, look.avBottomCol, im, (look.style.fabric & 2) ? &look.style : nullptr);
             if (const AvatarMesh* m = B.find(AvatarPart::Wear, n); m && im.ok()) {
                 std::vector<uint32_t> idx;
@@ -234,18 +277,22 @@ auto Character::uploadAvatar() -> void {
                 add(*m, avTexture(0, im.w, im.h, im.px.data()), shaped(*m), std::move(idx));
             }
         }
-        if (look.avTop > 0) { const char* n = avlook::TOPS[look.avTop]; gAvatars.wearTexture(n, look.avTopCol, im, (look.style.fabric & 1) ? &look.style : nullptr); withTex(B.find(AvatarPart::Wear, n), im); }
-        if (look.avWarmers > 0) { gAvatars.wearTexture("Legwarmers", look.avWarmersCol, im); withTex(B.find(AvatarPart::Wear, "Legwarmers"), im); }
+        if (shownTop > 0) { const char* n = avlook::TOPS[look.avTop]; gAvatars.wearTexture(n, look.avTopCol, im, (look.style.fabric & 1) ? &look.style : nullptr); withTex(B.find(AvatarPart::Wear, n), im); }
+        if (!look.style.suit && look.avWarmers > 0) { gAvatars.wearTexture("Legwarmers", look.avWarmersCol, im); withTex(B.find(AvatarPart::Wear, "Legwarmers"), im); }
         AvatarPieces pieces(B,avShape,look);
         lockSim.setup(pieces.locks);
         lockSim.gravity=1.5f;
         lockSim.maxBend=0.22f;
         mantleSim.setup(pieces.tails,{{0,1}});
-        mantleSim.gravity=3.5f;
-        mantleSim.maxBend=0.36f;
+        cloth=std::move(pieces.cloth);
+        auto mantle=gClothing.get("back",3);
+        mantleSim.gravity=mantle.gravity;
+        mantleSim.damping=mantle.damping;
+        mantleSim.stiffTip=mantle.spring;
+        mantleSim.maxBend=mantle.travel*4.f;
         if (!pieces.mesh.idx.empty()) {
             const auto& pal=pieces.palette;
-            add(pieces.mesh,avTexture(0,pal.w,1,pal.px.data()),std::move(pieces.mesh.v),std::move(pieces.mesh.idx));
+            add(pieces.mesh,avTexture(0,pal.w,pal.h,pal.px.data()),std::move(pieces.mesh.v),std::move(pieces.mesh.idx));
             avParts.back().accessory=true;
         }
         glBindTexture(GL_TEXTURE_2D, 0);
@@ -869,6 +916,7 @@ auto CharacterRenderer::drawAvatar(GLuint prog, const Character& ch, const std::
         std::copy(joints.begin(), joints.end(), skin.begin());
         int n = AJ_COUNT;
         if (ch.hairDt>0) {
+            ch.cloth.step(ch.avShape,joints,ch.hairDt);
             ch.lockSim.step(joints[AJ_HEAD],{},ch.hairDt);
             ch.mantleSim.step(joints[AJ_SPINE3],{},ch.hairDt);
         }
@@ -890,10 +938,12 @@ auto CharacterRenderer::drawAvatar(GLuint prog, const Character& ch, const std::
         glUniform1i(loc(prog, "uTex"), 0);
         for (const Character::AvPart& p : ch.avParts) {
             // The accessory batch is last and can reuse the hairstyle matrix slots.
-            if (p.accessory && (ch.lockSim.bones() || ch.mantleSim.bones())) {
+            if (p.accessory && (ch.lockSim.bones() || ch.mantleSim.bones() || !ch.cloth.points.empty())) {
                 int next=AJ_COUNT;
                 for (auto& m:ch.lockSim.local()) skin[next++]=joints[AJ_HEAD]*m;
                 for (auto& m:ch.mantleSim.local()) skin[next++]=joints[AJ_SPINE3]*m;
+                for (const auto& driver:ch.cloth.points)
+                    skin[next++]=glm::translate(joints[driver.parent],driver.offset);
                 glUniformMatrix4fv(loc(prog,"uSkin"),next,GL_FALSE,glm::value_ptr(skin[0]));
             }
             bool sheet = p.kind == AvatarPart::Hair || p.kind == AvatarPart::Cap || p.kind == AvatarPart::Wear || p.kind == AvatarPart::Shoes;

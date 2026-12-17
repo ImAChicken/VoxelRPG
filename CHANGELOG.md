@@ -5,6 +5,55 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Tailored suit (2026-12-17, Codex). Style → Suit adds three jacket states,
+  optional necktie and four colour channels on every modern base. AvatarPieces
+  builds the garment. hair_test checks all six combinations on each body,
+  including saved colours, cloth drivers and skin weights.
+
+- Harbor shirt and Trail shorts (2026-12-17, Codex). Lowered the waistband,
+  raised the shirt tails and fitted them around the shorts. Separate fabric
+  shades preserve trim colours. hair_test checks the overlap on all four bases.
+
+- Imported clothing (2026-12-17, Codex). Sailor crop, Sailor skirt, Harbor
+  shirt and Trail shorts use extracted meshes with UV dye masks, joint binding
+  and cloth drivers. See tools/avatars/extract_outfit.py and AvatarPieces.cpp.
+  hair_test checks all four pairings per modern body and saved selections.
+
+- Garment fitting (2026-12-17, Codex). Rebuilt jacket, sleeve and skirt
+  contours from measured GLB sections. Adjusted shoulders, lapels, cargo seams
+  and boot folds. AvatarPieces.cpp uses GarmentFit.h. hair_test covers joint
+  weights and finite positions at slider extremes on all four modern bases.
+
+- Short hairstyles (2026-12-17, Codex). Hair > Cut adds Crew fade, Rough crop, Side part, Quiff, Hawk and Curtains on every modern body. AvatarPieces shapes overlapping panels from crown to nape with staggered fringe tips and broken highlight bands. hair_test checks weights and saved choices.
+
+- Hair library (2026-12-17, Codex). All 29 styles have shaped profiles on the
+  four modern bases. Hair > Cut > Original keeps access to the imported meshes.
+  Bald and the three standalone cuts are unchanged. F6 reloads haircuts.toml.
+  AvatarPieces.cpp generates the meshes, CharacterRenderer.cpp animates them.
+  See docs/engine/avatars.md and hair_test for geometry, rig and save checks.
+
+- Sculpted hair and clothing silhouettes (2026-12-17, Codex). Hair > Cut adds
+  Kite bob, Tide sweep and Reed fall. Library keeps earlier hairstyles. Updated
+  Ember, Solstice and Volt. Jackets have narrower waist panels and folded lapels.
+  Boot tops follow the calf and ankle. See AvatarPieces.cpp, hair_test and
+  docs/engine/avatars.md.
+
+- Avatar garment fit (2026-12-17, Codex). Joined the sleeves through the elbow,
+  fitted cargo legs to one waistband, and blended the pleats into each stride.
+  Long sleeves hide covered wrist and arm accessories. See AvatarPieces.cpp,
+  docs/engine/avatars.md and hair_test.
+
+- Material-driven clothing motion (2026-12-17, Codex). Pleats respond to thighs,
+  loose jacket edges and cuffs lag behind motion and the split mantle uses the
+  clothing registry. F6 reloads data/registry/clothing.toml. See AvatarPieces.cpp,
+  CharacterRenderer.cpp, docs/engine/avatars.md and hair_test.
+
+- Avatar clothing layers (2026-12-16, Codex). Character > Style > Layers adds ten
+  dyeable cosmetic pieces across four independent slots. Try the four updated Looks.
+  AvatarPieces.cpp fits them to the shaped skeleton. AvatarStyle.h appends four choices
+  so earlier saves start with no extra layers. Tests in hair_test.cpp cover each piece,
+  old looks, bounds and all four bases. See docs/engine/avatars.md.
+
 - Death and respawning (2026-12-16, Claude; Eddie's rules: "we don't want to drop items yet. Players should have a
   30 second countdown and have an option to respawn now … If a player came through a portal and has not interacted
   with a bonfire, the player should respawn at the portal. Otherwise, they should have an option to choose the last

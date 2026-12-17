@@ -26,6 +26,8 @@ reference for the format. This page says what each file is for.
 
 | File | What it holds | Read by |
 |---|---|---|
+| `haircuts.toml` | sculpted hairstyle profiles keyed by avatar mesh name, reloaded by F6 | `character/AvatarPieces.cpp` |
+| `clothing.toml` | cosmetic garment slots, material tags and movement settings ([avatar layers](../engine/avatars.md)) | `character/AvatarPieces.cpp` |
 | `items.toml` | everything that isn't a block (ids 1000 and up; every block is also an item with its own id): tools, weapons, food, fish, prices (`value`) | item registry |
 | `kits.toml` | what a new player starts with | |
 | `movesets.toml` | how each kind of weapon fights: attacks, combos, steps, hit windows (the martial staff's among them) | [combat](../engine/combat.md) |

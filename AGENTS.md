@@ -236,3 +236,5 @@ sections, then read only the range you need.
 - Read `ROADMAP.md` "Next" and "Known gaps" instead of rediscovering them.
 - Prefer a headless test over running the game: the game is slow without a GPU.
 - Update this file when you add a folder, a major system or a recipe.
+
+- Codex only: on resume, read `git rev-parse --git-path codex-notes.md` if present. Keep that local file under 80 words. Replace stale status, preserve Claude's HANDOFF.md entries and check shared claims before edits.

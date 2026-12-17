@@ -353,6 +353,8 @@ int main() {
     gAnims.load("data/animations", "data/animations/retarget.toml");
     gAnimMap.load("data/animations/anim_map.toml"); gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
     std::cout << "Monster models: " << gMonsters.load("data/models/monsters") << " from data/models/monsters\n";
+    gClothing.load();
+    gHairProfiles.load();
     std::cout << "Avatars: " << gAvatars.load("data/avatars") << " from data/avatars\n";
     gOutlineFx.load("data/registry/outline.toml");
     gParticles.load("data/registry/particles.toml");
@@ -4300,6 +4302,8 @@ int main() {
                 sound::gMaterials.load("data/audio/materials.toml");
                 sound::gMaterials.bind();
                 gItems.load(gRegistry, "data/registry/items.toml");
+                gClothing.load();
+                gHairProfiles.load();
                 gCrops.load();
                 economy::gRules.load();
                 gMovesets.load("data/registry/movesets.toml");
