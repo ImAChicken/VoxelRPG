@@ -37,6 +37,9 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- Avatar Style (Codex, 2026-12-16). See docs/engine/avatars.md for the controls and preview script.
+  Preserve the four base meshes. The old Built label is OG. The cosmetic gear is separate from equipped gear.
+  Keep data/avatars/looks.txt when exporting. Review fit on extreme shapes and during motion.
 - **Avatars** (2026-12-14, Claude): the character builder's four base models are characters (docs/engine/avatars.md).
   Next: hair bones (Eddie), worn gear on avatars, NPC avatars. Re-export data/avatars when the builder changes
   (tools/avatars/export_avatars.py). The SirLancelot hairstyles (VR*) are in hair_extra.vav / hair_VR*.png.

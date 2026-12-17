@@ -5,6 +5,12 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Avatar Style (2026-12-16, Codex). The original body is now OG. The four modern bodies keep their
+  meshes. Character → Style adds painted facial details, multicolour hair, fitted accessories, garment
+  patterns and four example looks. Try loading just a favorite's hair, face or outfit. The preview has
+  camera and lighting controls, plus undo and redo. Settings → Graphics → Avatar light retains Classic.
+  See docs/engine/avatars.md, src/character/AvatarPieces.h, hair_test and tools/avatars/preview.py.
+
 - Console Tab completion (2026-12-16, Claude; Eddie: "We should be able to press tab to auto complete and scroll
   through console commands"). Tab completes the command, then what it takes next: item, block, spell, NPC type, loot
   table, structure, particle and outline names, and the command's own words (give … player|dev, time noon, mode

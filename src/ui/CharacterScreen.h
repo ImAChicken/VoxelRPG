@@ -42,6 +42,8 @@ public:
     explicit CharacterScreen(GLFWwindow* win) : window(win) {}
 
     FavoriteLooks favorites;
+    int previewLight=0;
+    void setStylePage(int page) { stylePage=std::clamp(page,0,5); }
 
     // Start editing a look
     void begin(const Appearance& current) {
@@ -55,6 +57,19 @@ public:
         confirmDelete = -1;
         status.clear();
         favorites.load();
+        samples.path="data/avatars/looks.txt"; samples.load();
+        exchangeStatus.clear(); confirmExport=false;
+        exchange.path="saves/character_exchange.txt";
+        sampleFaces.clear();
+        for (auto& item:samples.list) {
+            auto& a=item.second;
+            sampleFaces.emplace_back();
+            if (auto b=gAvatars.base(a.avatar))
+                gAvatars.faceTexture(*b,a,false,0,sampleFaces.back());
+        }
+        undoLooks.clear(); redoLooks.clear(); beforeClick=current;
+        zoom=0; spinningPreview=true; linked=false; loadPart=0;
+        lockHair=lockFace=lockOutfit=false;
     }
 
     Appearance&       look()       { return edit; }
@@ -128,10 +143,23 @@ public:
         drawPanel(ui, px, py, pw, ph);
         ui.drawText("Character", px + 16, py + 12, theme.title, 2);
 
+        if (clicked()) { beforeClick=edit; restoring=false; }
+        auto restore=[&](auto& from,auto& to) {
+            if (from.empty()) return;
+            restoring=true; to.push_back(edit); edit=from.back(); from.pop_back();
+        };
+        const float cell=(pw-188)/4;
+        if (button(ui,"Undo",px+158,py+5,cell,28)) restore(undoLooks,redoLooks);
+        if (button(ui,"Redo",px+162+cell,py+5,cell,28)) restore(redoLooks,undoLooks);
+        if (button(ui,spinningPreview?"Pause":"Spin",px+166+2*cell,py+5,cell,28)) spinningPreview=!spinningPreview;
+        const char* views[]={"Auto","Body","Bust","Face"};
+        if (button(ui,views[zoom],px+170+3*cell,py+5,cell,28)) zoom=(zoom+1)%4;
+
         // Tabs
-        static const char* TABS[] = { "Body", "Face", "Hair", "Outfit", "Favorites", "Moves", "Voice" };
+        static const char* TABS[] = { "Body", "Face", "Hair", "Outfit", "Favorites", "Moves", "Voice", "Style" };
         {
-            const int NT = 7;
+            const int NT = edit.isAvatar() && avBase() ? 8 : 7;
+            if (tab>=NT) tab=0;
             float tx = px + 16, tw = (pw - 32 - 4 * (NT - 1)) / (float)NT, ty = py + 40, th = 30;
             for (int i = 0; i < NT; i++) {
                 float bx = tx + i * (tw + 4);
@@ -158,6 +186,7 @@ public:
         case 4: favoritesTab(ui, px, pw, py + ph - (float)theme.buttonH - 24); break;
         case 5: animationsTab(ui, px, pw, py + ph - (float)theme.buttonH - 24, dt); break;
         case 6: voiceTab(ui, px, pw); break;
+        case 7: styleTab(ui); break;
         }
 
         // Buttons
@@ -166,10 +195,14 @@ public:
         ScreenResult result = ScreenResult::Continue;
         if (button(ui, "Random", px + 16, by, bw, bh)) {
             uint32_t seed = (uint32_t)std::chrono::steady_clock::now().time_since_epoch().count();
+            Appearance old=edit;
             edit = edit.isAvatar() ? Appearance::randomAvatar(seed, edit.avatar) : Appearance::random(seed);
             if (edit.isAvatar()) {   // (a hairstyle this base has: some come from a file that may not be there)
                 std::vector<int> ids = gAvatars.hairChoices(gAvatars.base(edit.avatar));
                 if (!ids.empty()) edit.avHair = ids[(size_t)(((seed * 2654435761u) >> 8) % ids.size())];
+                if (lockHair) applyPart(old,1);
+                if (lockFace) applyPart(old,2);
+                if (lockOutfit) applyPart(old,3);
             }
         }
         if (button(ui, "Cancel", px + 16 + bw + 10, by, bw, bh)) {
@@ -186,16 +219,18 @@ public:
         if (qw > 100) {
             ui.drawRect(qx, qy, qw, qh, theme.bg);
             ui.drawBorder(qx, qy, qw, qh, theme.border, 1.0f);
+            const char* lights[]={"Studio","Sunset","Moon","World"};
+            if (button(ui,lights[previewLight],qx+5,qy+qh-22,94,20)) previewLight=(previewLight+1)%4;
             const char* hint = "drag to turn";
             ui.drawText(hint, qx + (qw - ui.textWidth(hint, 1)) * 0.5f, qy + qh - 18, theme.textDim, 1);
             preview = { (int)qx + 1, (int)qy + 1, (int)qw - 2, (int)qh - 24 };
 
-            bool over = mx >= qx && mx <= qx + qw && my >= qy && my <= qy + qh;
+            bool over = mx >= qx && mx <= qx + qw && my >= qy && my <= qy + qh - 23;
             if (over && clicked()) spinning = true;
             if (!mouseDown) spinning = false;
             if (spinning) turn += (float)(mx - pmx) * 0.6f;
-            else if (dragging < 0 && tab != 1 && tab != 5 && tab != 6) turn += dt * 20.0f;   // slow turntable (not while watching animations)
-            else if ((tab == 1 || tab == 6) && !spinning) {            // face and voice tabs: ease to the front
+            else if (spinningPreview && dragging < 0 && !closeView() && tab != 5) turn += dt * 20.0f;   // slow turntable (not while watching animations)
+            else if (spinningPreview && closeView() && !spinning) {            // face and voice tabs: ease to the front
                 float d = std::remainder(0.0f - turn, 360.0f);
                 turn += d * (1.0f - std::exp(-dt * 4.0f));
             }
@@ -203,13 +238,19 @@ public:
             preview = {};
         }
         // Face and Hair tabs move the camera in on the head
-        float want = tab == 1 || tab == 6 ? 1.0f : tab == 2 ? (edit.extra == 3 ? 0.55f : 0.8f) : 0.0f;
+        float want = closeView() ? 1.0f : tab==7 && stylePage==1 ? 0.72f : tab == 2 ? (edit.extra == 3 ? 0.55f : 0.8f) : 0.0f;
+        if (zoom) want=zoom==1 ? 0.f : zoom==2 ? 0.55f : 1.f;
         focus += (want - focus) * (1.0f - std::exp(-dt * 6.0f));
 
         // a voice slider let go: hear what it sounds like now
         if (!mouseDown && dragging >= VOICE_SLIDERS && dragging < VOICE_SLIDERS + 20) speakNow();
         if (!mouseDown) dragging = -1;
         edit.clamp();
+        if (!mouseDown && mousePrev && !restoring && edit!=beforeClick) {
+            undoLooks.push_back(beforeClick); redoLooks.clear();
+            if (undoLooks.size()>64) undoLooks.erase(undoLooks.begin());
+        }
+        if (edit.style.wristL!=edit.style.wristR || edit.style.cuffL!=edit.style.cuffR || edit.style.sleevesL!=edit.style.sleevesR) linked=false;
         ui.end();
         return result;
     }
@@ -285,13 +326,13 @@ private:
     // Body: which body (the built one, or an avatar)
     void bodyPick(UIRenderer& ui) {
         if (!gAvatars.loaded()) return;
-        static const char* BODIES[] = { "Built", look::AVATARS[0], look::AVATARS[1], look::AVATARS[2], look::AVATARS[3] };
+        static const char* BODIES[] = { "OG", look::AVATARS[0], look::AVATARS[1], look::AVATARS[2], look::AVATARS[3] };
         int n = std::min(1 + gAvatars.count(), 5), sel = edit.avatar + 1;
         label(ui, "Body");
         pickGrid(ui, BODIES, n, sel, 3);
         if (sel - 1 != edit.avatar) {
             int was = edit.avatar;
-            if (sel == 0) edit.avatar = -1;
+            if (sel == 0) { edit.avatar = -1; edit.style=AvatarStyle{}; }
             else if (was < 0) { Appearance s = Appearance::starter(sel - 1); gAvatars.starterHair(s); s.skin = edit.skin; s.eyes = edit.eyes; s.voice = edit.voice; s.heightVoxels = edit.heightVoxels; edit = s; }
             else edit.avatar = sel - 1;   // (another base: the same choices carry over)
         }
@@ -314,6 +355,177 @@ private:
         for (S& r : rows) { label(ui, r.name); slider(ui, id++, r.v, -1.0f, 1.0f); }
         sliderStep = 38.0f;
     }
+    int stylePage=0, paletteSlot=0, zoom=0, loadPart=0;
+    bool linked=false, spinningPreview=true, lockHair=false, lockFace=false, lockOutfit=false;
+    glm::u8vec3 copied{255};
+    FavoriteLooks samples, exchange;
+    std::string exchangeStatus;
+    bool confirmExport=false;
+    std::vector<std::vector<uint8_t>> sampleFaces;
+    std::vector<Appearance> undoLooks, redoLooks;
+    Appearance beforeClick;
+    bool restoring=false;
+    bool closeView() const { return tab==1 || tab==6 || (tab==7 && (stylePage==0 || stylePage==5)); }
+
+    // Reuse a part of any modern favorite without changing the base or proportions.
+    void applyPart(const Appearance& source, int part) {
+        if (!part || !edit.isAvatar() || !source.isAvatar()) { edit=source; return; }
+        auto& d=edit.style;
+        const auto& s=source.style;
+        if (part==1) {
+            auto available=gAvatars.hairChoices(avBase());
+            if (std::find(available.begin(),available.end(),source.avHair)!=available.end()) edit.avHair=source.avHair;
+            edit.hair=source.hair;
+            d.extension=s.extension; d.locks=s.locks; d.fringe=s.fringe; d.crest=s.crest; d.dye=s.dye;
+            d.accent=s.accent; d.second=s.second; d.shine=s.shine;
+        } else if (part==2) {
+            edit.avEyes=source.avEyes; edit.avBrows=source.avBrows; edit.avMouth=source.avMouth;
+            edit.eyes=source.eyes; edit.makeup=source.makeup; edit.makeupOn=source.makeupOn; edit.eyeHeight=source.eyeHeight;
+            d.gaze=s.gaze; d.irisSize=s.irisSize; d.browWidth=s.browWidth; d.lips=s.lips;
+            d.markX=s.markX; d.markY=s.markY;
+            d.mood=s.mood; d.nose=s.nose; d.cheeks=s.cheeks; d.pupil=s.pupil; d.browLift=s.browLift;
+            d.splitEyes=s.splitEyes; d.iris=s.iris; d.ink=s.ink; d.side=s.side; d.marks=s.marks;
+        } else {
+            edit.avTop=source.avTop; edit.avBottom=source.avBottom; edit.avWarmers=source.avWarmers;
+            edit.avTopCol=source.avTopCol; edit.avBottomCol=source.avBottomCol; edit.avWarmersCol=source.avWarmersCol;
+            edit.avLegs=source.avLegs; edit.avJeans=source.avJeans; edit.avUnder=source.avUnder;
+            edit.topColor=source.topColor; edit.bottomColor=source.bottomColor; edit.legColor=source.legColor;
+            edit.avShoes=source.avShoes;
+            d.rightLeg=s.rightLeg; d.rightLegColour=s.rightLegColour;
+            d.mask=s.mask; d.sleevesL=s.sleevesL; d.sleevesR=s.sleevesR;
+            d.collar=s.collar; d.belt=s.belt; d.earrings=s.earrings; d.wings=s.wings;
+            d.wristL=s.wristL; d.wristR=s.wristR; d.cuffL=s.cuffL; d.cuffR=s.cuffR;
+            d.fabric=s.fabric; d.pattern=s.pattern; d.cloth=s.cloth; d.trim=s.trim; d.metal=s.metal;
+        }
+    }
+    void styleTab(UIRenderer& ui) {
+        auto& s=edit.style;
+        static const char* pages[]={"Details","Hair","Gear","Dyes","Looks","Shape"};
+        label(ui,"Style"); pickGrid(ui,pages,6,stylePage,6);
+        y+=8;
+        if (stylePage==0) {
+            avStep(ui,"Mood",{"Natural","Happy","Angry","Worried","Surprised","Smug"},s.mood);
+            avStep(ui,"Brow lift",{"Normal","Highest","Raised","Lower","Lowest"},s.browLift);
+            avStep(ui,"Nose",gAvatars.spriteNames["noses"],s.nose);
+            avStep(ui,"Cheeks",gAvatars.spriteNames["cheeks"],s.cheeks);
+            avStep(ui,"Mark",{"None","Freckles","Stitches","Star","Stripes","Mole"},s.marks);
+            avStep(ui,"Placement",{"Both","Left","Right"},s.side);
+            avStep(ui,"Pupil",{"Original","Slit","Diamond","Cross"},s.pupil);
+            avStep(ui,"Iris",{"Matching","Different"},s.splitEyes);
+            label(ui,"Left eye"); swatches(ui,gPalettes.eyes,s.iris);
+            label(ui,"Mark ink"); swatches(ui,gPalettes.cloth,s.ink);
+        } else if (stylePage==1) {
+            avStep(ui,"Hair dye",{"Solid","Split","Tips","Roots","Front","Streaks"},s.dye);
+            avStep(ui,"Side locks",{"None","Short","Long","Left","Right"},s.locks);
+            avStep(ui,"Fringe",{"None","Blunt","Swept","Split"},s.fringe);
+            avStep(ui,"Crown",{"None","Cowlick","Ears","Horns"},s.crest);
+            avStep(ui,"Extension",{"None","High tail","Twins","Short twins"},s.extension);
+            avStep(ui,"Highlights",{"Natural","Use right dye"},s.shine);
+            label(ui,"Left / dye"); swatches(ui,gPalettes.cloth,s.accent);
+            label(ui,"Right"); swatches(ui,gPalettes.cloth,s.second);
+        } else if (stylePage==2) {
+            avStep(ui,"Mask",{"None","Band","Vent"},s.mask);
+            avStep(ui,"Collar",{"None","Ribbon","Studded","Metal"},s.collar);
+            avStep(ui,"Earrings",{"None","Both","Left","Right"},s.earrings);
+            avStep(ui,"Belt",{"None","Classic","Studded"},s.belt);
+            avStep(ui,"Back",{"None","Silver wings","Cloth wings","Split mantle"},s.wings);
+            if (button(ui,linked?"Unlink sides":"Link sides",cx,y,cw,30)) {
+                linked=!linked;
+                if (linked) { s.wristR=s.wristL; s.cuffR=s.cuffL; s.sleevesR=s.sleevesL; }
+            }
+            y+=38;
+            const std::vector<std::string> bands={"None","Band","Studded","Plate"};
+            int old=s.wristL, leg=s.cuffL, sleeve=s.sleevesL;
+            avStep(ui,linked?"Sleeves":"Left sleeve",{"None","Arm band","Gauntlet"},s.sleevesL);
+            if (!linked) avStep(ui,"Right sleeve",{"None","Arm band","Gauntlet"},s.sleevesR);
+            if (linked && sleeve!=s.sleevesL) s.sleevesR=s.sleevesL;
+            avStep(ui,linked?"Wrists":"Left wrist",bands,s.wristL);
+            if (!linked) avStep(ui,"Right wrist",bands,s.wristR);
+            avStep(ui,linked?"Shins":"Left shin",bands,s.cuffL);
+            if (!linked) avStep(ui,"Right shin",bands,s.cuffR);
+            if (linked && old!=s.wristL) s.wristR=s.wristL;
+            if (linked && leg!=s.cuffL) s.cuffR=s.cuffL;
+        } else if (stylePage==3) {
+            avStep(ui,"Recolour",{"Original","Top","Skirt / shorts","Both"},s.fabric);
+            if (s.fabric) avStep(ui,"Pattern",{"Solid","Stripes","Check","Diagonal","Grid"},s.pattern);
+            auto legs=avPresets("legs");
+            legs.insert(legs.begin(),"Match left");
+            avStep(ui,"Right leg",legs,s.rightLeg);
+            avStep(ui,"Channel",{"Fabric","Trim","Metal","Hair dye","Right lock","Left eye","Mark ink","Base hair","Eyes","Right leg"},paletteSlot);
+            glm::u8vec3* channels[]={&s.cloth,&s.trim,&s.metal,&s.accent,&s.second,&s.iris,&s.ink,&edit.hair,&edit.eyes,&s.rightLegColour};
+            auto& colour=*channels[paletteSlot];
+            label(ui,"Palette"); swatches(ui,gPalettes.cloth,colour);
+            colourSliders(ui,300+paletteSlot*3,colour);
+            float chip[]={float(colour.r),float(colour.g),float(colour.b),255};
+            ui.drawRect(cx,y,cw*0.3f,30,chip);
+            if (button(ui,"Copy",cx+cw*0.32f,y,cw*0.32f,30)) copied=colour;
+            if (button(ui,"Paste",cx+cw*0.66f,y,cw*0.34f,30)) colour=copied;
+        } else if (stylePage==5) {
+            const std::vector<std::string> sizes={"Original","Narrow","Wide"};
+            const std::vector<std::string> shift={"Centre","-6","-3","+3","+6"};
+            avStep(ui,"Eye tilt",{"Original","Raised","Down","Sharp","Soft"},s.gaze);
+            avStep(ui,"Iris size",{"Original","Small","Large"},s.irisSize);
+            avStep(ui,"Brow width",sizes,s.browWidth);
+            avStep(ui,"Mouth",sizes,s.lips);
+            avStep(ui,"Mark X",shift,s.markX);
+            avStep(ui,"Mark Y",shift,s.markY);
+        } else {
+            avStep(ui,"Apply",{"All","Hair","Face","Outfit"},loadPart);
+            for (size_t i=0;i<samples.list.size() && i<5;i++) {
+                auto& item=samples.list[i];
+                const auto& a=item.second;
+                const auto& face=sampleFaces[i];
+                // Thumbnail of the face paint alongside the five outfit swatches.
+                if (!face.empty()) for (int row=0;row<34;row++) for (int x=0;x<44;x++) {
+                    size_t k=((row*2+47)*AvatarLibrary::FR + x*2+20)*4;
+                    float pixel[]={float(face[k]),float(face[k+1]),float(face[k+2]),255};
+                    ui.drawRect(left+x,y+2+row,1,1,pixel);
+                }
+                float sx=left+49;
+                for (auto chip : {a.skin,a.hair,a.style.accent,a.style.cloth,a.style.trim}) {
+                    float rgb[]={float(chip.r),float(chip.g),float(chip.b),255};
+                    ui.drawRect(sx,y+2,14,34,rgb);
+                    sx+=16;
+                }
+                if (button(ui,item.first.c_str(),cx,y,cw,38)) applyPart(item.second,loadPart);
+                y+=48;
+            }
+            if (button(ui,"Reset style",cx,y,cw,30)) s=AvatarStyle{};
+            y+=50;
+            label(ui,"Random");
+            auto lock=[&](int i,const char* text,bool& locked) {
+                float w=(cw-8)/3;
+                std::string name=std::string(locked?"Keep ":"Roll ")+text;
+                if (button(ui,name.c_str(),cx+i*(w+4),y,w,30)) locked=!locked;
+            };
+            lock(0,"hair",lockHair); lock(1,"face",lockFace); lock(2,"outfit",lockOutfit);
+            y+=46;
+            label(ui,"Exchange");
+            if (button(ui,confirmExport?"Replace?":"Export",cx,y,cw*0.49f,30)) {
+                std::error_code ec;
+                if (!confirmExport && std::filesystem::exists(exchange.path,ec)) {
+                    confirmExport=true;
+                    exchangeStatus="Replace saves/character_exchange.txt?";
+                } else {
+                    exchange.list={{"Avatar",edit}};
+                    exchangeStatus=exchange.save()?"Saved saves/character_exchange.txt":"Could not export";
+                    confirmExport=false;
+                }
+            }
+            if (button(ui,"Import",cx+cw*0.51f,y,cw*0.49f,30)) {
+                confirmExport=false;
+                exchange.load();
+                if (exchange.list.empty() || !gAvatars.base(exchange.list.front().second.avatar))
+                    exchangeStatus="No modern look in saves/character_exchange.txt";
+                else {
+                    applyPart(exchange.list.front().second,loadPart);
+                    exchangeStatus="Loaded saves/character_exchange.txt";
+                }
+            }
+            ui.drawText(exchangeStatus,left,y+40,gResourcePacks.getTheme().text,1);
+        }
+    }
+
     void avFaceTab(UIRenderer& ui) {
         auto names = [](const char* set) {
             auto it = gAvatars.spriteNames.find(set); std::vector<std::string> v = it == gAvatars.spriteNames.end() ? std::vector<std::string>() : it->second;
@@ -354,7 +566,7 @@ private:
     void avOutfitTab(UIRenderer& ui) {
         avStep(ui, "Underwear", avPresets("under"), edit.avUnder);
         label(ui, "  colour"); swatches(ui, gPalettes.cloth, edit.topColor);
-        avStep(ui, "Legwear", avPresets("legs"), edit.avLegs);
+        avStep(ui, edit.style.rightLeg ? "Left leg" : "Legwear", avPresets("legs"), edit.avLegs);
         label(ui, "  colour"); swatches(ui, gPalettes.cloth, edit.legColor);
         avStep(ui, "Jeans", avPresets("bottoms"), edit.avJeans);
         label(ui, "  colour"); swatches(ui, gPalettes.cloth, edit.bottomColor);
@@ -500,6 +712,7 @@ private:
         float bh = (float)theme.buttonH;
         float x = px + 16, w = pw - 32;
 
+        if (edit.isAvatar()) avStep(ui,"Load",{"All","Hair","Face","Outfit"},loadPart);
         // name + save
         ui.drawText("Save this look as", x, y, theme.text, 2);
         y += 24;
@@ -539,8 +752,8 @@ private:
             while (!shown.empty() && ui.textWidth(shown, 2) > avail) shown.pop_back();
             ui.drawText(shown, nx, y + (rowH - 4 - ui.textHeight(2)) * 0.5f, theme.text, 2);
             float bx = x + w - 196;
-            if (button(ui, "Load", bx, y + 3, 90, rowH - 10)) {
-                edit = a; favName = name; status = "Loaded " + name; confirmDelete = -1;
+            if ((!loadPart || !edit.isAvatar() || a.isAvatar()) && button(ui, "Load", bx, y + 3, 90, rowH - 10)) {
+                applyPart(a,loadPart); favName = name; status = "Loaded " + name; confirmDelete = -1;
             }
             const char* del = confirmDelete == i ? "Sure?" : "Delete";
             if (button(ui, del, bx + 98, y + 3, 90, rowH - 10)) {

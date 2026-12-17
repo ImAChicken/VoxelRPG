@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-16 11:03:51, network version 13)
+Starting VoxelRPG... (2026-12-16 11:18:31, network version 13)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 197 block types from data/registry/blocks.toml
@@ -50,7 +50,7 @@ Loading world: fsh4
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-back in the Vertical Slice (236:05 left)
+back in the Vertical Slice (235:31 left)
 Game mode: Survival
 World streaming on 6 worker thread(s)
 Save committed: saves/fsh4
@@ -64,7 +64,15 @@ Tree impostors: 40 kinds' pictures (6 x 6 views)
 Game mode: Survival
 World streaming on 6 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
+Save committed: saves/fsh4/instances/vertical_slice-000007-14
+Save committed: saves/fsh4
+world saved
 character saved
+Vertical Slice: the stone_pillar 3 at 7920 203 10768
+stream: 118 vox/s, 6 workers, a column's mesh 1070 ms, 36 waiting, 0 to upload, nearest unmeshed ahead 2.0 chunks (worst 2.0; chunk distance 6)
+Thrown off!
+stream: 59 vox/s, 6 workers, a column's mesh 1373 ms, 44 waiting, 0 to upload, nearest unmeshed ahead 4.0 chunks (worst 3.0; chunk distance 6)
+Saved 1 chunks
 Save committed: saves/fsh4/instances/vertical_slice-000007-14
 Save committed: saves/fsh4
 world saved

@@ -7,6 +7,11 @@ once: before starting an item, check HANDOFF.md "In progress" and
 mark yours there.
 
 ## Avatars (built 2026-12-14: CHANGELOG "Avatars"; docs/engine/avatars.md)
+- Keep the body surfaces smooth and the four meshes at their current resolution. Add pixel detail and angular
+  forms to clothes, hair and accessories. Review intersections between fringes, extensions, collars and long
+  shirts across poses. Expand interchangeable clothing, hats and face accessories.
+  Add live garment thumbnails and reactions driven by dialogue.
+  Keep OG saves and NPCs working until a migration is agreed.
 - Hair bones: done 2026-12-16 (CHANGELOG "Hair that swings"). Left: the hair between chain points can still cut a
   shoulder in a big swing (capsules round the upper arms, or more points); wind; bangs that sway.
 - Worn gear on avatars (armour and the built body's outfit pieces aren't drawn on them yet). Plan: tops and

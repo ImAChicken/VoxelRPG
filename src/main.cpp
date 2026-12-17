@@ -3782,6 +3782,10 @@ int main() {
             characterScreen.begin(player.appearance);
             previewBody->resetAnimation();
             characterScreen.setTab(tab);
+            if (tab == 7 && st >= 0) {
+                characterScreen.setStylePage(st);
+                st = -1;
+            }
             Appearance& e = characterScreen.editing();
             if (st >= 0) e.eyeStyle = std::min(st, look::count(look::EYES) - 1);
             int r, g, b;
@@ -4169,6 +4173,7 @@ int main() {
             }
         }
 
+        charRenderer.paintedAvatars = gSettings.avatarLight != 0;
         if (!scriptLines.empty()) runScript();
 
         // ── Shortcuts while playing ───────────────────────
@@ -5830,7 +5835,7 @@ int main() {
                 charRenderer.drawPreview(*previewBody, pr.x, pr.y, pr.w, pr.h,
                                          gRenderer->getScreenWidth(), gRenderer->getScreenHeight(),
                                          characterScreen.previewTurn(), edgeStyle(),
-                                         characterScreen.previewFocus());
+                                         characterScreen.previewFocus(), characterScreen.previewLight);
             }
 
             if (r == ScreenResult::CloseMenu || esc) {

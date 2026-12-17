@@ -3,7 +3,7 @@
 //
 // Run from the repo root (it reads data/avatars).
 #include "character/HairSim.h"
-#include "character/Avatar.h"
+#include "character/AvatarPieces.h"
 #include <cstdio>
 #include <string>
 
@@ -74,6 +74,88 @@ int main() {
     std::printf("the bases' hair bones\n");
     int n = gAvatars.load("data/avatars");
     check(n >= 4, "the avatar bases load (" + std::to_string(n) + ")");
+    FavoriteLooks samples;
+    samples.path = "data/avatars/looks.txt";
+    samples.load();
+    check(samples.list.size() == 4, "four showcase looks");
+    Appearance legacy;
+    legacy.style.dye=4;
+    legacy.read("look_v","3");
+    check(!legacy.isAvatar() && legacy.style==AvatarStyle{}, "old looks keep the OG body without style layers");
+    AvatarStyle malformed;
+    malformed.read("-42 7 9 bad");
+    check(malformed.nose==0 && malformed.cheeks==3 && malformed.marks==5 && malformed.side==0,
+          "style values stay in range");
+    AvatarStyle all;
+    all.read("6 3 5 2 1 3 5 4 5 2 3 3 3 2 3 2 3 2 3 4 1 3 3 4 2 2 2 4 4 2 2 2 2");
+    std::ostringstream fields;
+    all.write(fields);
+    AvatarStyle parsed;
+    parsed.read(fields.str().substr(std::string("look_style=").size()));
+    check(all==parsed && parsed.gaze==4 && parsed.extension==2, "style fields round trip in order");
+    bool layered=true;
+    for (int i=0;i<n;i++) {
+        auto& b=gAvatars.bases[i];
+        Appearance a=Appearance::starter(i);
+        AvatarShape shape; avatarShape(b,a,shape);
+        AvatarPieces plain(b,shape,a);
+        layered &= plain.mesh.idx.empty();
+        auto old=a;
+        a.style=all;
+        AvatarPieces pieces(b,shape,a);
+        layered &= pieces.locks.size()==4 && pieces.tails.size()==2 && a!=old;
+        HairSim sim;
+        sim.setup(pieces.locks);
+        for (int t=0;t<30;t++) sim.step(headAt(glm::vec3(t*0.2f,0,0),S),{},1.f/60);
+        layered &= sim.bones()==8 && std::isfinite(sim.points(3).back().x);
+        std::vector<uint8_t> px,other;
+        a.style.mask=0;
+        gAvatars.faceTexture(b,a,false,0,px);
+        a.style.iris={0,0,0};
+        gAvatars.faceTexture(b,a,false,0,other);
+        layered &= px!=other;
+        AvatarImage base,dyed;
+        gAvatars.wearTexture("Tee",0,base);
+        gAvatars.wearTexture("Tee",0,dyed,&a.style);
+        layered &= base.ok() && base.px!=dyed.px && base.px.size()==dyed.px.size();
+    }
+    check(layered, "optional layers, independent iris, dyes and moving extensions on every base");
+    for (const auto& item : samples.list) {
+        const Appearance& sample=item.second;
+        std::stringstream text;
+        sample.write(text);
+        Appearance copy;
+        std::string line;
+        while (std::getline(text,line)) {
+            size_t eq=line.find('=');
+            if (eq!=std::string::npos) copy.read(line.substr(0,eq),line.substr(eq+1));
+        }
+        check(copy==sample && text.str().size()<4096,item.first+" save and network look round trip");
+        bool valid=true;
+        for (int base=0;base<n;base++) {
+            auto& B=gAvatars.bases[base];
+            Appearance a=copy;
+            a.avatar=base;
+            std::vector<uint8_t> normal,blink,speak;
+            gAvatars.faceTexture(B,a,false,0,normal);
+            gAvatars.faceTexture(B,a,true,0,blink);
+            gAvatars.faceTexture(B,a,false,1,speak);
+            valid &= normal.size()==128*128*4 && normal!=blink && normal!=speak;
+            for (float f : {-1.f,0.f,1.f}) {
+                a.head=a.avWaist=a.avThighs=a.limbs=a.avNeck=f;
+                AvatarShape shape;
+                avatarShape(B,a,shape);
+                AvatarPieces pieces(B,shape,a);
+                valid &= !pieces.mesh.idx.empty() && pieces.mesh.idx.size()%3==0;
+                int limit=AJ_COUNT+2*(int)(pieces.locks.size()+pieces.tails.size());
+                valid &= limit<=AV_SKIN;
+                for (auto& q:pieces.mesh.v)
+                    valid &= q.bone[0]<limit && q.weight[0]==255 &&
+                             std::isfinite(q.x) && std::isfinite(q.y) && std::isfinite(q.z);
+            }
+        }
+        check(valid,item.first+" blink, speech and accessories on all bases at slider extremes");
+    }
     for (const AvatarBase& B : gAvatars.bases) {
         int hairs = 0, rigged = 0, linked = 0; bool sane = true;
         for (const AvatarMesh& m : B.meshes) {

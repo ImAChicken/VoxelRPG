@@ -52,6 +52,7 @@ public:
         addChoice("Loading threads", &gSettings.loadThreads, { "Auto", "2", "4", "6", "8" });   // (the world streamer's workers)
         addChoice("Character edges", &gSettings.charEdges, { "Off", "Lines", "Lines + echo" });
         addChoice("Edge line colour", &gSettings.charLineColor, { "Black", "Tinted" });
+        addChoice("Avatar light", &gSettings.avatarLight, { "Classic", "Painted" });
         addChoice("Hair mesh", &gSettings.charHairMesh, { "Voxels", "Shards", "Soft shards" });
         addChoice("Rune glow", &gSettings.runeGlow, { "Plain", "Glowing" });
         addChoice("Render scale", &gSettings.renderScale, { "Full", "Auto", "85%", "70%", "50%" });

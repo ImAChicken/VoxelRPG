@@ -359,24 +359,102 @@ public:
             return it->second[(size_t)std::clamp(i, 0, (int)it->second.size() - 1)];
         };
         const float eyeY = (float)a.eyeHeight * 0.5f;   // (the face's eye height setting: half a sprite pixel a step)
+        const AvatarStyle& st = a.style;
+        // Expression overrides leave the underlying face intact. Speech and blinks win.
+        const int mood = std::clamp(st.mood, 0, 5);
+        static constexpr int brows[] = {0,0,2,3,6,1}, mouths[] = {0,1,8,2,3,9};
+        static constexpr int lifts[] = {0,-3,-1,1,3};
+        auto resizeSprite=[](AvatarSprite src,int size,int tilt) {
+            if (!size && !tilt) return src;
+            AvatarSprite result=src;
+            float scale=size==1 ? 0.8f : size==2 ? 1.2f : 1.f;
+            float slope=tilt==1 ? -0.15f : tilt==2 ? 0.15f : tilt==3 ? -0.29f : tilt==4 ? 0.29f : 0.f;
+            for (int y=0;y<src.h;y++) for (int x=0;x<src.w;x++) {
+                float dx=x-0.5f*(src.w-1);
+                int X=(int)std::round(dx/scale+0.5f*(src.w-1)), Y=y+(int)std::round(dx*slope);
+                result.k[y*src.w+x]=(X<0 || X>=src.w || Y<0 || Y>=src.h) ? 0 : src.k[Y*src.w+X];
+            }
+            return result;
+        };
         for (const glm::vec2& e : b.eyes) {
             bool flip = e.x > 0; float side = flip ? 1.0f : -1.0f;
             glm::vec2 p = px(e); p.x += side * 1.0f; p.y += eyeY;
-            stamp(out, sprite("brows", name("brows", a.avBrows)), "brows", col, p.x + side * 1.0f, p.y - 13.0f, flip);
+            const auto tint = flip && st.splitEyes ? st.iris : a.eyes;
+            col["eyesI"] = tint; col["eyesD"] = scale(tint, 0.42f);
+            col["eyesH"] = toward(tint, glm::u8vec3(255), 0.88f);
+            stamp(out, sprite("cheeks", name("cheeks", st.cheeks)), "cheeks", col, p.x, p.y+12, flip);
+            if (st.marks && (!st.side || st.side == (flip ? 1 : 2))) {
+                // Small pixel motifs relative to each base's eye sockets.
+                auto dot = [&](int x, int y) {
+                    static const int offset[]={0,-6,-3,3,6};
+                    x+=offset[std::clamp(st.markX,0,4)];
+                    y+=offset[std::clamp(st.markY,0,4)];
+                    int X = (int)std::round(p.x + side*x), Y = (int)std::round(p.y)+y;
+                    if (X<0 || X>=FR || Y<0 || Y>=FR) return;
+                    for (int k=0;k<3;k++) out[4*(Y*FR+X)+k] = st.ink[k];
+                };
+                if (st.marks==1) {
+                    for (int x=-6;x<=6;x+=3) dot(x,11+((x+7)*5)%4);
+                    dot(-3,15); dot(5,14);
+                } else if (st.marks==2) {
+                    for (int j=0;j<18;j++) dot(7-j/2,7+j);
+                    for (int j=3;j<17;j+=4) for (int k=-2;k<=2;k++) dot(7-j/2+k,7+j+k/2);
+                } else if (st.marks==3) {
+                    for (int j=-5;j<=5;j++) for (int x=-1;x<=1;x++) if (std::abs(j)<3 || !x) {
+                        dot(j,14+x); dot(x,14+j);
+                    }
+                } else if (st.marks==4) {
+                    for (int j=0;j<10;j++) for (int k=0;k<3;k++) {
+                        dot(9-j,10+j/3+k); dot(8-j,16+j/3+k);
+                    }
+                } else { dot(5,12); dot(6,12); dot(6,13); }
+            }
+            stamp(out, resizeSprite(sprite("brows", name("brows", mood ? brows[mood] : a.avBrows)),st.browWidth,0), "brows", col,
+                  p.x + side, p.y - 13.0f + lifts[std::clamp(st.browLift,0,4)], flip);
             AvatarSprite eye = sprite("eyes", blink ? std::string("Closed") : name("eyes", a.avEyes));
+            eye=resizeSprite(eye,0,st.gaze);
             // the frame (the whites where the iris was), then the iris inside the whites
             AvatarSprite frame = eye, iris = eye;
             for (size_t i = 0; i < eye.k.size(); i++) {
                 bool ir = eye.k[i] == 'I' || eye.k[i] == 'D' || eye.k[i] == 'H';
                 frame.k[i] = ir ? 'W' : eye.k[i]; iris.k[i] = ir ? eye.k[i] : 0;
             }
+            if (!blink && st.irisSize) {
+                auto original=iris.k;
+                int sumX=0,sumY=0,count=0;
+                for (int i=0;i<(int)original.size();i++) if (original[i]) {
+                    sumX+=i%eye.w; sumY+=i/eye.w; count++;
+                }
+                if (count) {
+                    float cx=(float)sumX/count, cy=(float)sumY/count, scale=st.irisSize==1?1.32f:0.76f;
+                    for (int i=0;i<(int)original.size();i++) if (frame.k[i]=='W') {
+                        int X=(int)std::round(cx+(i%eye.w-cx)*scale);
+                        int Y=(int)std::round(cy+(i/eye.w-cy)*scale);
+                        iris.k[i]=X>=0 && X<eye.w && Y>=0 && Y<eye.h ? original[Y*eye.w+X] : 0;
+                    }
+                }
+            }
+            if (!blink && st.pupil) {
+                int x0=eye.w, x1=-1, y0=eye.h, y1=-1;
+                for (int i=0;i<(int)iris.k.size();i++) if (iris.k[i]) {
+                    x0=std::min(x0,i%eye.w); x1=std::max(x1,i%eye.w);
+                    y0=std::min(y0,i/eye.w); y1=std::max(y1,i/eye.w);
+                }
+                for (int y=y0;y<=y1;y++) for (int x=x0;x<=x1;x++) {
+                    auto& key=iris.k[y*eye.w+x];
+                    if (!key || key=='H') continue;
+                    int dx=std::abs(2*x-x0-x1), dy=std::abs(2*y-y0-y1);
+                    bool dark=st.pupil==1 ? dx<=1 : st.pupil==2 ? dx+dy<=5 : (dx<=1 || dy<=1);
+                    key=dark ? 'D' : 'I';
+                }
+            }
             stamp(out, frame, "eyes", col, p.x, p.y, flip);
             if (!blink) stamp(out, iris, "eyes", col, p.x, p.y, flip);
         }
-        stamp(out, sprite("noses", "None"), "noses", col, px(b.nose).x + 0.5f, px(b.nose).y - 1.0f, false);
-        std::string m = mouthShape == 1 ? "Small o" : mouthShape == 2 ? "Open smile" : name("mouths", a.avMouth);
+        stamp(out, sprite("noses", name("noses", st.nose)), "noses", col, px(b.nose).x + 0.5f, px(b.nose).y - 1.0f, false);
+        std::string m = mouthShape == 1 ? "Small o" : mouthShape == 2 ? "Open smile" : name("mouths", mood ? mouths[mood] : a.avMouth);
         glm::vec2 mp = px(b.mouth);
-        stamp(out, sprite("mouths", m), "mouths", col, mp.x, mp.y, false);
+        stamp(out, resizeSprite(sprite("mouths", m),st.lips,0), "mouths", col, mp.x, mp.y, false);
     }
 
     // The baked hair in a colour: its base, the shade, the shine and the deepest shade from the hair colour
@@ -393,14 +471,29 @@ public:
     }
 
     // A worn piece in one of its colour presets
-    void wearTexture(const std::string& name, int preset, AvatarImage& out) const {
+    void wearTexture(const std::string& name, int preset, AvatarImage& out, const AvatarStyle* style = nullptr) const {
         auto it = wear.find(name);
         if (it == wear.end() || !it->second.keys.ok()) { out = AvatarImage(); return; }
         const Wear& W = it->second;
         glm::u8vec3 c[5] = { glm::u8vec3(180), glm::u8vec3(120), glm::u8vec3(240), glm::u8vec3(20), W.accent };
         if (!W.presets.empty()) { const WearPreset& P = W.presets[(size_t)std::clamp(preset, 0, (int)W.presets.size() - 1)]; for (int i = 0; i < 4; i++) c[i] = P.c[i]; }
         out.w = W.keys.w; out.h = W.keys.h; out.px.resize((size_t)out.w * out.h * 4);
-        for (size_t i = 0; i < W.key.size(); i++) { glm::u8vec3 v = c[W.key[i]]; out.px[i * 4] = v.r; out.px[i * 4 + 1] = v.g; out.px[i * 4 + 2] = v.b; out.px[i * 4 + 3] = 255; }
+        if (style && style->fabric) {
+            c[0]=style->cloth; c[1]=scale(c[0],0.65f); c[2]=toward(c[0],glm::u8vec3(255),0.35f);
+            c[3]=scale(c[0],0.38f); c[4]=style->trim;
+        }
+        for (size_t i=0;i<W.key.size();i++) {
+            const int key=W.key[i];
+            glm::u8vec3 v=c[key];
+            if (style && style->pattern && key<3) {
+                int x=int(i%out.w), y=int(i/out.w);
+                bool stripe=style->pattern==1 ? y%12<3 : style->pattern==2 ? (x/7+y/7)%2 :
+                            style->pattern==3 ? (x+y)%16<4 : (x%16<2 || y%16<2);
+                if (stripe) v=scale(style->trim,key==1 ? 0.65f : 1.0f);
+            }
+            for (int k=0;k<3;k++) out.px[4*i+k]=v[k];
+            out.px[4*i+3]=255;
+        }
     }
 
     const std::vector<WearPreset>* wearPresets(const std::string& name) const {

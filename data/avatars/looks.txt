@@ -1,0 +1,59 @@
+[Ember - night courier]
+look_v=3
+look_avatar=0 5 0 2 9 0 1 4 1 0 2 0 0 2 0
+look_style=2 0 2 2 1 1 0 0 0 2 0 0 2 2 3 2 1 0 3 0 0 0 1 1 0 0 0 0 0 0 1 0 0 2
+look_avright=37 23 51
+look_skin=182 111 90
+look_hairc=53 34 70
+look_avaccent=255 87 24
+look_avsecond=255 66 40
+look_avcloth=56 39 77
+look_avtrim=252 111 34
+look_avmetal=175 189 225
+look_aviris=242 148 42
+look_eyes=109 220 208
+look_legc=39 30 50
+look_avink=94 43 61
+
+[Solstice - sky knight]
+look_v=3
+look_avatar=1 1 8 6 0 4 1 4 2 0 2 0 0 1 0
+look_style=4 1 3 1 0 2 0 0 2 0 0 3 3 1 3 3 3 3 3 0 0 1 1 0 0 0 0 0 0 0 2 2 0
+look_skin=243 201 170
+look_hairc=225 211 167
+look_avaccent=255 120 119
+look_avcloth=31 58 89
+look_avtrim=255 195 77
+look_avmetal=205 225 239
+look_eyes=36 151 151
+look_legc=38 32 59
+look_avink=194 78 48
+
+[Volt - street runner]
+look_v=3
+look_avatar=2 28 3 1 1 6 3 1 0 0 4 0 0 3 0
+look_style=1 0 4 1 0 0 0 2 1 0 0 1 1 0 1 0 0 2 1 4 0 0 2 3 0 0 0 0 0 0 0 0 0
+look_skin=136 78 63
+look_hairc=30 23 49
+look_avaccent=41 206 186
+look_avcloth=42 39 77
+look_avtrim=49 187 194
+look_avmetal=240 180 74
+look_eyes=228 150 35
+look_bottomc=48 53 84
+look_avink=236 153 69
+
+[Flint - dusk guard]
+look_v=3
+look_avatar=3 19 5 7 0 6 3 0 0 0 2 0 0 1 0
+look_style=3 0 1 0 1 2 0 0 3 0 0 0 1 1 2 3 3 3 1 1 0 3 0 0 0 0 0 0 0 2 2 0 0
+look_skin=213 153 111
+look_hairc=194 206 227
+look_avaccent=50 38 68
+look_avcloth=78 43 76
+look_avtrim=234 162 66
+look_avmetal=184 172 194
+look_aviris=249 175 22
+look_eyes=131 189 241
+look_bottomc=56 41 63
+look_avink=102 55 58

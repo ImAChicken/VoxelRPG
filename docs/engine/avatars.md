@@ -2,7 +2,59 @@
 
 A character can be one of four base models from the character builder (charbuilder) instead of the built body:
 **Woman, Thick woman, Young man, Buffed man**. New characters start as the Woman; the creator's Body tab picks any
-of the four, or **Built** for the old built body (sliders, voxel hair). NPCs keep the built body for now.
+of the four, or **OG** for the original body (sliders, voxel hair). NPCs keep the built body for now.
+
+## Using Style
+
+In the pause menu choose Character and select a modern body. Open **Style → Looks** to try Ember, Solstice, Volt or Flint.
+Use Apply to borrow just the hair, face or outfit. All loads the complete preset, including the base.
+Undo and Redo remember up to 64 edits during the session. A slider drag counts as one edit.
+Random respects the sections marked Keep under Looks. Reset style clears the extra layers and dyes.
+
+- **Details** adds a resting expression, brow height, a nose, cheeks, a marking and eye details.
+  Different gives the character's left iris its own colour. Natural restores the brows and mouth from Face.
+  Blinks and speaking mouth shapes still play. Left and right always refer to the character.
+- **Shape** adjusts eye tilt, iris size, brow width, mouth width and the pixel offset of the face marking.
+- **Hair** on the main row selects the existing hairstyle. **Style → Hair** adds a dye region,
+  individual locks, a fringe, a crown piece and a tail or twins. Left / dye colours the left lock and
+  dyed region. Right colours the right lock and optionally the shine. Try short hair under a fringe.
+- **Outfit** selects the garments. **Style → Gear** adds masks, collars, earrings, belts, back pieces,
+  arm pieces, wrist and shin bands. Link sides copies left to right. Unlink to edit each side.
+- **Dyes** overrides the existing preset on a worn top, shorts or skirt. Pick a pattern and edit Fabric
+  and Trim. Right leg can override the legwear selected in Outfit. Choose Right leg in Channel
+  to change its colour or Match left in the garment selector to link the two again. The same channels colour accessories. Metal controls hard accents. Copy a colour, switch
+  channel and Paste to reuse it. Original restores each garment's own palette.
+- **Favorites** saves the full character. The Load selector also lets you reuse individual sections from
+  a saved modern look. Named sections of `saves/character_favorites.txt` can be shared between installs.
+  Append a section under a unique name with the game closed to preserve your other favorites.
+  Looks → Export writes the complete modern look to `saves/character_exchange.txt`, replacing that
+  exchange file. Import reads the first modern preset in the file using the current Apply selection.
+
+Pause the turntable to inspect an angle. Drag to rotate. Auto cycles through Body, Bust and Face framing.
+The button below the preview cycles between Studio, Sunset, Moon and the current world light.
+Settings → Graphics → Avatar light switches between Painted and Classic shading.
+
+## Art direction and implementation
+
+Keep the four base meshes, natural proportions and smooth body normals. Put hard edges on sculpted hair,
+folds and accessories. Use pixel motifs at the existing texture density. Check the face close up and check
+the silhouette at gameplay distance from the front, side and back on each base.
+
+- `AvatarStyle.h` holds optional choices. `look_style` uses the order of `choices()`, with separate RGB
+  lines. Append new fields and clamp reads. Missing fields default to zero. OG keeps its original ID -1.
+  The game shares the same text format across players, favorites, networking and `data/avatars/looks.txt`.
+- `Avatar.h` composites sprites into the 128 × 128 face, clips iris changes to the eye whites, and
+  applies garment dyes to the existing colour keys. The renderer groups dyed hair triangles in the rest
+  pose so the colour stays with moving locks. A border may follow the edges of a large triangle.
+- `AvatarPieces.h` generates palette-indexed geometry at appearance upload. Joint positions come from
+  the shaped skeleton. The final accessory draw reuses the matrix slots after the 23 body joints for
+  secondary motion on side locks, tails and the split mantle. Rigid accessories can intersect other pieces,
+  especially at extreme proportions or poses. These pieces are cosmetic and have no gameplay stats.
+- `hair_test` checks serialization, all four bases, expression frames and the accessory vertices.
+  From the repo root, run `python3 tools/avatars/preview.py > preview.txt` and start the client with
+  `VOXELRPG_SCRIPT=preview.txt` in a scratch directory containing a copy of the game data and shaders.
+  The script writes face, outfit and rear views for each preset and exits. On the Style tab the optional
+  second number in `charscreen 7 <page>` selects the page, starting at zero.
 
 ## Where things are
 - `src/character/Avatar.h`: the data (`gAvatars`, loaded from `data/avatars/` at startup), texture painting from a

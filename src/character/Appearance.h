@@ -1,5 +1,6 @@
 #pragma once
 #include "../audio/Voice.h"
+#include "AvatarStyle.h"
 #include <glm/glm.hpp>
 #include <toml++/toml.hpp>
 #include <algorithm>
@@ -158,6 +159,7 @@ struct Appearance {
     // colours above still apply: skin, eyes, hair, makeup (the lower
     // lashes), top colour (underwear), bottom colour (the jeans).
     int avatar = -1;
+    AvatarStyle style;
     int avHair = 0;                   // hairstyle (avatars.toml hairs)
     int avEyes = 0, avBrows = 0, avMouth = 0;   // face sprites (eyes, brows, mouths)
     int avLegs = 6, avUnder = 0, avJeans = 0;   // painted on: legwear, underwear, jeans (presets; avatars.toml's order)
@@ -215,7 +217,7 @@ struct Appearance {
                skin == o.skin && eyes == o.eyes && hair == o.hair && topColor == o.topColor &&
                makeup == o.makeup && makeupOn == o.makeupOn &&
                bottomColor == o.bottomColor && voice == o.voice &&
-               avatar == o.avatar && avHair == o.avHair && avEyes == o.avEyes && avBrows == o.avBrows && avMouth == o.avMouth &&
+               style == o.style && avatar == o.avatar && avHair == o.avHair && avEyes == o.avEyes && avBrows == o.avBrows && avMouth == o.avMouth &&
                avLegs == o.avLegs && avUnder == o.avUnder && avJeans == o.avJeans && avBottom == o.avBottom &&
                avWarmers == o.avWarmers && avShoes == o.avShoes && avBottomCol == o.avBottomCol &&
                avWarmersCol == o.avWarmersCol && avTop == o.avTop && avTopCol == o.avTopCol && legColor == o.legColor &&
@@ -307,6 +309,17 @@ struct Appearance {
                           avLegs, avUnder, avJeans, avBottom, avWarmers, avShoes, avBottomCol, avWarmersCol, avTop, avTopCol);
             out << b;
             col("legc", legColor);
+            if (!(style == AvatarStyle{})) {
+                style.write(out);
+                col("aviris", style.iris);
+                col("avaccent", style.accent);
+                col("avsecond", style.second);
+                col("avink", style.ink);
+                col("avcloth", style.cloth);
+                col("avtrim", style.trim);
+                col("avmetal", style.metal);
+                col("avright", style.rightLegColour);
+            }
             std::snprintf(b, sizeof(b), "look_avshape=%.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n", avChest, avWaist, avThighs, avArmLen, avLegLen, avTorsoLen, avNeck, avButt, avBust);
             out << b;
         }
@@ -319,6 +332,7 @@ struct Appearance {
         if (k == "v") {
             // version marker: a look written before avatars is the built body
             avatar = -1;
+            style = AvatarStyle{};
         } else if (k == "body") {
             float f[5] = {0, 0, 0, 0, 0};
             int n = std::sscanf(v, "%d %d %f %f %f %f %f %d", &build, &heightVoxels,
@@ -337,6 +351,7 @@ struct Appearance {
         } else if (k == "bones")  { skeleton = std::atoi(v) != 0;
         } else if (k == "makeupoff") { makeupOn = std::atoi(v) == 0;
         } else if (k == "scale")  { scale = (float)std::atof(v);
+        } else if (k == "style") { style.read(value);
         } else if (k == "avshape") {
             std::sscanf(v, "%f %f %f %f %f %f %f %f %f", &avChest, &avWaist, &avThighs, &avArmLen, &avLegLen, &avTorsoLen, &avNeck, &avButt, &avBust);
         } else if (k == "avatar") {
@@ -357,6 +372,14 @@ struct Appearance {
             else if (k == "hairc")                 hair = c;
             else if (k == "topc"  || k == "shirt") topColor = c;
             else if (k == "bottomc" || k == "pants") bottomColor = c;
+            else if (k == "aviris") style.iris = c;
+            else if (k == "avaccent") style.accent = c;
+            else if (k == "avsecond") style.second = c;
+            else if (k == "avink") style.ink = c;
+            else if (k == "avcloth") style.cloth = c;
+            else if (k == "avtrim") style.trim = c;
+            else if (k == "avright") style.rightLegColour = c;
+            else if (k == "avmetal") style.metal = c;
             else if (k == "legc")                  legColor = c;
         }
         clamp();

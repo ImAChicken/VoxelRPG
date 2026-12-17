@@ -19,6 +19,7 @@ render_scale    = 0   # 0 full, 1 auto, 2 85%, 3 70%, 4 50%: the 3D view drawn s
 [characters]
 edges      = 1   # 0 off, 1 lines, 2 lines + colour echo
 line_color = 0   # 0 black, 1 tinted
+avatar_light = 1   # 0 classic, 1 painted shadows
 hair_mesh  = 1   # 0 voxels, 1 shards, 2 soft shards
 rune_glow  = 1   # monsters' runes: 0 plain, 1 glowing (eyes lit as they cast)
 

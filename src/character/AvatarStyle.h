@@ -1,0 +1,45 @@
+#pragma once
+#include <glm/glm.hpp>
+#include <algorithm>
+#include <sstream>
+#include <tuple>
+
+// Optional modern-avatar layers. Append choices at the end for old favorites.
+struct AvatarStyle {
+    int nose=0, cheeks=0, marks=0, side=0, splitEyes=0, pupil=0, mood=0, browLift=0;
+    int dye=0, locks=0, fringe=0, crest=0, collar=0, belt=0, wristL=0, wristR=0;
+    int cuffL=0, cuffR=0, fabric=0, pattern=0, shine=0, wings=0, earrings=0;
+    int gaze=0, irisSize=0, lips=0, browWidth=0, markX=0, markY=0, mask=0;
+    int sleevesL=0, sleevesR=0, extension=0;
+    int rightLeg=0; // zero links both sides, otherwise one plus the legwear index
+    glm::u8vec3 rightLegColour{50,44,67};
+    glm::u8vec3 iris{255,161,58}, accent{255,69,58}, second{57,198,211}, ink{123,50,74};
+    glm::u8vec3 cloth{44,47,78}, trim{241,183,62}, metal{192,208,225};
+    auto choices() const {
+        return std::tie(nose, cheeks, marks, side, splitEyes, pupil, mood, browLift,
+                        dye, locks, fringe, crest, collar, belt, wristL, wristR,
+                        cuffL, cuffR, fabric, pattern, shine, wings, earrings,
+                        gaze, irisSize, lips, browWidth, markX, markY, mask, sleevesL, sleevesR, extension, rightLeg);
+    }
+    bool operator==(const AvatarStyle& o) const {
+        return choices()==o.choices() && rightLegColour==o.rightLegColour && iris==o.iris && accent==o.accent && second==o.second &&
+               ink==o.ink && cloth==o.cloth && trim==o.trim && metal==o.metal;
+    }
+    void write(std::ostream& out) const {
+        out << "look_style=";
+        std::apply([&](auto... n){ ((out << n << ' '), ...); }, choices());
+        out << '\n';
+    }
+    void read(const std::string& value) {
+        std::istringstream in(value);
+        auto take = [&](int& v, int limit) { int n; v = (in >> n) ? std::clamp(n,0,limit) : 0; };
+        take(nose,6); take(cheeks,3); take(marks,5); take(side,2); take(splitEyes,1);
+        take(pupil,3); take(mood,5); take(browLift,4); take(dye,5); take(locks,4);
+        take(fringe,3); take(crest,3); take(collar,3); take(belt,2);
+        take(wristL,3); take(wristR,3); take(cuffL,3); take(cuffR,3);
+        take(fabric,3); take(pattern,4); take(shine,1); take(wings,3); take(earrings,3);
+        take(gaze,4); take(irisSize,2); take(lips,2); take(browWidth,2);
+        take(markX,4); take(markY,4); take(mask,2);
+        take(sleevesL,2); take(sleevesR,2); take(extension,3); take(rightLeg,7);
+    }
+};
