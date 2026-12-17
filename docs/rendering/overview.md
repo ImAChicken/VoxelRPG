@@ -106,7 +106,7 @@ before taking one.
 ## Every feature has a plain setting
 
 Each visual feature has a setting that turns it back to the simple look
-(Settings > Graphics > Custom), and the graphics presets pick among them. When
+(the Display, World, Nature, Light and Characters tabs: [The Settings screen](../engine/settings.md)), and the graphics presets pick among them. When
 adding a feature, add its setting too. Some of the pairs:
 
 | Setting | Plain | Fancy |

@@ -41,6 +41,7 @@ public:
     void onScroll(float dy);
 
     bool isCapturing() const { return capturing >= 0 || padCapturing >= 0; }
+    void showTab(bool pad, float sc = 0.0f) { padTab = pad; scroll = sc; }   // (a script's `controls`: looking at it)
 
     ScreenResult update(UIRenderer& ui, float dt) override;
 
@@ -87,6 +88,26 @@ private:
     }
 
     static std::string sectionTitle(const std::string& s);
+    // A section's title with a rule after it, and the bar down the side when the list scrolls (as Settings has)
+    static void heading(UIRenderer& ui, const std::string& t, float x, float y, float w) {
+        const auto& theme = gResourcePacks.getTheme();
+        ui.drawText(t, x, y + 8, theme.accent, 2);
+        const float lx = x + 8 + (float)ui.textWidth(t, 2);
+        if (lx < x + w) ui.drawRect(lx, y + 15, x + w - lx, 1.0f, theme.border);
+    }
+    // A row's name: small type when it doesn't fit before the binding's box
+    static void label(UIRenderer& ui, const std::string& t, float x, float y, float maxW, const float* colour) {
+        if ((float)ui.textWidth(t, 2) <= maxW) ui.drawText(t, x, y, colour, 2);
+        else ui.drawText(t, x, y + 4, colour, 1);
+    }
+    void scrollBar(UIRenderer& ui, float x, float top, float h, float total) const {
+        if (total <= h) return;
+        const auto& theme = gResourcePacks.getTheme();
+        const float th = std::max(30.0f, h * h / total);
+        const float ty = top + (h - th) * (scroll / std::max(1.0f, total - h));
+        ui.drawRect(x, top, 4.0f, h, theme.inputBg);
+        ui.drawRect(x, ty, 4.0f, th, theme.accent);
+    }
 
     // ── The Controller tab ────────────────────────────────
     static std::string padLabel(const pad::Map& m);

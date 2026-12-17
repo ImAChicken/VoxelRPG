@@ -3854,6 +3854,12 @@ int main() {
             settingsScreen.showPage(pg, sc);
             gState = GameState::Settings;
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        } else if (w == "controls") {             // controls <0 keys | 1 controller> [scroll]: the Controls screen open on a tab (looking at it)
+            int pg = 0; float sc = 0.0f; ls >> pg >> sc;
+            controlsScreen.onEnter();
+            controlsScreen.showTab(pg == 1, sc);
+            gState = GameState::Controls;
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         } else if (w == "charanim") {             // charanim <category> <entry>: the creator's Moves tab plays that (testing)
             int c = 0, e = 0; ls >> c >> e; characterScreen.setAnim(c, e);
         } else if (w == "charturn") {             // charturn <degrees>: turn the creator's preview (testing; it holds on the Moves tab)

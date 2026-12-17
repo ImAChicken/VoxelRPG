@@ -5,6 +5,22 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Settings and Controls layout (2026-12-17, Claude; Eddie: "Lets fix all the settings menus and such to be more
+  usable. Lets not delete or hide any features, just cleanup layout"). Nothing removed or hidden.
+  - **Settings:** seven tabs (Game, Display, World, Nature, Light, Characters, Sound) instead of three. Graphics was
+    one list of about 60 rows; its rows now sit under headings (Ground, Water, Sky, Grass, Trees, Shadow speed …).
+    Rows show in the order they're written, so sliders and choices can share a group.
+  - **The graphics preset** heads every graphics tab; it's the same setting.
+  - **Help:** every row has a sentence saying what it does, shown above the buttons for the row under the mouse or
+    the controller's focus.
+  - **The panel** is solid, so the HUD no longer shows through. It's wider, and the tabs wrap on a narrow window.
+    Render scale shows `x0.85` rather than a `%` the font can't draw.
+  - **Controls:** a solid panel, headings with a rule, a scroll bar, and long action names fit (their key box
+    narrows).
+  - Script commands `controls <tab> [scroll]` (new) and `settings <tab> [scroll]` (tabs renumbered) open them for
+    screenshots.
+  - docs/engine/settings.md (new).
+
 - Multiplayer pass, part 2 (2026-12-17, Claude; Eddie: "Fix the rest of the multiplayer issues"). On a server you
   can now talk to NPCs. The server holds the NPC for you and says its lines. Shopkeepers open their trade menu, and
   standing by them counts as their stall. You can also search dead bodies (their pack through the chest messages,

@@ -135,8 +135,8 @@ Slice world")
 - **to do** The ending (the golden pole's boss): what you see.
 - **built** Saving mid-run and coming back (CHANGELOG, 2026-12-09): back inside, where you stood; the instance's
   places, its dead and its clock as they were. Only its clock, closing it, a boss or `finishInstance` end it.
-- **part** Settings: the presets and the new rows (Loading threads, Plant pictures, Grass distant ...) in one
-  sensible order; Card reach All as the default is still Eddie's call (HANDOFF).
+- **built** Settings in a sensible order (2026-12-17: tabs, headings, a help line: docs/engine/settings.md). Card
+  reach All as the default is still Eddie's call (HANDOFF).
 
 **Performance (the render / loading agents)**
 - **part** Riding at top speed on the 5060 machine: 55 fps, the low-res edge 8-13 chunks ahead (2026-12-07, before

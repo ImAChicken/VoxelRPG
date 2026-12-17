@@ -391,7 +391,7 @@ they're the core of the gameplay loop. Drops and loot come later.
        knocking chunks out as they go.
      - What happened is kept in `dungeon.dat`.
      - Lights: chandeliers and braziers in the big starter rooms, and
-       a gentler light fade (Settings > Graphics > Light fade:
+       a gentler light fade (Settings > Light > Light fade:
        Classic / Gentle).
    - Not yet: `wave` as its own rule (after the room's last group
      falls); the portal and exit markers (steps 5 and 6).

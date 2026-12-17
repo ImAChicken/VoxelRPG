@@ -41,6 +41,9 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Settings and Controls layout (Claude, 2026-12-17)**: done (CHANGELOG). Seven tabs with headings and a help
+  sentence per row (ui/SettingsScreen.cpp); the script's `settings <tab>` numbers changed (0 Game … 6 Sound). A new
+  setting goes under a heading with its sentence: docs/engine/settings.md.
 - **Multiplayer pass (Claude, 2026-12-17)**: parts 1 and 2 done (CHANGELOG "Multiplayer pass"). Eddie: "address
   current multiplayer concerns", then "Fix the rest of the multiplayer issues". **proto::VERSION is 16.**
   - New requests: WorldRequest Op Craft / Shop / Fish / Ride / Plan (game/CraftRequest.h, ShopRequest.h,

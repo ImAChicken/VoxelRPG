@@ -62,6 +62,7 @@ auto ControlsScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         float pw = std::min(1000.0f, sw - 40.0f), ph = std::min(660.0f, sh - 30.0f);
         float px = (sw - pw) * 0.5f, py = (sh - ph) * 0.5f;
         drawPanel(ui, px, py, pw, ph);
+        { float solid[4] = { theme.bg[0], theme.bg[1], theme.bg[2], 245.0f }; ui.drawRect(px + 1, py + 1, pw - 2, ph - 2, solid); }   // (the world doesn't show through)
         ui.drawText("Controls", px + 16, py + 14, theme.title, 2);
         // the two tabs, top right
         {
@@ -99,6 +100,7 @@ auto ControlsScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         scrollInput = 0.0f;
         scroll = std::clamp(scroll, 0.0f, std::max(0.0f, total - listH));
         gNav.scrollArea(listX, listY, listW, listH);    // the pad scrolls it (ui/PadNav.h)
+        scrollBar(ui, px + pw - 9.0f, listY, listH, total);
 
         float y = listY - scroll;
         sec.clear();
@@ -106,17 +108,18 @@ auto ControlsScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
             const ActionInfo& a = table[i];
             if (sec != a.section) {
                 sec = a.section;
-                if (visible(y, headH, listY, listH))
-                    ui.drawText(sectionTitle(sec), listX, y + 8, theme.accent, 2);
+                if (visible(y, headH, listY, listH)) heading(ui, sectionTitle(sec), listX, y, listW);
                 y += headH;
             }
             if (visible(y, rowH, listY, listH)) {
                 InputBinding b = gInput.getBinding(a.action);
                 std::string clash = conflictWith(i);
-                ui.drawText(a.label, listX + 12, y + 8,
-                            clash.empty() ? theme.text : RED, 2);
+                // (the box narrows for a long name, down to 200, before the name goes small)
+                const float clashW = clash.empty() ? 0.0f : (float)ui.textWidth("also " + clash, 1) + 12.0f;
+                float bw = std::clamp(listW - 10 - 24 - clashW - (float)ui.textWidth(a.label, 2), 200.0f, 290.0f), bh = rowH - 4;
+                float bx = listX + listW - 10 - bw;
+                label(ui, a.label, listX + 12, y + 8, bx - listX - 24 - clashW, clash.empty() ? theme.text : RED);
 
-                float bx = listX + listW - 300, bw = 290, bh = rowH - 4;
                 bool hov = hovered(bx, y + 2, bw, bh) && capturing < 0;
                 bool waiting = (capturing == (int)i);
                 ui.drawRect(bx, y + 2, bw, bh,
@@ -234,15 +237,16 @@ auto ControlsScreen::padRows(UIRenderer& ui, float px, float py, float pw, float
         scrollInput = 0.0f;
         scroll = std::clamp(scroll, 0.0f, std::max(0.0f, total - listH));
         gNav.scrollArea(listX, listY, listW, listH);    // the pad scrolls it (ui/PadNav.h)
+        scrollBar(ui, px + pw - 9.0f, listY, listH, total);
         float y = listY - scroll;
         for (pad::Layer l : order) {
-            if (visible(y, headH, listY, listH)) ui.drawText(layerTitle(l), listX, y + 8, theme.accent, 2);
+            if (visible(y, headH, listY, listH)) heading(ui, layerTitle(l), listX, y, listW);
             y += headH;
             for (size_t i = 0; i < L.size(); i++) {
                 if (L[i].layer != l) continue;
                 if (visible(y, rowH, listY, listH)) {
                     std::string clash = padClash(i);
-                    ui.drawText(padLabel(L[i]), listX + 12, y + 10, clash.empty() ? theme.text : RED, 2);
+                    label(ui, padLabel(L[i]), listX + 12, y + 10, listW - 300 - 24, clash.empty() ? theme.text : RED);
                     float bx = listX + listW - 300, bw = 290, bh = rowH - 4;
                     bool hov = hovered(bx, y + 2, bw, bh) && !isCapturing();
                     bool waiting = padCapturing == (int)i;
