@@ -63,12 +63,15 @@ auto proto::putIntent(wire::Writer& w, const HumanIntent& in, const IdMap* ids) 
     uint16_t f = (in.sprint ? 1 : 0) | (in.crouch ? 2 : 0) | (in.jump ? 4 : 0) | (in.dodge ? 8 : 0) | (in.fly ? 16 : 0) |
                  (in.flyFast ? 32 : 0) | (in.attackLight ? 64 : 0) | (in.attackHeavy ? 128 : 0) | (in.guard ? 256 : 0) |
                  (use ? 512 : 0) | (in.heavyHeld ? 1024 : 0) | (in.grapple ? 2048 : 0) | (in.grappleHeld ? 4096 : 0) | (in.castHeld ? 8192 : 0);
+    const bool ride = in.rideSteer != 0.0f || in.rideLean != 0.0f || in.rideGas || in.rideHop || in.rideTrick;
+    if (ride) f |= 16384;                                                    // (an ATV's controls: sim/Atv.h)
     w.u16(f);
     w.vec2(in.move);
     w.f32(in.speedScale);
     if (in.fly) w.vec3(in.flyMove);
     if (use) w.u16(use);
     if (in.grapple) { w.vec3(in.grappleAt); w.u64(in.grappleOn); }      // (the server checks it: Simulation::grappleOk)
+    if (ride) { w.f32(in.rideSteer); w.f32(in.rideLean); w.u8((uint8_t)((in.rideGas ? 1 : 0) | (in.rideHop ? 2 : 0) | (in.rideTrick ? 4 : 0))); }
 }
 
 auto proto::getIntent(wire::Reader& r) -> HumanIntent {
@@ -85,6 +88,12 @@ auto proto::getIntent(wire::Reader& r) -> HumanIntent {
     in.grappleHeld = f & 4096;
     in.castHeld = f & 8192;
     if (f & 2048) { in.grapple = true; in.grappleAt = r.vec3(); in.grappleOn = r.u64(); }
+    if (f & 16384) {
+        in.rideSteer = std::clamp(r.f32(), -1.0f, 1.0f); in.rideLean = std::clamp(r.f32(), -1.0f, 1.0f);
+        if (!std::isfinite(in.rideSteer)) in.rideSteer = 0.0f;
+        if (!std::isfinite(in.rideLean)) in.rideLean = 0.0f;
+        const uint8_t b = r.u8(); in.rideGas = b & 1; in.rideHop = b & 2; in.rideTrick = b & 4;
+    }
     return in;
 }
 

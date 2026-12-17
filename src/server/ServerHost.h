@@ -3,6 +3,11 @@
 #include "GameSession.h"
 #include "SaveStaging.h"
 #include "../game/Kits.h"
+#include "../game/CraftRequest.h"
+#include "../game/ShopRequest.h"
+#include "../game/FishRequest.h"
+#include "../game/Dialogue.h"
+#include "../game/PlanRequest.h"
 #include "../net/Protocol.h"
 #include "../net/Transport.h"
 #include <algorithm>
@@ -74,12 +79,18 @@ public:
         std::string look;                               // (from its Hello: kept for a hand-over)
         ServerHost* handTo = nullptr;                   // belongs in that world: handed over after this poll
         std::string realmSent;                          // the realm state it last had
-        uint32_t    openBox = 0;                        // the chest it has open (Msg::Container)
+        std::string openBox;                            // the chest it has open (Msg::Container): its id, or "b<id>" a body's pack
         bool        watching = false;                   // a watch connection: no body, sees round watchAt (Hello's watch)
         glm::vec3   watchAt{ 0.0f };
         uint32_t    lastGateTick = 0;
         bool        deathSent = false;                  // told where it can respawn (Msg::Respawn) since it died
         uint32_t    lastRespawnTick = 0;
+        uint32_t    lastCatch = 0;           // (fishing: game/FishRequest.h)
+        uint32_t    lastLookTick = 0, lookRev = 0;   // (Msg::Look: a new look, and how many so far)
+        EntityId    talking = 0;                     // the NPC it's talking to (Msg::Talk), 0 none
+        std::string plansSent;                       // the plans as it last had them (Msg::Plans)
+        uint32_t    lastCommandTick = 0, lastDevEditTick = 0;
+        uint32_t    lastTalkTick = 0, talkRng = 0x9e3779b9u;
     };
 
     // Requests: at most REQUESTS_PER_SECOND, in bursts of
@@ -334,6 +345,15 @@ public:
         }
         // whole columns that differ from the seed, nearest first
         for (auto& cp : list) if (cp->joined) sendChunks(*cp);
+        // plans, when they've changed (the Build tab: Msg::Plans)
+        if (serverTick % 15 == 7 && session.plans) {
+            if (session.plans->revision() != plansRev || plansText.empty()) {
+                plansRev = session.plans->revision();
+                std::ostringstream os; session.plans->write(os); plansText = os.str();
+            }
+            for (auto& c : list)
+                if (c->joined && c->plansSent != plansText) { c->conn->send(proto::text(proto::Msg::Plans, plansText), net::Channel::Reliable); c->plansSent = plansText; }
+        }
         // structures, when they've changed (4 times a second at most)
         if (serverTick % 15 == 0) {
             std::ostringstream os;
@@ -342,8 +362,14 @@ public:
             for (auto& c : list)
                 if (c->joined && c->structuresSent != now) { c->conn->send(proto::text(proto::Msg::Structures, now), net::Channel::Reliable); c->structuresSent = now; }
         }
-        if (serverTick % proto::SNAPSHOT_EVERY == 0)
+        if (serverTick % proto::SNAPSHOT_EVERY == 0) {
             for (auto& c : list) if (c->joined) sendSnapshot(*c);
+            if (!session.sim.atvs().empty()) atvsEmptyLeft = 10;
+            if (!session.sim.atvs().empty() || (atvsEmptyLeft > 0 && atvsEmptyLeft--)) {   // the ATVs (Msg::Atvs; none now: a few times more, so they go)
+                auto bytes = proto::atvsMsg(serverTick, atvStates());
+                for (auto& c : list) if (c->joined) c->conn->send(bytes, net::Channel::Unreliable);
+            }
+        }
         // the realm, when it's changed (its clock: once a second)
         for (auto& c : list)
             if (c->joined && c->realmSent != realmText) { c->conn->send(proto::text(proto::Msg::RealmState, realmText), net::Channel::Reliable); c->realmSent = realmText; }
@@ -460,6 +486,11 @@ private:
             }
             requestsDone++;
             if (q.op == WorldRequest::Op::Rest) { rest(*c.player, q.name); break; }
+            if (q.op == WorldRequest::Op::Craft) { craft(c, q); break; }
+            if (q.op == WorldRequest::Op::Shop) { shop(c, q); break; }
+            if (q.op == WorldRequest::Op::Fish) { fish(c, q); break; }
+            if (q.op == WorldRequest::Op::Ride) { ride(c, q); break; }
+            if (q.op == WorldRequest::Op::Plan) { plan(c, q); break; }
             c.hands.act(q, *c.player, *session.editor, *session.structs);
             break;
         }
@@ -484,6 +515,39 @@ private:
         case proto::Msg::Container: {
             if (!c.joined || !c.player) return;
             container(c, r.str(1 << 16));
+            break;
+        }
+        case proto::Msg::Talk: {
+            if (!c.joined || !c.player) return;
+            std::string text = r.str(256);
+            if (!r.ok() || (c.lastTalkTick && serverTick - c.lastTalkTick < 6)) return;    // (ten a second at most)
+            c.lastTalkTick = serverTick;
+            talk(c, text);
+            break;
+        }
+        case proto::Msg::DevEdit: {
+            if (!c.joined || !c.player) return;
+            devEdit(c, r);
+            break;
+        }
+        case proto::Msg::Command: {
+            if (!c.joined || !c.player) return;
+            std::string line = r.str(1024);
+            if (!r.ok() || (c.lastCommandTick && serverTick - c.lastCommandTick < 6)) return;   // (ten a second at most)
+            c.lastCommandTick = serverTick;
+            command(c, line);
+            break;
+        }
+        case proto::Msg::Look: {            // a new look (the character screen): shown to everyone from the next snapshot
+            if (!c.joined || !c.player) return;
+            std::string text = r.str(1 << 16);
+            if (!r.ok() || (c.lastLookTick && serverTick - c.lastLookTick < proto::TICK_HZ)) return;   // (once a second at most)
+            c.lastLookTick = serverTick;
+            Appearance a;
+            proto::kvRead(text, [&](const std::string& k, const std::string& v) { a.read(k, v); });
+            c.player->appearance = a;
+            c.look = text;
+            c.lookRev++;
             break;
         }
         case proto::Msg::Bye: c.conn->close(); break;
@@ -519,6 +583,12 @@ private:
         case Op::BreakCube: if (d.tool != ToolKind::Pickaxe || d.cubeSize <= 0) return "that needs a pickaxe"; break;
         case Op::Eat:       if (!d.food()) return "that isn't food"; break;
         case Op::Farm:      break;   // (what it does depends on the plot and the item: world/Farms.h)
+        case Op::Plan: {             // the Build tab: a hammer carried (plan() checks the reach)
+            bool has = inv.infinite;
+            for (const ItemStack& st : inv.slots) has = has || (!st.empty() && gItems.get(st.itemID).tool == ToolKind::Hammer);
+            if (!has) return "that needs the hammer";
+            return "";
+        }
         default: break;
         }
         // cooldowns the client keeps too
@@ -531,6 +601,10 @@ private:
         if (q.op == Op::Blast && !cool(c.lastBlast, WorldActions::BLAST_COOLDOWN)) return "";
         if (q.op == Op::Eat) return "";                                // (eating reaches nothing)
         if (q.op == Op::Rest) return "";                               // (rest() checks it's by the fire)
+        if (q.op == Op::Craft) return "";                              // (craft() checks the pot or fire is there)
+        if (q.op == Op::Shop) return "";                               // (shop() checks the station is there)
+        if (q.op == Op::Ride) return "";                               // (ride() checks the reach, as Simulation::mountAtv)
+        if (q.op == Op::Fish) return "";                               // (fish() checks the rod, the water, the reach)
         // in reach of the eyes
         bool survival = p.mode == GameMode::Survival;
         float reach = (survival ? WorldActions::SURVIVAL_REACH : WorldActions::DEV_REACH) + REACH_SLACK;
@@ -662,7 +736,21 @@ private:
         if (type) *type = t;
         return found;
     }
-    void sendBox(Client& c, uint32_t id, Container& cc) {
+    // What a key names: a chest ("12") or a dead body's pack ("b<entity id>"), in reach (else null)
+    static constexpr float BODY_REACH = 24.0f;         // vox from the body (as the game's bodyInView)
+    Container* boxFor(const std::string& key, glm::vec3 at) {
+        if (key.size() > 1 && key[0] == 'b') {
+            Npc* n = session.sim.npcs().find((EntityId)std::strtoull(key.c_str() + 1, nullptr, 10));
+            if (!n || !n->dead() || glm::length(n->position - at) > BODY_REACH) return nullptr;
+            return &n->pack;
+        }
+        const StructureType* t = nullptr;
+        const uint32_t id = (uint32_t)std::strtoul(key.c_str(), nullptr, 10);
+        const StructureInstance* si = id ? boxAt(id, &t) : nullptr;
+        if (!si || glm::length(glm::vec3(si->origin) - at) > BOX_REACH) return nullptr;
+        return &session.chests.get(id, *t);
+    }
+    void sendBox(Client& c, const std::string& id, Container& cc) {
         std::ostringstream o;
         o << id << "\n";
         cc.write(o, "c");
@@ -673,13 +761,12 @@ private:
     }
     void container(Client& c, const std::string& text) {
         std::istringstream in(text);
-        std::string op; uint32_t id = 0;
+        std::string op, id;
         in >> op >> id;
-        if (op == "close") { c.openBox = 0; return; }
-        const StructureType* t = nullptr;
-        const StructureInstance* si = boxAt(id, &t);
-        if (!si || glm::length(glm::vec3(si->origin) - c.player->position) > BOX_REACH) { c.openBox = 0; return; }
-        Container& cc = session.chests.get(id, *t);
+        if (op == "close") { c.openBox.clear(); return; }
+        Container* found = boxFor(id, c.player->position);
+        if (!found || c.player->dead()) { c.openBox.clear(); return; }
+        Container& cc = *found;
         if (op == "open") { cc.read(); c.openBox = id; sendBox(c, id, cc); return; }
         if (op != "set" || id != c.openBox) return;
         // the two as the client has them
@@ -765,7 +852,262 @@ private:
     }
 
     static std::string invText(const Player& p) {
-        return proto::kvText([&](std::ostream& o) { p.inventory.write(o, "inv"); }) + "stance=" + (p.combatStance ? "1" : "0") + "\n";
+        return proto::kvText([&](std::ostream& o) {
+            p.inventory.write(o, "inv"); p.bank.write(o); p.journal.write(o);
+            if (p.lure && p.lureBites > 0) o << "lure=" << gItems.get(p.lure).name << " " << p.lureBites << "\n";
+            if (p.bait) o << "bait=" << gItems.get(p.bait).name << "\n";
+            for (const Human::FoodOn& f : p.foods)               // meals on, for the HUD: to 5 s (so this isn't resent every tick)
+                if (f.item) o << "food=" << gItems.get(f.item).name << " " << std::ceil(f.left / 5.0f) * 5.0f << "\n";
+        }) + "stance=" + (p.combatStance ? "1" : "0") + "\nmode=" + gameModeKey(p.mode) + "\n";
+    }
+
+    // Cooking, field crafting, roasting (game/CraftRequest.h): made from the server's
+    // copy of the inventory, at a pot or fire that's really there; the new inventory
+    // goes back with the next snapshot (invText), what was made as a notice
+    void craft(Client& c, const WorldRequest& q) {
+        Player& p = *c.player;
+        const std::string st = craftreq::stationOf(q);
+        std::string said;
+        if (st != "pot" && st != "field" && st != "roast") said = "you can't make that";
+        else if (!craftreq::nearStation(*session.structs, st, p.position)) said = st == "pot" ? "you need to be at a cooking pot" : "you need to be by a fire";
+        else said = craftreq::run(p.activeInventory(), q);
+        if (!said.empty()) c.conn->send(proto::text(proto::Msg::Notice, said), net::Channel::Reliable);
+    }
+
+    // ── Admins: dev tools and the console on a server ─────
+    // The server's console gives them (op <name>; server.toml admins);
+    // an admin in Test Play may use the dev tools (Msg::DevEdit: the
+    // edits made here, undoable from the server's console) and the
+    // commands below from the game's console (Msg::Command)
+public:
+    std::set<std::string> admins;
+    std::function<std::string(const std::vector<std::string>&)> onPortalCommand;   // (RealmServer::portalCommand)
+private:
+    bool isAdmin(const Client& c) const { return admins.count(c.name) > 0; }
+    void tell(Client& c, const std::string& s) { if (!s.empty()) c.conn->send(proto::text(proto::Msg::Notice, s), net::Channel::Reliable); }
+    void devEdit(Client& c, wire::Reader& r) {
+        if (!isAdmin(c)) return tell(c, "only the server's admins can use dev tools here (op <name> in its console)");
+        if (c.player->mode == GameMode::Survival) return tell(c, "dev tools work in Test Play");
+        if (c.lastDevEditTick && serverTick - c.lastDevEditTick < 6) return tell(c, "too fast: one edit at a time");
+        c.lastDevEditTick = serverTick;
+        EditBatch b;
+        b.source = EditSource::Dev;
+        b.label = r.str(64);
+        const int only = (int)r.u32();
+        const uint64_t nNames = r.var();
+        if (!r.ok() || nNames > 4096) return;
+        std::vector<uint16_t> ids;
+        for (uint64_t i = 0; i < nNames && r.ok(); i++) {
+            const std::string n = r.str(128);
+            const uint16_t id = n == "air" ? (uint16_t)BLOCK_AIR : gRegistry.getIDByName(n);
+            if (n != "air" && !id) return tell(c, "the server has no block '" + n + "'");
+            ids.push_back(id);
+        }
+        const uint64_t n = r.var();
+        if (!r.ok() || n > (uint64_t)proto::DEV_EDIT_MAX) return tell(c, "too big for one edit on a server");
+        for (uint64_t i = 0; i < n && r.ok(); i++) {
+            const int x = (int)r.u32(), y = (int)r.u32(), z = (int)r.u32();
+            const uint16_t k = r.u16();
+            if (k < ids.size()) b.set(x, y, z, ids[k]);
+        }
+        if (!r.ok()) return;
+        if (only >= 0) b.onlyReplace = only < (int)ids.size() ? ids[(size_t)only] : -2;
+        if (log) log(c.name + ": dev " + b.label + " (" + std::to_string(b.size()) + " voxels)");
+        session.editor->submit(std::move(b));
+    }
+    void command(Client& c, const std::string& line) {
+        std::istringstream in(line);
+        std::vector<std::string> a;
+        for (std::string w; in >> w;) a.push_back(w);
+        if (a.empty()) return;
+        if (!isAdmin(c)) return tell(c, "only the server's admins can run '" + a[0] + "' here (op <name> in its console)");
+        Player& p = *c.player;
+        auto num = [&](size_t i, float d) { return i < a.size() ? (float)std::atof(a[i].c_str()) : d; };
+        const std::string& w = a[0];
+        if (log) log(c.name + ": " + line);
+        if (w == "help") return tell(c, "on this server: give <item> [n], tp <x y z>, heal, mode <survival|test>, time <hour>, spawn <npc> [n], killall [radius], roaming [on|off], portal ..., players");
+        if (w == "give") {
+            const uint16_t id = a.size() > 1 ? gItems.find(a[1]) : 0;
+            if (!id) return tell(c, "give <item> [n]: no item '" + (a.size() > 1 ? a[1] : std::string()) + "'");
+            const int k = std::clamp((int)num(2, 1.0f), 1, 9999);
+            const int left = p.activeInventory().add(id, k);
+            c.invSent.clear();
+            return tell(c, "+" + std::to_string(k - left) + " " + gItems.get(id).displayName);
+        }
+        if (w == "tp") {
+            if (a.size() < 4) return tell(c, "tp <x y z>");
+            p.position = glm::vec3(num(1, 0), num(2, 0), num(3, 0)); p.velocity = glm::vec3(0.0f); p.resetMotion();
+            return tell(c, "moved");
+        }
+        if (w == "heal") { p.health = p.maxHealth; p.stamina = p.maxStamina; return tell(c, "healed"); }
+        if (w == "mode") {                  // (Test Play is "dev" in saves; the client hears with its pack: invText mode=)
+            const GameMode m = a.size() > 1 ? gameModeFromKey(a[1] == "test" ? std::string("dev") : a[1], p.mode) : p.mode;
+            if (a.size() < 2 || m == p.mode) return tell(c, std::string("mode ") + gameModeKey(p.mode) + "   (mode survival | test | spectator)");
+            p.setMode(m);
+            return tell(c, std::string("mode ") + (m == GameMode::Dev ? "Test Play" : gameModeKey(m)));
+        }
+        if (w == "time") {
+            if (a.size() < 2) return tell(c, "time <hour 0-24>");
+            session.sim.day.time = std::fmod(std::max(0.0f, num(1, 12.0f)), 24.0f) / 24.0f;
+            return tell(c, "the time is " + a[1] + ":00");
+        }
+        if (w == "spawn") {
+            if (a.size() < 2 || !gNpcTypes.find(a[1])) return tell(c, "spawn <npc type> [n]");
+            const int k = std::clamp((int)num(2, 1.0f), 1, 20);
+            const glm::vec3 f = glm::length(glm::vec2(p.facing.x, p.facing.z)) > 0.01f ? glm::normalize(glm::vec3(p.facing.x, 0, p.facing.z)) : glm::vec3(0, 0, -1);
+            for (int i = 0; i < k; i++) session.sim.npcs().spawn(a[1], p.position + f * (12.0f + 4.0f * i), -f);
+            return tell(c, "spawned " + std::to_string(k) + " " + a[1]);
+        }
+        if (w == "killall") {
+            const float rad = num(1, 64.0f);
+            int k = 0;
+            for (auto& n : session.sim.npcs().all())
+                if (!n->dead() && glm::length(n->position - p.position) <= rad) { n->health = 0.0f; k++; }
+            return tell(c, "killed " + std::to_string(k));
+        }
+        if (w == "roaming") {
+            if (a.size() > 1) session.sim.roaming.enabled = a[1] == "on";
+            return tell(c, std::string("roaming spawns ") + (session.sim.roaming.enabled ? "on" : "off"));
+        }
+        if (w == "portal") {
+            if (!onPortalCommand) return tell(c, "no portals on this server");
+            return tell(c, onPortalCommand(std::vector<std::string>(a.begin() + 1, a.end())));
+        }
+        if (w == "players") {
+            std::string s;
+            for (auto& o : list) if (o->joined) s += (s.empty() ? "" : ", ") + o->name + (isAdmin(*o) ? " (admin)" : "");
+            return tell(c, s.empty() ? "nobody" : s);
+        }
+        tell(c, "the server doesn't know '" + w + "' (help)");
+    }
+
+    // ── Plans (the hammer's Build tab: game/PlanRequest.h) ─
+    // An edit runs on the server's plans, near the body; every client gets
+    // the plans when they change (Msg::Plans, PlanManager::write)
+    void plan(Client& c, const WorldRequest& q) {
+        if (!session.plans) return;
+        const std::string said = planreq::run(*session.plans, q.name, &c.player->position);
+        if (!said.empty()) c.conn->send(proto::text(proto::Msg::Notice, said), net::Channel::Reliable);
+    }
+    uint64_t plansRev = 0;
+    std::string plansText;
+
+    // ── ATVs (sim/Atv.h) ──────────────────────────────────
+    // On and off as requests; every ATV goes to every client with the
+    // snapshots (Msg::Atvs), the rider's own predicted from its inputs
+    void ride(Client& c, const WorldRequest& q) {
+        Player& p = *c.player;
+        if (q.mode == 0) { if (p.riding) session.sim.dismountAtv(p); return; }
+        const uint32_t id = (uint32_t)std::strtoul(q.name.c_str(), nullptr, 10);
+        if (!p.rules().hasBody || !session.sim.mountAtv(p, id))
+            c.conn->send(proto::text(proto::Msg::Notice, std::string("you can't get on that")), net::Channel::Reliable);
+    }
+    std::vector<proto::AtvState> atvStates() {
+        std::vector<proto::AtvState> out;
+        for (const auto& a : session.sim.atvs()) {
+            proto::AtvState s;
+            s.id = a->id; s.owner = a->owner; s.rider = a->rider; s.pos = a->pos; s.vel = a->vel;
+            s.heading = a->heading; s.pitch = a->pitch; s.roll = a->roll; s.yawRate = a->yawRate; s.pitchVel = a->pitchVel; s.rollVel = a->rollVel;
+            s.health = a->health; s.steerAngle = a->steerAngle; s.trickT = a->trickT; s.emoteT = a->emoteT;
+            for (int i = 0; i < 4; i++) s.wheelExt[i] = a->wheelExt[i];
+            s.trick = (int8_t)std::clamp(a->trick, -1, 127); s.grounded = a->grounded;
+            out.push_back(s);
+        }
+        return out;
+    }
+    int atvsEmptyLeft = 0;                  // empty lists still to send (unreliable: one might be lost)
+
+    // ── Talking (Msg::Talk) ───────────────────────────────
+    // "open <npc>": in reach and free, it's ours (the NPC's menu lock, as
+    // in single player); back "line <npc> <what it says>" (game/Dialogue.h),
+    // "trade <npc> <trader id>" for a shopkeeper, "busy <npc> <why>".
+    // "ask <n>": dialogue::questions()[n]. "bye": free again. It closing
+    // on its own (a fight, walking off) is the MenuClosed event, as offline
+    static constexpr float TALK_REACH = 16.0f;         // vox, flat (the game picks within 10)
+    void talk(Client& c, const std::string& text) {
+        std::istringstream in(text);
+        std::string op; in >> op;
+        Player& p = *c.player;
+        auto send = [&](const std::string& s) { c.conn->send(proto::text(proto::Msg::Talk, s), net::Channel::Reliable); };
+        auto flat = [&](const Npc& n) { return glm::length(glm::vec2(n.position.x - p.position.x, n.position.z - p.position.z)); };
+        auto lineOf = [&](Npc& n, dialogue::Topic t) {
+            return n.life.on || n.typeId == "guard" ? dialogue::say(n, t, session.sim.day.time * 24.0f, session.sim.npcs(), c.talkRng) : std::string();
+        };
+        if (op == "bye") {
+            if (Npc* n = c.talking ? session.sim.npcs().find(c.talking) : nullptr; n && n->menuWith == p.uuid) session.sim.closeMenu(n->uuid);
+            c.talking = 0;
+            return;
+        }
+        if (op == "open") {
+            EntityId id = 0; in >> id;
+            Npc* n = session.sim.npcs().find(id);
+            if (!n || n->dead() || p.dead() || flat(*n) > TALK_REACH) return;
+            const std::string who = std::to_string(n->uuid) + " ";
+            if (c.talking && c.talking != id) { if (Npc* o = session.sim.npcs().find(c.talking)) session.sim.closeMenu(o->uuid); c.talking = 0; }
+            const NpcType* t = gNpcTypes.find(n->typeId);
+            const bool trader = t && !t->trader.empty();
+            if (trader && !trade::gTraders.find(t->trader)) return send("busy " + who + "(no trader '" + t->trader + "' on the server)");
+            if ((n->menuWith && n->menuWith != p.uuid) || !session.sim.openMenu(n->uuid, p.uuid))
+                return send("busy " + who + n->name + (trader ? " won't trade now" : " won't talk now"));
+            c.talking = n->uuid;
+            if (trader) return send("trade " + who + t->trader);
+            return send("line " + who + lineOf(*n, dialogue::Topic::Greet));
+        }
+        if (op == "ask") {
+            size_t k = 99; in >> k;
+            const auto& qs = dialogue::questions();
+            Npc* n = c.talking ? session.sim.npcs().find(c.talking) : nullptr;
+            if (!n || k >= qs.size()) return;
+            send("line " + std::to_string(n->uuid) + " " + lineOf(*n, qs[k].first));
+        }
+    }
+    // A shopkeeper (npcs.toml `trader`) the player is trading with stands in for a stall
+    bool nearTrader(const Player& p, const std::string& where) {
+        if (where.rfind("trade:", 0) != 0) return false;
+        for (auto& n : session.sim.npcs().all()) {
+            const NpcType* t = n->dead() ? nullptr : gNpcTypes.find(n->typeId);
+            if (t && "trade:" + t->trader == where && glm::length(n->position - p.position) <= shopreq::STATION_REACH + 4.0f) return true;
+        }
+        return false;
+    }
+
+    // Selling, the bank, traders (game/ShopRequest.h): the server's pack and bank, at a
+    // station that's really there; both go back with the next snapshot (invText)
+    void shop(Client& c, const WorldRequest& q) {
+        Player& p = *c.player;
+        const std::string where = shopreq::whereOf(q);
+        std::string said = shopreq::nearStation(*session.structs, where, p.position) || nearTrader(p, where) ? shopreq::run(p, q)
+                         : where == "bank" ? "you need to be at a bank chest" : where == "market" ? "you need to be at the fish market" : "you need to be at their stall";
+        if (!said.empty()) c.conn->send(proto::text(proto::Msg::Notice, said), net::Channel::Reliable);
+    }
+
+    // Fishing (game/FishRequest.h): the rod is the client's, what it lands is the server's
+    void fish(Client& c, const WorldRequest& q) {
+        Player& p = *c.player;
+        auto tell = [&](const std::string& s) { if (!s.empty()) c.conn->send(proto::text(proto::Msg::Notice, s), net::Channel::Reliable); };
+        if (q.mode == 2) { tell(p.fitLure(q.item)); return; }
+        if (q.mode == 3) { tell(p.baitHook(q.item)); return; }
+        if (!fishreq::carriesRod(p)) return tell("you need a fishing rod");
+        if (q.mode == 1) { tell(p.lureBite()); tell(p.baitBite()); return; }
+        if (q.mode != 0) return;
+        const fishing::Catch* k = fishreq::findCatch(q.name);
+        if (!k) return tell("the server doesn't know that catch");
+        if (c.lastCatch && serverTick - c.lastCatch < (uint32_t)(fishreq::CATCH_EVERY * proto::TICK_HZ)) return;   // (too quick: dropped)
+        if (glm::length(q.point - p.position) > fishing::Rod::MAX_LINE + REACH_SLACK) return tell("the line can't reach that far");
+        const glm::ivec3 at = glm::ivec3(glm::floor(q.point));
+        bool wet = false;
+        for (int dy = -2; dy <= 1 && !wet; dy++) wet = session.editor->typeAt(at + glm::ivec3(0, dy, 0)) == BLOCK_WATER;
+        if (!wet) return tell("the bobber isn't in water");
+        if (!fishreq::livesIn(*k, q.spec)) return tell("that doesn't live in this water");
+        c.lastCatch = serverTick;
+        if (k->monster()) {                       // out of the water at them (main.cpp does the same in single player)
+            const glm::vec3 from = q.point + glm::vec3(0.0f, 1.0f, 0.0f);
+            glm::vec3 to = p.position - from; to.y = 0.0f;
+            const glm::vec3 dir = glm::length(to) > 1e-3f ? glm::normalize(to) : glm::vec3(0, 0, 1);
+            if (Npc* m = session.sim.npcs().spawn(k->npc, from, dir))
+                m->velocity = dir * std::min(40.0f, glm::length(to) * 1.1f) + glm::vec3(0.0f, 45.0f, 0.0f);
+        }
+        tell(fishreq::give(p, *k, q.speed, q.spec, serverTick * 2654435761u ^ (uint32_t)p.uuid));
     }
 
     // ── Dying and coming back (game/Respawn.h) ────────────
@@ -835,8 +1177,9 @@ private:
         for (auto& pl : session.sim.players()) {
             if (!pl->rules().hasBody) continue;                     // a spectator
             std::string name = hostName;
-            for (auto& oc : list) if (oc->player == pl.get()) name = oc->name;
-            std::string gear;
+            uint32_t rev = 0;
+            for (auto& oc : list) if (oc->player == pl.get()) { name = oc->name; rev = oc->lookRev; }
+            std::string gear = rev ? "#" + std::to_string(rev) + " " : std::string();   // (a new look: spawned again, like new clothes)
             for (int ws = 0; ws < WORN_SLOTS; ws++)
                 if (const ItemStack& st = pl->activeInventory().worn((WornSlot)ws); !st.empty()) gear += gItems.get(st.itemID).name + " ";
             consider(*pl, 0, name, "player", pl->appearance, gear);

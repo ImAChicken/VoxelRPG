@@ -58,6 +58,7 @@ nav:
   - Engine:
       - Overview: engine/overview.md
       - Death and respawning: engine/death-and-respawn.md
+      - Multiplayer: engine/multiplayer.md
   - World:
       - World generation: world/world-generation.md
       - Dimensions, portals and dungeons: world/dungeons.md

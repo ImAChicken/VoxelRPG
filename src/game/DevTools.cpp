@@ -28,7 +28,7 @@ auto DevTools::fillSelection(uint16_t id, EditSource src) -> void {
         EditBatch b = WorldEditor::box(pos1, pos2, id, src,
             id == BLOCK_AIR ? "clear" : "fill");
         report(b, id == BLOCK_AIR ? "cleared" : "filled");
-        editor->submit(std::move(b));
+        put(std::move(b));
     }
 
 auto DevTools::replaceSelection(uint16_t from, uint16_t to, EditSource src) -> void {
@@ -36,13 +36,13 @@ auto DevTools::replaceSelection(uint16_t from, uint16_t to, EditSource src) -> v
         EditBatch b = WorldEditor::box(pos1, pos2, to, src, "replace");
         b.onlyReplace = from;
         report(b, "replaced " + blockName(from) + " ->");
-        editor->submit(std::move(b));
+        put(std::move(b));
     }
 
 auto DevTools::explode(glm::vec3 centre, float radius, EditSource src,
                  Player* player) -> void {
         if (!editor) return;
-        editor->submit(WorldEditor::explosion(editorWorld(), centre,
+        put(WorldEditor::explosion(editorWorld(), centre,
                                               radius, src));
         if (player && player->rules().hasBody) {
             glm::vec3 mid = player->position +
@@ -80,7 +80,7 @@ auto DevTools::pasteAt(glm::ivec3 target, EditSource src, bool withAir) -> void 
         }
         EditBatch b = WorldEditor::paste(*clipboard, target, !withAir, src);
         report(b, "pasted");
-        editor->submit(std::move(b));
+        put(std::move(b));
     }
 
 auto DevTools::rotateClipboard(int quarterTurns) -> void {
@@ -221,16 +221,16 @@ auto DevTools::useTool(DevToolKind kind, bool primary,
             EditBatch b = WorldEditor::box(c.lo, c.hi, primary ? material : BLOCK_AIR, src,
                                            primary ? "cube" : "break cube");
             if (primary) b.onlyReplace = BLOCK_AIR;
-            editor->submit(std::move(b));
+            put(std::move(b));
             break;
         }
         case DevToolKind::Breaker:
             if (!hit.hit) return;
             if (primary)
-                editor->apply(WorldEditor::box(block, block, BLOCK_AIR,
+                put(WorldEditor::box(block, block, BLOCK_AIR,
                                                src, "break"));
             else
-                editor->apply(WorldEditor::box(block - glm::ivec3(1),
+                put(WorldEditor::box(block - glm::ivec3(1),
                     block + glm::ivec3(1), BLOCK_AIR, src, "break 3x3"));
             break;
         default:

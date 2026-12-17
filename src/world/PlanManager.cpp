@@ -691,6 +691,10 @@ auto PlanManager::writeDiff(const plan::Plan& p) -> void {
 
 auto PlanManager::save(const std::string& path) const -> void {
         std::ofstream f(path);
+        write(f);
+    }
+
+auto PlanManager::write(std::ostream& f) const -> void {
         f << "plans 3 " << nextId << "\n";
         for (const plan::Plan& p : plans) {
             p.write(f);
@@ -704,9 +708,13 @@ auto PlanManager::save(const std::string& path) const -> void {
     }
 
 auto PlanManager::load(const std::string& path) -> void {
+        std::ifstream f(path);
+        read(f);
+    }
+
+auto PlanManager::read(std::istream& f) -> void {
         plans.clear(); overrides.clear(); built.clear(); undo.clear(); nextId = 0; ++rev;
         int version = 1;
-        std::ifstream f(path);
         std::string line;
         while (std::getline(f, line)) {
             if (line.rfind("plans", 0) == 0) { std::istringstream h(line); std::string k; h >> k >> version >> nextId; continue; }

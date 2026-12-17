@@ -1,6 +1,8 @@
 // PlayerInteraction.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "PlayerInteraction.h"
+#include "FishRequest.h"
+#include "PlanRequest.h"
 
 auto PlayerInteraction::takesPad(const Player& p) -> bool {
         const ItemDef& h = p.activeInventory().heldDef();
@@ -100,12 +102,14 @@ auto PlayerInteraction::update(Player& player, WorldEditor& editor, DevTools& de
         const bool onPlot = farmKeys(player, editor, structs, held, aimed);
         // ── A lure in hand: right click fits it to the rod (Player::fitLure) ──
         if (held.lure() && !onPlot && gInput.isPressed(InputAction::UseRight)) {
+            if (remote) { remote(fishreq::fitLure(held.id)); return; }      // (on a server: game/FishRequest.h)
             const std::string m = player.fitLure(held.id);
             if (!m.empty()) say(m);
             return;
         }
         // ── Bait in hand: right click baits the hook (Player::baitHook) ──
         if (held.isBait && !onPlot && gInput.isPressed(InputAction::UseRight)) {
+            if (remote) { remote(fishreq::baitHook(held.id)); return; }
             const std::string m = player.baitHook(held.id);
             if (!m.empty()) say(m);
             return;
@@ -159,11 +163,7 @@ auto PlayerInteraction::update(Player& player, WorldEditor& editor, DevTools& de
         if (held.is(IC_DEV)) {
             breakProgress = 0.0f;
             if (survival) return;   // dev items do nothing in Survival
-            if (remote) {           // they work on the world directly: your own worlds only
-                if (gInput.isPressed(InputAction::UseLeft) || gInput.isPressed(InputAction::UseRight))
-                    say("dev tools work in your own worlds, not on a server");
-                return;
-            }
+            // (on a server their edits go to it: DevTools::send, an admin's only)
             devToolKeys(dev, tool, player, dt);
             if (tool == DevToolKind::Cube) {
                 dev.cubeFree = gInput.isHeld(InputAction::Sprint);
@@ -624,17 +624,24 @@ auto PlayerInteraction::hoeKeys(Player& player, WorldEditor& editor, StructureMa
         submit(q, player, editor, structs);      // WorldActions::hoe
     }
 
+auto PlayerInteraction::planDo(const std::string& line) -> void {
+        if (remote) { WorldRequest q; q.op = WorldRequest::Op::Plan; q.name = line; remote(q); return; }   // (its answer: a Notice)
+        if (!plans) return;
+        const std::string said = planreq::run(*plans, line);
+        if (!said.empty()) say(said);
+    }
+
 auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) -> void {
         previewHas = false;
         previewWhy.clear();
-        if (!plans || remote) { previewWhy = "the Build tab works in your own worlds for now"; build.planDrag = false; return; }
-        if (gInput.isPressed(InputAction::Undo)) say(plans->undoLast() ? "undone" : "nothing to undo");
+        if (!plans) { previewWhy = "no plans in this world"; build.planDrag = false; return; }
+        if (gInput.isPressed(InputAction::Undo)) planDo("undo");
         if (gInput.isPressed(InputAction::ToolCancel)) build.planDrag = false;
-        plans->railsDefault = build.planRails;
+        if (!remote) plans->railsDefault = build.planRails;
+        else if (railsSent != (build.planRails ? 1 : 0)) { railsSent = build.planRails ? 1 : 0; planDo(planreq::line("railsdef", railsSent)); }
         if (build.planRailsChanged) {
             build.planRailsChanged = false;
-            plans->setRailsAll(build.planRails);
-            say(build.planRails ? "railings round stairwells and open floor edges" : "no railings of their own (the fence tool still makes them)");
+            planDo(planreq::line("rails", build.planRails ? 1 : 0));
         }
         build.planHasCursor = target.hit;
         if (build.planTool != PlanTool::Frame && build.planTool != PlanTool::Stair) build.planFrameShow = false;
@@ -721,9 +728,8 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
                 build.planDrag = false;
                 glm::ivec2 n = glm::abs(build.planB - build.planA) + glm::ivec2(1);
                 if (n.x * n.y > 400) say("a foundation of at most 400 cells (60 x 60 ft)");
-                else if (level > 0) { if (!plans->addDeck(build.planA, build.planB, level)) say("a floor goes over a building"); }
-                else if (plans->addFoundation(build.planA, build.planB, build.planY, build.planFloor, build.palette))
-                    say("foundation " + std::to_string(n.x * 3) + " x " + std::to_string(n.y * 3) + " ft");
+                else if (level > 0) planDo(planreq::line("deck", build.planA.x, build.planA.y, build.planB.x, build.planB.y, level));
+                else planDo(planreq::line("found", build.planA.x, build.planA.y, build.planB.x, build.planB.y, build.planY, build.planFloor, planreq::word(build.palette)));
             }
             aimLabel = lvName + (build.planDrag ? "let go: lay it" : level > 0 ? "{use_left} drag: a floor" : "{use_left} drag: a foundation") + undoHint;
             break;
@@ -741,8 +747,7 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
                 const glm::vec2 to(lookFrom.x - mid.x, lookFrom.z - mid.y);   // (the camera: where you stand)
                 const int gate = std::fabs(to.x) * n.y > std::fabs(to.y) * n.x ? (to.x > 0 ? 1 : 3) : (to.y > 0 ? 2 : 0);
                 if (n.x * n.y > PlanManager::FARM_MAX_CELLS) say("a farm of at most 400 plots (60 x 60 ft)");
-                else if (plans->addFarm(build.planA, build.planB, build.planY, gate, build.palette))
-                    say("farm " + std::to_string(n.x * 3) + " x " + std::to_string(n.y * 3) + " ft, " + std::to_string(n.x * n.y) + " plots");
+                else planDo(planreq::line("farm", build.planA.x, build.planA.y, build.planB.x, build.planB.y, build.planY, gate, planreq::word(build.palette)));
             }
             aimLabel = std::string(build.planDrag ? "let go: lay the farm" : "{use_left} drag: a farm") + undoHint;
             break;
@@ -772,7 +777,7 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
             if (build.planTool == PlanTool::Pillar) {
                 aimLabel = std::string("{use_left}: a pillar   hold {sprint}: off the grid") + undoHint;
                 aimLabel = lvName + aimLabel;
-                if (press) plans->addPillar(sn.at, groundY, build.planPillar, build.planRound, 0, build.palette, level);
+                if (press) planDo(planreq::line("pillar", sn.at.x, sn.at.y, groundY, build.planPillar, build.planRound ? 1 : 0, level, planreq::word(build.palette)));
                 break;
             }
             if (press) { build.planDrag = true; build.planA = build.planCursor; build.planY = groundY; }
@@ -784,9 +789,8 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
             }
             if (up && build.planDrag) {
                 build.planDrag = false;
-                uint32_t id = room ? plans->addRoom(build.planA, build.planB, build.planY, build.planWallH, build.planThick, build.palette, level)
-                                   : plans->addWall(build.planA, build.planB, build.planY, build.planWallH, build.planThick, build.palette, level);
-                if (!id) say(room ? "a room needs width and depth" : "drag to where the wall ends");
+                planDo(planreq::line(room ? "room" : "wall", build.planA.x, build.planA.y, build.planB.x, build.planB.y, build.planY,
+                                     build.planWallH, build.planThick, planreq::word(build.palette), level));
             }
             aimLabel = lvName + (build.planDrag ? "let go: build it" : room ? "{use_left} drag: a room" : "{use_left} drag: a wall") +
                        "   hold {sprint}: off the grid" + undoHint;
@@ -816,8 +820,7 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
             }
             aimLabel = std::string("{use_left}: ") + FILL[std::clamp(build.planFill, 0, 2)] + " here (sizes in the menu)" +
                        (build.planFill == 1 && !w.straight() ? "   (left open: a door needs a straight wall)" : "") + undoHint;
-            if (press && plans->addOpening(pl.id, h.wall, along, build.planOpenW, build.planOpenH, sill, (plan::Fill)build.planFill, build.planDoor) < 0)
-                say("no room for that in this wall");
+            if (press) planDo(planreq::line("open", pl.id, h.wall, along, build.planOpenW, build.planOpenH, sill, build.planFill, planreq::word(build.planDoor)));
             break;
         }
         case PlanTool::Roof: {
@@ -828,10 +831,13 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
                 aimLabel = std::string("a ") + plan::roofStyleName(r.style) + " roof, peak " + std::to_string(r.peak) +
                            "   {use_left}: make it " + plan::roofStyleName(style) + " " + std::to_string(build.planPeak) +
                            "   {rotate_piece}: turn the ridge" + undoHint;
-                if (press) { r.style = style; r.peak = build.planPeak; r.overhang = build.planOverhang; plans->setRoof(rh.plan->id, rh.roof, r); }
+                auto setRoof = [&](const plan::Roof& to) {
+                    planDo(planreq::line("roof", rh.plan->id, rh.roof, (int)to.style, to.peak, to.overhang, to.axis, planreq::blockName(to.block)));
+                };
+                if (press) { r.style = style; r.peak = build.planPeak; r.overhang = build.planOverhang; setRoof(r); }
                 else if (gInput.isPressed(InputAction::RotatePiece)) {
                     r.axis = r.style == plan::RoofStyle::Shed ? (r.axis + 1) & 3 : r.axis ^ 1;
-                    plans->setRoof(rh.plan->id, rh.roof, r);
+                    setRoof(r);
                 }
                 break;
             }
@@ -843,12 +849,10 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
             if (up && build.planDrag) {
                 build.planDrag = false;
                 glm::ivec2 d = glm::abs(build.planB - build.planA);
-                uint32_t made = 0;
                 if (d.x < 4 && d.y < 4) {     // a click: over the building there
                     glm::vec3 at = level > 0 && overLevel ? levelHit : inside;
-                    made = plans->roofRoom({ (int)std::floor(at.x), (int)std::floor(at.z) }, style, -1, build.planPeak, build.planOverhang, 0, level);
-                } else made = plans->addRoof(build.planA, build.planB, style, -1, build.planPeak, build.planOverhang, 0, level);
-                if (!made) say("a roof goes over a building's walls");
+                    planDo(planreq::line("roofroom", (int)std::floor(at.x), (int)std::floor(at.z), (int)style, build.planPeak, build.planOverhang, level));
+                } else planDo(planreq::line("roofrect", build.planA.x, build.planA.y, build.planB.x, build.planB.y, (int)style, build.planPeak, build.planOverhang, level));
             }
             aimLabel = lvName + (build.planDrag ? "let go: a roof over this" : "{use_left}: a roof over this room   drag: over a rectangle") + undoHint;
             break;
@@ -892,8 +896,7 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
             }
             if (up && build.planDrag) {
                 build.planDrag = false;
-                if (!plans->addStair(build.planA, dir, build.planStairW, level, build.planY, build.palette, shape, build.planStairTurn))
-                    say("a stair upstairs goes in a building");
+                planDo(planreq::line("stair", build.planA.x, build.planA.y, dir, build.planStairW, level, build.planY, planreq::word(build.palette), (int)shape, build.planStairTurn));
             }
             aimLabel = lvName + (build.planDrag ? std::string("let go: a stair up to the next level")
                                                 : std::string("{use_left} drag the way it climbs: a ") + plan::stairShapeName(shape) + " stair" +
@@ -910,8 +913,7 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
             }
             if (up && build.planDrag) {
                 build.planDrag = false;
-                if (!plans->addFence(build.planA, build.planB, build.planY, (plan::FenceStyle)build.planFenceStyle, build.planFenceH, level, build.palette))
-                    say("drag to where it ends");
+                planDo(planreq::line("fence", build.planA.x, build.planA.y, build.planB.x, build.planB.y, build.planY, build.planFenceStyle, build.planFenceH, level, planreq::word(build.palette)));
             }
             aimLabel = lvName + (build.planDrag ? "let go: put it up" : std::string("{use_left} drag: a ") + plan::fenceStyleName((plan::FenceStyle)build.planFenceStyle) +
                        " fence   hold {sprint}: off the grid") + undoHint;
@@ -921,7 +923,8 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
             if (PlanManager::RoofHit rh = plans->roofAt(inside); rh.plan) {
                 uint16_t block = build.planPaint.empty() ? 0 : gRegistry.getIDByName(build.planPaint);
                 aimLabel = std::string("{use_left}: this roof in ") + (build.planPaint.empty() ? "the palette's" : build.planPaint) + undoHint;
-                if (press) { plan::Roof r = rh.plan->roofs[(size_t)rh.roof]; r.block = block; plans->setRoof(rh.plan->id, rh.roof, r); }
+                if (press) { const plan::Roof& r = rh.plan->roofs[(size_t)rh.roof];
+                             planDo(planreq::line("roof", rh.plan->id, rh.roof, (int)r.style, r.peak, r.overhang, r.axis, planreq::blockName(block))); }
                 break;
             }
             PlanManager::WallHit h = plans->wallAt(inside);
@@ -930,7 +933,7 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
             int side = w.side(glm::vec2(outside.x - h.plan->origin.x, outside.z - h.plan->origin.z));
             uint16_t block = build.planPaint.empty() ? 0 : gRegistry.getIDByName(build.planPaint);
             aimLabel = std::string("{use_left}: paint this side ") + (build.planPaint.empty() ? "(the palette's)" : build.planPaint) + undoHint;
-            if (press) plans->paint(h.plan->id, h.wall, side, block);
+            if (press) planDo(planreq::line("paint", h.plan->id, h.wall, side, planreq::blockName(block)));
             break;
         }
         case PlanTool::Height: {
@@ -941,7 +944,8 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
             if (PlanManager::RoofHit rh = plans->roofAt(inside); rh.plan) {
                 plan::Roof r = rh.plan->roofs[(size_t)rh.roof];
                 aimLabel = "roof peak " + std::to_string(r.peak) + " voxels   {use_left}: up 3   {crouch} + {use_left}: down" + undoHint;
-                if (up3 || down3) { r.peak = std::max(0, r.peak + (up3 ? 3 : -3)); plans->setRoof(rh.plan->id, rh.roof, r); }
+                if (up3 || down3) { r.peak = std::max(0, r.peak + (up3 ? 3 : -3));
+                                    planDo(planreq::line("roof", rh.plan->id, rh.roof, (int)r.style, r.peak, r.overhang, r.axis, planreq::blockName(r.block))); }
                 break;
             }
             PlanManager::WallHit h = plans->wallAt(inside);
@@ -954,15 +958,15 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
                            " ft   {use_left}: up 1 ft   {crouch} + {use_left}: down   hold {sprint}: " + (one ? "the level's" : "this wall only") + undoHint;
                 if (up3 || down3) {
                     int to = now + (up3 ? 3 : -3);
-                    if (one) plans->setWallHeight(h.plan->id, h.wall, to);
-                    else plans->setLevelHeight(h.plan->id, lv, to);
+                    if (one) planDo(planreq::line("wallh", h.plan->id, h.wall, to));
+                    else planDo(planreq::line("levelh", h.plan->id, lv, to));
                 }
                 break;
             }
             plan::Plan* p = plans->planOver((int)std::floor(inside.x), (int)std::floor(inside.z), (int)std::floor(inside.y));
             if (p && p->hasFoundation()) {
                 aimLabel = "floor " + std::to_string(p->floor) + " voxels up   {use_left}: up   {crouch} + {use_left}: down" + undoHint;
-                if (up3 || down3) plans->setFloor(p->id, p->floor + (up3 ? 1 : -1));
+                if (up3 || down3) planDo(planreq::line("floor", p->id, p->floor + (up3 ? 1 : -1)));
                 break;
             }
             aimLabel = "aim at a wall or a foundation";
@@ -970,7 +974,7 @@ auto PlayerInteraction::planKeys(BuildTool& build, StructureManager& structs) ->
         }
         case PlanTool::Remove: {
             aimLabel = std::string("{use_left}: take away the roof, frame, pillar, wall or foundation under the cursor") + undoHint;
-            if (press && !plans->removeAt(inside)) say("nothing of a plan there");
+            if (press) planDo(planreq::line("remove", inside.x, inside.y, inside.z));
             break;
         }
         default: break;

@@ -205,6 +205,7 @@ auto Simulation::followGrapple(Human& h) -> void {
     }
 
 auto Simulation::summonAtv(uint64_t owner, glm::vec3 at, glm::vec3 facing) -> Atv* {
+        if (atvMirror) return nullptr;                  // (on a server: the server's, Msg::Atvs)
         if (Atv* old = atvOf(owner)) removeAtv(old->id, false);
         auto a = std::make_unique<Atv>();
         a->id = nextAtv++;
@@ -280,8 +281,14 @@ auto Simulation::step(float dt) -> void {
         }
 
         // ATVs nobody's on roll on by themselves; wrecks go
-        for (auto& a : atvList) if (!a->rider && atvGroundLoaded(*a)) a->step(AtvInput(), dt, atvWorld());
-        for (size_t i = 0; i < atvList.size();) {
+        for (auto& a : atvList) if (!a->rider && !atvMirror && atvGroundLoaded(*a)) a->step(AtvInput(), dt, atvWorld());
+        if (atvMirror)                                  // a server's, between its words: on as they were going (drawn smooth)
+            for (auto& a : atvList) {
+                if (a->rider && findPlayer(a->rider)) continue;      // (yours: rideTick)
+                a->prevPos = a->pos; a->prevHeading = a->heading; a->prevPitch = a->pitch; a->prevRoll = a->roll;
+                a->pos += a->vel * dt; a->heading += a->yawRate * dt; a->pitch += a->pitchVel * dt; a->roll += a->rollVel * dt;
+            }
+        for (size_t i = 0; i < atvList.size() && !atvMirror;) {
             Atv& a = *atvList[i];
             if (a.wrecked()) removeAtv(a.id, true);
             else i++;
@@ -1408,8 +1415,9 @@ auto Simulation::rideTick(Player& p, float dt) -> void {
         combat::regainStamina(p, dt);
         combat::regainPoise(p, dt);
         in.clearOneShots();
-        ram(*a, p, dt);
-        if (a->throwRider || a->wrecked()) {
+        if (!atvMirror) ram(*a, p, dt);                 // (on a server's copy: the server's hits)
+        if (atvMirror) a->throwRider = false;           // (and it says when you're thrown)
+        if (a->throwRider || (a->wrecked() && !atvMirror)) {
             a->throwRider = false;
             const glm::vec3 fling = a->vel * 0.7f + glm::vec3(0.0f, 22.0f, 0.0f);
             dismountAtv(p, fling);

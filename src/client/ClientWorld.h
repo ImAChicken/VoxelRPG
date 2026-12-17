@@ -2,6 +2,7 @@
 #include "../game/Respawn.h"
 #include "../world/ValleyPlan.h"
 #include <cstdio>
+#include <functional>
 #include <cstdlib>
 #include "../chunk/ChunkManager.h"
 #include "../entity/Player.h"
@@ -66,6 +67,10 @@ public:
     // Dying (game/Respawn.h): where the server says you can come back (Msg::Respawn, when you die), and your pick
     respawn::Remote respawnInfo;
     bool respawnInfoNew = false;
+    // Your look changed (the character screen): others on the server see it
+    void setLook(const Appearance& look) {
+        if (state == State::Joined) conn->send(proto::text(proto::Msg::Look, proto::kvText([&](std::ostream& o) { look.write(o); })), net::Channel::Reliable);
+    }
     void respawn(respawn::Where w) {
         if (state == State::Joined) conn->send(proto::text(proto::Msg::Respawn, respawn::key(w)), net::Channel::Reliable);
     }
@@ -110,6 +115,52 @@ public:
     bool boxChanged = false;
     void container(const std::string& text) {
         if (state == State::Joined) conn->send(proto::text(proto::Msg::Container, text), net::Channel::Reliable);
+    }
+    // The server's plans (Msg::Plans: PlanManager::write), when they change
+    std::string plansText;
+    bool plansChanged = false;
+    // The server's ATVs (Msg::Atvs), the newest list; the game puts them in its world
+    std::vector<proto::AtvState> atvs;
+    uint32_t atvTick = 0;
+    bool atvsChanged = false;
+    // Called when reconcile puts your body right (by err, its velocity by verr):
+    // riding, the game moves the ATV under you by as much
+    std::function<void(glm::vec3 err, glm::vec3 verr)> onCorrection;
+    // A dev tool's edit (Msg::DevEdit; DevTools::send): blocks by name. False: too big to send
+    bool devEdit(const EditBatch& b) {
+        if (state != State::Joined || b.size() > (size_t)proto::DEV_EDIT_MAX) return false;
+        std::vector<std::string> names;
+        std::unordered_map<uint16_t, uint16_t> pal;
+        auto palOf = [&](uint16_t id) -> uint16_t {
+            auto it = pal.find(id);
+            if (it != pal.end()) return it->second;
+            const uint16_t k = (uint16_t)names.size();
+            pal[id] = k; names.push_back(gRegistry.get(id).name);
+            return k;
+        };
+        const int only = b.onlyReplace >= 0 ? palOf((uint16_t)b.onlyReplace) : -1;
+        wire::Writer v;
+        for (const EditBatch::ChunkEdits& ce : b.chunks)
+            for (size_t i = 0; i < ce.idx.size(); i++) {
+                const uint32_t k = ce.idx[i];
+                const int z = (int)(k % VOXEL_DIM), x = (int)((k / VOXEL_DIM) % VOXEL_DIM), y = (int)(k / (VOXEL_DIM * VOXEL_DIM));
+                v.u32((uint32_t)(ce.cx * VOXEL_DIM + x)); v.u32((uint32_t)y); v.u32((uint32_t)(ce.cz * VOXEL_DIM + z)); v.u16(palOf(ce.ids[i]));
+            }
+        wire::Writer w; w.u8((uint8_t)proto::Msg::DevEdit); w.str(b.label); w.u32((uint32_t)only);
+        w.var(names.size()); for (const std::string& n : names) w.str(n);
+        w.var(b.size());
+        w.buf.insert(w.buf.end(), v.buf.begin(), v.buf.end());
+        conn->send(w.buf, net::Channel::Reliable);
+        return true;
+    }
+    // A console line for the server (Msg::Command): what it says comes back as notices
+    void command(const std::string& line) {
+        if (state == State::Joined) conn->send(proto::text(proto::Msg::Command, line), net::Channel::Reliable);
+    }
+    // Talking to an NPC (Msg::Talk; ServerHost::talk): "open <npc>", "ask <n>", "bye"; its answers in talks
+    std::vector<std::string> talks;
+    void talk(const std::string& text) {
+        if (state == State::Joined) conn->send(proto::text(proto::Msg::Talk, text), net::Channel::Reliable);
     }
     bool swapped = false;
     std::string swapTo;

@@ -245,6 +245,16 @@ public:
     bool mountAtv(Player& p, uint32_t id);
     void dismountAtv(Player& p, glm::vec3 fling = glm::vec3(0.0f));
     static constexpr float MOUNT_REACH = 16.0f;
+    // A client's copy of a server's world: the ATVs are the server's (Msg::Atvs).
+    // Nothing is summoned or wrecked here and nobody's ATV rolls on its own; the
+    // one you ride is still stepped by rideTick, as a prediction (ClientWorld)
+    bool atvMirror = false;
+    Atv& mirrorAtv(uint32_t id) {
+        if (Atv* a = atvById(id)) return *a;
+        atvList.push_back(std::make_unique<Atv>());
+        atvList.back()->id = id;
+        return *atvList.back();
+    }
 
     // ── One fixed tick ────────────────────────────────────
     void step(float dt);

@@ -65,9 +65,10 @@
 //                 waits for their ChunkData instead of generating them
 namespace proto {
 
-constexpr uint32_t VERSION = 14;       // 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
+constexpr uint32_t VERSION = 16;       // 15: the Craft and Shop requests (game/CraftRequest.h, ShopRequest.h, FishRequest.h), the bank, journal, lure and bait in PlayerState, Msg::Look; then 16: Msg::Talk, Msg::Atvs, the ATV's controls in Input, WorldRequest Op::Ride and Op::Plan, Msg::Plans, Msg::DevEdit, Msg::Command; 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
                                       // 5: a hit's point in Event, a held heavy in Input; 6: Travel (several worlds); 7: Gate, RealmState; 8: Hello's watch; 9: Swap; 10: the axe swing in BodyState; 11: Container, ContainerState
 constexpr int TICK_HZ = 60;            // the simulation
+constexpr int DEV_EDIT_MAX = 262144;  // voxels in one Msg::DevEdit (64 x 64 x 64)
 constexpr int SNAPSHOT_EVERY = 3;      // ticks between snapshots (20 Hz)
 constexpr int INPUT_REDUNDANCY = 4;    // inputs repeated in each Input packet (loss)
 constexpr float VIEW_RANGE = 220.0f;   // voxels: bodies further away aren't sent
@@ -83,6 +84,14 @@ enum class Msg : uint8_t {
     ContainerState = 35,  // text: the chest you have open as the server has it ("<id>" then Container::write "c" lines)
     Respawn = 36,         // text, both ways (game/Respawn.h): to a player who died, where they can come back ("option
                           // <portal|bonfire|bed> <label>" lines, "dead <s>"); from them, the one picked ("portal" / "bonfire" / "bed")
+    Look = 37,            // text, client to server: your new look (Appearance::write), after the character screen
+    Atvs = 39,            // server to client, with each snapshot while there are any: every ATV (AtvState), "tick" first
+    Plans = 40,           // text, server to client: the world's plans (PlanManager::write) when they change
+    DevEdit = 41,         // client to server: a dev tool's edit (DevTools::send): label, onlyReplace, block names, voxels
+                          // (an admin's, in Test Play: ServerHost::devEdit; DEV_EDIT_MAX voxels at most)
+    Command = 42,         // text, client to server: a console line for the server (an admin's: ServerHost::command)
+    Talk = 38,            // text, both ways: talking to an NPC (ServerHost::talk): "open <npc>", "ask <n>", "bye" up;
+                          // "line <npc> <text>", "trade <npc> <trader>", "busy <npc> <why>" down
     Swap = 34,            // you went through a portal into the world your watch connection sees: that one's yours now, this
                           // one watches (str: the world you're in now, 16 floats: the way through; server/RealmServer.h)      // text: the realm as this player sees it (its gates, the open instance, its clock): PortalDirector::readRemote          // you went through a portal into another of this server's worlds: join again (same address, same name)
 };
@@ -155,6 +164,45 @@ inline std::vector<uint8_t> input(const std::vector<InputFrame>& frames, const I
     return w.buf;
 }
 std::vector<InputFrame> readInput(wire::Reader& r);
+
+// ── ATVs (sim/Atv.h) ──────────────────────────────────────
+// What a client needs to draw one and to ride it: the server steps them all
+struct AtvState {
+    uint32_t  id = 0;
+    uint64_t  owner = 0, rider = 0;
+    glm::vec3 pos{ 0.0f }, vel{ 0.0f };
+    float     heading = 0, pitch = 0, roll = 0, yawRate = 0, pitchVel = 0, rollVel = 0;
+    float     health = 0, steerAngle = 0, trickT = 0, emoteT = 0;
+    float     wheelExt[4] = { 0, 0, 0, 0 };
+    int8_t    trick = -1;
+    bool      grounded = false;
+};
+inline std::vector<uint8_t> atvsMsg(uint32_t tick, const std::vector<AtvState>& list) {
+    wire::Writer w; w.u8((uint8_t)Msg::Atvs); w.u32(tick); w.u8((uint8_t)std::min<size_t>(list.size(), 255));
+    for (size_t i = 0; i < list.size() && i < 255; i++) {
+        const AtvState& a = list[i];
+        w.u32(a.id); w.u64(a.owner); w.u64(a.rider); w.vec3(a.pos); w.vec3(a.vel);
+        for (float f : { a.heading, a.pitch, a.roll, a.yawRate, a.pitchVel, a.rollVel, a.health, a.steerAngle, a.trickT, a.emoteT,
+                         a.wheelExt[0], a.wheelExt[1], a.wheelExt[2], a.wheelExt[3] }) w.f32(f);
+        w.u8((uint8_t)a.trick); w.boolean(a.grounded);
+    }
+    return w.buf;
+}
+inline std::vector<AtvState> readAtvs(wire::Reader& r, uint32_t& tick) {
+    std::vector<AtvState> out;
+    tick = r.u32();
+    const int n = r.u8();
+    for (int i = 0; i < n && r.ok(); i++) {
+        AtvState a;
+        a.id = r.u32(); a.owner = r.u64(); a.rider = r.u64(); a.pos = r.vec3(); a.vel = r.vec3();
+        float* f[] = { &a.heading, &a.pitch, &a.roll, &a.yawRate, &a.pitchVel, &a.rollVel, &a.health, &a.steerAngle, &a.trickT, &a.emoteT,
+                       &a.wheelExt[0], &a.wheelExt[1], &a.wheelExt[2], &a.wheelExt[3] };
+        for (float* x : f) *x = r.f32();
+        a.trick = (int8_t)r.u8(); a.grounded = r.boolean();
+        if (r.ok()) out.push_back(a);
+    }
+    return out;
+}
 
 // ── Hello / Welcome ───────────────────────────────────────
 // watch: "" to play; "<world> <x> <y> <z>" for a second connection that

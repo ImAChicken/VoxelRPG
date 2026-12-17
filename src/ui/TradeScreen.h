@@ -1,4 +1,6 @@
 #pragma once
+#include "../game/ShopRequest.h"
+#include <functional>
 #include "UIScreen.h"
 #include "ItemList.h"
 #include "../game/Trade.h"
@@ -88,11 +90,11 @@ public:
                           "", !afford, mx, my);
                 const bool h1 = hovered(b1, by, w1);
                 drawButton(ui, one, b1, by, h1 && afford, 2, w1);
-                if (click && h1) trade::buy(*inv, o, 1, &note);
+                if (click && h1) { if (send) { send(shopreq::make("trade:" + trader->id, "buy", std::to_string(k), 1)); note = "buying..."; } else trade::buy(*inv, o, 1, &note); }
                 if (!many.empty()) {
                     const bool h2 = hovered(b2, by, w2);
                     drawButton(ui, many, b2, by, h2 && coins >= o.price * 5, 2, w2);
-                    if (click && h2) trade::buy(*inv, o, 5, &note);
+                    if (click && h2) { if (send) { send(shopreq::make("trade:" + trader->id, "buy", std::to_string(k), 5)); note = "buying..."; } else trade::buy(*inv, o, 5, &note); }
                 }
             } else {
                 const int n = inv->countFree(id), pay = trader->payFor(d);
@@ -101,8 +103,10 @@ public:
                 const bool h1 = hovered(b1, by, w1), h2 = hovered(b2, by, w2);
                 drawButton(ui, one, b1, by, h1, 2, w1);
                 drawButton(ui, many, b2, by, h2, 2, w2);
-                if (click && h1) trade::sell(*inv, *trader, id, 1, &note);
-                if (click && h2) trade::sell(*inv, *trader, id, n, &note);
+                if (click && (h1 || h2)) {
+                    if (send) { send(shopreq::make("trade:" + trader->id, "sell", id, h1 ? 1 : n)); note = "selling..."; }
+                    else trade::sell(*inv, *trader, id, h1 ? 1 : n, &note);
+                }
             }
         }
         list.end(ui);
@@ -117,7 +121,8 @@ public:
                 const float wc = bw("Sell the catch");
                 const bool h = hovered(bx, by, wc);
                 drawButton(ui, "Sell the catch", bx, by, h, 2, wc);
-                if (click && h) {
+                if (click && h && send) { send(shopreq::make("trade:" + trader->id, "catch")); note = "selling..."; }
+                else if (click && h) {
                     int sold = 0, got = 0;
                     for (uint16_t id : selling)
                         if (market::isCatch(id)) { const int s = trade::sell(*inv, *trader, id, inv->countFree(id)); sold += s; got += s * trader->payFor(gItems.get(id)); }
@@ -133,6 +138,10 @@ public:
         ui.end();
         return result;
     }
+
+    // On a server the server does it (game/ShopRequest.h): set by main.cpp while you play on one
+    std::function<void(const WorldRequest&)> send;
+    void setNote(const std::string& n) { note = n; }   // (the server's answer)
 
 private:
     GLFWwindow* window;

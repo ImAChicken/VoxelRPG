@@ -98,8 +98,19 @@ public:
         portals.realm.save();
         return main->save(commit, [&](const std::string& stage) { for (auto& h : hosts) h.second->savePlayers(stage); });
     }
+    // Players who may use dev tools and the server's commands (ServerHost::command)
+    void setAdmins(const std::set<std::string>& a) { adminList = a; for (auto& h : hosts) h.second->admins = a; }
+    const std::set<std::string>& admins() const { return adminList; }
     void shutdown(const std::string& why) {
         for (auto& h : hosts) h.second->kickAll(why);
+    }
+    // Close every world, the hosts first: a host holds its world (ServerHost::session) and
+    // touches it as it goes, so closing the worlds under it (worlds.closeAll alone) left each
+    // host pointing at a freed world until the RealmServer went, and it crashed then, now and
+    // again (net_test, 2026-12-17). Use this, not worlds.closeAll, on a RealmServer
+    void closeAll(bool save) {
+        while (!hosts.empty()) dropHost(hosts.begin()->first);
+        worlds.closeAll(save);
     }
 
     // The server console's "portal ..." (what it did, for the log)
@@ -149,6 +160,7 @@ private:
     net::IListener* listener = nullptr;
     GameSession* main = nullptr;
     std::map<GameSession*, std::unique_ptr<ServerHost>> hosts;
+    std::set<std::string> adminList;
 
     ServerHost& hostFor(GameSession& s) {
         if (ServerHost* h = hostOf(&s)) return *h;
@@ -172,6 +184,8 @@ private:
         h->onGate = [this, sp](Player& p, const std::string& action) { return gateAction(*sp, p, action); };
         h->respawnOptions = [this, sp](Player& p) { return respawn::writeOptions(respawnOptions(*sp, p), p.deadFor); };
         h->onRespawn = [this, sp](Player& p, const std::string& pick) { return respawnAt(*sp, p, pick, false); };
+        h->admins = adminList;
+        h->onPortalCommand = [this](const std::vector<std::string>& a) { return portalCommand(a); };
         ServerHost* hp = h.get();
         if (Worlds::Entry* e = worlds.entryOf(&s)) {
             e->beforeStep = [hp] { hp->beforeStep(); };

@@ -1,4 +1,6 @@
 #pragma once
+#include "../game/ShopRequest.h"
+#include <functional>
 #include "UIScreen.h"
 #include "ItemList.h"
 #include "../game/Market.h"
@@ -58,8 +60,10 @@ public:
             const bool h1 = hovered(b1, y + 4, w1), h2 = hovered(b2, y + 4, w2);
             drawButton(ui, "Sell 1", b1, y + 4, h1, 2, w1);
             drawButton(ui, "Sell all", b2, y + 4, h2, 2, w2);
-            if (click && h1) market::sell(*inv, id, 1, &note);
-            if (click && h2) market::sell(*inv, id, n, &note);
+            if (click && (h1 || h2)) {
+                if (send) { send(shopreq::make("market", "sell", id, h1 ? 1 : n)); note = "selling..."; }
+                else market::sell(*inv, id, h1 ? 1 : n, &note);
+            }
         }
         list.end(ui);
         const float by = py + ph - 56;
@@ -71,7 +75,8 @@ public:
         if (anyCatch) {
             const bool h = hovered(bx, by, wc);
             drawButton(ui, "Sell the catch", bx, by, h, 2, wc);
-            if (click && h) {
+            if (click && h && send) { send(shopreq::make("market", "catch")); note = "selling..."; }
+            else if (click && h) {
                 int sold = 0, got = 0;
                 for (uint16_t id : all) if (market::isCatch(id)) { const int s = market::sell(*inv, id, inv->countFree(id)); sold += s; got += s * gItems.get(id).value; }
                 note = "sold the catch (" + std::to_string(sold) + ") for " + std::to_string(got) + " coins";
@@ -85,6 +90,10 @@ public:
         ui.end();
         return result;
     }
+
+    // On a server the server does it (game/ShopRequest.h): set by main.cpp while you play on one
+    std::function<void(const WorldRequest&)> send;
+    void setNote(const std::string& n) { note = n; }   // (the server's answer)
 
 private:
     GLFWwindow* window;

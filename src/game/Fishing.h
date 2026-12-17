@@ -28,7 +28,7 @@
 // swamp, spring, the sky world's pools: waterKind) and the time of
 // day. Pure logic, no drawing: main.cpp draws the bobber and line,
 // ui/FishingView.h the window; tests/fishing_test.cpp drives it.
-// Single player for now (on a server the catch would need the server).
+// On a server the rod still runs here; what it lands goes to the server (game/FishRequest.h).
 #include <toml++/toml.hpp>
 #include <glm/glm.hpp>
 #include <algorithm>

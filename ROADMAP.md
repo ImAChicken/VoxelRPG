@@ -6,6 +6,17 @@ to them as new ideas come up. More than one agent may be working at
 once: before starting an item, check HANDOFF.md "In progress" and
 mark yours there.
 
+## Multiplayer (Eddie, 2026-12-17: "Make sure everything works on multiplayer")
+What runs where and what works on a server: docs/engine/multiplayer.md. Parts 1 and 2 are done (CHANGELOG
+"Multiplayer pass"). Left:
+- **Try it on two machines** (Eddie): riding the ATV over real lag (the steering's predicted; check it doesn't
+  jitter), talking to villagers, the Build tab with the build camera, an admin's dev fill.
+- **The game's whole console on a server.** Admins have a server set of commands (give, tp, mode, time, spawn …).
+  `fill`, `village`, `blueprint` and the rest are in game/Commands.cpp, which needs the game's graphics. Splitting
+  out its world commands would let the dedicated server run them.
+- **The camera spinning near a gate on a server** (Open issues below): needs seeing in game.
+- A stricter fishing server (rolling the catch itself) if it's ever played with strangers.
+
 ## Avatars (built 2026-12-14: CHANGELOG "Avatars"; docs/engine/avatars.md)
 - Keep the body surfaces smooth and the four meshes at their current resolution. Add pixel detail and angular
   forms to clothes, hair and accessories. Review intersections between fringes, extensions, collars and long
@@ -132,13 +143,10 @@ Slice world")
   the quicker meshes and Loading threads: Auto). To check on a laptop (the CPU (low) preset).
 
 ## Open issues (tabled by Eddie, 2026-11-21: look at these first)
-- **Can't close the portal on a server.** The gate menu opens there
-  (also in combat now), but "Close" doesn't close the instance.
-  Start at main.cpp's gate menu pick (`remote->gate(a)`, `Msg::Gate`)
-  → `ServerHost::onGate` → `RealmServer::gateAction` "close"; with
-  someone inside it only starts the closing countdown (by design),
-  so check whether that's what Eddie saw, and that the countdown and
-  the closed state reach the client (`Msg::RealmState`).
+- **Can't close the portal on a server.** net_test's realm section picks Close at the main gate
+  on a server and the crypt closes (with nobody inside; with someone inside it only starts the
+  countdown, by design). Checked again 2026-12-17: it passes. If Eddie still sees it, note
+  whether someone was in the crypt, and whether he'd just respawned (the client rejoins then).
 - **Artifacts spinning the camera near a gate on a server** (Eddie,
   2026-11-21; walking through is fine now). Not looked at. Suspects:
   hidden chunk culling (its answers are a frame late, and a fast turn
@@ -1135,6 +1143,7 @@ Ordered roughly by when; see the notes under each.
 - Shovels and axes with their own cube or shape behaviour
 
 ## Known gaps
+- Five tests fail on master (HANDOFF.md "Testing here": blueprint, hit, impostor, smooth, villager), all from before 2026-12-16
 - Caves are only pits at cave cells
 - Water and lava don't spread: rivers only look like they run (the chunk shader moves the surface along the generator's flow); water or lava a player places stays where it's put
 - Island villages are built at the generator's sites (`GameSession::tickVillages`), but the canyon village's plaza still needs a look (see Open issues)

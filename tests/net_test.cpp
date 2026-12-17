@@ -402,7 +402,7 @@ int main() {
         proto::IdMap m;
         m.build(theirs);
         check(m.item(PL) == SWORD && m.item(SWORD) == PL && m.itemToServer(SWORD) == PL, "items: the same name, whatever the number");
-        check(m.block(997) == PLANKS && m.block(999) == STONE && m.block(998) == BLOCK_AIR, "blocks: renumbered found; unknown solid → stone, other → air");
+        check(m.block(997) == PLANKS && m.block(999) == STONE && m.block(998) == BLOCK_AIR, "blocks: renumbered found; unknown solid â†’ stone, other â†’ air");
         check(m.missingItems.size() == 1 && m.missingItems[0] == "moon_staff" && m.missingBlocks.size() == 2, "  and what's missing is listed");
         // through the wire
         std::vector<proto::VoxelEdit> e{ { glm::ivec3(1, 2, 3), 997 }, { glm::ivec3(4, 5, 6), 999 } };
@@ -463,6 +463,214 @@ int main() {
         B.w->respawn(respawn::Where::Portal);
         tickAll(30);
         check(!sb->dead(), "  (a pick when alive: nothing)");
+    }
+
+    std::printf("talking, searching, meals and the ATV on a server\n");
+    {
+        Player* sa1 = sim.findPlayer(A.w->myId);
+        const glm::vec3 me = sa1 ? sa1->position : spawn;
+        // a guard to talk to (game/Dialogue.h): the server says its lines
+        Npc* guard = sim.npcs().spawn("guard", me + glm::vec3(6, 0, 0), glm::vec3(-1, 0, 0));
+        tickAll(20);
+        auto talkFrom = [&](TestClient& C, const std::string& op) {
+            for (const std::string& m : C.w->talks) if (m.rfind(op + " ", 0) == 0) return m;
+            return std::string();
+        };
+        A.w->talks.clear();
+        A.w->talk("open " + std::to_string(guard->uuid));
+        tickAll(20);
+        const std::string hello = talkFrom(A, "line");
+        check(!hello.empty() && hello.find(std::to_string(guard->uuid)) != std::string::npos && guard->menuWith == A.w->myId,
+              "alice talks to a guard: the server holds it for her and says its greeting (\"" + hello + "\")");
+        A.w->talks.clear();
+        A.w->talk("ask 1");
+        tickAll(20);
+        check(!talkFrom(A, "line").empty(), "  she asks for news: another line");
+        B.w->talks.clear();
+        Player* sbT = sim.findPlayer(B.w->myId);
+        const glm::vec3 bobWas = sbT ? sbT->position : spawn;
+        if (sbT) { sbT->position = me + glm::vec3(4, 0, 6); sbT->velocity = glm::vec3(0); }
+        tickAll(10);
+        B.w->talk("open " + std::to_string(guard->uuid));
+        tickAll(20);
+        check(talkFrom(B, "busy").find("won't talk") != std::string::npos, "  bob can't talk to him meanwhile (\"" + talkFrom(B, "busy") + "\")");
+        if (sbT) { sbT->position = bobWas; sbT->velocity = glm::vec3(0); }
+        A.w->talk("bye");
+        tickAll(30);
+        check(guard->menuWith == 0, "  goodbye: he's free");
+        B.w->talks.clear();
+        B.w->talk("open " + std::to_string(guard->uuid));
+        tickAll(20);
+        check(B.w->talks.empty(), "  someone too far away gets nothing");
+        // the fisherman trades (npcs.toml trader): "trade", and his stall is where he stands
+        if (trade::gTraders.all().empty()) trade::gTraders.load();
+        Npc* fisher = sim.npcs().spawn("fisherman", me + glm::vec3(-6, 0, 0), glm::vec3(1, 0, 0));
+        tickAll(20);
+        A.w->talks.clear();
+        A.w->talk("open " + std::to_string(fisher->uuid));
+        tickAll(20);
+        check(talkFrom(A, "trade").find("fishing") != std::string::npos, "the fisherman: his trade menu (\"" + talkFrom(A, "trade") + "\")");
+        if (sa1) {
+            const uint16_t raw = gItems.find("sardine");
+            const int coins = sa1->activeInventory().count(market::coinId());
+            if (raw) sa1->activeInventory().add(raw, 1);
+            tickAll(10);
+            A.w->notices.clear();
+            if (raw) A.w->request(shopreq::make("trade:fishing", "sell", raw, 1));
+            tickAll(20);
+            check(!raw || (sa1->activeInventory().count(raw) == 0 && sa1->activeInventory().count(market::coinId()) > coins), "  selling him a sardine works by him, with no stall (" +
+                  (A.w->notices.empty() ? std::string() : A.w->notices.back()) + ")");
+        }
+        A.w->talk("bye");
+        tickAll(20);
+        // a dead bandit's pack (Msg::Container "b<id>")
+        Npc* dead = sim.npcs().spawn("bandit", me + glm::vec3(0, 0, 8), glm::vec3(0, 0, -1));
+        const uint16_t PL = gItems.find("planks");
+        dead->pack.makeEmpty(); dead->pack.read().add(PL, 3);
+        dead->health = 0.0f;
+        tickAll(30);
+        const std::string key = "b" + std::to_string(dead->uuid);
+        A.w->boxChanged = false;
+        A.w->container("open " + key);
+        tickAll(20);
+        check(A.w->boxChanged && A.w->boxText.rfind(key, 0) == 0 && A.w->boxText.find("planks") != std::string::npos, "searching a body: its pack comes");
+        if (sa1) {
+            const int had = sa1->inventory.count(PL);
+            std::ostringstream o;
+            Inventory box; box.storage = true; box.capacity = dead->pack.read().capacity;
+            Inventory mine = sa1->inventory; mine.add(PL, 3);
+            box.write(o, "c"); o << "--\n"; mine.write(o, "inv");
+            A.w->container("set " + key + "\n" + o.str());
+            tickAll(20);
+            check(sa1->inventory.count(PL) == had + 3 && dead->pack.read().count(PL) == 0, "  she takes the planks off him");
+            A.w->container("close");
+            sa1->inventory.take(PL, 3);
+        }
+        B.w->boxChanged = false;
+        B.w->container("open " + key);
+        tickAll(20);
+        check(!B.w->boxChanged, "  bob, far off, can't");
+        // a meal on: the HUD's list (PlayerState food=)
+        uint16_t meal = 0;
+        for (uint16_t i = 1; i < 4000 && !meal; i++) if (gItems.get(i).meal()) meal = i;
+        if (sa1 && meal) {
+            const ItemDef& d = gItems.get(meal);
+            sa1->eatFood(meal, d.foodHealth, d.foodStamina, d.foodRegen, d.foodDuration);
+            tickAll(20);
+            check(A.w->me.foods.size() == 1 && A.w->me.foods[0].item == meal, "a meal on: her client has it for the HUD (" + d.name + ")");
+            sa1->foods.clear(); sa1->applyFood();
+            tickAll(20);
+            check(A.w->me.foods.empty(), "  and when it's gone");
+        }
+        // the ATV (sim/Atv.h): the server's, on and off by request, ridden by her inputs
+        Atv* atv = sa1 ? sim.summonAtv(sa1->uuid, sa1->position, glm::vec3(1, 0, 0)) : nullptr;
+        tickAll(30);
+        bool sees = false;
+        for (const proto::AtvState& st : B.w->atvs) sees = sees || (atv && st.id == atv->id && st.owner == A.w->myId);
+        check(atv && sees, "her ATV: bob's client has it (Msg::Atvs)");
+        if (atv) { sa1->position = atv->pos + atv->right() * -(Atv::WIDTH * 0.5f + 2.0f) - glm::vec3(0, 3, 0); sa1->velocity = glm::vec3(0); }
+        tickAll(20);
+        WorldRequest on; on.op = WorldRequest::Op::Ride; on.mode = 1; on.name = atv ? std::to_string(atv->id) : "0";
+        A.w->request(on);
+        tickAll(20);
+        bool riderSent = false;
+        for (const proto::AtvState& st : A.w->atvs) riderSent = riderSent || (st.rider == A.w->myId);
+        check(atv && sa1->riding == atv->id && atv->rider == sa1->uuid && riderSent, "  she gets on: the server seats her, and says so");
+        const glm::vec3 from = atv ? atv->pos : glm::vec3(0);
+        A.intent.rideGas = true;
+        for (int i = 0; i < 90; i++) { A.intent.rideGas = true; tickAll(1); }
+        A.intent.rideGas = false;
+        tickAll(5);
+        const float went = atv ? glm::length(glm::vec2(atv->pos.x - from.x, atv->pos.z - from.z)) : 0.0f;
+        check(went > 20.0f && glm::length(sa1->position - atv->seat()) < 12.0f, "  the gas, from her client: it drives off on the server, her on it (" + std::to_string((int)went) + " voxels)");
+        WorldRequest off; off.op = WorldRequest::Op::Ride; off.mode = 0;
+        A.w->request(off);
+        tickAll(20);
+        check(sa1->riding == 0 && atv->rider == 0, "  and off");
+        WorldRequest steal = on;
+        B.w->request(steal);
+        tickAll(20);
+        Player* sbR = sim.findPlayer(B.w->myId);
+        check(sbR && sbR->riding == 0, "  bob, far from it, can't get on");
+        sim.removeAtv(atv->id, false);
+        tickAll(40);
+        check(A.w->atvs.empty(), "  gone from the server: gone from the list");
+        // the hammer's Build tab: a foundation as a request (game/PlanRequest.h), the plans back to everyone (Msg::Plans)
+        if (sa1 && session.plans) {
+            const uint16_t HAMMER = [] { for (uint16_t i = 1; i < 4000; i++) if (gItems.get(i).tool == ToolKind::Hammer) return i; return (uint16_t)0; }();
+            const glm::ivec2 c0 = PlanManager::cell(sa1->position + glm::vec3(30, 0, 30));
+            WorldRequest pq; pq.op = WorldRequest::Op::Plan;
+            pq.name = planreq::line("found", c0.x, c0.y, c0.x + 2, c0.y + 2, (int)sa1->position.y, 3, "-");
+            int hammers = 0;                               // (none on her for the first try: put back after)
+            for (ItemStack& st : sa1->activeInventory().slots)
+                if (!st.empty() && gItems.get(st.itemID).tool == ToolKind::Hammer) { hammers += st.count; st.clear(); }
+            tickAll(120);                                  // (the request budget: ServerHost::allowed)
+            A.w->notices.clear();
+            A.w->request(pq);
+            tickAll(30);
+            check(session.plans->all().empty() && !A.w->notices.empty() && A.w->notices.back() == "that needs the hammer",
+                  "a plan without a hammer: refused (" + std::to_string(session.plans->all().size()) + " plans, \"" + (A.w->notices.empty() ? std::string() : A.w->notices.back()) + "\")");
+            if (HAMMER) sa1->activeInventory().add(HAMMER, 1);
+            tickAll(10);
+            A.w->notices.clear();
+            A.w->request(pq);
+            tickAll(40);
+            check(session.plans->all().size() == 1 && !A.w->notices.empty() && A.w->notices.back().rfind("foundation 9 x 9 ft", 0) == 0,
+                  "  with one: the server lays the foundation (\"" + (A.w->notices.empty() ? std::string() : A.w->notices.back()) + "\")");
+            check(A.w->plansText.find("plan ") != std::string::npos && B.w->plansText == A.w->plansText, "  and both clients get the plans");
+            WorldRequest farq = pq;
+            farq.name = planreq::line("found", c0.x + 200, c0.y, c0.x + 202, c0.y + 2, (int)sa1->position.y, 3, "-");
+            A.w->request(farq);
+            tickAll(30);
+            check(session.plans->all().size() == 1 && A.w->notices.back() == "too far away to build there", "  one far off: refused");
+            pq.name = "undo";
+            tickAll(120);
+            A.w->request(pq);
+            tickAll(40);
+            check(session.plans->all().empty(), "  undo, on the server (" + std::to_string(session.plans->all().size()) + " left, \"" + (A.w->notices.empty() ? std::string() : A.w->notices.back()) + "\")");
+            if (HAMMER) { sa1->activeInventory().take(HAMMER, 1); if (hammers) sa1->activeInventory().add(HAMMER, hammers); }
+        }
+        // dev tools and commands: an admin's only (ServerHost::admins)
+        if (sa1) {
+            const glm::ivec3 at = glm::ivec3(glm::floor(sa1->position)) + glm::ivec3(-20, 6, -20);
+            EditBatch eb; eb.label = "fill";
+            for (int i = 0; i < 4; i++) eb.set(at.x + i, at.y, at.z, STONE);
+            A.w->notices.clear();
+            A.w->devEdit(eb);
+            A.w->command("give planks 5");
+            tickAll(30);
+            std::string seen; for (const std::string& n : A.w->notices) seen += " | " + n;
+            check(session.world->typeAtVoxel(at.x, at.y, at.z) != STONE &&
+                  A.w->notices.size() >= 2 && A.w->notices[0].find("admins") != std::string::npos && A.w->notices[1].find("admins") != std::string::npos,
+                  "dev tools and commands: refused to someone who isn't an admin" + seen);
+            host.admins.insert("alice");
+            A.w->notices.clear();
+            A.w->command("mode test");
+            tickAll(30);
+            check(sa1->mode == GameMode::Dev && A.w->me.mode == GameMode::Dev, "  an admin: \"mode test\" (her client hears)");
+            A.w->devEdit(eb);
+            tickAll(30);
+            check(session.world->typeAtVoxel(at.x, at.y, at.z) == STONE && session.world->typeAtVoxel(at.x + 3, at.y, at.z) == STONE &&
+                  A.w->world->typeAtVoxel(at.x + 3, at.y, at.z) == STONE, "  her dev fill: made by the server, and sent back");
+            const int pl = sa1->activeInventory().count(gItems.find("planks"));
+            A.w->command("give planks 5");
+            tickAll(20);
+            check(sa1->activeInventory().count(gItems.find("planks")) == pl + 5, "  give planks 5 (" + std::to_string(pl) + " -> " +
+                  std::to_string(sa1->activeInventory().count(gItems.find("planks"))) + ", " + (A.w->notices.empty() ? std::string() : A.w->notices.back()) + ")");
+            A.w->command("mode survival");
+            tickAll(20);
+            host.admins.clear();
+            EditBatch back; back.label = "clear";
+            for (int i = 0; i < 4; i++) back.set(at.x + i, at.y, at.z, BLOCK_AIR);
+            session.editor->submit(std::move(back)); session.editor->flush();
+            sa1->inventory.take(gItems.find("planks"), 5);
+            tickAll(20);
+        }
+        // put the world back for what follows
+        sim.npcs().all().erase(std::remove_if(sim.npcs().all().begin(), sim.npcs().all().end(),
+                                              [&](auto& n) { return n->uuid == guard->uuid || n->uuid == fisher->uuid || n->uuid == dead->uuid; }), sim.npcs().all().end());
+        if (sa1) { sa1->position = me; sa1->velocity = glm::vec3(0); }
+        tickAll(20);
     }
 
     std::printf("refused\n");
@@ -543,8 +751,8 @@ int main() {
     fs::remove_all(W, ec);
     fs::remove_all("/tmp/vrpg_cache", ec);
 
-    // ── A realm on a server (server/RealmServer.h): the main world and
-    //    a crypt instance, a player through the gate and back ─
+    // â”€â”€ A realm on a server (server/RealmServer.h): the main world and
+    //    a crypt instance, a player through the gate and back â”€
     std::printf("a realm server\n");
     {
         const char* RN = "_net_realm";
@@ -690,6 +898,90 @@ int main() {
         E.w->request(rest);
         serve(30, nullptr, { &E });
         check(ep && ep->respawnAt.bonfire.world == m->name() && ep->respawnAt.bonfire.what == "Bonfire", "  she rests at a bonfire: the server keeps it as her respawn spot");
+        // roasting by the fire is the server's (game/CraftRequest.h): her pack there changes, and comes back to her
+        {
+            const uint16_t raw = gItems.find("sardine"), done = gItems.find("roasted_sardine");
+            if (ep) { ep->activeInventory().add(raw, 3); }
+            serve(30, nullptr, { &E });
+            const int had = E.w->me.inventory.count(raw);
+            E.w->notices.clear();
+            E.w->request(craftreq::make("roast", "", raw, 2));
+            serve(30, nullptr, { &E });
+            check(raw && done && ep && ep->activeInventory().count(raw) == 1 && ep->activeInventory().count(done) == 2,
+                  "  she roasts 2 of her 3 sardines at the fire: the server's pack has them roasted");
+            check(had == 3 && E.w->me.inventory.count(done) == 2 && !E.w->notices.empty() && E.w->notices.back().rfind("roasted 2", 0) == 0,
+                  "  and her own pack and the notice say so (\"" + (E.w->notices.empty() ? std::string() : E.w->notices.back()) + "\")");
+            // away from any fire: refused, nothing changes
+            const glm::vec3 by = ep ? ep->position : glm::vec3(0.0f);
+            if (ep) { ep->position = by + glm::vec3(0.0f, 0.0f, -20.0f); ep->velocity = glm::vec3(0.0f); }
+            serve(30, nullptr, { &E });
+            E.w->notices.clear();
+            E.w->request(craftreq::make("roast", "", raw, 1));
+            serve(30, nullptr, { &E });
+            check(ep && ep->activeInventory().count(raw) == 1 && !E.w->notices.empty() && E.w->notices.back() == "you need to be by a fire",
+                  "  away from the fire the server won't roast it (\"" + (E.w->notices.empty() ? std::string() : E.w->notices.back()) + "\")");
+            if (ep) { ep->position = by; ep->velocity = glm::vec3(0.0f); }
+        }
+        // selling and the bank are the server's too (game/ShopRequest.h): at a market and a bank chest that are there
+        {
+            const uint16_t raw = gItems.find("sardine"), coin = market::coinId();
+            const glm::ivec3 stallAt = fireAt + glm::ivec3(30, 0, -10);   // (well away from the bed below)
+            m->structs->place(gStructures.find("fish_market"), stallAt, 0, EditSource::Player, 0);
+            m->structs->place(gStructures.find("bank_chest"), stallAt + glm::ivec3(6, 0, 0), 0, EditSource::Player, 0);
+            if (ep) { ep->position = glm::vec3(stallAt) + glm::vec3(3.0f, 0.5f, -2.0f); ep->velocity = glm::vec3(0.0f); }
+            serve(30, nullptr, { &E });
+            const int coins0 = ep ? ep->activeInventory().count(coin) : 0;
+            E.w->notices.clear();
+            E.w->request(shopreq::make("market", "sell", raw, 1));
+            serve(30, nullptr, { &E });
+            const int price = gItems.get(raw).value;
+            check(coin && ep && ep->activeInventory().count(raw) == 0 && ep->activeInventory().count(coin) == coins0 + price,
+                  "  she sells her last sardine at the fish market: the server pays her " + std::to_string(price) + " coins");
+            E.w->request(shopreq::make("bank", "coins"));
+            serve(30, nullptr, { &E });
+            check(ep && ep->bank.count(coin) == coins0 + price && ep->activeInventory().count(coin) == 0 &&
+                  E.w->me.bank.count(coin) == coins0 + price && E.w->me.inventory.count(coin) == 0,
+                  "  and banks the coins: the server's bank has them, and so does the bank her client shows");
+            if (ep) { ep->position += glm::vec3(0.0f, 0.0f, -24.0f); ep->velocity = glm::vec3(0.0f); }
+            serve(30, nullptr, { &E });
+            E.w->notices.clear();
+            E.w->request(shopreq::make("bank", "out", coin, 1));
+            serve(30, nullptr, { &E });
+            check(ep && ep->bank.count(coin) == coins0 + price && !E.w->notices.empty() && E.w->notices.back() == "you need to be at a bank chest",
+                  "  away from the bank chest the server keeps her coins in it (\"" + (E.w->notices.empty() ? std::string() : E.w->notices.back()) + "\")");
+            if (ep) { ep->position = glm::vec3(fireAt) + glm::vec3(2.5f, 0.5f, 0.5f); ep->velocity = glm::vec3(0.0f); ep->health = ep->maxHealth; }
+            check(ep && !ep->dead(), "  (and she's fine after all that walking about)");
+        }
+        // fishing (game/FishRequest.h): her client plays the rod, the server gives what it lands
+        {
+            if (fishing::gFish.all.empty()) fishing::gFish.load();
+            const fishing::Catch* sard = nullptr;
+            for (const fishing::Catch& k : fishing::gFish.all) if (k.item == "sardine") sard = &k;
+            const uint16_t raw = gItems.find("sardine"), rodItem = gItems.find("fishing_rod");
+            const glm::ivec3 pool = fireAt + glm::ivec3(-6, 0, -6);
+            EditBatch b; b.set(pool.x, pool.y, pool.z, BLOCK_WATER); m->editor->apply(std::move(b));
+            if (ep) ep->activeInventory().add(rodItem, 1);
+            serve(30, nullptr, { &E });
+            const int had = ep ? ep->activeInventory().count(raw) : 0;
+            E.w->notices.clear();
+            if (sard) E.w->request(fishreq::landed(*sard, glm::vec3(pool) + 0.5f, 7.0f, "sea"));
+            serve(30, nullptr, { &E });
+            check(sard && ep && ep->activeInventory().count(raw) == had + 1 && ep->journal.has(*sard) && E.w->me.journal.has(*sard),
+                  "  she lands a sardine on a server: it's in the server's pack, and in her journal on both sides");
+            serve(100, nullptr, { &E });
+            E.w->notices.clear();
+            if (sard) E.w->request(fishreq::landed(*sard, glm::vec3(pool + glm::ivec3(0, 0, 12)) + 0.5f, 7.0f, "sea"));
+            serve(30, nullptr, { &E });
+            check(ep && ep->activeInventory().count(raw) == had + 1 && !E.w->notices.empty() && E.w->notices.back() == "the bobber isn't in water",
+                  "  a catch on dry ground is refused (\"" + (E.w->notices.empty() ? std::string() : E.w->notices.back()) + "\")");
+            serve(100, nullptr, { &E });
+            E.w->notices.clear();
+            if (sard) E.w->request(fishreq::landed(*sard, glm::vec3(pool) + 0.5f, 7.0f, "swamp"));
+            serve(30, nullptr, { &E });
+            check(ep && ep->activeInventory().count(raw) == had + 1 && !E.w->notices.empty() && E.w->notices.back() == "that doesn't live in this water",
+                  "  and a sea fish from a swamp (\"" + (E.w->notices.empty() ? std::string() : E.w->notices.back()) + "\")");
+            if (ep) ep->activeInventory().take(raw, ep->activeInventory().count(raw));
+        }
         // and sleeps in a bed: a spot of its own (the bonfire stays)
         const glm::ivec3 bedAt((int)home.x - 8, (int)home.y, (int)home.z + 6);
         StructureInstance* bedS = m->structs->place(gStructures.find("bed"), bedAt, 0, EditSource::Player, 0);
@@ -699,7 +991,12 @@ int main() {
         E.w->request(rest);
         serve(30, nullptr, { &E });
         check(bedS && ep && ep->respawnAt.bed.world == m->name() && ep->respawnAt.bonfire.what == "Bonfire",
-              "  then sleeps in a bed: that's her bed spot, the bonfire still hers");
+              "  then sleeps in a bed: that's her bed spot, the bonfire still hers" +
+              std::string(bedS && ep && ep->respawnAt.bed.world == m->name() && ep->respawnAt.bonfire.what == "Bonfire" ? "" :
+                  std::string(" (bed ") + (bedS ? "placed" : "not placed") + ", bed spot '" + (ep ? ep->respawnAt.bed.world : std::string("?")) +
+                  "', bonfire '" + (ep ? ep->respawnAt.bonfire.what : std::string("?")) + "', " + (ep && ep->dead() ? "dead" : "alive") +
+                  ", " + std::to_string(bedS && ep ? glm::length(glm::vec3(bedS->origin) - ep->position) : -1.0f) + " from it" +
+                  ", notices: " + (E.w->notices.empty() ? std::string("none") : E.w->notices.back()) + ")"));
         // through the gate into the crypt, and down in there
         if (ep) { PortalEnd ge3 = gl.a; ep->position = ge3.centre - ge3.up * ge3.half.y + ge3.normal * 6.0f + glm::vec3(0, 0.5f, 0); ep->velocity = glm::vec3(0.0f);
                   E.intent.move = glm::vec2(-ge3.normal.x, -ge3.normal.z); E.facing = -ge3.normal; }
@@ -731,7 +1028,7 @@ int main() {
         check(I2 && !inCrypt, "  (gone from the crypt)");
         E.stop();
         server.shutdown("done");
-        server.worlds.closeAll(false);
+        server.closeAll(false);
         fs::remove_all(std::string("saves/") + RN, ec);
         fs::remove_all("/tmp/vrpg_cache", ec);
     }

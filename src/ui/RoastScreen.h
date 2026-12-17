@@ -2,6 +2,8 @@
 #include "UIScreen.h"
 #include "ItemList.h"
 #include "../game/Roasting.h"
+#include "../game/CraftRequest.h"
+#include <functional>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -82,7 +84,13 @@ public:
         return result;
     }
 
-    int roast(uint16_t id, int n) { return inv ? roasting::roast(*inv, id, n, &note) : 0; }
+    // On a server the server roasts it (game/CraftRequest.h): set by main.cpp while you play on one
+    std::function<void(const WorldRequest&)> send;
+    int roast(uint16_t id, int n) {
+        if (send) { send(craftreq::make("roast", "", id, n)); note = "roasting..."; return 0; }
+        return inv ? roasting::roast(*inv, id, n, &note) : 0;
+    }
+    void setNote(const std::string& n) { note = n; }   // (the server's answer)
 
 private:
     GLFWwindow* window;

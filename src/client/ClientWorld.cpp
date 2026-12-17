@@ -81,6 +81,15 @@ auto ClientWorld::handle(const net::Packet& pk) -> void {
         case proto::Msg::RealmState: realmText = r.str(4096); realmChanged = true; break;
         case proto::Msg::Respawn: respawnInfo = respawn::readOptions(r.str(4096)); respawnInfoNew = true; break;
         case proto::Msg::ContainerState: boxText = r.str(1 << 16); boxChanged = true; break;
+        case proto::Msg::Talk: talks.push_back(r.str(4096)); break;
+        case proto::Msg::Plans: plansText = r.str(1 << 22); plansChanged = r.ok(); break;
+        case proto::Msg::Atvs: {
+            uint32_t tick = 0;
+            auto list = proto::readAtvs(r, tick);
+            if (!r.ok() || (atvTick && tick <= atvTick)) break;      // (unreliable: an older one late is dropped)
+            atvTick = tick; atvs = std::move(list); atvsChanged = true;
+            break;
+        }
         case proto::Msg::Swap: {
             swapTo = r.str(512);
             for (int c = 0; c < 4; c++) for (int k = 0; k < 4; k++) swapThrough[c][k] = r.f32();
@@ -93,8 +102,14 @@ auto ClientWorld::handle(const net::Packet& pk) -> void {
             std::string text = r.str(1 << 16);
             if (!r.ok()) return;
             me.inventory = Inventory();
+            me.bank = market::Bank();                     // (the bank comes with it: game/ShopRequest.h)
+            me.journal = journal::Journal();              // (and the fishing: game/FishRequest.h)
+            me.lure = 0; me.lureBites = 0; me.bait = 0;
+            me.foods.clear();                             // (meals: the server's, for the HUD; what they give is the server's too)
             proto::kvRead(text, [&](const std::string& k, const std::string& v) {
                 if (k == "stance") me.combatStance = v == "1";
+                else if (k == "bank" || k == "journal" || k == "lure" || k == "bait" || k == "food") me.read(k, v);
+                else if (k == "mode") { if (gameModeFromKey(v, me.mode) != me.mode) me.setMode(gameModeFromKey(v, me.mode)); }   // (an admin's mode command)
                 else me.inventory.read(k, v, "inv");
             });
             me.inventory.finishLoad();
@@ -187,13 +202,15 @@ auto ClientWorld::reconcile(const proto::Snapshot& s) -> void {
             // (renderOffset), so a small correction isn't seen as one.
             me.position += err;
             auto v = predictedVel.find(s.ackTick);
+            glm::vec3 verr(0.0f);
             if (v != predictedVel.end()) {
-                glm::vec3 verr = s.you.vel - v->second;
+                verr = s.you.vel - v->second;
                 me.velocity += verr;
                 for (auto jt = v; jt != predictedVel.end(); ++jt) jt->second += verr;
             }
             for (auto jt = it; jt != predicted.end(); ++jt) jt->second += err;
             if (glm::length(err) < BIG_ERROR) me.renderOffset -= err;
+            if (onCorrection) onCorrection(err, verr);
             corrections++;
             if (std::getenv("VRPG_NETDEBUG")) std::fprintf(stderr, "correction tick %u err %.3f (%.2f %.2f %.2f) server pos %.2f %.2f %.2f vel %.2f %.2f %.2f\n", s.ackTick, glm::length(err), err.x, err.y, err.z, s.you.pos.x, s.you.pos.y, s.you.pos.z, s.you.vel.x, s.you.vel.y, s.you.vel.z);
         }

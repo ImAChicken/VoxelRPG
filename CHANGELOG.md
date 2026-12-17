@@ -5,6 +5,43 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Multiplayer pass, part 2 (2026-12-17, Claude; Eddie: "Fix the rest of the multiplayer issues"). On a server you
+  can now talk to NPCs. The server holds the NPC for you and says its lines. Shopkeepers open their trade menu, and
+  standing by them counts as their stall. You can also search dead bodies (their pack through the chest messages,
+  `b<id>`), ride the ATV and use the hammer's Build tab, farms included. Your meals show on the HUD.
+  - **The ATV:** the server's ATVs go to every client 20 times a second (Msg::Atvs). Getting on and off is a
+    request (Op::Ride), and the riding controls go up with your input. The one you ride is predicted by your game and
+    moved with your body's corrections (`ClientWorld::onCorrection`, `Simulation::atvMirror`). Others are drawn seated.
+  - **The Build tab:** each edit is a line of text (src/game/PlanRequest.h) that runs the same at home and on the
+    server (Op::Plan). Every client gets the plans when they change (Msg::Plans, `PlanManager::write` / `read`,
+    block numbers translated).
+  - **Admins:** server.toml `admins`, and `op` / `deop` in the server's console. An admin in Test Play can use the
+    dev tools: the edits go to the server by block name (Msg::DevEdit, `DevTools::send`, 64³ voxels at most). They can
+    also run give, tp, heal, mode, time, spawn, killall, roaming, portal and players from the game's console
+    (Msg::Command, `ServerHost::command`). Your mode now comes with your pack.
+  - **Talking:** Msg::Talk, `ServerHost::talk`.
+  - **Tests:** net_test checks talking, a busy NPC, trading by the fisherman, searching a body, meals, the ATV (on,
+    driving by the client's gas, off, out of reach), a plan without and with a hammer, out of reach and undone, dev
+    edits and commands refused and then allowed for an admin.
+  - Protocol version 16.
+  - Still to do: the game's whole console on a server, and the camera spin near a gate (ROADMAP "Multiplayer").
+
+- Multiplayer pass, part 1 (2026-12-17, Claude; Eddie: "address current multiplayer concerns. Make sure everything works on
+  multiplayer"). On a server you can now cook at a pot, roast and field-craft at a fire, sell at the fish market, use
+  your bank, buy and sell at traders, and fish, including lures, bait, chests and monsters on the line. The fish
+  journal, the map and the character screen are in the pause menu there too, and a new look reaches the other players.
+  Before, cooking and selling on a client seemed to work and then undid themselves, since the server refuses any client
+  change to the pack. Fishing, the stations and those screens were switched off. Each is now a request the server
+  checks (the station or water really there, the rod carried) and runs on its own copy:
+  `WorldRequest::Op::Craft` / `Shop` / `Fish` (src/game/CraftRequest.h, ShopRequest.h, FishRequest.h). The bank, the
+  journal, the lure and the bait come back with the pack (Msg::PlayerState). A new look goes up as Msg::Look. The
+  dedicated server now loads fish.toml, traders.toml and recipes.toml. Protocol version 15: old clients and servers
+  refuse each other. New page docs/engine/multiplayer.md (what runs where, every request, what works on a server).
+  Tests: net_test (roasting, selling, banking, landing a fish, and the refusals away from a station or water).
+  Still not on servers: talking to NPCs, searching bodies, the ATV, the Build tab (ROADMAP "Multiplayer").
+  Also fixed: a server closed its worlds before the hosts that serve them (`RealmServer::closeAll` now drops the hosts
+  first). That crashed the dedicated server at shutdown now and again, and net_test about one run in three.
+
 - Tailored suit (2026-12-17, Codex). Style → Suit adds three jacket states,
   optional necktie and four colour channels on every modern base. AvatarPieces
   builds the garment. hair_test checks all six combinations on each body,

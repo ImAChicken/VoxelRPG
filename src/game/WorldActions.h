@@ -55,6 +55,11 @@ struct WorldRequest {
         Farm,           // a farm plot at pos: plant, water, harvest (world/Farms.h); the can filled at water or a well
         Eat,            // eat one of the item in hand (its food)
         Rest,           // rest at the bonfire or bed whose structure id is 'name' (on a server: your respawn spot, game/Respawn.h)
+        Craft,          // cook, field-craft or roast from what's carried (game/CraftRequest.h: name, item, mode)
+        Shop,           // sell, bank, trade at a station (game/ShopRequest.h: all in name)
+        Fish,           // a catch landed, a bite, a lure fitted, bait on the hook (game/FishRequest.h: mode)
+        Ride,           // an ATV (sim/Atv.h): mode 1 get on (name: its id), 0 get off (ServerHost::ride)
+        Plan,           // a Build tab edit (game/PlanRequest.h: the line in name; ServerHost::plan)
         COUNT
     };
     Op          op = Op::Break;
@@ -69,7 +74,7 @@ struct WorldRequest {
     float       speed = 0.0f;
 
     static const char* opName(Op o) {
-        static const char* N[] = { "?", "break", "cube", "place", "door", "piece", "blueprint", "hoe", "blast", "axe", "farm", "eat" };
+        static const char* N[] = { "?", "break", "cube", "place", "door", "piece", "blueprint", "hoe", "blast", "axe", "farm", "eat", "rest", "craft", "shop", "fish", "ride", "plan" };
         return (int)o < (int)Op::COUNT ? N[(int)o] : "?";
     }
 };

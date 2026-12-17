@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <map>
+#include <set>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -73,6 +74,7 @@
 #include "ui/FishingView.h"
 #include "ui/ComboView.h"
 #include "game/Fishing.h"
+#include "game/FishRequest.h"
 #include "worldgen/IslandGenerator.h"
 #include "ui/DevMenuScreen.h"
 #include "ui/ConsoleScreen.h"
@@ -851,10 +853,27 @@ int main() {
         // the journal (game/Journal.h): a first catch or a record says so on the card
         auto logCatch = [&](const fishing::Catch* c, float size) -> std::string {
             if (!c) return {};
-            const journal::Journal::Logged l = player.journal.log(*c, size, rod.spot.water);
+            journal::Journal copy;                                   // (on a server the server logs it: game/FishRequest.h)
+            journal::Journal& j = remote ? (copy = player.journal) : player.journal;
+            const journal::Journal::Logged l = j.log(*c, size, rod.spot.water);
             return l.first ? "  -  new in your journal!" : l.record ? "  -  your biggest yet!" : "";
         };
         auto give = [&](const fishing::Catch* c, bool fish) {
+            if (c && remote) {
+                // on a server: what's landed is the server's (game/FishRequest.h); the card is drawn here
+                remote->request(fishreq::landed(*c, rod.bobber, rod.size, rod.spot.water));
+                const uint16_t id = gItems.find(c->item);
+                const std::string name = !c->name.empty() ? c->name : id ? gItems.get(id).displayName : std::string("something");
+                fishView.cardGood = !c->monster();
+                if (c->monster()) { fishView.cardTitle = "It's a " + name + "!"; fishView.cardLine = "and it's not happy" + logCatch(c, 0.0f); }
+                else if (c->chest) { fishView.cardTitle = "Pulled up a " + (c->name.empty() ? std::string("Chest") : c->name); fishView.cardLine = "opening it..." + logCatch(c, 0.0f); }
+                else if (fish) {
+                    char line[96];
+                    std::snprintf(line, sizeof(line), "%d in   %s", (int)std::round(rod.size), c->rarity.c_str());
+                    fishView.cardTitle = "Caught a " + name; fishView.cardLine = line + logCatch(c, rod.size);
+                } else { fishView.cardTitle = "Pulled up " + name; fishView.cardLine = "not a fish" + logCatch(c, 0.0f); }
+                return;
+            }
             if (c && c->monster()) {
                 // a monster on the line (fish.toml [[monster]]): out of the water at you. Eddie,
                 // 2026-12-08: "Having a small chance of fishing one of these guys up can be fun"
@@ -912,8 +931,11 @@ int main() {
         case E::Nibble:  fishSfx(sfx::Kind::Splash, rod.bobber, 0.25f, 0.2f); rumble::gRumble.kick(0.05f, 0.15f, 0.08f); break;
         case E::Bite:    fishSfx(sfx::Kind::Splash, rod.bobber, 1.0f, 0.9f); rumble::gRumble.kick(0.5f, 0.9f, 0.35f);
                          gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 1.0f, 1.0f);
-                         if (std::string worn = player.lureBite(); !worn.empty()) say(worn);   // (every bite wears the lure)
-                         if (std::string used = player.baitBite(); !used.empty()) say(used);   // (and takes a bait)
+                         if (remote) remote->request(fishreq::bite());                      // (on a server it does both)
+                         else {
+                             if (std::string worn = player.lureBite(); !worn.empty()) say(worn);   // (every bite wears the lure)
+                             if (std::string used = player.baitBite(); !used.empty()) say(used);   // (and takes a bait)
+                         }
                          break;
         case E::Missed:  say("it got off the hook"); break;
         case E::Hooked:  rumble::gRumble.kick(0.3f, 0.5f, 0.2f); fishView.cardTitle.clear(); break;
@@ -940,7 +962,7 @@ int main() {
         player.activityTime = at;
     };
     std::string joinedAddress, joinedName;     // the server joined (to join again after a portal: ClientWorld::travel)
-    uint32_t remoteBox = 0;                   // a chest open on a server (Msg::Container), its items as last sent
+    std::string remoteBox;                    // a chest open on a server (Msg::Container: its id, "b<id>" a body's pack), its items as last sent
     bool remoteBoxOpen = false;
     std::string remoteBoxSent;
     bool travelRejoin = false;
@@ -970,6 +992,8 @@ int main() {
                 made->appearance = body.look;
                 if (made->appearance.scale != 1.0f) made->setScale(made->appearance.scale);   // a giant
                 if (made->type) { made->faction = gFactions.find(made->type->faction); NpcManager::applyBody(*made, *made->type); }
+                if (made->type && made->type->pack > 0)      // (its pack is the server's: this copy only holds what's sent, Msg::Container)
+                    made->pack = Container(made->type->pack, std::string(), 0);
                 n = made.get();
                 list.push_back(std::move(made));
                 puppetDown[id] = false;
@@ -1145,6 +1169,9 @@ int main() {
         hands.wood = nullptr;
         hands.farms = nullptr;
         hands.remote = nullptr;
+        cookScreen.send = roastScreen.send = nullptr;
+        marketScreen.send = bankScreen.send = tradeScreen.send = nullptr;
+        dev.send = nullptr;
         dropWoodMeshes();
         npcBodies.clear();
         if (remote) {
@@ -1153,6 +1180,7 @@ int main() {
             remote->receive();               // lets the goodbye out
             remote.reset();
             puppetDown.clear();
+            player.riding = 0; player.rideSpeed = 0.0f; player.rideSide = 0;   // (a server's ATV stays there)
             player.uuid = localUuid;
             pauseMenu.setRemote(false);
         }
@@ -1601,6 +1629,11 @@ int main() {
         remote = std::make_unique<ClientWorld>(conn, "servercache", &player, &*here);
         remote->join(name, player.appearance);
         hands.remote = [&remote](const WorldRequest& q) { if (remote) remote->request(q); };
+        cookScreen.send = roastScreen.send = hands.remote;             // (cooking and roasting: the server makes it)
+        marketScreen.send = bankScreen.send = tradeScreen.send = hands.remote;   // (selling, the bank, trading: game/ShopRequest.h)
+        dev.send = [&](EditBatch&& b) {                                  // dev tools: an admin's edits, made by the server (Msg::DevEdit)
+            if (remote && !remote->devEdit(b)) say("too big for one edit on a server (64 x 64 x 64 voxels at most)");
+        };
         auto screen = [&](const std::string& title, const std::string& line, float bar) {
             glfwPollEvents();
             gRenderer->beginFrame();
@@ -2067,7 +2100,17 @@ int main() {
                     owed += frameDt;
                     const bool hurt = n.ragdoll.isLimp() || n.attack.active();
                     if (every == 1 || hurt || ((animFrame + (uint32_t)n.uuid) % (uint32_t)every) == 0 || !ch->posed()) {
-                        const AnimInput nin = animFor(n, true, 0.0f);
+                        AnimInput nin = animFor(n, true, 0.0f);
+                        // another player on an ATV (a server's: Msg::Atvs): seated, as you are (the player's own above)
+                        for (const auto& ra : here->sim.atvs()) {
+                            if (ra->rider != n.uuid || n.attack.active()) continue;
+                            static const int drive = gAnims.find("Driving_Loop"), sit = gAnims.find("Sitting_Idle_Loop");
+                            int clip = drive >= 0 ? drive : sit; float at = (float)glfwGetTime();
+                            int tn = 0; const AtvTrick* T = atvTricks(tn);
+                            if (ra->trick >= 0 && tn) { const int c = gAnims.find(T[ra->trick % tn].clip); if (c >= 0) { clip = c; at = ra->trickT; } }
+                            nin.velocity = glm::vec3(0.0f); nin.grounded = true; nin.crouching = false; nin.sprinting = false;
+                            if (clip >= 0) { nin.activityClip = clip; nin.activityTime = at; }
+                        }
                         const float stepDt = owed;
                         ch->animate(nin, owed);
                         owed = 0.0f;
@@ -3504,7 +3547,10 @@ int main() {
             // on a server only what's yours to change runs here
             std::string w = line.substr(0, line.find(' '));
             if (w == "ping") { char b[64]; std::snprintf(b, sizeof(b), "ping %.0f ms", remote->pingMs()); say(b); return; }
-            if (w != "debug" && w != "help" && w != "where" && w != "outline") { say("on a server: only debug, where, ping, help"); return; }
+            if (w != "debug" && w != "where" && w != "outline") {      // the rest: the server's (an admin's: ServerHost::command)
+                remote->command(line);
+                return;
+            }
         }
         CommandContext ctx {
             player, dev, hands.target, here->structs.get(),
@@ -3955,7 +4001,7 @@ int main() {
         } else if (w == "buildrails") {            // buildrails <0|1>: the plans' own railings off / on
             int n = 1; ls >> n; build.planRails = n != 0; build.planRailsChanged = true;
         } else if (w == "planrefresh") {           // planrefresh: every plan written out whole again (an old save)
-            if (here->plans) here->plans->refreshAll();
+            if (here->plans && !remote) here->plans->refreshAll();   // (a server's: the server's to make)
         } else if (w == "buildmenu") {             // buildmenu: open the hammer's menu (as a right click would)
             hands.wantBuildMenu = true;
         } else if (w == "buildgroup") {            // buildgroup <group>: the build menu's piece filter (wall, floor, roof …; screenshots)
@@ -4120,8 +4166,66 @@ int main() {
         if (remote && gState != GameState::MainMenu) {
             remote->receive();
             std::string lastNotice;
-            for (const std::string& n : remote->notices) { say(n); lastNotice = n; }
+            for (const std::string& n : remote->notices) {
+                say(n); lastNotice = n;
+                if (gState == GameState::Cook) cookScreen.setNote(n);      // (the server's answer to a Craft request)
+                if (gState == GameState::Roast) roastScreen.setNote(n);
+                if (gState == GameState::Market) marketScreen.setNote(n);
+                if (gState == GameState::Bank) bankScreen.setNote(n);
+                if (gState == GameState::Trade) tradeScreen.setNote(n);
+            }
             remote->notices.clear();
+            // the server's plans (Msg::Plans): the cursor, the snapping and the roofs see them;
+            // never built from here (the server's edits come as voxels)
+            if (remote->plansChanged && here->plans) {
+                remote->plansChanged = false;
+                std::istringstream in(remote->plansText);
+                here->plans->read(in);
+                here->plans->mapBlocks([&](uint16_t b) { return b ? remote->ids.block(b) : (uint16_t)0; });
+            }
+            // the server's ATVs (Msg::Atvs): drawn from its word; the one you ride is
+            // stepped here too (a prediction, put right with your body: onCorrection)
+            here->sim.atvMirror = true;
+            remote->onCorrection = [&](glm::vec3 err, glm::vec3 verr) {
+                if (Atv* a = player.riding ? here->sim.atvById(player.riding) : nullptr) { a->pos += err; a->prevPos += err; a->vel += verr; }
+            };
+            if (remote->atvsChanged) {
+                remote->atvsChanged = false;
+                std::set<uint32_t> listed;
+                for (const proto::AtvState& s : remote->atvs) {
+                    listed.insert(s.id);
+                    const bool fresh = !here->sim.atvById(s.id);
+                    Atv& a = here->sim.mirrorAtv(s.id);
+                    a.owner = s.owner; a.rider = s.rider; a.health = s.health;
+                    const bool predicted = s.rider == player.uuid && player.riding == s.id && glm::length(a.pos - s.pos) < 40.0f;
+                    if (predicted) continue;                     // (ours, ridden: this side steps it)
+                    a.pos = s.pos; a.vel = s.vel;
+                    a.heading = s.heading; a.pitch = s.pitch; a.roll = s.roll;
+                    a.yawRate = s.yawRate; a.pitchVel = s.pitchVel; a.rollVel = s.rollVel;
+                    a.steerAngle = s.steerAngle; a.trick = s.trick; a.trickT = s.trickT; a.emoteT = s.emoteT;
+                    for (int i = 0; i < 4; i++) a.wheelExt[i] = s.wheelExt[i];
+                    a.grounded = s.grounded;
+                    if (fresh) { a.prevPos = a.pos; a.prevHeading = a.heading; a.prevPitch = a.pitch; a.prevRoll = a.roll; }
+                }
+                std::vector<uint32_t> gone;
+                for (const auto& a : here->sim.atvs()) if (!listed.count(a->id)) gone.push_back(a->id);
+                for (uint32_t id : gone) here->sim.removeAtv(id, false);
+                // on or off as the server says (E asks it: Op::Ride)
+                const Atv* mine = player.riding ? here->sim.atvById(player.riding) : nullptr;
+                if (player.riding && (!mine || mine->rider != player.uuid)) {
+                    player.riding = 0; player.rideSpeed = 0.0f; player.rideSide = 0;
+                    controller.thirdPersonWanted = rideWasThird;
+                    controller.snap(player);
+                }
+                for (const auto& a : here->sim.atvs())
+                    if (a->rider == player.uuid && player.riding != a->id) {
+                        player.riding = a->id;
+                        player.velocity = glm::vec3(0.0f);
+                        rideWasThird = controller.thirdPersonWanted;
+                        controller.thirdPersonWanted = true;
+                        camera.setLook(glm::degrees(a->heading), -14.0f);
+                    }
+            }
             // a chest on the server: its items as it has them; the way
             // they're arranged here, sent when it changes; closed with the screen
             auto boxKey = [&](Container& cc) {
@@ -4131,7 +4235,12 @@ int main() {
                 player.inventory.write(o, "inv");
                 return o.str();
             };
-            auto boxHere = [&](uint32_t id) -> Container* {
+            auto boxHere = [&](const std::string& key) -> Container* {
+                if (key.size() > 1 && key[0] == 'b') {              // a body's pack (its copy here: the server's goes in)
+                    Npc* n = here->sim.npcs().find((EntityId)std::strtoull(key.c_str() + 1, nullptr, 10));
+                    return n ? &n->pack : nullptr;
+                }
+                const uint32_t id = (uint32_t)std::strtoul(key.c_str(), nullptr, 10);
                 const StructureInstance* ci = nullptr;
                 if (here->structs) here->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == id) ci = &si; });
                 const StructureType* ct = ci ? gStructures.get(ci->type) : nullptr;
@@ -4140,8 +4249,8 @@ int main() {
             if (remote->boxChanged) {
                 remote->boxChanged = false;
                 std::istringstream in(remote->boxText);
-                uint32_t id = 0; in >> id;
-                Container* cc = id == remoteBox ? boxHere(id) : nullptr;
+                std::string id; in >> id;
+                Container* cc = !id.empty() && id == remoteBox ? boxHere(id) : nullptr;
                 if (cc) {
                     Container got;
                     std::string line; std::getline(in, line);
@@ -4156,10 +4265,15 @@ int main() {
                     remoteBoxSent = boxKey(*cc);
                     if (!remoteBoxOpen) {
                         remoteBoxOpen = true;
-                        const StructureInstance* ci = nullptr;
-                        here->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == id) ci = &si; });
-                        const StructureType* ct = gStructures.get(ci->type);
-                        inventoryScreen.setContext(&player, &inv, cc->label.empty() ? ct->displayName : cc->label);
+                        std::string title = cc->label;
+                        if (id[0] == 'b') { if (Npc* n = here->sim.npcs().find((EntityId)std::strtoull(id.c_str() + 1, nullptr, 10))) title = n->name + " - pack"; }
+                        else if (title.empty()) {
+                            const uint32_t sid = (uint32_t)std::strtoul(id.c_str(), nullptr, 10);
+                            const StructureInstance* ci = nullptr;
+                            here->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == sid) ci = &si; });
+                            if (const StructureType* ct = ci ? gStructures.get(ci->type) : nullptr) title = ct->displayName;
+                        }
+                        inventoryScreen.setContext(&player, &inv, title);
                         inventoryScreen.onEnter();
                         inventoryOpenedFrame = true;
                         gState = GameState::Inventory;
@@ -4167,13 +4281,13 @@ int main() {
                     }
                 }
             }
-            if (remoteBox && remoteBoxOpen) {
+            if (!remoteBox.empty() && remoteBoxOpen) {
                 if (gState != GameState::Inventory) {
                     remote->container("close");
-                    remoteBox = 0; remoteBoxOpen = false;
+                    remoteBox.clear(); remoteBoxOpen = false;
                 } else if (Container* cc = boxHere(remoteBox)) {
                     std::string k = boxKey(*cc);
-                    if (k != remoteBoxSent) { remote->container("set " + std::to_string(remoteBox) + "\n" + k); remoteBoxSent = k; }
+                    if (k != remoteBoxSent) { remote->container("set " + remoteBox + "\n" + k); remoteBoxSent = k; }
                 }
             }
             auto applyRealm = [&]() {
@@ -4255,7 +4369,7 @@ int main() {
                 // The pad has no inventory button in combat (Select out
                 // of it first: input/PadLayout.h); the keyboard's I
                 // still opens it there
-                if (gInput.isPressed(InputAction::Map) && !remote) openMap(GameState::Playing);   // M: the map
+                if (gInput.isPressed(InputAction::Map)) openMap(GameState::Playing);   // M: the map
                 if (gInput.isPressed(InputAction::Inventory)) {
                     inventoryScreen.setContext(&player);
                     inventoryScreen.onEnter();
@@ -4729,7 +4843,7 @@ int main() {
                 // the build camera: on / off (B, the hammer in the Build tab);
                 // while on, the keys move it and the body stands still
                 {
-                    const bool planHammer = hands.hammerActive && build.mode == HammerMode::Plan && !remote;
+                    const bool planHammer = hands.hammerActive && build.mode == HammerMode::Plan;
                     if (planHammer && gInput.isPressed(InputAction::BuildCamera)) {
                         buildCam.on = !buildCam.on;
                         if (buildCam.on) { buildCam.focus = player.position; camera.setLook(camera.yaw, -50.0f); }
@@ -5003,7 +5117,9 @@ int main() {
                         e.blocked = m.flags & 1; e.guardBroken = m.flags & 2; e.poiseBroken = m.flags & 4; e.knockedDown = m.flags & 8;
                         e.parried = m.flags & 16; e.riposte = m.flags & 32;
                         e.at = m.at;
-                        if (e.kind <= SimEvent::Kind::Respawned || e.kind == SimEvent::Kind::Revived) happened.push_back(e);
+                        if (e.kind <= SimEvent::Kind::Respawned || e.kind == SimEvent::Kind::Revived ||
+                            e.kind == SimEvent::Kind::MenuClosed ||                               // (an NPC we talk to stopped)
+                            (e.kind >= SimEvent::Kind::AtvSummoned && e.kind <= SimEvent::Kind::AtvLanded)) happened.push_back(e);   // (ATV sounds, tricks)
                     }
                     remote->events.clear();
                     // the bodies hit react here too, for looks (the server
@@ -5339,14 +5455,20 @@ int main() {
                 // state until you leave)
                 // (on a server: the gate's menu; searching and talking stay off line for now)
                 if (gInput.isPressed(InputAction::Interact) && !player.dead()) {   // (dead: E picks on the death menu)
-                    if (talkingTo) { here->sim.closeMenu(talkingTo); }
+                    if (talkingTo) { if (remote) remote->talk("bye"); else here->sim.closeMenu(talkingTo); }
                     else if (portals.menuOpen) { portals.menuOpen = false; }
-                    else if (!remote && player.riding) {                 // off the ATV
+                    else if (remote && player.riding) {                  // off the ATV, on a server: it says (Msg::Atvs)
+                        WorldRequest q; q.op = WorldRequest::Op::Ride; q.mode = 0; remote->request(q);
+                    }
+                    else if (player.riding) {                            // off the ATV
                         here->sim.dismountAtv(player);
                         controller.thirdPersonWanted = rideWasThird;
                         controller.snap(player);
                     }
-                    else if (Atv* atv = remote ? nullptr : atvInReach(); atv && rules.hasBody && !player.dead()) {   // on it
+                    else if (Atv* atv = atvInReach(); atv && rules.hasBody && !player.dead() && remote) {   // on it, on a server: asked
+                        WorldRequest q; q.op = WorldRequest::Op::Ride; q.mode = 1; q.name = std::to_string(atv->id); remote->request(q);
+                    }
+                    else if (Atv* atv = atvInReach(); atv && rules.hasBody && !player.dead()) {   // on it
                         if (here->sim.mountAtv(player, atv->id)) {
                             rideWasThird = controller.thirdPersonWanted;
                             controller.thirdPersonWanted = true;
@@ -5363,7 +5485,11 @@ int main() {
                             say("You'll come back by this portal.");
                         }
                     }
-                    else if (remote) {}
+                    else if (Npc* body = (hands.target.hit && here->structs->instanceAt(hands.target.blockPos)) ? nullptr : bodyInView(); body && remote) {
+                        remoteBox = "b" + std::to_string(body->uuid);    // (on a server: asked for, opened when its items come)
+                        remoteBoxOpen = false;
+                        remote->container("open " + remoteBox);
+                    }
                     else if (Npc* body = (hands.target.hit && here->structs->instanceAt(hands.target.blockPos)) ? nullptr : bodyInView()) {
                         inventoryScreen.setContext(&player, &body->pack.read(), body->name + " - pack");
                         inventoryScreen.onEnter();
@@ -5381,7 +5507,8 @@ int main() {
                             if (flat < bestD) { bestD = flat; best = n.get(); }
                         }
                         const NpcType* bestType = best ? gNpcTypes.find(best->typeId) : nullptr;
-                        if (best && bestType && !bestType->trader.empty()) {
+                        if (best && remote) remote->talk("open " + std::to_string(best->uuid));   // (on a server: it answers, below)
+                        else if (best && bestType && !bestType->trader.empty()) {
                             // a shopkeeper (npcs.toml `trader`: the fisherman): its trade menu, not talk;
                             // it stays put while you shop (the menu lock), and greets you
                             const trade::Trader* tr = trade::gTraders.find(bestType->trader);
@@ -5414,8 +5541,41 @@ int main() {
                         }
                     }
                 }
+                // on a server: what the server says to our talking (Msg::Talk; ServerHost::talk)
+                if (remote) {
+                    for (const std::string& m : remote->talks) {
+                        std::istringstream in(m);
+                        std::string op; EntityId id = 0; in >> op >> id;
+                        std::string rest; std::getline(in, rest);
+                        if (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
+                        Npc* n = here->sim.npcs().find(id);
+                        if (op == "busy") { say(rest); continue; }
+                        if (!n || player.dead()) { remote->talk("bye"); continue; }
+                        if (op == "trade") {
+                            const trade::Trader* tr = trade::gTraders.find(rest);
+                            if (!tr || gState != GameState::Playing) { remote->talk("bye"); continue; }
+                            tradeNpc = id;
+                            sound::gSounds.bark(*n, "greet");
+                            tradeScreen.open(&player.activeInventory(), tr, n->name + ": " + tr->name);
+                            tradeScreen.onEnter();
+                            gState = GameState::Trade;
+                            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+                        } else if (op == "line") {
+                            if (talkingTo != id) {
+                                talkingTo = id;
+                                talkCloseIn = -1.0f;
+                                talkSel = 0;
+                                talkPadPrev = gInput.padNow();
+                            }
+                            talkLine = rest;
+                            if (rest.empty()) sound::gSounds.bark(*n, "greet");
+                            else sound::gSounds.say(n->uuid, sound::gSounds.voiceOf(*n), talkLine, sound::SoundDirector::mouthOf(*n));
+                        }
+                    }
+                    remote->talks.clear();
+                }
                 // talking: 1-4 ask (game/Dialogue.h); after goodbye it closes
-                if (talkingTo && !remote) {
+                if (talkingTo) {
                     Npc* tn = here->sim.npcs().find(talkingTo);
                     const auto& qs = dialogue::questions();
                     // the controller: D-pad up / down picks, A asks, B leaves;
@@ -5435,13 +5595,17 @@ int main() {
                     talkDownHeld = glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS;
                     talkEnterHeld = glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS;
                     talkPadPrev = ps;
-                    if (ask >= 0) {
+                    if (ask >= 0 && remote) {           // (the server says it: back as a "line")
+                        remote->talk("ask " + std::to_string(ask));
+                        if (qs[(size_t)ask].first == dialogue::Topic::Bye) talkCloseIn = 1.8f;
+                    } else if (ask >= 0) {
                         talkLine = dialogue::say(*tn, qs[(size_t)ask].first, here->sim.day.time * 24.0f, here->sim.npcs(), talkRng);
                         sound::gSounds.say(tn->uuid, sound::gSounds.voiceOf(*tn), talkLine, sound::SoundDirector::mouthOf(*tn));
                         if (qs[(size_t)ask].first == dialogue::Topic::Bye) talkCloseIn = 1.8f;
                     }
-                    if (leave && talkCloseIn < 0.0f) here->sim.closeMenu(talkingTo);
-                    if (talkCloseIn >= 0.0f && (talkCloseIn -= dt) < 0.0f) { here->sim.closeMenu(talkingTo); }
+                    auto endTalk = [&]() { if (remote) { remote->talk("bye"); talkingTo = 0; talkCloseIn = -1.0f; } else here->sim.closeMenu(talkingTo); };
+                    if (leave && talkCloseIn < 0.0f) endTalk();
+                    if (talkCloseIn >= 0.0f && (talkCloseIn -= dt) < 0.0f) endTalk();
                 }
                 // a gate's menu (game/Portals.h): the talk box's keys
                 if (portals.menuOpen) {
@@ -5477,7 +5641,7 @@ int main() {
                         for (const respawn::Option& o : deathOptions()) deathMenu.push_back({ o.where, o.label });
                     }
                     portals.menuOpen = false;
-                    if (talkingTo) { here->sim.closeMenu(talkingTo); talkingTo = 0; }
+                    if (talkingTo) { if (remote) remote->talk("bye"); else here->sim.closeMenu(talkingTo); talkingTo = 0; }
                     const int n = (int)deathMenu.size();
                     deathSel = n ? std::clamp(deathSel, 0, n - 1) : 0;
                     const pad::State& ps = gInput.padNow();
@@ -5538,7 +5702,7 @@ int main() {
                 if (rules.worldInteraction || (rules.hasBody && player.mode != GameMode::Spectator)) {
                     hands.aim(camera, eyes, *here->physics,
                               player.mode == GameMode::Dev);
-                    hands.plans = remote ? nullptr : here->plans.get();
+                    hands.plans = here->plans.get();               // (on a server: its copy, Msg::Plans; edits go as requests)
                     hands.frameScale = dt * 60.0f;               // (holding E to rest counts in real time)
                     if (rest.phase) { hands.aimLabel.clear(); }      // (sat resting: the hands are still)
                     else if (rules.worldInteraction) hands.update(player, *here->editor, dev, *here->structs, build, dt);
@@ -5546,10 +5710,9 @@ int main() {
                     // ── Fishing (game/Fishing.h): the rod in hand ──
                     {
                         const ItemDef& inHand = player.activeInventory().heldDef();
-                        const bool rodHeld = inHand.tool == ToolKind::FishingRod && rules.worldInteraction && !remote && !player.dead();
+                        const bool rodHeld = inHand.tool == ToolKind::FishingRod && rules.worldInteraction && !player.dead();
                         if (!rodHeld) {
                             if (rod.active()) rod.cancel();
-                            if (inHand.tool == ToolKind::FishingRod && remote && gInput.isPressed(InputAction::UseRight)) say("fishing isn't on servers yet");
                         } else {
                             fishingFrame(dt);
                         }
@@ -5591,10 +5754,10 @@ int main() {
                         if (gInput.isPressed(InputAction::PickBlock)) { portalGun.clear(here->portals); say("portal gone"); }
                     }
                     if (hands.aimLabel.empty() && !talkingTo)
-                        if (Npc* body = bodyInView()) hands.aimLabel = body->name + (body->pack.mayHoldItems() ? "   {interact}: search" : "   searched - empty");
+                        if (Npc* body = bodyInView()) hands.aimLabel = body->name + (remote || body->pack.mayHoldItems() ? "   {interact}: search" : "   searched - empty");
                     if (hands.aimLabel.empty() && !talkingTo && !portals.menuOpen && portals.gateInReach(*here, player, camera.front))
                         hands.aimLabel = "Portal   {interact}: use";
-                    if (hands.aimLabel.empty() && !talkingTo && !player.riding && !remote && atvInReach())
+                    if (hands.aimLabel.empty() && !talkingTo && !player.riding && atvInReach())
                         hands.aimLabel = "ATV   {interact}: ride";
                     if (player.dead()) hands.aimLabel.clear();     // (dead: only the death menu; E picks on it)
                     // the grapple's prompt goes under its frame on the target (Hud::drawGrappleMark)
@@ -5604,10 +5767,10 @@ int main() {
                     // E on a chest → the inventory, the chest beside it (on a
                     // server: asked for, opened when its items come)
                     if (hands.openChest && remote) {
-                        remoteBox = hands.openChest;
+                        remoteBox = std::to_string(hands.openChest);
                         hands.openChest = 0;
                         remoteBoxOpen = false;
-                        remote->container("open " + std::to_string(remoteBox));
+                        remote->container("open " + remoteBox);
                     }
                     if (hands.openChest) {
                         uint32_t cid = hands.openChest;
@@ -5655,12 +5818,12 @@ int main() {
                         hands.openStation = 0;
                         const StructureType* st = nullptr;
                         here->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == sid) st = gStructures.get(si.type); });
-                        if (st && st->station == "market" && !remote) {     // a fish market: selling
+                        if (st && st->station == "market") {                // a fish market: selling (on a server: game/ShopRequest.h)
                             marketScreen.open(&player.activeInventory(), st->title);
                             marketScreen.onEnter();
                             gState = GameState::Market;
                             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-                        } else if (st && st->station == "bank" && !remote) {  // a bank chest: your bank
+                        } else if (st && st->station == "bank") {             // a bank chest: your bank
                             bankScreen.open(&player.activeInventory(), &player.bank);
                             bankScreen.onEnter();
                             gState = GameState::Bank;
@@ -5682,7 +5845,7 @@ int main() {
                                     say("MP3 player paired with the " + st->displayName + ": playing " + music::gMusic.sourceName());
                                 } else say("MP3 player paired with the " + st->displayName);
                             }
-                        } else if (st && st->station == "trade" && !remote) { // a trade chest: buy and sell
+                        } else if (st && st->station == "trade") {            // a trade chest: buy and sell
                             const trade::Trader* tr = trade::gTraders.find(st->trader.empty() ? std::string("fishing") : st->trader);
                             if (!tr) say("no trader '" + st->trader + "' (traders.toml)");
                             else {
@@ -5691,8 +5854,6 @@ int main() {
                                 gState = GameState::Trade;
                                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
                             }
-                        } else if (st && (st->station == "market" || st->station == "bank" || st->station == "trade")) {
-                            say("not on servers yet");
                         } else if (st && st->station == "pot") {                   // a cooking pot: its recipes
                             cookScreen.open(&player.activeInventory(), st->title.empty() ? st->displayName : st->title, "pot");
                             cookScreen.onEnter();
@@ -5785,7 +5946,7 @@ int main() {
                            : gState == GameState::Bank   ? bankScreen.update(*gRenderer->getUIRenderer(), dt)
                                                          : tradeScreen.update(*gRenderer->getUIRenderer(), dt);
             if (r == ScreenResult::CloseMenu || menuBack() || gInput.isPressed(InputAction::Interact)) {
-                if (tradeNpc) { here->sim.closeMenu(tradeNpc); tradeNpc = 0; }   // (a shopkeeper's: free to go)
+                if (tradeNpc) { if (remote) remote->talk("bye"); else here->sim.closeMenu(tradeNpc); tradeNpc = 0; }   // (a shopkeeper's: free to go)
                 gState = GameState::Playing;
                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
                 camera.firstMouse = true;
@@ -5956,6 +6117,7 @@ int main() {
                 if (characterScreen.wasAccepted()) {
                     player.appearance = characterScreen.look();
                     saveDefaultCharacter(player.appearance);
+                    if (remote) remote->setLook(player.appearance);       // (others on the server see it: Msg::Look)
                     say("character saved");
                 }
                 backToMenu();

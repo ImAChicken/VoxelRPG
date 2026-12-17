@@ -2,6 +2,8 @@
 #include "UIScreen.h"
 #include "ItemList.h"
 #include "../game/Cooking.h"
+#include "../game/CraftRequest.h"
+#include <functional>
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -95,7 +97,13 @@ public:
         return result;
     }
 
-    int cook(const cooking::Recipe& r, int n) { return inv ? cooking::cook(*inv, r, n, &note) : 0; }
+    // On a server the server makes it (game/CraftRequest.h): set by main.cpp while you play on one
+    std::function<void(const WorldRequest&)> send;
+    int cook(const cooking::Recipe& r, int n) {
+        if (send) { send(craftreq::make(station, r.id, 0, n)); note = verb == "Make" ? "making..." : "cooking..."; return 0; }
+        return inv ? cooking::cook(*inv, r, n, &note) : 0;
+    }
+    void setNote(const std::string& n) { note = n; }   // (the server's answer)
 
 private:
     GLFWwindow* window;

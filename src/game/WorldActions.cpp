@@ -1,6 +1,8 @@
 // WorldActions.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "WorldActions.h"
+#include "CraftRequest.h"
+#include "ShopRequest.h"
 
 auto WorldActions::act(const WorldRequest& r, Player& player, WorldEditor& editor, StructureManager& structs) -> void {
         RaycastResult keep = target;
@@ -33,6 +35,8 @@ auto WorldActions::act(const WorldRequest& r, Player& player, WorldEditor& edito
         case Op::Door:      toggleDoor(player, structs, src); break;
         case Op::Farm:      farmUse(player, editor, structs, r.item); break;
         case Op::Eat:       eat(player, r.item); break;
+        case Op::Craft:     craftreq::run(player.activeInventory(), r); break;
+        case Op::Shop:      shopreq::run(player, r); break;
         case Op::Piece:     placePiece(player, structs, r, survival, src); break;
         case Op::Blueprint: pasteBlueprint(player, editor, structs, r, survival, src); break;
         case Op::Hoe:       if (held.tool == ToolKind::Hoe) hoe(player, editor, structs, held, (HoeMode)r.mode); break;

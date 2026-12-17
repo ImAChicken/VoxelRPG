@@ -1,4 +1,6 @@
 #pragma once
+#include "../game/ShopRequest.h"
+#include <functional>
 #include "UIScreen.h"
 #include "ItemList.h"
 #include "../game/Market.h"
@@ -66,7 +68,8 @@ public:
                 const bool h1 = hovered(b1, y + 4, w1), h2 = hovered(b2, y + 4, w2);
                 drawButton(ui, one, b1, y + 4, h1, 2, w1);
                 drawButton(ui, all, b2, y + 4, h2, 2, w2);
-                if (click && (h1 || h2)) {
+                if (click && (h1 || h2) && send) { send(shopreq::make("bank", isPack ? "in" : "out", id, h1 ? 1 : n)); note = "..."; }
+                else if (click && (h1 || h2)) {
                     const long long want = h1 ? 1 : n;
                     const long long moved = isPack ? bank->deposit(*inv, id, want) : bank->withdraw(*inv, id, want);
                     note = moved > 0 ? std::string(isPack ? "banked " : "took out ") + std::to_string(moved) + " " + d.displayName
@@ -82,7 +85,8 @@ public:
         if (!note.empty()) ui.drawText(note, px + 20, by - 30, theme.textDim, 2);
         float bx = px + 20;
         const float wc = bw("Bank the catch");
-        if (hovered(bx, by, wc) && click) {
+        if (hovered(bx, by, wc) && click && send) { send(shopreq::make("bank", "catch")); note = "..."; }
+        else if (hovered(bx, by, wc) && click) {
             long long n = 0;
             for (uint16_t id : pack) if (market::isCatch(id)) n += bank->deposit(*inv, id, inv->countFree(id));
             note = "banked the catch (" + std::to_string(n) + ")";
@@ -91,7 +95,8 @@ public:
         bx += wc + 10;
         const uint16_t coin = market::coinId();
         const float wk = bw("Bank coins");
-        if (coin && hovered(bx, by, wk) && click) {
+        if (coin && hovered(bx, by, wk) && click && send) { send(shopreq::make("bank", "coins")); note = "..."; }
+        else if (coin && hovered(bx, by, wk) && click) {
             const long long n = bank->deposit(*inv, coin, inv->countFree(coin));
             note = "banked " + std::to_string(n) + " coins";
         }
@@ -105,6 +110,10 @@ public:
         ui.end();
         return result;
     }
+
+    // On a server the server does it (game/ShopRequest.h): set by main.cpp while you play on one
+    std::function<void(const WorldRequest&)> send;
+    void setNote(const std::string& n) { note = n; }   // (the server's answer)
 
 private:
     GLFWwindow* window;

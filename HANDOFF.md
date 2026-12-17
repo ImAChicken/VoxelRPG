@@ -41,6 +41,15 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Multiplayer pass (Claude, 2026-12-17)**: parts 1 and 2 done (CHANGELOG "Multiplayer pass"). Eddie: "address
+  current multiplayer concerns", then "Fix the rest of the multiplayer issues". **proto::VERSION is 16.**
+  - New requests: WorldRequest Op Craft / Shop / Fish / Ride / Plan (game/CraftRequest.h, ShopRequest.h,
+    FishRequest.h, PlanRequest.h).
+  - New messages: Msg::Look, Talk, Atvs, Plans, DevEdit, Command.
+  - Admins are server.toml `admins` (`op` / `deop` in the server's console).
+  - Use `RealmServer::closeAll`, not `worlds.closeAll`: the hosts go first.
+  - Left: ROADMAP "Multiplayer" (trying it on two machines, the whole console on a server, the camera near a gate).
+  - The page: docs/engine/multiplayer.md. Files: src/server, src/client, src/net, tests/net_test.cpp.
 - **Suit (Codex, 2026-12-17)** Style page 7. Jacket Buttoned/Open/None, optional tie, four RGB keys. Suit off restores layers. See docs/engine/avatars.md and hair_test.
 - **Waist fit (Codex, 2026-12-17)** Harbor shirt clears the Trail waistband via a fitted hem and separate dye rows. Check arm contact on wide strides.
 - **Mesh imports (Codex, 2026-12-17)** Outerwear 4/5 and Lower 3/4 use actual GLB and OBJ geometry. Keep IDs stable. See docs/engine/avatars.md for regeneration, clipping checks and unverified commercial rights.
@@ -401,6 +410,12 @@ notes are in docs/project/handoff-history.md.
   `MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24"`
   (about 1 fps). Keep `chunk_distance` low in the scratch copy's data/settings.toml for shots from high up.
 - Driving the game by hand (tools/xin.py) is slower and flakier; notes below are for when a script can't do it.
+- **Tests that fail on master now** (Claude, 2026-12-17, at ddabf14 on Eddie's Windows / MSVC build; 50 of 56 pass).
+  All five failed the same way at 27afd81, so they're older than the header split, respawn and clothing commits:
+  `blueprint_test` (the church, plain and in Chapel Stone), `hit_test` (`ms_strike5`: fastest outside its window,
+  458 vox/s at 0.82 s), `impostor_test` (oak_0 changed: re-run `tree_impostors`), `smooth_test` (a bark vertex 1.64
+  voxels from its log), `villager_test` ("who lives here" puts three homes all north-west). `sound_test` is flaky:
+  it failed once in a full run and passed alone. Fix one, take it off this list.
 
 ## Building and running the game in a cloud session (Linux)
 

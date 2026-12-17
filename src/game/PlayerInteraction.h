@@ -80,7 +80,7 @@ public:
 
     // Builder's Hammer preview (drawn by the main loop)
     bool        hammerActive = false;   // hammer held this frame
-    PlanManager* plans = nullptr;       // the world's building plans (the hammer's Build tab; none on a server's client)
+    PlanManager* plans = nullptr;       // the world's building plans (the hammer's Build tab; on a server's client its copy: Msg::Plans)
     // Blueprint and Copy modes: the boxes of every piece, to outline
     std::vector<std::pair<glm::ivec3, glm::ivec3>> previewBoxes;
     bool        previewHas   = false;   // there is a spot to show
@@ -252,6 +252,8 @@ private:
 
     // ── The Build tab: buildings as plans (world/PlanManager.h) ──
     void planKeys(BuildTool& build, StructureManager& structs);
+    void planDo(const std::string& line);     // a Build tab edit (game/PlanRequest.h): here, or asked of the server
+    int  railsSent = -1;                      // (on a server: the railings default it was last told)
 
     void copyKeys(StructureManager& structs, BuildTool& build);
 

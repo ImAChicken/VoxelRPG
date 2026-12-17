@@ -12,7 +12,10 @@
 struct PauseButton { const char* label; ScreenResult result; };
 inline std::vector<PauseButton> pauseButtons(bool remote, bool devMenuAllowed, bool devWorld) {
     std::vector<PauseButton> list = { { "Resume", ScreenResult::ResumeGame } };
-    if (remote) {
+    if (remote) {                    // (the map, journal and look work on a server too: ServerHost's Msg::Look)
+        list.push_back({ "Map",          ScreenResult::OpenMap });
+        list.push_back({ "Fish Journal", ScreenResult::OpenJournal });
+        list.push_back({ "Character",    ScreenResult::OpenCharacter });
         list.push_back({ "Controls",   ScreenResult::OpenControls });
         list.push_back({ "Settings",   ScreenResult::OpenSettings });
         list.push_back({ "Disconnect", ScreenResult::QuitNoSave });

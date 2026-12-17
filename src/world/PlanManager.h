@@ -210,6 +210,20 @@ public:
     void save(const std::string& path) const;
     // Read back; what stands is taken as made (the chunks were saved with it)
     void load(const std::string& path);
+    // The same as text (a server's plans to its clients: Msg::Plans; a client's copy is never built from)
+    void write(std::ostream& out) const;
+    void read(std::istream& in);
+    // Every block number in the plans through f (a client's copy: the server's numbers to its own)
+    template <class F> void mapBlocks(F f) {
+        for (plan::Plan& p : plans) {
+            for (plan::Wall& w : p.walls) { w.paint[0] = f(w.paint[0]); w.paint[1] = f(w.paint[1]); }
+            for (auto& q : p.pillars) q.block = f(q.block);
+            for (auto& r : p.roofs) r.block = f(r.block);
+            for (auto& t : p.stairs) t.block = f(t.block);
+            for (auto& n : p.fences) n.block = f(n.block);
+        }
+        ++rev;
+    }
 
     std::string defaultPalette = "tudor";
 

@@ -133,7 +133,7 @@ public:
         if (!editor) return;
         EditBatch b = WorldEditor::sphere(centre, radius, id, src,
             id == BLOCK_AIR ? "carve" : "sphere");
-        editor->submit(std::move(b));
+        put(std::move(b));
     }
 
     // Crater plus a push on the player if they are close.
@@ -221,8 +221,13 @@ public:
         return b;
     }
 
+public:
+    // On a server (Msg::DevEdit): every edit goes to it instead of this world's
+    // editor (ClientWorld::devEdit; an admin's, in Test Play: ServerHost::devEdit)
+    std::function<void(EditBatch&&)> send;
 private:
     WorldEditor* editor = nullptr;
+    void put(EditBatch b) { if (send) send(std::move(b)); else if (editor) editor->submit(std::move(b)); }
 
     const ChunkManager& editorWorld() const { return editor->worldRef(); }
 

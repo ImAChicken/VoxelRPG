@@ -137,7 +137,7 @@ public:
     int canWater = 0;
 
     // The lure on the fishing rod (items.toml lure; 0 none) and the bites it has left. Fitted by right clicking one
-    // in hand (fitLure); every bite wears it (main.cpp fishingFrame: lureBite), gone at 0. Local, like the fishing.
+    // in hand (fitLure); every bite wears it (main.cpp fishingFrame: lureBite), gone at 0. On a server the server's (game/FishRequest.h).
     // Eddie, 2026-12-12: "I want to be able to make a basic lure from an empty can. This should be equipable on a
     // fishing pole. Maybe double the bite chance. They should expire and be destroyed pretty quickly. Maybe after
     // 20 bites"

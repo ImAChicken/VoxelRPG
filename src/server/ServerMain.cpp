@@ -35,6 +35,9 @@
 #include "RealmServer.h"
 #include "../net/EnetTransport.h"
 #include "../worldgen/WorldType.h"
+#include "../game/Cooking.h"
+#include "../game/Fishing.h"
+#include "../game/Trade.h"
 #include <toml++/toml.hpp>
 #include <atomic>
 #include <chrono>
@@ -64,6 +67,7 @@ struct ServerConfig {
     std::vector<std::string> starterKit;         // empty: the game's kit (data/registry/kits.toml)
     std::string newWorld = "flat";              // made if the world isn't there: flat | classic | island | none
     uint64_t    newSeed = 0;                    // 0: from the clock
+    std::vector<std::string> admins;             // players who may use dev tools and server commands (op / deop)
 
     void load(const char* path) {
         std::ifstream probe(path);
@@ -78,6 +82,10 @@ struct ServerConfig {
             defaultTrust = t["default_trust"].value_or(defaultTrust);
             newWorld = t["new_world"].value_or(newWorld);
             newSeed = (uint64_t)t["new_world_seed"].value_or((int64_t)newSeed);
+            if (auto* k = t["admins"].as_array()) {
+                admins.clear();
+                for (auto& x : *k) if (auto v = x.value<std::string>()) admins.push_back(*v);
+            }
             if (auto* k = t["starter_kit"].as_array()) {
                 starterKit.clear();
                 for (auto& x : *k) if (auto v = x.value<std::string>()) starterKit.push_back(*v);
@@ -99,7 +107,10 @@ struct ServerConfig {
         for (size_t i = 0; i < starterKit.size(); i++) f << (i ? ", " : "") << "\"" << starterKit[i] << "\"";
         f << "]   # what a new player starts with (empty: the game's kit, data/registry/kits.toml)\n"
           << "new_world = \"" << newWorld << "\"        # if the world isn't there, make one: flat | classic | island | none\n"
-          << "new_world_seed = " << newSeed << "         # 0: a new seed each time\n";
+          << "new_world_seed = " << newSeed << "         # 0: a new seed each time\n"
+          << "admins = [";
+        for (size_t i = 0; i < admins.size(); i++) f << (i ? ", " : "") << "\"" << admins[i] << "\"";
+        f << "]   # players who may use dev tools (in Test Play) and server commands from the game's console (op / deop)\n";
     }
 };
 
@@ -128,6 +139,9 @@ bool loadData() {
     economy::gRules.load();                          // village_economy.toml
     gMovesets.load("data/registry/movesets.toml");
     gSpells.load();
+    fishing::gFish.load();                          // fish.toml (game/Fishing.h): the catch is the server's
+    trade::gTraders.load();                         // traders.toml (game/ShopRequest.h; needs the items)
+    cooking::gRecipes.load();                       // recipes.toml (game/CraftRequest.h; needs the items)
     gHeldModels.loadDir("data/models/held");
     gFactions.load("data/registry/factions.toml");
     gLoot.load("data/registry/loot.toml");
@@ -212,8 +226,9 @@ int main(int argc, char** argv) {
     auto listener = net::enetListen(cfg.port, cfg.maxPlayers);
     if (!listener) { std::cerr << "Couldn't listen on port " << cfg.port << " (is another server running?)\n"; return 1; }
     server.start(session, cfg.dev, *listener);
+    server.setAdmins(std::set<std::string>(cfg.admins.begin(), cfg.admins.end()));
     std::cout << "Ready: port " << cfg.port << " (UDP), up to " << cfg.maxPlayers << " players\n"
-              << "Type status, save, portal, stop or quit-nosave\n";
+              << "Type status, save, portal, op <name>, deop <name>, stop or quit-nosave\n";
 
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
@@ -264,9 +279,20 @@ int main(int argc, char** argv) {
                 if (!sim.roaming.lastGroup.empty()) std::cout << "; last: " << sim.roaming.lastGroup;
                 std::cout << "\n";
             }
+            else if (cmd.rfind("op ", 0) == 0 || cmd.rfind("deop ", 0) == 0) {   // admins: dev tools and commands from the game
+                const bool on = cmd[0] == 'o';
+                std::string name = cmd.substr(on ? 3 : 5);
+                while (!name.empty() && name.back() == ' ') name.pop_back();
+                std::set<std::string> now = server.admins();
+                if (on) now.insert(name); else now.erase(name);
+                server.setAdmins(now);
+                cfg.admins.assign(now.begin(), now.end());
+                cfg.write("server.toml");
+                std::cout << name << (on ? " is an admin" : " isn't an admin") << " (saved in server.toml)\n";
+            }
             else if (cmd == "stop") gStop = true;
             else if (cmd == "quit-nosave") { save = false; gStop = true; }
-            else if (!cmd.empty()) std::cout << "commands: status, save, portal [open <dungeon>|close|time <min>], roaming [on|off|reload], stop, quit-nosave\n";
+            else if (!cmd.empty()) std::cout << "commands: status, save, portal [open <dungeon>|close|time <min>], roaming [on|off|reload], op <name>, deop <name>, stop, quit-nosave\n";
         }
         if (maxTicks >= 0 && ++ticks >= maxTicks) break;
 
@@ -278,7 +304,7 @@ int main(int argc, char** argv) {
     server.shutdown("the server is stopping");   // their player files go into the save
     listener->poll();
     if (save) { std::cout << "Saving...\n"; server.save(true); }
-    server.worlds.closeAll(false);
+    server.closeAll(false);                      // (the hosts, then the worlds: RealmServer::closeAll)
     std::cout << "Server stopped\n";
     return 0;
 }
