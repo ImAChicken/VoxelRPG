@@ -79,6 +79,7 @@ auto ClientWorld::handle(const net::Packet& pk) -> void {
         case proto::Msg::Notice: notices.push_back(r.str(4096)); break;
         case proto::Msg::Travel: travel = true; break;
         case proto::Msg::RealmState: realmText = r.str(4096); realmChanged = true; break;
+        case proto::Msg::Respawn: respawnInfo = respawn::readOptions(r.str(4096)); respawnInfoNew = true; break;
         case proto::Msg::ContainerState: boxText = r.str(1 << 16); boxChanged = true; break;
         case proto::Msg::Swap: {
             swapTo = r.str(512);

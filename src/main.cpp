@@ -608,6 +608,10 @@ int main() {
     EntityId tradeNpc = 0;            // the shopkeeper whose trade menu is open (npcs.toml `trader`), 0 none
     float talkCloseIn = -1.0f;        // after goodbye: the menu closes in this many s
     int talkSel = 0;                  // the question picked with the D-pad / arrow keys
+    // Dying (game/Respawn.h): the death menu's pick, how long you've been down (on a server: counted here from the
+    // server's word)
+    int   deathSel = 0;
+    float deathClock = 0.0f;
     bool talkUpHeld = false, talkDownHeld = false, talkEnterHeld = false;
     pad::State talkPadPrev;           // last frame's buttons (the talk box reads presses)
     uint32_t talkRng = 0x2f6b1d3u;
@@ -1391,9 +1395,11 @@ int main() {
                 // through a gate: in front of the far one, facing out
                 glm::vec3 f(0, 0, 1);
                 if (away) { portals.travel = PortalDirector::Travel(); portals.travel.here = ""; }
+                const bool cameThrough = travelling && !portals.travel.toSaved;   // (not a saved game, not a respawn)
                 player.position = portals.arrival(*here, f) + glm::vec3(0.0f, 0.5f, 0.0f);
                 player.velocity = glm::vec3(0.0f);
                 player.facing = f;
+                if (cameThrough) player.respawnAt.portal = { here->name(), player.position, "", false };   // (game/Respawn.h)
                 lookYaw = glm::degrees(std::atan2(f.z, f.x));
                 lookPitch = 0.0f;
                 if (away && awayIn.empty()) { portals.travel = PortalDirector::Travel(); say("back through the gate"); }
@@ -1494,8 +1500,51 @@ int main() {
         player.spawnChosen = false;                 // (a rest spot belongs to the world it's in)
         if (auto rsIt = restSpots.find(here->name()); rsIt != restSpots.end()) player.chooseSpawn(rsIt->second);   // (back to a world: its bonfire still yours)
         hud.devWorld = here->info.isDevWorld();
+        player.respawnAt.portal = { here->name(), player.position, "", false };   // came out of a portal here (game/Respawn.h)
         portals.arrivedSeamless(here->name());
         std::cout << "through to " << here->name() << "\n";
+    };
+
+    // ── Dying (game/Respawn.h): where you can come back, single player ──
+    // A world of this realm: the main one, or an instance still open (a bonfire in one that closed is no choice)
+    auto worldAlive = [&](const std::string& name) {
+        if (here && name == here->name() && !portals.realm.loaded()) return true;
+        if (!portals.realm.loaded()) return false;
+        if (name == portals.realm.main) return true;
+        for (const realm::Instance& i : portals.realm.instances) if (portals.realm.worldName(i) == name) return true;
+        return false;
+    };
+    auto worldLabel = [&](const std::string& name) -> std::string {
+        if (name == portals.realm.main) return "home";
+        for (const realm::Instance& i : portals.realm.instances) if (portals.realm.worldName(i) == name) return portals.nameOf(i);
+        return "";
+    };
+    auto deathOptions = [&]() {
+        respawn::Spot fallback{ here->name(), glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ())), "", true };
+        return respawn::options(player.respawnAt, here->name(), fallback, worldAlive, worldLabel);
+    };
+    // Picked: here (the Simulation stands you up there), or whole again and a trip there (the gate's fade, arriving
+    // where the spot is: PortalDirector::Travel::toSaved)
+    auto respawnPick = [&](const respawn::Option& o) {
+        if (o.spot.world == here->name()) {
+            here->sim.respawn(player, o.spot.pos, o.spot.ground);
+            return;
+        }
+        player.health = player.maxHealth;
+        player.stamina = player.maxStamina;
+        player.deadFor = 0.0f;
+        player.resetMotion();
+        const glm::vec3 facing = player.facing;
+        if (o.spot.world == portals.realm.main) {
+            portals.goHome("");
+            portals.travel.toSaved = true;
+            portals.travel.savedPos = o.spot.pos;
+            portals.travel.savedFacing = facing;
+        } else {
+            for (const realm::Instance& i : portals.realm.instances)
+                if (portals.realm.worldName(i) == o.spot.world) portals.resume(i, o.spot.pos, facing);
+        }
+        std::cout << "respawn: to " << o.spot.world << "\n";
     };
 
     crossIntoWatched = [&](const std::string& world, const Simulation::Transfer& t, bool fromServer) -> bool {
@@ -3705,6 +3754,14 @@ int main() {
             }
         } else if (w == "die") {                   // die: drop dead where you stand (testing respawns)
             player.health = 0.0f; player.sinceHurt = 0.0f;
+        } else if (w == "respawn") {               // respawn [portal|bonfire|bed]: the death menu's choices (printed), or one picked (testing)
+            std::string k; ls >> k;
+            if (k.empty()) {
+                for (const respawn::Option& o : deathOptions())
+                    std::printf("script: respawn %s: %s at %.1f %.1f %.1f in %s\n", respawn::key(o.where), o.label.c_str(), o.spot.pos.x, o.spot.pos.y, o.spot.pos.z, o.spot.world.c_str());
+                std::printf("script: dead %d, down %.1f s\n", player.dead() ? 1 : 0, player.deadFor);
+            } else if (remote) remote->respawn(k == "bonfire" ? respawn::Where::Bonfire : k == "bed" ? respawn::Where::Bed : respawn::Where::Portal);
+            else for (const respawn::Option& o : deathOptions()) if (k == respawn::key(o.where) && player.dead()) { respawnPick(o); break; }
         } else if (w == "restpick") {              // restpick roast|craft|getup: a row of the Rest menu, as a click would
             std::string k; ls >> k;
             restScreen.choose(k == "roast" ? RestScreen::Choice::Roast : k == "craft" ? RestScreen::Choice::Craft : RestScreen::Choice::GetUp);
@@ -4942,7 +4999,7 @@ int main() {
                         e.blocked = m.flags & 1; e.guardBroken = m.flags & 2; e.poiseBroken = m.flags & 4; e.knockedDown = m.flags & 8;
                         e.parried = m.flags & 16; e.riposte = m.flags & 32;
                         e.at = m.at;
-                        if (e.kind <= SimEvent::Kind::Respawned) happened.push_back(e);
+                        if (e.kind <= SimEvent::Kind::Respawned || e.kind == SimEvent::Kind::Revived) happened.push_back(e);
                     }
                     remote->events.clear();
                     // the bodies hit react here too, for looks (the server
@@ -5073,6 +5130,9 @@ int main() {
                         break;
                     case SimEvent::Kind::Respawned:
                         if (e.b == player.uuid) controller.snap(player);
+                        break;
+                    case SimEvent::Kind::Revived:                           // healed back up where you lay (game/Respawn.h)
+                        if (e.b == player.uuid) say("You're back on your feet.");
                         break;
                     case SimEvent::Kind::AtvSummoned:                       // the Spectral ATV: out of a burst of ghost light
                         gParticles.burst("spell_arcane_hit", e.at, glm::vec3(0, 1, 0), 1.0f, 2.5f, 1.0f);
@@ -5274,7 +5334,7 @@ int main() {
                 // NPC in front of you (it waits in its 'unavailable'
                 // state until you leave)
                 // (on a server: the gate's menu; searching and talking stay off line for now)
-                if (gInput.isPressed(InputAction::Interact)) {
+                if (gInput.isPressed(InputAction::Interact) && !player.dead()) {   // (dead: E picks on the death menu)
                     if (talkingTo) { here->sim.closeMenu(talkingTo); }
                     else if (portals.menuOpen) { portals.menuOpen = false; }
                     else if (!remote && player.riding) {                 // off the ATV
@@ -5295,6 +5355,7 @@ int main() {
                         // a portal is a spawn point too (Eddie, 2026-11-22)
                         if (!player.spawnChosen || glm::distance(player.spawnPoint, player.position) > 16.0f) {
                             player.chooseSpawn(player.position);
+                            player.respawnAt.portal = { here->name(), player.position, "", false };   // (game/Respawn.h)
                             say("You'll come back by this portal.");
                         }
                     }
@@ -5400,9 +5461,44 @@ int main() {
                         } else { std::string said = portals.choose(pick); if (!said.empty()) say(said); }
                     }
                 }
+                // dead (game/Respawn.h): the death menu, in the talk box: where to come back; nothing else is open
+                std::vector<std::pair<respawn::Where, std::string>> deathMenu;
+                if (player.dead() && rules.tracksHealth && fadePhase == 0) {
+                    if (remote) {
+                        if (remote->respawnInfoNew) { remote->respawnInfoNew = false; deathClock = remote->respawnInfo.deadFor; deathSel = 0; }
+                        deathClock += dt;
+                        deathMenu = remote->respawnInfo.options;
+                    } else {
+                        deathClock = player.deadFor;
+                        for (const respawn::Option& o : deathOptions()) deathMenu.push_back({ o.where, o.label });
+                    }
+                    portals.menuOpen = false;
+                    if (talkingTo) { here->sim.closeMenu(talkingTo); talkingTo = 0; }
+                    const int n = (int)deathMenu.size();
+                    deathSel = n ? std::clamp(deathSel, 0, n - 1) : 0;
+                    const pad::State& ps = gInput.padNow();
+                    auto padHit = [&](int b) { return ps.down[(size_t)b] && !talkPadPrev.down[(size_t)b]; };
+                    int pick = -1;
+                    if (n) {
+                        if (padHit(pad::Up) || (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS && !talkUpHeld)) deathSel = (deathSel + n - 1) % n;
+                        if (padHit(pad::Down) || (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS && !talkDownHeld)) deathSel = (deathSel + 1) % n;
+                        if (padHit(pad::A) || (glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS && !talkEnterHeld) || gInput.isPressed(InputAction::Interact)) pick = deathSel;
+                    }
+                    talkUpHeld = glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS;
+                    talkDownHeld = glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS;
+                    talkEnterHeld = glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS;
+                    talkPadPrev = ps;
+                    if (pick >= 0) {
+                        const respawn::Where w = deathMenu[(size_t)pick].first;
+                        if (remote) remote->respawn(w);
+                        else for (const respawn::Option& o : deathOptions()) if (o.where == w) { respawnPick(o); break; }
+                        deathSel = 0;
+                    }
+                } else if (!player.dead()) deathClock = 0.0f;
                 hud.talkingTo.clear();
                 hud.talkLine.clear();
                 hud.talkOptions.clear();
+                hud.talkPickOnly = false;
                 hud.instanceClock = portals.timerText();
                 if (portals.menuOpen) {
                     hud.talkingTo = portals.menuTitle;
@@ -5420,6 +5516,14 @@ int main() {
                         hud.talkSel = talkSel;
                         hud.talkPad = gInput.padLastUsed();
                     } else talkingTo = 0;
+                }
+                if (!deathMenu.empty()) {
+                    hud.talkingTo = "Respawn";                   // (YOU DIED is over it: HudScreen)
+                    hud.talkPickOnly = true;
+                    hud.talkLine = respawn::reviveLine(deathClock);
+                    for (auto& o : deathMenu) hud.talkOptions.push_back(o.second);
+                    hud.talkSel = deathSel;
+                    hud.talkPad = gInput.padLastUsed();
                 }
 
                 // 5. Hands: what is under the crosshair, and
@@ -5488,6 +5592,7 @@ int main() {
                         hands.aimLabel = "Portal   {interact}: use";
                     if (hands.aimLabel.empty() && !talkingTo && !player.riding && !remote && atvInReach())
                         hands.aimLabel = "ATV   {interact}: ride";
+                    if (player.dead()) hands.aimLabel.clear();     // (dead: only the death menu; E picks on it)
                     // the grapple's prompt goes under its frame on the target (Hud::drawGrappleMark)
                     hud.grappleLabel = grappleButton.empty() || talkingTo || !grappleAim.ok || player.grapple.active() ? std::string()
                                      : grappleAim.on ? grappleButton + ": grapple (lunge)" : grappleButton + ": grapple   hold: swing";
@@ -5529,6 +5634,11 @@ int main() {
                             player.chooseSpawn(player.position);
                             restSpots[here->name()] = player.position;
                             const StructureType* rt = gStructures.get(rs->type);
+                            // your respawn spot, in any world (game/Respawn.h); a server keeps its own (the Rest request)
+                            const bool bed = rt && rt->hasTag("bed");      // a bed is its own spot (game/Respawn.h)
+                            (bed ? player.respawnAt.bed : player.respawnAt.bonfire) =
+                                respawn::Spot{ here->name(), player.position, rt ? rt->displayName : std::string(bed ? "Bed" : "Bonfire"), false };
+                            if (remote) { WorldRequest q; q.op = WorldRequest::Op::Rest; q.name = std::to_string(rid); remote->request(q); }
                             say(std::string("You rest by the ") + (rt ? rt->displayName : std::string("fire")) + ". You'll come back here.");
                             // sit down by it (restFrame: then the Rest menu: roast fish, get up)
                             if (rod.active()) rod.cancel();

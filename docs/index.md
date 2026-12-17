@@ -24,6 +24,7 @@ drawn with a painted, toon-like look. It runs single-player or on a server.
 - **Getting started**: [building and running](getting-started/building-and-running.md).
 - **Engine**: [overview](engine/overview.md): the folders, the frame loop, units, and the rules every change follows; [combat](engine/combat.md): focus, growing weapons, mana, the martial staff, monster moves (gap closers, packs, rune casters).
 - [Avatars: the character builder's base models](engine/avatars.md)
+- [Death and respawning](engine/death-and-respawn.md): the 30 s revive window, the last bonfire (any world) or the last portal, the death menu, on a server too
 - **World**: [world generation](world/world-generation.md), [dimensions, portals and dungeons](world/dungeons.md).
 - **Rendering**: [overview](rendering/overview.md), [trees](rendering/trees.md),
   [grass and the painted ground](rendering/grass-and-ground.md),

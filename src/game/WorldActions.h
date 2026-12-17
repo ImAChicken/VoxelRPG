@@ -54,6 +54,7 @@ struct WorldRequest {
         AxeHit,         // the blade met voxel pos at point, going dir, speed
         Farm,           // a farm plot at pos: plant, water, harvest (world/Farms.h); the can filled at water or a well
         Eat,            // eat one of the item in hand (its food)
+        Rest,           // rest at the bonfire or bed whose structure id is 'name' (on a server: your respawn spot, game/Respawn.h)
         COUNT
     };
     Op          op = Op::Break;

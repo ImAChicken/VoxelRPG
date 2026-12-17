@@ -41,6 +41,8 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Death and respawning (Claude, 2026-12-16)** done (CHANGELOG; docs/engine/death-and-respawn.md). Not yet: losing
+  anything on death, clicking the menu with the mouse, other ways to revive (items, helping someone up, NPC healers).
 - **Avatar Style (Astra, 2026-12-16)** done: pushed by Eddie (27afd81). See docs/engine/avatars.md for the controls and preview script.
   Preserve the four base meshes. The old Built label is OG. The cosmetic gear is separate from equipped gear.
   Keep data/avatars/looks.txt when exporting. Review fit on extreme shapes and during motion.

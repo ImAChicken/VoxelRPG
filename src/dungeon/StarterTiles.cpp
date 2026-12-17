@@ -68,7 +68,7 @@ auto dungeon::TileBuilder::chandelier(int x, int z, int drop) -> TileBuilder& {
     }
 
 auto dungeon::TileBuilder::wallAt(int x, int y, int z) const -> uint16_t {
-        uint32_t h = (uint32_t)(x * 73856093) ^ (uint32_t)(y * 19349663) ^ (uint32_t)(z * 83492791);
+        uint32_t h = (uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u;   // (unsigned: an int's overflow is undefined)
         h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
         int r = (int)(h % 100);
         if (y >= t.vol.size.y - WALL) return r < 85 ? ceil : wall3;

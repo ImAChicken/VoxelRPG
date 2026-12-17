@@ -811,6 +811,18 @@ weight = 0.6
 color = [0.60, 0.55, 0.45]
 
 [[item]]
+id = 1416
+name = "book_rekindle"
+display = "Rekindle Spellbook"
+description = "Heals everyone near you, and brings back a friend who fell in the last 30 seconds."
+value = 60
+categories = ["spellbook"]
+spell = "rekindle"
+held_model = "spellbook_nature"
+weight = 0.6
+color = [1.00, 0.85, 0.45]
+
+[[item]]
 id = 1414
 name = "book_call_mushnubs"
 display = "Call the Mushnubs Spellbook"

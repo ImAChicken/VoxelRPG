@@ -120,6 +120,7 @@ auto Hud::draw(UIRenderer& ui, const Player& player,
             }
             std::string t = talkPad ? "D-pad: choose   A: ask   B: leave"
                                     : "arrow keys: choose   Enter: ask   {interact}: leave";
+            if (talkPickOnly) t = talkPad ? "D-pad: choose   A: pick" : "arrow keys: choose   Enter or {interact}: pick";
             if (talkOptions.empty()) t = talkPad ? "B: leave" : "{interact}: leave";
             keytext::draw(ui, t, x0 + bw - 20 - keytext::width(ui, t, 2), y + 6, hint, 2);
         }

@@ -77,6 +77,12 @@ public:
         for (auto& h : hosts)
             for (auto& ho : h.second->takeHandoffs())
                 if (ho.to) ho.to->adopt(std::move(ho.client));
+        // respawns in another world, picked while the hosts read their players (moving one then would pull its
+        // client out from under the host reading it)
+        std::vector<Pending> due;
+        due.swap(pendingRespawns);
+        for (const Pending& q : due)
+            if (Player* p = q.from->sim.findPlayer(q.id); p && p->dead()) respawnAt(*q.from, *p, q.pick, true);
         // the realm: clocks, the gate, the instances' worlds open
         tickRealm(dt);
         // the ground round the spawn and the gates
@@ -164,6 +170,8 @@ private:
         };
         GameSession* sp = &s;
         h->onGate = [this, sp](Player& p, const std::string& action) { return gateAction(*sp, p, action); };
+        h->respawnOptions = [this, sp](Player& p) { return respawn::writeOptions(respawnOptions(*sp, p), p.deadFor); };
+        h->onRespawn = [this, sp](Player& p, const std::string& pick) { return respawnAt(*sp, p, pick, false); };
         ServerHost* hp = h.get();
         if (Worlds::Entry* e = worlds.entryOf(&s)) {
             e->beforeStep = [hp] { hp->beforeStep(); };
@@ -187,7 +195,9 @@ private:
 
     // A player's body went through a portal (Worlds::transfer): its
     // client follows it to the other world's host
-    void moved(Player& p, GameSession& from, GameSession& to) {
+    //   portal  through a portal (or put out by the main gate): where they come out is their portal respawn spot
+    void moved(Player& p, GameSession& from, GameSession& to, bool portal = true) {
+        if (portal) p.respawnAt.portal = { to.name(), p.position, "", false };
         ServerHost* a = hostOf(&from);
         ServerHost& b = hostFor(to);
         if (!a) return;
@@ -211,6 +221,56 @@ private:
         b.expect(name, &p);
         log(name + " went through to " + to.name());
     }
+    // ── Dying and coming back (game/Respawn.h) ────────────
+    // Any world of the realm: the main one, or an instance still open (a bonfire in one that closed is no choice)
+    bool worldAlive(const std::string& name) {
+        if (name == main->name()) return true;
+        for (auto& i : portals.realm.instances) if (portals.realm.worldName(i) == name) return true;
+        return false;
+    }
+    std::string worldLabel(const std::string& name) {
+        if (name == main->name()) return "home";
+        for (auto& i : portals.realm.instances) if (portals.realm.worldName(i) == name) return portals.nameOf(i);
+        return "";
+    }
+    std::vector<respawn::Option> respawnOptions(GameSession& s, Player& p) {
+        // no portal spot: this world's spawn (gone: by the main gate)
+        respawn::Spot fallback = worldAlive(s.name())
+            ? respawn::Spot{ s.name(), glm::vec3(s.gen->spawnPoint(s.world->sizeX(), s.world->sizeZ())), "", true }
+            : respawn::Spot{ main->name(), homeArrival(), "gate", false };
+        return respawn::options(p.respawnAt, s.name(), fallback,
+                                [this](const std::string& w) { return worldAlive(w); },
+                                [this](const std::string& w) { return worldLabel(w); });
+    }
+    // A dead player picked where to come back: here, or moved to that world first (its client joins it again).
+    //   now  false: picked in the middle of reading the host's messages: another world's waits for tick()
+    struct Pending { GameSession* from = nullptr; EntityId id = 0; std::string pick; };
+    std::vector<Pending> pendingRespawns;
+    std::string respawnAt(GameSession& s, Player& p, const std::string& pick, bool now) {
+        const respawn::Option* o = nullptr;
+        auto opts = respawnOptions(s, p);
+        for (const respawn::Option& x : opts) if (pick == respawn::key(x.where)) o = &x;
+        if (!o) return "you can't come back there";
+        if (o->spot.world == s.name()) { s.sim.respawn(p, o->spot.pos, o->spot.ground); return ""; }
+        if (!now) { pendingRespawns.push_back({ &s, p.uuid, pick }); return ""; }
+        GameSession* to = worlds.get(o->spot.world);
+        if (!to) to = worlds.open(o->spot.world, portals.realm.dev);         // (an instance asleep: opened again)
+        if (!to || !to->world) return "that world isn't there";
+        hostFor(*to);
+        Simulation::Transfer t;
+        t.id = p.uuid; t.world = to->name();
+        t.through = glm::translate(glm::mat4(1.0f), o->spot.pos - p.position);
+        const respawn::Spot spot = o->spot;
+        Human* h = Worlds::transfer(s, *to, t);
+        if (!h) return "you can't come back there";
+        Player& back = static_cast<Player&>(*h);
+        back.lastExitNormal = glm::vec3(0.0f);
+        to->sim.respawn(back, spot.pos, spot.ground);
+        log(std::string("respawn: to ") + to->name());
+        moved(back, s, *to, false);
+        return "";
+    }
+
     // Everyone in a world that's closing: out by the main gate
     void evacuate(GameSession& s) {
         if (&s == main) return;

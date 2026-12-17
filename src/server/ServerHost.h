@@ -1,4 +1,5 @@
 #pragma once
+#include "../game/Respawn.h"
 #include "GameSession.h"
 #include "SaveStaging.h"
 #include "../game/Kits.h"
@@ -77,6 +78,8 @@ public:
         bool        watching = false;                   // a watch connection: no body, sees round watchAt (Hello's watch)
         glm::vec3   watchAt{ 0.0f };
         uint32_t    lastGateTick = 0;
+        bool        deathSent = false;                  // told where it can respawn (Msg::Respawn) since it died
+        uint32_t    lastRespawnTick = 0;
     };
 
     // Requests: at most REQUESTS_PER_SECOND, in bursts of
@@ -108,6 +111,11 @@ public:
     // happened, said back to them)
     std::string realmText;
     std::function<std::string(Player&, const std::string& action)> onGate;
+    // Dying (game/Respawn.h): where a dead player of this world can come back (the menu's text for them: Msg::Respawn),
+    // and their pick (what's said back: "" when it went). RealmServer sets both (any of its worlds); without them,
+    // this world only: its portal spot or its spawn, and its bonfire
+    std::function<std::string(Player&)> respawnOptions;
+    std::function<std::string(Player&, const std::string& pick)> onRespawn;
     std::string worldName() const { return session.name(); }
     GameSession& world() { return session; }
 
@@ -451,7 +459,17 @@ private:
                 return;
             }
             requestsDone++;
+            if (q.op == WorldRequest::Op::Rest) { rest(*c.player, q.name); break; }
             c.hands.act(q, *c.player, *session.editor, *session.structs);
+            break;
+        }
+        case proto::Msg::Respawn: {
+            if (!c.joined || !c.player) return;
+            std::string pick = r.str(32);
+            if (!r.ok() || !c.player->dead() || (c.lastRespawnTick && serverTick - c.lastRespawnTick < 20)) return;
+            c.lastRespawnTick = serverTick;
+            std::string said = onRespawn ? onRespawn(*c.player, pick) : respawnHere(*c.player, pick);
+            if (!said.empty()) c.conn->send(proto::text(proto::Msg::Notice, said), net::Channel::Reliable);
             break;
         }
         case proto::Msg::Gate: {
@@ -512,6 +530,7 @@ private:
         if (q.op == Op::Hoe && !cool(c.lastHoe, WorldActions::HOE_EVERY)) return "";
         if (q.op == Op::Blast && !cool(c.lastBlast, WorldActions::BLAST_COOLDOWN)) return "";
         if (q.op == Op::Eat) return "";                                // (eating reaches nothing)
+        if (q.op == Op::Rest) return "";                               // (rest() checks it's by the fire)
         // in reach of the eyes
         bool survival = p.mode == GameMode::Survival;
         float reach = (survival ? WorldActions::SURVIVAL_REACH : WorldActions::DEV_REACH) + REACH_SLACK;
@@ -749,9 +768,44 @@ private:
         return proto::kvText([&](std::ostream& o) { p.inventory.write(o, "inv"); }) + "stance=" + (p.combatStance ? "1" : "0") + "\n";
     }
 
+    // ── Dying and coming back (game/Respawn.h) ────────────
+    // A bonfire or bed rested at (WorldRequest::Op::Rest): healed, and the player's respawn spot (any world's)
+    void rest(Player& p, const std::string& idText) {
+        const uint32_t id = (uint32_t)std::strtoul(idText.c_str(), nullptr, 10);
+        const StructureInstance* rs = nullptr;
+        session.structs->forEachInstance([&](const StructureInstance& si) { if (si.id == id) rs = &si; });
+        const StructureType* t = rs ? gStructures.get(rs->type) : nullptr;
+        if (!t || !(t->hasTag("rest") || t->hasTag("bed"))) return;
+        if (glm::length(glm::vec3(rs->origin) - p.position) > 14.0f) return;    // (it has to be there)
+        p.health = p.maxHealth;
+        p.stamina = p.maxStamina;
+        p.chooseSpawn(p.position);
+        (t->hasTag("bed") ? p.respawnAt.bed : p.respawnAt.bonfire) = respawn::Spot{ session.name(), p.position, t->displayName, false };
+    }
+    // This world only (no RealmServer): the portal spot if it's here, else the world's spawn; the bonfire if it's here
+    std::vector<respawn::Option> optionsHere(Player& p) {
+        respawn::Spot fallback{ session.name(), glm::vec3(session.gen->spawnPoint(session.world->sizeX(), session.world->sizeZ())), "", true };
+        const std::string me = session.name();
+        return respawn::options(p.respawnAt, me, fallback, [&](const std::string& w) { return w == me; }, [](const std::string&) { return std::string(); });
+    }
+    std::string respawnHere(Player& p, const std::string& pick) {
+        for (const respawn::Option& o : optionsHere(p))
+            if (pick == respawn::key(o.where)) { session.sim.respawn(p, o.spot.pos, o.spot.ground); return ""; }
+        return "you can't come back there";
+    }
+
     void sendSnapshot(Client& c) {
         if (!c.player && !c.watching) return;
         const glm::vec3 at = viewOf(c);
+        // dead: where it can come back (once a death; a revive or a respawn clears it)
+        if (c.player) {
+            if (!c.player->dead()) c.deathSent = false;
+            else if (!c.deathSent) {
+                c.deathSent = true;
+                std::string t = respawnOptions ? respawnOptions(*c.player) : respawn::writeOptions(optionsHere(*c.player), c.player->deadFor);
+                c.conn->send(proto::text(proto::Msg::Respawn, t), net::Channel::Reliable);
+            }
+        }
         // its inventory, when it's not what the client has (a pickup, a refused arrangement)
         if (c.player) if (std::string now = invText(*c.player); now != c.invSent) {
             c.conn->send(proto::text(proto::Msg::PlayerState, now), net::Channel::Reliable);

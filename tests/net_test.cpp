@@ -446,6 +446,25 @@ int main() {
         sa = sim.findPlayer(A.w->myId);
     }
 
+    std::printf("dying (game/Respawn.h)\n");
+    {
+        Player* sb = sim.findPlayer(B.w->myId);
+        B.w->respawnInfoNew = false;
+        sb->health = 0.0f;
+        tickAll(60);
+        check(B.w->respawnInfoNew && B.w->respawnInfo.options.size() == 1 && B.w->respawnInfo.options[0].first == respawn::Where::Portal,
+              "bob dies: he's told he can come back at the world's spawn (\"" + (B.w->respawnInfo.options.empty() ? std::string() : B.w->respawnInfo.options[0].second) + "\")");
+        tickAll(60 * 5);
+        check(sb->dead(), "  5 s on: still down (nothing forces a respawn)");
+        B.w->respawn(respawn::Where::Portal);
+        tickAll(30);
+        check(!sb->dead() && sb->health == sb->maxHealth && B.w->me.health == sb->maxHealth, "  he picks it: back, whole, and his client knows");
+        check(glm::length(glm::vec2(sb->position.x - spawn.x, sb->position.z - spawn.z)) < 3.0f, "  at the spawn");
+        B.w->respawn(respawn::Where::Portal);
+        tickAll(30);
+        check(!sb->dead(), "  (a pick when alive: nothing)");
+    }
+
     std::printf("refused\n");
     {
         TestClient C;
@@ -652,6 +671,65 @@ int main() {
         check(h2 && h2->players() == 1 && !h2->watcherNamed("dee") && server.mainHost().watcherNamed("dee"),
               "  the crypt's watch connection is its player connection now; the main one watches");
         D.stop();
+
+        // dying on a realm server (game/Respawn.h): a bonfire at home, the crypt's portal, and back home from there
+        std::printf("  dying\n");
+        TestClient E;
+        E.w = std::make_unique<ClientWorld>(rl.connect(), "/tmp/vrpg_cache");
+        E.w->join("eve", Appearance());
+        serve(600, [&] { return E.keeper && E.w->state == ClientWorld::State::Joined; }, { &E });
+        Player* ep = nullptr;
+        for (auto& pl : m->sim.players()) if (pl->uuid == E.w->myId) ep = pl.get();
+        check(ep != nullptr, "  eve joins the main world");
+        const glm::vec3 home = glm::vec3(m->gen->spawnPoint(m->world->sizeX(), m->world->sizeZ()));
+        const glm::ivec3 fireAt((int)home.x + 6, (int)home.y, (int)home.z + 6);
+        StructureInstance* fire = m->structs->place(gStructures.find("bonfire"), fireAt, 0, EditSource::Player, 0);
+        if (ep) { ep->position = glm::vec3(fireAt) + glm::vec3(2.5f, 0.5f, 0.5f); ep->velocity = glm::vec3(0.0f); }
+        serve(30, nullptr, { &E });
+        WorldRequest rest; rest.op = WorldRequest::Op::Rest; rest.name = fire ? std::to_string(fire->id) : "0";
+        E.w->request(rest);
+        serve(30, nullptr, { &E });
+        check(ep && ep->respawnAt.bonfire.world == m->name() && ep->respawnAt.bonfire.what == "Bonfire", "  she rests at a bonfire: the server keeps it as her respawn spot");
+        // and sleeps in a bed: a spot of its own (the bonfire stays)
+        const glm::ivec3 bedAt((int)home.x - 8, (int)home.y, (int)home.z + 6);
+        StructureInstance* bedS = m->structs->place(gStructures.find("bed"), bedAt, 0, EditSource::Player, 0);
+        if (ep) { ep->position = glm::vec3(bedAt) + glm::vec3(0.5f, 0.5f, 3.5f); ep->velocity = glm::vec3(0.0f); }
+        serve(30, nullptr, { &E });
+        rest.name = bedS ? std::to_string(bedS->id) : "0";
+        E.w->request(rest);
+        serve(30, nullptr, { &E });
+        check(bedS && ep && ep->respawnAt.bed.world == m->name() && ep->respawnAt.bonfire.what == "Bonfire",
+              "  then sleeps in a bed: that's her bed spot, the bonfire still hers");
+        // through the gate into the crypt, and down in there
+        if (ep) { PortalEnd ge3 = gl.a; ep->position = ge3.centre - ge3.up * ge3.half.y + ge3.normal * 6.0f + glm::vec3(0, 0.5f, 0); ep->velocity = glm::vec3(0.0f);
+                  E.intent.move = glm::vec2(-ge3.normal.x, -ge3.normal.z); E.facing = -ge3.normal; }
+        bool through = serve(600, [&] { return E.w->travel; }, { &E });
+        E.stop();
+        E = TestClient();
+        E.w = std::make_unique<ClientWorld>(rl.connect(), "/tmp/vrpg_cache");
+        E.w->join("eve", Appearance());
+        serve(600, [&] { return E.keeper && E.w->state == ClientWorld::State::Joined; }, { &E });
+        ep = nullptr;
+        if (I2) for (auto& pl : I2->sim.players()) if (pl->uuid == E.w->myId) ep = pl.get();
+        check(through && ep && ep->respawnAt.portal.world == I2->name(), "  through the gate into the crypt: its portal is her portal spot");
+        if (ep) { E.intent = HumanIntent(); ep->health = 0.0f; }
+        E.w->respawnInfoNew = false;
+        serve(60, [&] { return E.w->respawnInfoNew; }, { &E });
+        const auto& ro = E.w->respawnInfo.options;
+        check(ro.size() == 3 && ro[0].first == respawn::Where::Portal && ro[1].first == respawn::Where::Bonfire && ro[2].first == respawn::Where::Bed,
+              "  down in the crypt: told the portal, the bonfire and the bed");
+        check(ro.size() == 3 && ro[1].second == "Respawn at the bonfire (home)" && ro[2].second.rfind("Respawn at the ", 0) == 0 && ro[2].second.find("(home)") != std::string::npos,
+              "  \"" + (ro.size() == 3 ? ro[1].second + "\", \"" + ro[2].second : std::string()) + "\"");
+        E.w->respawn(respawn::Where::Bonfire);
+        bool told2 = serve(120, [&] { return E.w->travel; }, { &E });
+        Player* back = nullptr;
+        for (auto& pl : m->sim.players()) if (pl->uuid == E.w->myId) back = pl.get();
+        check(told2 && back && !back->dead(), "  she picks the bonfire: moved home, alive, her client told to join again");
+        check(back && glm::length(back->position - (glm::vec3(fireAt) + glm::vec3(2.5f, 0.5f, 0.5f))) < 2.0f, "  by the bonfire");
+        bool inCrypt = false;
+        if (I2) for (auto& pl : I2->sim.players()) inCrypt = inCrypt || pl->uuid == E.w->myId;
+        check(I2 && !inCrypt, "  (gone from the crypt)");
+        E.stop();
         server.shutdown("done");
         server.worlds.closeAll(false);
         fs::remove_all(std::string("saves/") + RN, ec);

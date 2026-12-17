@@ -102,7 +102,10 @@ Slice world")
 - **built** The Flaming Fist: punches, knees and kicks in the sword's pattern, burning hits; in the Starter Island kit (CHANGELOG 2026-12-12).
 - **built** Combos, air combat, mounted combat and ramming, parries (CHANGELOG). Check: tuned against the slice's
   mobs.
-- **to do** Death in the slice: where you come back (the bonfires? the gate?) and what you lose.
+- **built** Death (2026-12-16, Eddie's rules: docs/engine/death-and-respawn.md): nothing lost; 30 s when a heal
+  (Rekindle) revives you; then pick the last portal, the last bonfire or the last bed (any world, unless its
+  instance closed).
+  Later: losing something, other ways to revive.
 
 **Loot and money** (Eddie: "this map should have a limited loot table anyways. Not everything")
 - **to do** The slice's own loot table (loot.toml): which spells (18 exist), weapons (9 movesets), food and fish

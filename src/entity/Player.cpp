@@ -153,6 +153,7 @@ auto Player::write(std::ostream& out) const -> void {
             std::snprintf(buf, sizeof(buf), "spawn=%.2f %.2f %.2f\n", spawnPoint.x, spawnPoint.y, spawnPoint.z);
             out << buf;
         }
+        respawnAt.write(out);
         inventory.write(out, "inv");
         devInventory.write(out, "dev");
         appearance.write(out);
@@ -176,6 +177,8 @@ auto Player::read(const std::string& key, const std::string& value) -> bool {
             if (std::sscanf(value.c_str(), "%f %f %f", &spawnPoint.x, &spawnPoint.y, &spawnPoint.z) == 3) spawnChosen = true;
         } else if (key == "health") {
             health = (float)std::atof(value.c_str());
+            deadFor = health <= 0.0f ? respawn::REVIVE_WINDOW : 0.0f;   // (saved dead: past reviving, the death menu up)
+        } else if (respawnAt.read(key, value)) {
         } else if (key == "mana") {
             mana = std::clamp((float)std::atof(value.c_str()), 0.0f, maxMana);
         } else if (key == "bank") {

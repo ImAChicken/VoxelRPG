@@ -134,7 +134,7 @@ int main() {
         Npc& s = *sim.npcs().spawn("swordsman", glm::vec3(140, GROUND, 130), glm::vec3(0, 0, 1));
         p.health = 1.0f;
         bool died = false, back = false;
-        for (int i = 0; i < 60 * 30 && !(died && back); i++) {
+        for (int i = 0; i < 60 * 30 && !died; i++) {
             sim.step(DT);
             for (const SimEvent& e : sim.takeEvents()) {
                 if (e.kind == SimEvent::Kind::Killed && e.b == p.uuid) died = true;
@@ -143,8 +143,15 @@ int main() {
         }
         (void)s;
         check(died, "a swordsman kills a weak player");
+        for (int i = 0; i < 60 * 10; i++) {
+            sim.step(DT);
+            for (const SimEvent& e : sim.takeEvents()) if (e.kind == SimEvent::Kind::Respawned && e.b == p.uuid) back = true;
+        }
+        check(!back && p.dead(), "who stays down till they pick a respawn (game/Respawn.h: respawn_test)");
+        sim.respawn(p, p.spawnPoint, true);
+        for (const SimEvent& e : sim.takeEvents()) if (e.kind == SimEvent::Kind::Respawned && e.b == p.uuid) back = true;
         check(back && !p.dead() && glm::length(glm::vec2(p.position.x - 128, p.position.z - 128)) < 4.0f,
-              "who comes back at the spawn point");
+              "and comes back at the spot picked");
         sim.npcs().clear();
     }
 

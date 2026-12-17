@@ -5,6 +5,27 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Death and respawning (2026-12-16, Claude; Eddie's rules: "we don't want to drop items yet. Players should have a
+  30 second countdown and have an option to respawn now … If a player came through a portal and has not interacted
+  with a bonfire, the player should respawn at the portal. Otherwise, they should have an option to choose the last
+  bonfire or the last portal. The last bonfire can be a bonfire in any world unless the world was an instance that has
+  been destroyed"; once the 30 s are up the body can't be revived, but nothing forces a respawn). Dying costs nothing.
+  For 30 s a heal from someone else brings you back up where you lie; the new Rekindle spell (book_rekindle, item
+  1416, in the Starter Island and player kits for new characters) heals everyone round its caster and revives a fallen friend. YOU DIED now has a Respawn menu
+  (the talk box: the countdown, then "Too late to be revived"): the last portal (or the world's spawn if you never
+  came through one), the last bonfire you rested at and the last bed you slept in (Eddie: "Beds should be a third
+  option"), each in any world, unless its instance has closed. A
+  bonfire in another world is a trip there (single player: the gate's fade; a server moves you and your client joins
+  that world). All three are saved with the player. On servers too: resting at a bonfire or a bed is a request now
+  (WorldRequest::Op::Rest), the server sends the menu (Msg::Respawn; network version 14) and takes the pick. The
+  void (Mushroom Islands) is past reviving at once. Code: game/Respawn.h, Simulation::respawn(p, at) (no more 3 s
+  automatic respawn), SpellSystem (heals reach a fallen player), main.cpp (deathOptions, respawnPick),
+  ServerHost / RealmServer::respawnAt. Tests: respawn_test (new), net_test "dying" (a server, and a realm: a bonfire
+  at home, dying in the crypt, back home), sim_test, sky_test. docs/engine/death-and-respawn.md (new).
+  Script command `respawn [portal|bonfire|bed]`.
+- Fix (2026-12-16, Claude): dungeon/StarterTiles.cpp's wall hash multiplied ints that can overflow (undefined
+  behaviour; GCC warned once the code had its own .cpp). Now unsigned: the same walls, no warning.
+
 - Engine code split into .cpp files (2026-12-16, Claude; Eddie hit "main.obj: fatal error LNK1430: invalid or corrupt
   COFF object" after Avatar Style). The engine was nearly all headers, so main.cpp compiled all of it and main.obj
   reached about 140 MB on MSVC. tools/outline_header.py (new) moved the function bodies of the 98 biggest headers

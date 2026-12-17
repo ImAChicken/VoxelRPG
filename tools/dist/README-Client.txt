@@ -39,6 +39,10 @@ Things to try
   left click to place it, hold the right button on a piece to take it
   down. The menu's Palettes tab changes what walls are made of.
 - Villages: talk to the villagers (E), and see who's out at night.
+- Dying: you lose nothing. For 30 seconds a friend can bring you back
+  with a heal (the Rekindle spellbook); then pick where to come back:
+  the last portal you came through, the last bonfire you rested at
+  (hold E by it) or the last bed you slept in, even in another world.
 
 Keys
 ----

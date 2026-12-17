@@ -65,6 +65,7 @@ public:
     std::vector<std::string> debugText;
     std::string talkingTo;              // an NPC menu is open
     std::string talkLine;               // … what it just said (game/Dialogue.h)
+    bool talkPickOnly = false;          // … a menu you can't leave, E picks (the death menu: game/Respawn.h)
     std::vector<std::string> talkOptions;   // … what you can ask (D-pad / arrow keys)
     int  talkSel = 0;                   // … the one picked (D-pad / arrows)
     bool talkPad = false;               // … the controller was used last (its hints)

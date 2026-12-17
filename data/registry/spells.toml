@@ -350,6 +350,29 @@ effects = [
 ]
 look = { color = [0.6, 1.0, 0.6] }
 
+# Heals everyone close by, you too, and brings back a friend who fell less than 30 s ago
+# (game/Respawn.h: a dead player can be healed back up for a while)
+[[spell]]
+id = "rekindle"
+name = "Rekindle"
+school = "nature"
+delivery = "area"
+at = "self"
+use = "cast"
+anim = "self"
+when = ["ground"]
+targets = "allies"
+tags = ["nature", "healing", "area", "revive"]
+cost = { mana = 45, cooldown = 20 }
+cast_time = 1.2
+recover = 0.5
+radius = 18
+effects = [
+  { kind = "heal", amount = 40, falloff = 0.6 },
+  { kind = "light", time = 2.0 },
+]
+look = { color = [1.0, 0.85, 0.45] }
+
 [[spell]]
 id = "bark_skin"
 name = "Bark Skin"

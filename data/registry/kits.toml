@@ -20,6 +20,7 @@ items = [
   "flaming_fist",     # punches, knees and kicks that burn (Eddie, 2026-12-12: "Players should start with it on the starter Island")
   "fishing_rod",
   "book_mending",     # the healing spell
+  "book_rekindle",    # heals those round you and revives a friend who fell in the last 30 s (game/Respawn.h; 2026-12-16)
   "book_firebolt",
   "grappling_hook",
   "mp3_player",       # internet radio and your own music (game/MusicPlayer.h)
@@ -40,6 +41,7 @@ items = [
   "book_firebolt", "book_spark_fan", "book_arc_beam", "book_frost_nova", "book_frost_rune",
   "book_shocking_grasp", "book_spore_cloud", "book_stone_wall", "book_call_mushnubs",
   "book_mending", "book_bark_skin", "book_blink", "book_ember_aura", "book_spectral_atv",
+  "book_rekindle",    # heals those round you and revives a fallen friend (game/Respawn.h)
   "iron_sword",
   "flaming_fist",
   "iron_warhammer",

@@ -26,7 +26,16 @@ auto SpellSystem::tick(float dt) -> void {
     }
 
 auto SpellSystem::apply(const spell::Def& d, uint64_t owner, Human& t, glm::vec3 at, glm::vec3 dir, float power, float k) -> void {
-        if (t.dead()) return;
+        if (t.dead()) {
+            // a player down for less than respawn::REVIVE_WINDOW: a heal brings them back up where they lie (the
+            // Simulation stands them up: game/Respawn.h); nothing else reaches a body
+            if (!t.canRevive()) return;
+            for (const spell::Effect& e : d.effects)
+                if (e.kind == spell::EffectKind::Heal)
+                    t.health = std::min(t.maxHealth, t.health + e.amount * power * (e.falloff + (1.0f - e.falloff) * std::clamp(k, 0.0f, 1.0f)));
+            if (t.health > 0.0f) t.health = std::max(t.health, 1.0f);
+            return;
+        }
         glm::vec3 flat(dir.x, 0.0f, dir.z);
         flat = glm::length(flat) > 1e-3f ? glm::normalize(flat) : glm::vec3(0, 0, 1);
         float dmg = 0.0f, poise = 0.0f, knock = 0.0f, lift = 0.2f;
@@ -70,7 +79,15 @@ auto SpellSystem::apply(const spell::Def& d, uint64_t owner, Human& t, glm::vec3
     }
 
 auto SpellSystem::reaches(const spell::Def& d, uint64_t owner, const Human& b) -> bool {
-        if (b.dead()) return false;
+        if (b.dead()) {
+            // a fallen player who can still be revived (game/Respawn.h): a heal for allies reaches them
+            if (!b.canRevive() || d.targets == spell::Targets::Enemies) return false;
+            bool heals = false;
+            for (const spell::Effect& e : d.effects) heals = heals || e.kind == spell::EffectKind::Heal;
+            if (!heals) return false;
+            Human* c = world.spellBody(owner);
+            return d.targets == spell::Targets::All || (c && c->isPlayer() && b.isPlayer());
+        }
         Human* c = world.spellBody(owner);
         switch (d.targets) {
         case spell::Targets::Self:    return b.uuid == owner;

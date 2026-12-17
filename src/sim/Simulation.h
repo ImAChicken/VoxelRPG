@@ -54,7 +54,7 @@ struct SimEvent {
     enum class Kind : uint8_t {
         Hit,        // a: attacker, b: target, attack, amount (damage), blocked, guardBroken
         Killed,     // a: attacker, b: the one who died
-        Respawned,  // b: the player
+        Respawned,  // b: the player (at: where)
         Pickup,     // b: the player, item, count
         MenuClosed, // a: the NPC, b: the player it was talking to
         EncounterStarted,   // encounter: its id
@@ -71,6 +71,7 @@ struct SimEvent {
         AtvThrown,          // b: the rider thrown off; at
         AtvTrick,           // b: the rider, count: the trick begun (atvTricks)
         AtvLanded,          // b: the rider; amount: the jump's trick score, count: how many tricks (-1: bailed mid-trick)
+        Revived,            // b: a dead player healed back up where they lay (game/Respawn.h); a: who healed (0: unknown)
     };
     uint32_t   encounter = 0;
     Kind       kind = Kind::Hit;
@@ -97,7 +98,7 @@ struct SimEvent {
 
 class Simulation : public NpcWorld, public SpellWorld {
 public:
-    static constexpr float RESPAWN_AFTER = 3.0f;   // s a dead player lies there
+    // (a dead player lies there till they pick a respawn, or a heal brings them back: game/Respawn.h)
 
     // ── The world it runs in ──────────────────────────────
     // Set when a world opens, cleared when it closes. Without
@@ -575,9 +576,13 @@ private:
     // Fell off the edge of the world → the nearest ground inside
     // it, or the spawn point
     void rescue(Player& p);
-    void respawn(Player& p);
 
 public:
+    // A dead player comes back at 'at' (a spot in this world: game/Respawn.h; the death menu picks it), whole:
+    // health, stamina, standing. Moving them to another world first is the game's or the server's
+    //   ground  'at' is only x, z (a world's spawn): stand on the top of the ground there
+    void respawn(Player& p, glm::vec3 at, bool ground = false);
+
     // One tick of a player riding: their stick drives it, they sit on it
     void rideTick(Player& p, float dt);
     static constexpr float SEAT_SINK = 7.0f;   // the rider's feet below the seat (sitting)

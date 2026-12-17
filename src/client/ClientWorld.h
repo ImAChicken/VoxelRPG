@@ -1,4 +1,5 @@
 #pragma once
+#include "../game/Respawn.h"
 #include "../world/ValleyPlan.h"
 #include <cstdio>
 #include <cstdlib>
@@ -61,6 +62,12 @@ public:
     // an option picked at a gate's menu
     void gate(const std::string& action) {
         if (state == State::Joined) conn->send(proto::text(proto::Msg::Gate, action), net::Channel::Reliable);
+    }
+    // Dying (game/Respawn.h): where the server says you can come back (Msg::Respawn, when you die), and your pick
+    respawn::Remote respawnInfo;
+    bool respawnInfoNew = false;
+    void respawn(respawn::Where w) {
+        if (state == State::Joined) conn->send(proto::text(proto::Msg::Respawn, respawn::key(w)), net::Channel::Reliable);
     }
     static constexpr int INTERP_TICKS = 6;        // 100 ms behind the newest snapshot
     static constexpr float SNAP_ERROR = 0.05f;    // voxels of misprediction worth correcting

@@ -65,7 +65,7 @@
 //                 waits for their ChunkData instead of generating them
 namespace proto {
 
-constexpr uint32_t VERSION = 13;       // 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
+constexpr uint32_t VERSION = 14;       // 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
                                       // 5: a hit's point in Event, a held heavy in Input; 6: Travel (several worlds); 7: Gate, RealmState; 8: Hello's watch; 9: Swap; 10: the axe swing in BodyState; 11: Container, ContainerState
 constexpr int TICK_HZ = 60;            // the simulation
 constexpr int SNAPSHOT_EVERY = 3;      // ticks between snapshots (20 Hz)
@@ -81,6 +81,8 @@ enum class Msg : uint8_t {
     Travel = 32,
     RealmState = 33,
     ContainerState = 35,  // text: the chest you have open as the server has it ("<id>" then Container::write "c" lines)
+    Respawn = 36,         // text, both ways (game/Respawn.h): to a player who died, where they can come back ("option
+                          // <portal|bonfire|bed> <label>" lines, "dead <s>"); from them, the one picked ("portal" / "bonfire" / "bed")
     Swap = 34,            // you went through a portal into the world your watch connection sees: that one's yours now, this
                           // one watches (str: the world you're in now, 16 floats: the way through; server/RealmServer.h)      // text: the realm as this player sees it (its gates, the open instance, its clock): PortalDirector::readRemote          // you went through a portal into another of this server's worlds: join again (same address, same name)
 };

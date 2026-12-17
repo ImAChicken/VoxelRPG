@@ -455,13 +455,20 @@ auto Simulation::step(float dt) -> void {
                 // back on the ground
                 if (voidKills) {
                     if (!p.dead()) p.health = 0.0f;
+                    p.deadFor = respawn::REVIVE_WINDOW;   // (no body to heal down there: straight to the menu)
                     p.fellOutOfWorld = false;
                 } else rescue(p);
             }
-            if (p.dead()) {
-                p.deadFor += dt;
-                if (p.deadFor > RESPAWN_AFTER) respawn(p);
-            } else p.deadFor = 0.0f;
+            // dead: nothing's lost; a heal can bring them back for a while,
+            // then they lie there till they pick a respawn (game/Respawn.h)
+            if (p.dead()) p.deadFor += dt;
+            else if (p.deadFor > 0.0f) {          // healed while down: back up where they lay
+                p.deadFor = 0.0f;
+                p.ragdoll.stayDown = false;       // (the ragdoll gets up as from a knockdown)
+                p.sinceHurt = 0.0f;
+                SimEvent e; e.kind = SimEvent::Kind::Revived; e.b = p.uuid; e.at = p.position;
+                events.push_back(e);
+            }
         }
     }
 
@@ -1350,15 +1357,18 @@ auto Simulation::rescue(Player& p) -> void {
         }
     }
 
-auto Simulation::respawn(Player& p) -> void {
+auto Simulation::respawn(Player& p, glm::vec3 at, bool ground) -> void {
+        // where they stood when they rested or came through (a cave's bonfire too: not the top of its column);
+        // a world's own spawn: the top of the ground there
         glm::vec3 spot;
-        if (physics->findStandingSpot(p.spawnPoint.x, p.spawnPoint.z, Human::RADIUS, Human::STAND_HEIGHT, spot))
-            p.position = spot;
+        p.position = at + glm::vec3(0.0f, 0.5f, 0.0f);
+        if (ground && physics->findStandingSpot(at.x, at.z, Human::RADIUS, Human::STAND_HEIGHT, spot)) p.position = spot;
         p.resetMotion();
         p.health = p.maxHealth;
         p.stamina = p.maxStamina;
         p.deadFor = 0.0f;
-        SimEvent e; e.kind = SimEvent::Kind::Respawned; e.b = p.uuid;
+        p.sinceHurt = 0.0f;
+        SimEvent e; e.kind = SimEvent::Kind::Respawned; e.b = p.uuid; e.at = p.position;
         events.push_back(e);
     }
 

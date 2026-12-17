@@ -88,7 +88,7 @@ they're the core of the gameplay loop. Drops and loot come later.
   For now everyone can enter it.
 - **decided:** players can leave early and come back while it's open.
 - **decided:** dying inside keeps the timer running (respawn at the
-  instance's entrance).
+  instance's entrance, or at your last bonfire in any world: [death and respawning](../engine/death-and-respawn.md)).
 - **decided:** difficulty is fixed per dungeon for now. Later, players
   set an instance's options at the portal (difficulty, size, theme).
 - **decided:** a dungeon selector at the portal before it opens: pick
@@ -484,8 +484,8 @@ they're the core of the gameplay loop. Drops and loot come later.
      - Instances: an hour (counting while you play, saved), 5 minutes
        once the boss falls, 30 s once closed at a gate; warnings at 10
        and 1 minute; the clock on screen inside; at zero you're moved
-       out and it's deleted. Dying inside respawns you in its portal
-       room.
+       out and it's deleted. Dying inside: respawn in its portal
+       room or at your last bonfire ([death and respawning](../engine/death-and-respawn.md)).
      - Console `portal` (open, close, go, time, tp); `portal_test`.
    - **Not yet:** `WorldInstance` and more than one world loaded (needed
      for the live view and for servers: step 7); portals on a server;

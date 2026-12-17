@@ -1,10 +1,10 @@
-Starting VoxelRPG... (2026-12-16 19:55:14, network version 13)
+Starting VoxelRPG... (2026-12-16 23:30:28, network version 14)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 197 block types from data/registry/blocks.toml
-Item registry: 317 items (blocks + data/registry/items.toml)
+Item registry: 318 items (blocks + data/registry/items.toml)
 Movesets: 12 (80 attacks) from data/registry/movesets.toml
-Spells: 18 from data/registry/spells.toml
+Spells: 19 from data/registry/spells.toml
 Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
@@ -50,32 +50,50 @@ Loading world: fsh 7
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-welcome back
+back in the Vertical Slice (239:27 left)
 Game mode: Survival
 World streaming on 6 worker thread(s)
-Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
 Save committed: saves/fsh 7
 world saved
-character saved
-Save committed: saves/fsh 7
-world saved
-character saved
-The gate opens onto the Vertical Slice. Walk through. (240:00)
+Loading world: fsh 7/instances/vertical_slice-000007
+Vertical Slice world, 128 x 128 chunks
 VoxelPhysics initialized
-opened fsh 7/instances/vertical_slice-000007
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
-through to fsh 7/instances/vertical_slice-000007
-stream: 60 vox/s, 6 workers, a column's mesh 208 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-Vertical Slice: the bonfire 0 at 2904 200 13482
-Saved 2 chunks
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
+stream: 48 vox/s, 6 workers, a column's mesh 246 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+spawned 1 wolf
+spawned 1 wolf
+spawned 1 wolf
+spawned 1 wolf
+enemy killed
+loadout 2: Flaming Fist
+enemy killed
+enemy killed
+enemy killed
+loadout 1: Iron Sword
+stream: 58 vox/s, 6 workers, a column's mesh 254 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 43 vox/s, 6 workers, a column's mesh 245 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 56 vox/s, 6 workers, a column's mesh 314 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 55 vox/s, 6 workers, a column's mesh 261 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+Saved 1 chunks
 Save committed: saves/fsh 7/instances/vertical_slice-000007
-Saved 2 chunks
 Save committed: saves/fsh 7
 world saved
-stream: 57 vox/s, 6 workers, a column's mesh 269 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-character saved
-Save committed: saves/fsh 7/instances/vertical_slice-000007
+map: made in 11 ms
+stream: 40 vox/s, 6 workers, a column's mesh 235 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.7 chunks (worst 6.0; chunk distance 6)
+spawned 1 wolf
+spawned 1 wolf
+spawned 1 wolf
+You died
+stream: 60 vox/s, 6 workers, a column's mesh 180 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 59 vox/s, 6 workers, a column's mesh 231 ms, 1 waiting, 0 to upload, nearest unmeshed ahead 6.3 chunks (worst 6.0; chunk distance 6)
+Shaders loaded OK
+through to fsh 7
 Save committed: saves/fsh 7
+Saved 1 chunks
+Save committed: saves/fsh 7/instances/vertical_slice-000007
 world saved

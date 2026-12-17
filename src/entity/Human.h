@@ -456,6 +456,8 @@ public:
 
     bool dead() const { return health <= 0.0f; }
     virtual bool isPlayer() const { return false; }
+    // Dead but a heal still brings it back up (a player, for a while after dying: game/Respawn.h)
+    virtual bool canRevive() const { return false; }
     bool spend(float s) {                  // false if out of stamina
         if (infiniteStamina) return true;
         if (stamina <= 0.0f) return false;

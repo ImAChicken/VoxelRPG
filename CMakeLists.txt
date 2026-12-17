@@ -88,6 +88,7 @@ set(CORE_SOURCES
     src/voxel/VoxelRegistry.cpp
     src/world/WorldSaveManage.cpp
     src/game/ItemRegistry.cpp
+    src/game/Respawn.cpp
     src/game/StructureRegistry.cpp
     src/character/AnimClips.cpp
     src/chunk/ChunkLoader.cpp
@@ -340,7 +341,8 @@ if(VOXELRPG_TESTS)
     add_executable(sky_test tests/sky_test.cpp)
     # dev_menu_test reads data/registry: run it from the repo root
     add_executable(dev_menu_test tests/dev_menu_test.cpp)
-    add_executable(completion_test tests/completion_test.cpp)   # console Tab (game/Completion.h)
+    add_executable(completion_test tests/completion_test.cpp)
+    add_executable(respawn_test tests/respawn_test.cpp)       # dying and coming back (game/Respawn.h); from the repo root   # console Tab (game/Completion.h)
     # hair_test reads data/avatars: run it from the repo root
     add_executable(hair_test tests/hair_test.cpp)
     add_executable(grapple_test tests/grapple_test.cpp)
@@ -371,7 +373,7 @@ if(VOXELRPG_TESTS)
         target_link_libraries(sound_test PRIVATE ${CMAKE_DL_LIBS} m)
     endif()
     voxelrpg_link_net(sound_test)
-    foreach(t atv_test smooth_test tree_impostors impostor_test biome_colors_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test shack_test slice2_test portal_test worlds_test seamless_test server_test net_test net_bot sound_test hair_test dev_menu_test completion_test)
+    foreach(t atv_test smooth_test tree_impostors impostor_test biome_colors_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test shack_test slice2_test portal_test worlds_test seamless_test server_test net_test net_bot sound_test hair_test dev_menu_test completion_test respawn_test)
         target_link_libraries(${t} PRIVATE voxelrpg_core)
         if(MSVC)
             target_compile_options(${t} PRIVATE /utf-8)

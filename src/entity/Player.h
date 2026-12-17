@@ -8,6 +8,7 @@
 #include "../game/CombatKit.h"
 #include "../character/Appearance.h"
 #include "../game/AxeSwing.h"
+#include "../game/Respawn.h"
 #include <cstdio>
 #include <cstdlib>
 #include <ostream>
@@ -34,7 +35,12 @@ public:
     market::Bank bank;
     // the fish journal (game/Journal.h): every kind landed, kept here
     journal::Journal journal;
-    float     deadFor = 0.0f;          // s since dying (Simulation respawns)
+    // Dying (game/Respawn.h): nothing is lost; a heal brings the body back up
+    // for respawn::REVIVE_WINDOW s, and after that it lies there till the
+    // player picks where to come back (the last bonfire or the last portal)
+    float     deadFor = 0.0f;          // s since dying (the Simulation counts; a respawn or a revive ends it)
+    respawn::Points respawnAt;         // the last bonfire rested at and the last portal come through: saved
+    bool canRevive() const override { return dead() && deadFor < respawn::REVIVE_WINDOW; }
     bool isPlayer() const override { return true; }
 
     // Reputation with each faction (npc/Factions.h), by faction

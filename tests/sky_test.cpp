@@ -138,9 +138,13 @@ int main() {
         Player& p = w.player(glm::vec3(256, GROUND + 50, 256));     // (under the void height)
         w.sim.step(DT);
         check(p.dead(), "below the void you die");
+        check(!p.canRevive(), "… past reviving (no body to heal down there: game/Respawn.h)");
         w.physics.setKillY(-64.0f);                 // (its spawn point is under that test height)
         w.run(6.0f);
-        check(!p.dead() && glm::distance(p.position, p.spawnPoint) < 80.0f, "… and come back at your spawn point");
+        check(p.dead(), "… and down till you pick where to come back");
+        w.sim.respawn(p, p.spawnPoint, true);
+        w.run(0.5f);
+        check(!p.dead() && glm::distance(p.position, p.spawnPoint) < 80.0f, "… then back at your spawn point");
     }
     {
         World w;
@@ -315,8 +319,8 @@ int main() {
         Kits kits; kits.load("data/registry/kits.toml");
         std::string items;
         for (const KitEntry& e : kits.playerFor(true)) items += e.item + " ";
-        check(items == "iron_sword flaming_fist fishing_rod book_mending book_firebolt grappling_hook mp3_player book_spectral_atv beer soda energy_drink ",
-              "its kit: sword, the Flaming Fist, rod, healing, Fire Bolt, grappling hook, MP3 player, Spectral ATV, a six-pack of each drink (" + items + ")");
+        check(items == "iron_sword flaming_fist fishing_rod book_mending book_rekindle book_firebolt grappling_hook mp3_player book_spectral_atv beer soda energy_drink ",
+              "its kit: sword, the Flaming Fist, rod, healing, Rekindle (game/Respawn.h), Fire Bolt, grappling hook, MP3 player, Spectral ATV, a six-pack of each drink (" + items + ")");
         check(kits.playerFor(false).size() > 5, "other worlds keep the player kit");
     }
 
