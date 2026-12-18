@@ -3,7 +3,7 @@
 
 // Material is independent of a piece's painted colours. Unknown pieces stay rigid.
 struct ClothMaterial {
-    float travel=0, spring=0.16f, damping=0.8f, gravity=0;
+    float travel=0, spring=0.16f, damping=0.8f, gravity=0, drag=1;
 };
 struct ClothingTable {
     std::map<std::pair<std::string,int>,ClothMaterial> entries;
@@ -28,7 +28,7 @@ struct ClothSim {
     std::vector<Point> points;
     float elapsed=0;
     bool ready=false;
-    void step(const AvatarShape& shape,const std::array<glm::mat4,AJ_COUNT>& pose,float dt);
+    void step(const AvatarShape& shape,const std::array<glm::mat4,AJ_COUNT>& pose,float dt,V air=V(0));
 };
 
 
@@ -46,6 +46,16 @@ inline HairProfiles gHairProfiles;
 
 // A small palette mesh per outfit. All coordinates are in the shaped rest pose.
 // Hard edges live on the accessories only. Body normals and topology stay intact.
+// Eight supporting planes per slice, in shaped rest metres. Built once at upload.
+struct HairFit {
+    static constexpr int rows=10;
+    std::array<glm::vec4,2*rows> planes{};
+    float low=0,high=0;
+    float radius[2]={};
+    void reset(const AvatarShape& shape);
+    void include(const AvatarShape& shape,const AvatarVertex& vertex);
+};
+
 struct AvatarPieces {
     using V = glm::vec3;
     ClothSim cloth;
@@ -56,7 +66,12 @@ struct AvatarPieces {
     // Accessory draw has its own matrix range after the body joints.
     std::vector<std::vector<V>> locks, tails;
 
-    void facialHair(const AvatarBase& b,const Appearance& a,V origin,float scale);
+    // Only the generated hair section is eligible, never facial hair or clothes.
+    size_t fringeBegin=0, fringeEnd=0, garmentBegin=0;
+    V fringeOrigin{0};
+    float fringeScale=0;
+    bool bindFringe(int bone);
+    void facialHair(const AvatarBase& b,const Appearance& a,V origin,float scale,int tintStart);
     void haircut(const AvatarBase& b,const Appearance& a,V origin,float scale,const HairProfile* profile=nullptr);
     void layers(const AvatarBase& b,const AvatarShape& shape,const Appearance& a);
     void triangle(V a, V b, V c, int tint);

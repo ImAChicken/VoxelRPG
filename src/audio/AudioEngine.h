@@ -79,7 +79,9 @@ public:
     bool playing(uint32_t id) const;
 
     // How open the mouth of a speaking entity is now (0: shut / not speaking)
-    float mouthOf(uint64_t entity) const;
+    struct FaceSample { float mouth=0; int pose=faceCue::Rest; };
+    FaceSample faceOf(uint64_t entity) const;
+    float mouthOf(uint64_t entity) const { return faceOf(entity).mouth; }
     bool speaking(uint64_t entity) const;
 
     // ── Settings ──────────────────────────────────────────

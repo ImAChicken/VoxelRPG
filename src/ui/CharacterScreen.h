@@ -3,6 +3,7 @@
 #include "../character/Appearance.h"
 #include "../character/AnimPreview.h"
 #include "../character/Avatar.h"
+#include "../character/FaceCue.h"
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <chrono>
@@ -42,7 +43,8 @@ public:
     explicit CharacterScreen(GLFWwindow* win) : window(win) {}
 
     FavoriteLooks favorites;
-    int previewLight=0;
+    std::vector<GearLook> previewGear;
+    int previewLight=0, previewWind=0, hairPage=0, hairChannel=0;
     void setStylePage(int page) { stylePage=std::clamp(page,0,7); }
 
     // Start editing a look
@@ -52,7 +54,7 @@ public:
     const Appearance& look() const { return edit; }
     bool  wasAccepted() const { return accepted; }
     float previewTurn() const { return turn; }
-    void  setTurn(float t) { turn = t; }             // (testing)
+    void  setTurn(float t) { turn = t; spinningPreview = false; }
     float previewFocus() const { return focus; }     // 0 whole body … 1 head
     // True if Esc only left the name box (once per press)
     bool  escLeftTyping() { bool u = escUsed || nameFocus || lineFocus; escUsed = false; return u; }
@@ -96,6 +98,17 @@ private:
 public:
     // (scripts: a tab, the look being edited)
     void setTab(int t) { tab = t; }
+    void setFacePage(int p) { facePage=std::clamp(p,0,4); }
+    void setReaction(int p) { previewPose=std::clamp(p,0,9); }
+    float previewHitAge=1;
+    faceCue::Response previewResponse;
+    void testReaction(int action) {
+        using faceCue::Beat;
+        previewHitAge=action==1?0.f:1.f;
+        previewResponse.begin(action==2?Beat::Spotted:action==3?Beat::Parry:
+                              action==4?Beat::Dodge:action==5?Beat::Broken:Beat::None);
+    }
+    int previewReaction() const { return tab==1 && facePage==4 ? previewPose : 0; }
     void setAnim(int cat, int sel) { animCat = cat; animSel = sel; animPage = 0; animTime = 0.0f; }   // (scripts: the Moves tab's choice)
     Appearance& editing() { return edit; }
 private:
@@ -150,7 +163,7 @@ private:
     // Body: which body (the built one, or an avatar)
     void bodyPick(UIRenderer& ui);
     void avBodyTab(UIRenderer& ui);
-    int stylePage=0, suitSlot=0, paletteSlot=0, zoom=0, loadPart=0;
+    int previewPose=0, facePage=0, stylePage=0, suitSlot=0, paletteSlot=0, zoom=0, loadPart=0;
     bool linked=false, spinningPreview=true, lockHair=false, lockFace=false, lockOutfit=false;
     glm::u8vec3 copied{255};
     FavoriteLooks samples, exchange;
@@ -202,7 +215,7 @@ private:
     bool button(UIRenderer& ui, const char* text, float x, float yy, float w, float h);
 
     // Buttons in a grid, one selected; advances y
-    void pickGrid(UIRenderer& ui, const char* const* opts, int n, int& selected, int cols);
+    void pickGrid(UIRenderer& ui, const char* const* opts, int n, int& selected, int cols, float rowHeight=30.f);
 
     // A slider from lo to 1; advances y
     void slider(UIRenderer& ui, int id, float* v, float lo, float hi);

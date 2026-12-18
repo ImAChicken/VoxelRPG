@@ -35,6 +35,12 @@ look_hair = "2 4"
 topc_choices = ["70 92 130", "84 104 120", "110 120 96"]
 bottomc_choices = ["96 84 62", "70 66 58"]
 
+# Optional public creator sample. Saved personal favorites are never read by NPCs.
+[[preset]]
+id = "dusk_guard"
+creator = "Flint - dusk guard"
+random = false
+
 [[preset]]
 id = "guard"
 random = true

@@ -1,4 +1,4 @@
-Starting VoxelRPG... (2026-12-17 21:13:45, network version 16)
+Starting VoxelRPG... (2026-12-17 21:30:47, network version 16)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 197 block types from data/registry/blocks.toml
@@ -46,110 +46,105 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Loading world: fsh2
+Creating world: fsh3 seed=42
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
 Shaders loaded OK
-back in the Corrupted Pocket (236:23 left)
-Game mode: Survival
-World streaming on 6 worker thread(s)
-Save committed: saves/fsh2
-world saved
-Loading world: fsh2/instances/corrupted_pocket-000000
-Corrupted pocket world world, 128 x 128 chunks
-VoxelPhysics initialized
-4 NPCs loaded
 Game mode: Survival
 World streaming on 6 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
+Starter island: the home built (1 furnishings)
+Starter island: the cooking pot at 458 540
+You'll come back by this portal.
+The gate opens onto the Vertical Slice. Walk through. (240:00)
 VoxelPhysics initialized
-opened fsh2/instances/vertical_slice-000007
-stream: 62 vox/s, 6 workers, a column's mesh 9 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-You fell from the island into the red.
-respawn: to fsh2/instances/vertical_slice-000007
-Save committed: saves/fsh2/instances/corrupted_pocket-000000
-Save committed: saves/fsh2
-Save committed: saves/fsh2/instances/vertical_slice-000007
-world saved
-Loading world: fsh2/instances/vertical_slice-000007
-Vertical Slice world, 128 x 128 chunks
+opened fsh3/instances/vertical_slice-000007
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
-Game mode: Survival
-World streaming on 6 worker thread(s)
-through to fsh2/instances/corrupted_pocket-000000
-corruption: crossed from fsh2/instances/vertical_slice-000007 to fsh2/instances/corrupted_pocket-000000
-stream: 54 vox/s, 6 workers, a column's mesh 1 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+through to fsh3/instances/vertical_slice-000007
+to the golden pole's site (it rises as you come; portal corrupt again to touch it)
+Vertical Slice: the golden_pole 5 at 14512 201 2384
+The corruption begins at 14512 201 2384: 47 chunks into saves/fsh3/instances/corrupted_pocket-000000
+The pole burns your hand. The ground round it bleeds red...
+The corruption is complete: 47 chunks copied
+The circle is complete. The mist rises.
+VoxelPhysics initialized
+opened fsh3/instances/corrupted_pocket-000000
+The pocket's crypt_lord rises at 14512 202 2424
+through to fsh3/instances/corrupted_pocket-000000
+corruption: crossed from fsh3/instances/vertical_slice-000007 to fsh3/instances/corrupted_pocket-000000
 You died
-respawn: to fsh2/instances/vertical_slice-000007
-Save committed: saves/fsh2/instances/corrupted_pocket-000000
-Save committed: saves/fsh2
-Save committed: saves/fsh2/instances/vertical_slice-000007
+respawn: to fsh3/instances/vertical_slice-000007
+Save committed: saves/fsh3/instances/corrupted_pocket-000000
+Saved 4 chunks
+Save committed: saves/fsh3
+Saved 2 chunks
+Save committed: saves/fsh3/instances/vertical_slice-000007
 world saved
-Loading world: fsh2/instances/vertical_slice-000007
+Loading world: fsh3/instances/vertical_slice-000007
 Vertical Slice world, 128 x 128 chunks
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
 Game mode: Survival
 World streaming on 6 worker thread(s)
-through to fsh2/instances/corrupted_pocket-000000
-corruption: crossed from fsh2/instances/vertical_slice-000007 to fsh2/instances/corrupted_pocket-000000
-Save committed: saves/fsh2/instances/corrupted_pocket-000000
-Save committed: saves/fsh2
-Save committed: saves/fsh2/instances/vertical_slice-000007
+The corruption is already spreading.
+The corruption is already spreading.
+by the golden pole
+through to fsh3/instances/corrupted_pocket-000000
+corruption: crossed from fsh3/instances/vertical_slice-000007 to fsh3/instances/corrupted_pocket-000000
+weapon 2: Flaming Fist
+weapon 1: Iron Sword
+weapon 2: Flaming Fist
+weapon 1: Iron Sword
+weapon 2: Flaming Fist
+You died
+respawn: to fsh3/instances/vertical_slice-000007
+Save committed: saves/fsh3/instances/corrupted_pocket-000000
+Save committed: saves/fsh3
+Save committed: saves/fsh3/instances/vertical_slice-000007
 world saved
-Loading world: fsh1
-Starter Island world, 8 x 8 chunks
-VoxelPhysics initialized
-Shaders loaded OK
-back in the Corrupted Pocket (238:50 left)
-Game mode: Survival
-World streaming on 6 worker thread(s)
-Save committed: saves/fsh1
-world saved
-Loading world: fsh1/instances/corrupted_pocket-000000
-Corrupted pocket world world, 128 x 128 chunks
-VoxelPhysics initialized
-2 NPCs loaded
-Game mode: Survival
-World streaming on 6 worker thread(s)
-VoxelPhysics initialized
-opened fsh1/instances/vertical_slice-000007
-You fell from the island into the red.
-respawn: to fsh1/instances/vertical_slice-000007
-Save committed: saves/fsh1/instances/corrupted_pocket-000000
-Save committed: saves/fsh1
-Save committed: saves/fsh1/instances/vertical_slice-000007
-world saved
-Loading world: fsh1/instances/vertical_slice-000007
+Loading world: fsh3/instances/vertical_slice-000007
 Vertical Slice world, 128 x 128 chunks
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
 Game mode: Survival
 World streaming on 6 worker thread(s)
-The Vertical Slice is closing: everyone out in 0:30.
-stream: 60 vox/s, 6 workers, a column's mesh 260 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-through to fsh1/instances/corrupted_pocket-000000
-corruption: crossed from fsh1/instances/vertical_slice-000007 to fsh1/instances/corrupted_pocket-000000
-Vertical Slice has closed
-stream: 129 vox/s, 6 workers, a column's mesh 1 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 60 vox/s, 6 workers, a column's mesh 1 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+by the golden pole
+through to fsh3/instances/corrupted_pocket-000000
+corruption: crossed from fsh3/instances/vertical_slice-000007 to fsh3/instances/corrupted_pocket-000000
+stream: 63 vox/s, 6 workers, a column's mesh 1 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 63 vox/s, 6 workers, a column's mesh 1 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
 You fell from the island into the red.
-Save committed: saves/fsh1/instances/corrupted_pocket-000000
-Save committed: saves/fsh1
+respawn: to fsh3/instances/vertical_slice-000007
+Save committed: saves/fsh3/instances/corrupted_pocket-000000
+Save committed: saves/fsh3
+Save committed: saves/fsh3/instances/vertical_slice-000007
 world saved
-Save committed: saves/fsh1/instances/corrupted_pocket-000000
-Save committed: saves/fsh1
-world saved
-Save committed: saves/fsh1/instances/corrupted_pocket-000000
-Save committed: saves/fsh1
-world saved
-Save committed: saves/fsh1/instances/corrupted_pocket-000000
-Save committed: saves/fsh1
-world saved
-Save committed: saves/fsh1/instances/corrupted_pocket-000000
-Save committed: saves/fsh1
+Loading world: fsh3/instances/vertical_slice-000007
+Vertical Slice world, 128 x 128 chunks
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Shaders loaded OK
+through to fsh3
+through to fsh3/instances/vertical_slice-000007
+debug overlay on (console: debug)
+map: made in 14 ms
+debug overlay off
+Game mode: Spectator
+stream: 76 vox/s, 6 workers, a column's mesh 266 ms, 1 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 69 vox/s, 6 workers, a column's mesh 265 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 77 vox/s, 6 workers, a column's mesh 233 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 78 vox/s, 6 workers, a column's mesh 272 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 81 vox/s, 6 workers, a column's mesh 266 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 76 vox/s, 6 workers, a column's mesh 251 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 75 vox/s, 6 workers, a column's mesh 222 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+Save committed: saves/fsh3/instances/vertical_slice-000007
+Save committed: saves/fsh3
+Save committed: saves/fsh3/instances/corrupted_pocket-000000
 world saved

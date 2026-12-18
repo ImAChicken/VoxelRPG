@@ -55,12 +55,13 @@ public:
     void reset() { ready = false; }
 
     // head: the head's skin matrix (rest metres → the world); spheres: world centre (xyz) and radius (w); dt seconds
-    void step(const glm::mat4& head, const std::vector<glm::vec4>& spheres, float dt) {
+    void step(const glm::mat4& head, const std::vector<glm::vec4>& spheres, float dt, glm::vec3 air=glm::vec3(0)) {
         if (!nb) return;
         const float S = glm::length(glm::vec3(head[0]));               // world units a metre
         auto target = [&](const glm::vec3& r) { return glm::vec3(head * glm::vec4(r, 1.0f)); };
         // a jump: back to the hairstyle's shape
         if (ready && glm::length(target(C[0].rest[0]) - C[0].x[0]) > 1.5f * S) ready = false;
+        if (dt>.25f) ready=false;
         if (!ready) {
             for (Chain& c : C) for (size_t j = 0; j < c.rest.size(); j++) c.x[j] = c.px[j] = target(c.rest[j]);
             ready = true; acc = 0.0f;
@@ -73,13 +74,16 @@ public:
             const glm::vec3 g(0.0f, -gravity * S * h * h, 0.0f);
             for (Chain& c : C) {
                 const size_t k = c.rest.size();
-                c.x[0] = c.px[0] = target(c.rest[0]);
+                // Spread translation over all fixed steps of a slow render frame.
+                const auto goal=target(c.rest[0]);
+                c.x[0]=c.px[0]=glm::mix(c.x[0],goal,h/(acc+h));
+                const auto shift=c.x[0]-goal;
                 for (size_t j = 1; j < k; j++) {
                     glm::vec3 v = (c.x[j] - c.px[j]) * damping;
                     c.px[j] = c.x[j];
-                    c.x[j] += v + g;
                     float t = (float)j / (float)(k - 1);
-                    c.x[j] += (target(c.rest[j]) - c.x[j]) * (stiffRoot + (stiffTip - stiffRoot) * t);
+                    c.x[j] += v + g + air*(S*h*h*(.35f+.65f*t));
+                    c.x[j] += (target(c.rest[j])+shift - c.x[j]) * (stiffRoot + (stiffTip - stiffRoot) * t);
                 }
             }
             for (int it = 0; it < 3; it++) {
@@ -113,6 +117,27 @@ public:
                 for (Chain& c : C)                                   // and out of the body (last: that wins)
                     for (size_t j = 1; j < c.rest.size(); j++)
                         for (const glm::vec4& s : spheres) {
+                            // Test the span as well as the tip. Move both free
+                            // ends together so a narrow shoulder cannot slip between them.
+                            auto& root=c.x[j-1];
+                            auto& tip=c.x[j];
+                            const glm::vec3 span=tip-root, from=root-glm::vec3(s);
+                            const float radius=s.w+margin*S;
+                            float u=-glm::dot(from,span)/std::max(glm::dot(span,span),1e-10f);
+                            if (u>0 && u<1) {
+                                glm::vec3 away=from+span*u;
+                                float dist=glm::length(away);
+                                if (dist<radius) {
+                                    if (dist<1e-6f) {
+                                        away=glm::cross(span,glm::vec3(1,0,0));
+                                        if (glm::length(away)<1e-6f) away=glm::cross(span,glm::vec3(0,1,0));
+                                    }
+                                    glm::vec3 push=away*((radius-dist)/std::max(glm::length(away),1e-6f));
+                                    if (j>1) { root+=push; tip+=push; }
+                                    else if (glm::dot(from,from)>radius*radius)
+                                        tip+=push/std::max(.35f,u);
+                                }
+                            }
                             glm::vec3 e = c.x[j] - glm::vec3(s);
                             float rr = s.w + margin * S, m = glm::length(e);
                             if (m >= rr) continue;
@@ -138,6 +163,7 @@ public:
     const std::vector<glm::mat4>& local() const { return L; }
     // a chain's points in the world (tests)
     const std::vector<glm::vec3>& points(int chain) const { return C[(size_t)chain].x; }
+    const std::vector<glm::vec3>& guide(int chain) const { return C[(size_t)chain].rest; }
     int chains() const { return (int)C.size(); }
 
 private:

@@ -231,6 +231,7 @@ struct NpcType {
 
 // ── Appearance presets ────────────────────────────────────
 struct LookPreset {
+    std::unique_ptr<Appearance> creatorLook;
     std::string id;
     bool random = true;
     std::vector<std::pair<std::string, std::string>> keys;               // look_* = value

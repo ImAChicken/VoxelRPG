@@ -16,10 +16,57 @@ Random respects the sections marked Keep under Design > Tools. Reset style clear
 - **Details** adds a resting expression, brow height, a nose, cheeks, a marking and eye details.
   Different gives the character's left iris its own colour. Natural restores the brows and mouth from Face.
   Blinks and speaking mouth shapes still play. Left and right always refer to the character.
+- **Body > Belly depth** adjusts the front of the abdomen independently of
+  waist width. The five positions use the torso weights in avatarMove so
+  fitted layers and garments sampled from the body follow the same profile.
+- **Awareness and defense**. A local player avatar reacts when a living NPC
+  targets it and sees it. All observers share a three-second all-clear period.
+  Noise alone does not trigger it. The startle lasts 260 ms, then focus
+  lasts 500 ms. Aiming, attacking and injury take precedence. The effect
+  depends on the local NPC target and sight data being available.
+  A successful parry goes from focus to a brief smirk. A perfect dodge or
+  clean block braces the face. A broken guard looks worried after the
+  initial damage reaction if time remains. These transient expressions
+  use the resolved SimEvent and leave damage flashes and outlines alone.
+  In Face > Expressions, test an event to return to the selected pose
+  afterwards. Script charface 4 0 N with N=1 hit, 2 spotted, 3 parry,
+  4 dodge, 5 guard break. The previews do not apply damage or stun.
+- **Combat and environment**. Player and humanoid NPC models flash white
+  on nonlethal health loss. The mix peaks at 62% for 40 ms, then fades
+  by 150 ms before fog. Held items keep their color. The status outlines
+  remain independent. Each rendered body tracks its own health, ignoring
+  initial spawn, revival and maximum-health clamps. Changes between frames
+  are sampled as a net loss. Other monsters retain their existing flashes.
+  Avatar priorities are flinch (190 ms or hitstun), freeze (tired), fast
+  fall (surprised below -38 voxels/s), guarding or aiming (focus), attack
+  (angry), speech, burn (worried), and poison or fatigue (tired).
+  Fatigue starts below 16% stamina and releases at 30%. No save fields.
+  Test hit previews the flash and flinch. Script charface 4 0 1 to trigger
+  it, or charface 4 N with N=7/8/9 for Flinch, Focus or Tired.
+- **Face > Expressions** previews nine expressions. Auto follows the current
+  voice. Select a pose to hold it on this page while using Speak. The three
+  example buttons switch to Auto and play a line without editing the Voice
+  tab text. Resting face shares Design > Details > Mood and is saved.
+  Preview choices are temporary. Use charscreen 1 and charface 4 N to
+  inspect Auto (0), Happy, Angry, Worried, Surprised, Smug or Skeptical (6).
+- The voice planner assigns one reaction per sentence using English words
+  and punctuation. For example, Hello! Are you sure? smiles then raises
+  one brow. Unmarked statements use the saved mood. This is a short list
+  of cues and has no context or negation handling. AudioEngine::faceOf
+  samples mouth and reaction at the same playback time. Pauses retain the
+  cue until the next sentence or playback ends. The avatar texture cache
+  includes the cue for every blink and mouth slot. OG characters keep their
+  existing mouth animation. No new save fields.
+- **Face > Grooming** offers brow angle and weight, facial hair styles,
+  and a shared beard and mustache color. Choose Custom to adjust hue, saturation and lightness or
+  Match hair to follow the hairstyle. Salt & pepper keeps its gray locks.
+  Sculpted beards from Goatee through Bushy have four lengths. The lower
+  locks extend below the mouth while the roots stay in place.
+  Loading Face includes grooming. Loading a full preset includes belly depth.
 - **Design > Shape** offers independent mustaches, beards and glasses.
   Choose a shape and then a finish separately for the mustache and beard.
   Painted keeps the original pixel art. Sculpted builds a head-bound mesh
-  in the hair color. Salt & pepper adds lighter locks to the sculpted beard.
+  in the selected facial hair color. Salt & pepper adds lighter locks to the sculpted beard.
   Both kinds can be mixed. Masks hide sculpted facial hair until removed.
   AvatarPieces::facialHair samples the base face at the roots and builds
   overlapping sections around a clear opening for the talking sprites.
@@ -40,11 +87,20 @@ Random respects the sections marked Keep under Design > Tools. Reset style clear
   one vertical pixel. Speech raises the existing brows up to two pixels,
   easing down between phrases. Each of the six cached face slots refreshes
   only when drawn with different offsets. No extra save or network fields.
-- **Face > Iris** keeps the selected lids and lashes. Original uses the eye's
+- **Face > Proportions** adjusts jaw width, chin shape, cheek fullness,
+  nose size and eye spacing. Each has five steps. Reset proportions restores
+  just these five fields. Face > Colours holds skin, iris and lash colors.
+  Load Face copies the proportions along with the selected sprites.
+  The five look_style fields following the finishes range from -2 to 2 in the order above.
+  Then come belly depth (-2..2), brow angle (0..4), brow weight (0..2),
+  beard length (0..3), custom color flag (0..1) and three RGB bytes.
+  Missing fields default to zero. AvatarShape::sculpt also fits facial hair,
+  masks and glasses. Eye spacing moves the eye sockets' sprites and brows.
+- **Face > Features > Iris** keeps the selected lids and lashes. Original uses the eye's
   own artwork. Eight alternatives reuse iris pixels from the eye sheet before
   tilt, size and pupil adjustments. The irisDesign field selects the iris
   and defaults to zero for older saves. Closed lids hide it.
-- **Face > Mouth** adds Fang, Wry, Tiny, Uneasy, Grin and Doll after the ten
+- **Face > Features > Mouth** adds Fang, Wry, Tiny, Uneasy, Grin and Doll after the ten
   atlas mouths. Natural uses the chosen mouth. Other moods use their expression's
   mouth. Each has rest, soft and wide poses in AvatarFace.h using the atlas palette.
   The Voice preview and game use the existing mumble amplitude thresholds of
@@ -96,7 +152,10 @@ Random respects the sections marked Keep under Design > Tools. Reset style clear
   Design → Tools → Export writes the complete modern look to `saves/character_exchange.txt`, replacing that
   exchange file. Import reads the first modern preset in the file using the current Load selection.
 
-Pause the turntable to inspect an angle. Drag to rotate. Auto cycles through Body, Bust and Face framing.
+Select Left, -45, Front, +45, Right or Back below the preview to hold that angle across tabs.
+Drag for a custom angle. Spin resumes rotation and Center restores automatic face framing.
+Auto cycles through Body, Bust and Face framing. Speak plays the Voice tab's test line
+with the current voice while you edit. Preview controls do not change saved presets.
 The button below the preview cycles between Studio, Sunset, Moon and the current world light.
 Settings → Graphics → Avatar light switches between Painted and Classic shading.
 
@@ -303,6 +362,51 @@ as one panel), lays out its texture (torso round the body, seam at the back; the
 pattern in metres (same size on every base) as colour keys, and marks what it covers. The settings per top are at
 the top of `add_shirts.py` (`SHIRTS`, `PRESETS`). A new top: add an entry there and to `avlook::TOPS`.
 
+## Wardrobe fit and creator presets
+
+Hair has Style, Hairline and Colours pages. Height moves the front edge,
+recession lifts the temples. Roots, tips and highlights have separate
+overrides. The extra 14 trailing look_style values default to neutral
+when loading old saves. Use charhair <page> <channel> in preview scripts.
+
+The tee, striped tee and flannel use the clothing registry's shirtHem
+points. The avatar vertex shader adjusts cloth for arm lift, elbow bend
+and crouch in the colour and outline passes. These are approximate pose
+corrections and loose edge motion, without full cloth collision.
+
+Equipped items use the existing gear shapes and colours fitted to the
+avatar skeleton. A temporary appearance hides conflicting cosmetics,
+including hair under helmets and wings under packs. Unequipping restores
+the saved selections. After charscreen, try chargear iron_helmet
+plate_cuirass iron_gauntlets on one line. Empty chargear clears preview gear.
+
+NPC look presets can specify creator with an exact shipped name from
+data/avatars/looks.txt. See dusk_guard in data/characters/presets.toml
+and data/registry/npcs.toml. Missing names fall back to normal preset
+handling. Keep shared names stable. Private player saves are independent.
+
+## Wind and garment clearance
+
+- Hair > Preview wind offers Still, Breeze and Gusts. The preview setting
+  carries to other tabs, including Moves, and does not change a saved look.
+  Test with charscreen 2 and charwind 0, 1 or 2. In play, Wind.h supplies
+  direction and strength. Local skylight and canopy reduce the effect.
+  Relative air uses movement velocity in metres per second. Existing fixed
+  steps handle jump inertia, sudden stops and settling. Long frames reset.
+- In data/registry/clothing.toml, drag (0..2, default 1) scales the wind
+  and movement force on cloth drivers and the split mantle. Zero travel
+  remains rigid. F6 reloads the table. Original tops without drivers stay
+  fitted to the body.
+- Generated forehead tips blend into one short head-relative guide when
+  a matrix slot is available. Roots and crown stay fixed. Both library
+  and accessory chains test segments against posed upper-arm spheres.
+- HairFit samples the shaped body and worn layers at upload. Ten horizontal
+  sections store eight directions of clearance, plus fitted sleeve radii.
+  The shared color and outline vertex shader pushes strand vertices clear of
+  the posed torso, collars and upper arms. The sections follow the spine
+  and moving mantle guides. The upload copy reuses the consumed hide byte
+  as a strand mask. Files and the 64-matrix skin budget are unchanged.
+
 ## Hair that swings
 Every hairstyle on every base has bones down the hair that hangs free (`data/avatars/<id>/hair_bones.bin`, made by
 `tools/avatars/hair_bones.py`); without the file the hair just follows the head, as before.
@@ -335,9 +439,9 @@ rewrites avatar.vav and avatars.toml without them); it needs numpy, scipy, sciki
 leaves out a hairstyle's bones if its point count no longer matches.
 
 ## Not done yet
-- Hair: the chains only keep their points out of the body spheres; the hair between points can still cut a
-  shoulder in big swings. Bangs and the crown don't move. No wind.
-- The tops' rough edges (ROADMAP "Avatars"): the hem doesn't ride up with raised arms, loose hems don't swing.
-- Worn gear (armour, the outfit pieces of the built body) isn't drawn on avatars; held items are.
-- One level of detail; NPCs don't use avatars.
+- Hair clearance approximates surfaces. Check large triangles, fast crossed-arm
+  poses, loose hems and extreme head turns. No strand self-collision or
+  collision against other characters or scenery.
+- Check flannel collar and length, armour seams and extreme proportions.
+- One level of detail. Profile before deploying avatar crowds.
 - Testing: the script commands `appearance <look_key>=<value>` and `charanim <category> <entry>` and `charturn <degrees>` (with `charscreen`).

@@ -15,7 +15,7 @@ auto slotFromName(const std::string& n) -> Slot {
 }
 
 auto LookPreset::make(uint32_t seed) const -> Appearance {
-        Appearance a = random ? Appearance::random(seed) : Appearance();
+        Appearance a = creatorLook ? *creatorLook : random ? Appearance::random(seed) : Appearance();
         for (auto& [k, v] : keys) a.read(k, v);
         uint32_t r = seed * 2654435761u + 7u;
         for (auto& [k, list] : choices) {
@@ -30,12 +30,23 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
         std::unordered_map<std::string, std::unique_ptr<NpcType>> t2;
         std::unordered_map<std::string, std::unique_ptr<LookPreset>> p2;
         try {
+            FavoriteLooks creator;
+            creator.path="data/avatars/looks.txt";
+            creator.load();
             auto tbl = toml::parse_file(presetsPath);
             if (auto arr = tbl["preset"].as_array())
                 for (auto& e : *arr) {
                     auto* t = e.as_table(); if (!t) continue;
                     auto p = std::make_unique<LookPreset>();
                     p->id = (*t)["id"].value_or(std::string());
+                    if (auto name=(*t)["creator"].value<std::string>()) {
+                        for (const auto& entry:creator.list)
+                            if (entry.first==*name && entry.second.isAvatar()) {
+                                p->creatorLook=std::make_unique<Appearance>(entry.second);
+                                break;
+                            }
+                        if (!p->creatorLook) std::cerr<<"Unknown creator look: "<<*name<<" in "<<p->id<<'\n';
+                    }
                     p->random = (*t)["random"].value_or(true);
                     p->textureSet = (*t)["texture_set"].value_or(std::string());
                     for (auto& [k, v] : *t) {

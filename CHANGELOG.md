@@ -5,6 +5,38 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Avatar wardrobe (2026-12-17, Codex). Added hairline height and recession,
+  independent root, tip and highlight colours, shirt hem motion and pose
+  corrections. Fitted equipped gear to avatars and added a Dusk Guard
+  example using a shared creator preset.
+- Hair and clothing physics (2026-12-17, Codex). Added sheltered wind,
+  movement drag, generated fringe motion, hair segment contacts, fitted
+  sleeve and torso clearance, and a creator wind preview.
+
+- Avatar awareness and defense (2026-12-17, Codex). Spotted, parry,
+  perfect dodge, blocked and broken guard reactions. Test event buttons
+  in the creator. The player's alert resets after three seconds unseen.
+
+- Combat and environmental reactions (2026-12-17, Codex). Humanoid damage
+  flashes layer with outlines. Added avatar flinch, focus and fatigue,
+  status and falling reactions, plus a Test hit preview.
+
+- Speech reactions (2026-12-17, Codex). Six avatar expressions follow
+  sentence timing. Face > Expressions previews poses and example lines.
+  The saved mood returns when speech ends.
+
+- Avatar grooming (2026-12-17, Codex). Added belly depth, brow angle and
+  thickness, sculpted beard length and separate facial hair RGB. Adjusted
+  the builds and grooming of Asmongold, Hasan and Jack Black.
+
+- Face proportions (2026-12-17, Codex). Face > Proportions edits the jaw,
+  chin, cheeks, nose and eye spacing. Updated Asmongold, Hasan and Jack Black.
+  AvatarShape fits accessories. hair_test checks all four bases.
+
+- Creator preview (2026-12-17, Codex). CharacterScreen holds six inspection
+  angles or a dragged angle while changing tabs. Speak plays the current
+  voice line from any tab. Scripted charturn holds the same way.
+
 - Thunder Slam and the lightning wolves (2026-12-17, Claude; Eddie: "we should be able to end that chain with right
   trigger to do a ground slam which places a lightning wolf summon ground effect. it should do immediate ground
   damage sending entities upwards then strike lightning. number of pips indicates how many allied lightning wolves

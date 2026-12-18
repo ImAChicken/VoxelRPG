@@ -14,6 +14,12 @@ static float flat(glm::vec3 a, glm::vec3 b) { return glm::length(glm::vec2(a.x -
 int main() {
     if (!loadData()) { std::printf("run from the repo root (needs data/)\n"); return 1; }
 
+    {
+        World sample;
+        auto* guard=sample.sim.npcs().spawn("dusk_guard",{200,GROUND,200},{0,0,1});
+        check(guard && guard->appearance.avatar==3 && guard->appearance.avHair==19 &&
+              !guard->type->wear.empty(),"creator sample spawns as an equipped guard");
+    }
     std::printf("types from data\n");
     {
         World w;

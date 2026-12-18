@@ -4,6 +4,7 @@
 // Run from the repo root (it reads data/avatars).
 #include "character/HairSim.h"
 #include "character/FaceMotion.h"
+#include "character/FaceCue.h"
 #include "character/AvatarPieces.h"
 #include <cstdio>
 #include <chrono>
@@ -22,6 +23,43 @@ int main() {
     const float S = 39.37f;   // (inches: the world's)
     // a strand hanging 0.3 m straight down from the back of a head at the origin
     std::vector<std::vector<glm::vec3>> chain = { { { 0, 0, -0.1f }, { 0, -0.1f, -0.1f }, { 0, -0.2f, -0.1f }, { 0, -0.3f, -0.1f } } };
+    {
+        HairSim blown,slow;
+        blown.setup(chain); slow.setup(chain);
+        auto still=headAt(glm::vec3(0),S);
+        for (int i=0;i<90;i++) {
+            blown.step(still,{},1.f/60,{8,0,0});
+            if (i%2) slow.step(still,{},1.f/30,{8,0,0});
+        }
+        auto tip=blown.points(0).back();
+        check(tip.x>.003f*S && blown.points(0).front()==S*chain[0].front() &&
+              glm::length(tip-slow.points(0).back())<.001f*S,"wind moves free ends at 30 and 60 Hz with roots pinned");
+        for (int i=0;i<100;i++) blown.step(still,{},1.f/60);
+        check(std::abs(blown.points(0).back().x)<.001f*S,"hair settles after gust");
+        HairSim span;
+        span.setup({{{0,0,0},{0,-.30f,0}}});
+        glm::vec3 centre(.03f,-.15f,0);
+        for (int i=0;i<60;i++) span.step(glm::mat4(1),{glm::vec4(centre,.05f)},1.f/60);
+        auto end=span.points(0).back();
+        check(glm::length(centre-end*glm::dot(centre,end)/glm::dot(end,end))>=.061f &&
+              std::abs(glm::length(end)-.30f)<.003f,"shoulder between two clear endpoints blocks the span");
+    }
+    {
+        HairSim fast,slow;
+        fast.setup(chain); slow.setup(chain);
+        auto at=headAt(glm::vec3(0),S);
+        fast.step(at,{},0); slow.step(at,{},0);
+        float error=0;
+        for (int i=1;i<=120;i++) {
+            auto moving=headAt(glm::vec3(std::min(i,60)*.024f,i<60?.3f*std::sin(i*.05236f):0.f,0)*S,S);
+            fast.step(moving,{},1.f/60);
+            if (i%2==0) {
+                slow.step(moving,{},1.f/30);
+                error=std::max(error,glm::length(fast.points(0).back()-slow.points(0).back())/S);
+            }
+        }
+        check(error<.01f,"run, jump and stop trajectories agree within 1 cm at 30 and 60 Hz");
+    }
     HairSim h; h.setup(chain);
     check(h.bones() == 3, "a chain of 4 points has 3 bones");
 
@@ -97,6 +135,7 @@ int main() {
                 AvatarShape shape; avatarShape(base,a,shape);
                 AvatarPieces groom(base,shape,a,&it->second);
                 HairSim hair; hair.setup(groom.locks);
+                bool bangs=groom.bindFringe(AJ_COUNT+hair.bones());
                 valid &= groom.mesh.kind==AvatarPart::Hair && !groom.mesh.idx.empty() &&
                          groom.mesh.idx.size()%3==0 && hair.bones()>0 && hair.bones()<=AV_HAIR_BONES;
                 for (auto index:groom.mesh.idx) valid &= index<groom.mesh.v.size();
@@ -105,7 +144,7 @@ int main() {
                     int total=0;
                     for (int k=0;k<4;k++) {
                         total+=v.weight[k];
-                        valid &= v.bone[k]<AJ_COUNT+hair.bones();
+                        valid &= v.bone[k]<AJ_COUNT+hair.bones()+int(bangs) && v.bone[k]<AV_SKIN;
                     }
                     valid &= total==255;
                 }
@@ -169,10 +208,20 @@ int main() {
     check(!all.outer && !all.arms && !all.lower && !all.gaiters && !all.cut,"legacy wardrobe is empty");
     all.outer=3; all.arms=2; all.lower=1; all.gaiters=2;
     std::ostringstream fields;
+    all.hairline=-2; all.temples=4; all.tintOn={1,1,1};
+    all.tintRGB[0]={1,2,3}; all.tintRGB[1]={127,128,129}; all.tintRGB[2]={252,253,254};
+    check(all.hairRise({.34f,.2f,0})>all.hairRise({0,.2f,0}) && all.hairRise({0,.2f,-.4f})==0,
+          "recession lifts temples independently and leaves rear hair fixed");
+    all.bellyDepth=-2; all.browAngle=4; all.browWeight=1; all.beardLength=3;
+    all.customBeard=1; all.beardColour={0,128,255};
     all.write(fields);
     AvatarStyle parsed;
     parsed.read(fields.str().substr(std::string("look_style=").size()));
     check(all==parsed && parsed.gaze==4 && parsed.extension==2, "style fields round trip in order");
+    parsed.read("0");
+    check(!parsed.hairline && !parsed.temples && !parsed.tintOn[0] && !parsed.tintOn[1] && !parsed.tintOn[2],
+          "old presets retain authored hair and colours");
+    check(!parsed.customBeard && !parsed.browAngle && !parsed.bellyDepth && !parsed.beardLength,"legacy grooming defaults");
     std::string invalid;
     for (int i=0;i<34;i++) invalid+="0 ";
     malformed.read(invalid+"90 -1 98 55");
@@ -183,6 +232,30 @@ int main() {
         auto& b=gAvatars.bases[i];
         Appearance a=Appearance::starter(i);
         AvatarShape shape; avatarShape(b,a,shape);
+        std::vector<GearLook> kit;
+        for (const char* name:{"helmet","cuirass","gauntlets","greaves","boots","pack"}) kit.push_back({name});
+        Appearance original=a;
+        original.style.cut=3; original.style.suit=1; original.avShoes=1; original.style.wings=2;
+        auto resolved=avatarOutfit(original,kit);
+        check(!resolved.style.cut && !resolved.style.suit && !resolved.avShoes && !resolved.style.wings &&
+              avatarOutfit(original,{})==original,b.id+": equipment masks only occupied cosmetics");
+        CharacterModel dressedModel=CharacterModel::build(a);
+        avatarFitModel(b,shape,dressedModel,0);
+        avatarEquip(b,shape,dressedModel,kit);
+        bool finite=!dressedModel.parts[B_HEAD].empty() && !dressedModel.parts[B_SPINE].empty();
+        for (const auto& part:dressedModel.parts)
+            for (auto& v:part) finite &= std::isfinite(v.x+v.y+v.z);
+        check(finite,b.id+": equipped mesh follows the fitted skeleton");
+        HairFit bounds;
+        bounds.reset(shape);
+        AvatarVertex jacket{};
+        jacket.y=glm::mix(bounds.low,bounds.high,.5f);
+        jacket.bone[0]=AJ_SPINE2; jacket.z=-.195f;
+        bounds.include(shape,jacket);
+        bool enclosed=bounds.planes[8].w>.20f && bounds.planes[10].w>.20f;
+        jacket.bone[0]=AJ_HEAD; jacket.z=-1.f;
+        bounds.include(shape,jacket);
+        check(enclosed && bounds.planes[8].w<.23f,b.id+": jacket sets clearance on both slices, hair does not");
         Appearance outfit=a;
         outfit.style.outer=3; outfit.style.lower=1; outfit.style.arms=3; outfit.style.gaiters=1;
         outfit.style.wings=3; outfit.style.locks=2; outfit.style.extension=2;
@@ -236,6 +309,10 @@ int main() {
             AvatarPieces hair(b,shape,tailored);
             cuts &= hair.locks.size()==(cut<=3 || cut==11 || cut==13?4u:0u) && hair.mesh.v.size()>fitted.mesh.v.size()+500;
             auto maxBone=AJ_COUNT+2*hair.locks.size()+hair.cloth.points.size();
+            bool sways=hair.bindFringe((int)maxBone);
+            if (cut<=3) cuts &= sways;
+            maxBone+=int(sways);
+            cuts &= maxBone<=AV_SKIN;
             for (auto& v:hair.mesh.v) {
                 int sum=0;
                 for (int k=0;k<4;k++) { sum+=v.weight[k]; cuts &= v.bone[k]<maxBone; }
@@ -243,6 +320,15 @@ int main() {
             }
         }
         check(cuts,b.id+": sculpted cuts have expected chains and valid weights");
+        auto gust=simCloth;
+        bool deflected=false,limited=true;
+        for (int frame=0;frame<80;frame++) gust.step(shape,pose,1.f/60,{10,0,0});
+        for(size_t i=0;i<gust.points.size();i++) {
+            auto& point=gust.points[i];
+            deflected |= point.offset.x>simCloth.points[i].offset.x+.001f;
+            limited &= glm::length(point.offset)<=point.fabric.travel+.0001f;
+        }
+        check(deflected && limited,b.id+": crosswind moves cloth within material travel");
         auto settled=simCloth;
         tick(0.06f);
         float motion=0,restError=0;
@@ -385,6 +471,72 @@ int main() {
             }
             check(tapered,b.id+": both sleeves taper towards the wrist");
         }
+        bool formOK=true;
+        Appearance sculpt;
+        sculpt.style.nose=2;
+        AvatarShape neutral;
+        avatarShape(b,sculpt,neutral);
+        const auto* faceMesh=b.find(AvatarPart::Face,"");
+        for (int n:{-2,2}) {
+            auto variant=sculpt;
+            auto& s=variant.style;
+            s.jawWidth=s.chinShape=s.cheekFill=s.noseSize=s.eyeSpacing=n;
+            AvatarShape fit;
+            avatarShape(b,variant,fit);
+            int changed=0;
+            for (auto& v:faceMesh->v) {
+                glm::vec3 p=avatarMove(b,fit,{v.x,v.y,v.z},v.bone,v.weight);
+                auto q=fit.sculpt(p);
+                formOK &= neutral.sculpt(p)==p && std::isfinite(q.x+q.y+q.z);
+                changed+=p!=q;
+            }
+            formOK &= changed>0 && fit.sculpt(fit.mouthAnchor)==fit.mouthAnchor;
+            std::vector<uint8_t> before,after;
+            gAvatars.faceTexture(b,sculpt,false,0,before);
+            gAvatars.faceTexture(b,variant,false,0,after);
+            formOK &= before!=after;
+            s.beard=4; s.beard3D=1; s.glasses=3;
+            AvatarPieces fittedFace(b,fit,variant);
+            formOK &= !fittedFace.mesh.idx.empty();
+            for (auto& v:fittedFace.mesh.v) formOK &= std::isfinite(v.x+v.y+v.z);
+        }
+        bool abdomen=true;
+        for (int n:{-2,2}) {
+            auto look=sculpt;
+            look.style.bellyDepth=n;
+            AvatarShape shape;
+            avatarShape(b,look,shape);
+            int moved=0;
+            for (auto& v:b.find(AvatarPart::Body,"")->v) {
+                glm::vec3 p(v.x,v.y,v.z);
+                auto from=avatarMove(b,neutral,p,v.bone,v.weight);
+                auto to=avatarMove(b,shape,p,v.bone,v.weight);
+                abdomen &= from.x==to.x && from.y==to.y && (to.z-from.z)*n>=0;
+                moved+=from.z!=to.z;
+            }
+            abdomen &= moved>0;
+        }
+        check(abdomen,b.id+": abdomen depth moves the front without widening the body");
+        auto groomed=sculpt;
+        auto& facial=groomed.style;
+        facial.beard=4; facial.beard3D=1;
+        AvatarPieces regular(b,neutral,groomed);
+        facial.beardLength=3; facial.customBeard=1; facial.beardColour={230,34,101};
+        AvatarPieces longer(b,neutral,groomed);
+        bool extends=false;
+        for(size_t i=0;i<std::min(regular.mesh.v.size(),longer.mesh.v.size());i++)
+            extends |= longer.mesh.v[i].y<regular.mesh.v[i].y;
+        check(extends && longer.palette.px!=regular.palette.px,b.id+": beard length and colour change sculpted hair");
+        facial.beard3D=0;
+        std::vector<uint8_t> natural,tinted;
+        gAvatars.faceTexture(b,groomed,false,0,tinted);
+        facial.customBeard=0;
+        gAvatars.faceTexture(b,groomed,false,0,natural);
+        check(tinted!=natural,b.id+": painted facial hair takes separate colour");
+        facial.browWeight=2; facial.browAngle=3;
+        gAvatars.faceTexture(b,groomed,false,0,tinted);
+        check(tinted!=natural,b.id+": brow angle and thickness change face");
+        check(formOK,b.id+": facial proportions keep mouth anchor and fit accessories");
         Appearance casual=a;
         casual.style={};
         casual.style.lower=5;
@@ -467,6 +619,74 @@ int main() {
         gAvatars.wearTexture("Tee",0,base);
         gAvatars.wearTexture("Tee",0,dyed,&a.style);
         layered &= base.ok() && base.px!=dyed.px && base.px.size()==dyed.px.size();
+    }
+    for (const auto& base:gAvatars.bases) {
+        Appearance a;
+        a.style.mood=3;
+        bool works=true;
+        for (bool closed:{true,false}) {
+            std::vector<uint8_t> rest,pose,open,again;
+            gAvatars.faceTexture(base,a,closed,0,rest);
+            for (int cue=1;cue<faceCue::Count;cue++) {
+                gAvatars.faceTexture(base,a,closed,0,pose,glm::ivec3(0),cue);
+                gAvatars.faceTexture(base,a,closed,2,open,glm::ivec3(0),cue);
+                works &= pose!=rest && pose!=open;
+            }
+            gAvatars.faceTexture(base,a,closed,0,again);
+            works &= again==rest && a.style.mood==3;
+        }
+        check(works,base.id+": speech poses blink, articulate and release to saved mood");
+    }
+    faceCue::Reactions fx;
+    fx.step(.016f,100,100,100,100);
+    fx.step(.016f,100,100,100,100);
+    check(!fx.white(),"joining and unchanged health skip the hit flash");
+    fx.step(.016f,90,15,100,100);
+    auto pose=[&](int speech=0){return fx.pose(speech,false,false,false,false,false,false,false);};
+    check(fx.white()>.6f && pose(1)==faceCue::Flinch,"damage temporarily overrides dialogue");
+    fx.step(.1f,90,21,100,100);
+    check(fx.white()>0 && fx.white()<.6f,"white fades after impact");
+    fx.step(.11f,90,21,100,100);
+    check(!fx.white() && pose()==faceCue::Tired && pose(1)==1,"fatigue holds through recovery and yields to speech");
+    fx.step(.01f,95,32,100,100);
+    check(!fx.white() && !pose(),"healing and recovered stamina restore the resting face");
+    check(fx.pose(0,false,false,true,false,false,false,false)==faceCue::Surprised &&
+          fx.pose(0,false,false,false,true,false,false,false)==faceCue::Focus &&
+          fx.pose(0,false,false,false,false,true,false,false)==faceCue::Worried &&
+          fx.pose(0,false,true,false,false,false,false,false)==faceCue::Tired &&
+          fx.pose(0,false,false,false,false,false,true,false)==faceCue::Tired &&
+          fx.pose(0,false,false,false,false,false,false,true)==faceCue::Angry,
+          "fall, aim, burn, freeze, poison and attack reactions");
+    fx.step(.01f,0,0,100,100);
+    check(!fx.white() && !pose(1),"no lingering reactions on death");
+    fx.step(.01f,100,100,100,100);
+    check(!fx.white(),"revival does not flash");
+    fx.step(.016f,90,100,100,90);
+    check(!fx.white(),"losing max health to food expiry skips the flash");
+    fx.observe(true,0);
+    check(pose()==faceCue::Surprised && !fx.white(),"first sight surprises without damage flash");
+    fx.step(.3f,90,100,100,90);
+    fx.observe(true,.3f);
+    check(pose()==faceCue::Focus,"sighting settles into focus");
+    fx.step(.6f,90,100,100,90);
+    fx.observe(false,2.9f); fx.observe(true,.1f);
+    check(!pose(),"brief loss of sight cannot restart the alert");
+    fx.observe(false,3); fx.observe(true,0);
+    check(pose()==faceCue::Surprised,"calm interval rearms alert");
+    fx.response.begin(faceCue::Beat::Parry);
+    bool parry=pose()==faceCue::Focus;
+    fx.step(.25f,90,100,100,90);
+    check(parry && pose()==faceCue::Smug && !fx.white(),"clean parry settles into confidence");
+    fx.response.begin(faceCue::Beat::Broken);
+    fx.step(.016f,80,100,100,90);
+    bool broke=pose()==faceCue::Flinch;
+    fx.step(.25f,80,100,100,90);
+    check(broke && pose()==faceCue::Worried,"guard break follows damage flinch");
+    for (auto event:{faceCue::Beat::Block,faceCue::Beat::Dodge}) {
+        fx.response.begin(event);
+        bool braced=pose()==faceCue::Focus;
+        fx.step(.4f,80,100,100,90);
+        check(braced && !pose(),"defense returns to rest");
     }
     FaceMotion motion;
     for (int i=0;i<20;i++) motion.step(1.f/60,40,30,1);

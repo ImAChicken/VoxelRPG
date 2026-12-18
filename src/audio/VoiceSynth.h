@@ -1,5 +1,6 @@
 #pragma once
 #include "Voice.h"
+#include "../character/FaceCue.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -35,6 +36,14 @@ struct Utterance {
     int rate = 22050;
     std::vector<float> samples;          // mono, -1 .. 1
     std::vector<float> mouth;            // how open, 0 .. 1, MOUTH_HZ a second
+    struct Cue { float start; int pose; };
+    std::vector<Cue> reactions;
+    int reactionAt(float t) const {
+        if (t<0 || t>=seconds()) return faceCue::Rest;
+        auto it=std::upper_bound(reactions.begin(),reactions.end(),t,
+            [](float time,const Cue& cue){return time<cue.start;});
+        return it==reactions.begin()?faceCue::Rest:(it-1)->pose;
+    }
     int syllables = 0;
     static constexpr int MOUTH_HZ = 60;
     float seconds() const { return rate > 0 ? (float)samples.size() / rate : 0.0f; }
@@ -53,6 +62,7 @@ V vowelFor(const std::string& g);
 
 // ── The plan: syllables, then samples ────────────────────
 struct Syl {
+    int pose=faceCue::Rest;
     Consonant onset, coda;
     V v = V::UH;
     float semis = 0.0f;       // pitch, semitones from the voice's

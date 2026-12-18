@@ -167,6 +167,16 @@ int main() {
         float open = 0, shut = 1;
         for (float m : u.mouth) { open = std::max(open, m); shut = std::min(shut, m); }
         check(u.mouth.size() > 60 && open > 0.6f && shut < 0.05f, "  the mouth opens and shuts with it");
+        auto cues=voicesynth::speak(v,"Hello! Really? Stop! Help! Wow! Easy. Plain.");
+        bool timed=cues.reactions.size()==7 && !cues.reactionAt(0) && !cues.reactionAt(cues.seconds());
+        int expectedPoses[]={1,6,2,3,4,5,0};
+        for (size_t k=0;timed && k<cues.reactions.size();++k) {
+            auto key=cues.reactions[k];
+            timed &= cues.reactionAt(key.start)==expectedPoses[k];
+            if (k) timed &= cues.reactionAt(key.start-.001f)==expectedPoses[k-1];
+        }
+        check(timed,"  face cues follow sentence timings and release");
+        check(voicesynth::speak(v,"The hillside is quiet.").reactions.empty(),"  whole words only, neutral by default");
         auto again = voicesynth::speak(v, "Hello there, traveller. Are you lost?");
         check(again.samples == u.samples, "  the same line in the same voice sounds the same");
         Voice fast = v; fast.speed = 1.0f;
@@ -296,17 +306,22 @@ int main() {
             eng.play(sound::gSfx.get(sfx::Kind::Step, "stone", 0), s);
             check(eng.active() == 2 && eng.speaking(7), "  a line and a step play");
             float most = 0.0f;
+            bool smiled=false;
             for (int i = 0; i < 60; i++) {
                 eng.update(1.0f / 60, where, noWorld);
-                most = std::max(most, eng.mouthOf(7));
+                auto face=eng.faceOf(7);
+                most=std::max(most,face.mouth);
+                smiled |= face.pose==faceCue::Happy;
                 std::this_thread::sleep_for(std::chrono::milliseconds(16));
             }
+            check(smiled && !eng.faceOf(8).pose,"  reaction follows only the speaker");
             check(most > 0.4f, "  the speaker's mouth opens as it plays (" + std::to_string(most).substr(0, 4) + ")");
             check(eng.active() == 1, "  the step has finished; the line goes on");
             mouth = glm::vec3(0, 0, -25);       // gone: the speaker's sound stops
             auto gone = [](uint64_t, glm::vec3&) { return false; };
             eng.update(0.016f, gone, noWorld);
             eng.update(0.016f, gone, noWorld);
+            check(!eng.faceOf(7).pose,"  losing the speaker releases the expression");
             check(eng.active() == 0 && !eng.speaking(7), "  the speaker gone: its line stops");
             eng.shutdown();
         }

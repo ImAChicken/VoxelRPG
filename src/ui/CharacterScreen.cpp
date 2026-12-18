@@ -24,7 +24,7 @@ auto CharacterScreen::begin(const Appearance& current) -> void {
                 gAvatars.faceTexture(*b,a,false,0,sampleFaces.back());
         }
         undoLooks.clear(); redoLooks.clear(); beforeClick=current;
-        zoom=0; spinningPreview=true; linked=false; loadPart=0;
+        previewGear.clear(); testReaction(0); hairPage=hairChannel=facePage=previewPose=0; zoom=0; spinningPreview=true; linked=false; loadPart=0;
         lockHair=lockFace=lockOutfit=false;
     }
 
@@ -51,6 +51,8 @@ auto CharacterScreen::onKey(int key) -> void {
     }
 
 auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
+        previewResponse.tick(dt);
+        previewHitAge=std::min(1.f,previewHitAge+dt);
         const auto& theme = gResourcePacks.getTheme();
         float sw = (float)ui.getWidth(), sh = (float)ui.getHeight();
         mousePrev = mouseDown;
@@ -76,7 +78,7 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         const float cell=(pw-188)/4;
         if (button(ui,"Undo",px+158,py+5,cell,28)) restore(undoLooks,redoLooks);
         if (button(ui,"Redo",px+162+cell,py+5,cell,28)) restore(redoLooks,undoLooks);
-        if (button(ui,spinningPreview?"Pause":"Spin",px+166+2*cell,py+5,cell,28)) spinningPreview=!spinningPreview;
+        if (button(ui,spinningPreview?"Pause":closeView()?"Center":"Spin",px+166+2*cell,py+5,cell,28)) spinningPreview=!spinningPreview;
         const char* views[]={"Auto","Body","Bust","Face"};
         if (button(ui,views[zoom],px+170+3*cell,py+5,cell,28)) zoom=(zoom+1)%4;
 
@@ -94,7 +96,7 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
                 ui.drawBorder(bx, ty, tw, th, sel ? theme.accent : theme.buttonBorder, sel ? 2.0f : 1.0f);
                 int sc = ui.textWidth(TABS[i], 2) <= tw - 6 ? 2 : 1;
                 ui.drawTextCentered(TABS[i], bx, ty, tw, th, sel || hov ? theme.textHover : theme.text, sc);
-                if (hov && clicked() && tab != i) { tab = i; nameFocus = lineFocus = false; confirmDelete = -1; if (i == 5) turn = 20.0f; }
+                if (hov && clicked() && tab != i) { tab = i; nameFocus = lineFocus = false; confirmDelete = -1; if (i == 5 && spinningPreview) turn = 20.0f; }
             }
             ui.drawRect(px + 16, ty + th + 6, pw - 32, 1, theme.border);
         }
@@ -146,15 +148,31 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
             ui.drawRect(qx, qy, qw, qh, theme.bg);
             ui.drawBorder(qx, qy, qw, qh, theme.border, 1.0f);
             const char* lights[]={"Studio","Sunset","Moon","World"};
-            if (button(ui,lights[previewLight],qx+5,qy+qh-22,94,20)) previewLight=(previewLight+1)%4;
-            const char* hint = "drag to turn";
-            ui.drawText(hint, qx + (qw - ui.textWidth(hint, 1)) * 0.5f, qy + qh - 18, theme.textDim, 1);
-            preview = { (int)qx + 1, (int)qy + 1, (int)qw - 2, (int)qh - 24 };
+            // Keep controls outside the viewport so the 3D pass cannot cover them.
+            const int cols=qw>=490 ? 8 : qw>=246 ? 4 : 2;
+            const float width=(qw-8)/cols, toolbar=qh-8-(8/cols)*32;
+            auto control=[&](int index,const char* title,bool active=false) {
+                float x=qx+6+(index%cols)*width, top=qy+toolbar+(index/cols)*32;
+                bool hit=button(ui,title,x,top,width-4,28);
+                if (active) ui.drawBorder(x,top,width-4,28,theme.accent,2);
+                return hit;
+            };
+            if (control(0,lights[previewLight])) previewLight=(previewLight+1)%4;
+            static constexpr float angles[]={-90,-45,0,45,90,180};
+            static const char* names[]={"Left","-45","Front","+45","Right","Back"};
+            for (int i=0;i<6;i++) {
+                bool held=!spinningPreview && std::abs(std::remainder(turn-angles[i],360.f))<.5f;
+                if (control(i+1,names[i],held)) setTurn(angles[i]);
+            }
+            if (control(7,"Speak")) speakNow();
+            preview = { (int)qx + 1, (int)qy + 1, (int)qw - 2, (int)toolbar - 4 };
 
-            bool over = mx >= qx && mx <= qx + qw && my >= qy && my <= qy + qh - 23;
+            bool over = mx >= qx && mx <= qx + qw && my >= qy && my < qy + toolbar - 3;
             if (over && clicked()) spinning = true;
             if (!mouseDown) spinning = false;
-            if (spinning) turn += (float)(mx - pmx) * 0.6f;
+            if (spinning) {
+                if (mx!=pmx) setTurn(turn+(float)(mx-pmx)*.6f);
+            }
             else if (spinningPreview && dragging < 0 && !closeView() && tab != 5) turn += dt * 20.0f;   // slow turntable (not while watching animations)
             else if (spinningPreview && closeView() && !spinning) {            // face and voice tabs: ease to the front
                 float d = std::remainder(0.0f - turn, 360.0f);
@@ -217,7 +235,7 @@ auto CharacterScreen::avBodyTab(UIRenderer& ui) -> void {
                      S{ "Legs", &edit.avThighs }, S{ "Arm length", &edit.avArmLen }, S{ "Leg length", &edit.avLegLen },
                      S{ "Torso length", &edit.avTorsoLen }, S{ "Neck", &edit.avNeck }, S{ "Head", &edit.head } }) rows.push_back(r);
         int id = 200;
-        sliderStep = 32.0f;
+        sliderStep = 29.0f;
         for (S& r : rows) {
             label(ui,r.name);
             if (r.v==&edit.avWaist) {
@@ -228,6 +246,9 @@ auto CharacterScreen::avBodyTab(UIRenderer& ui) -> void {
             } else slider(ui,id++,r.v,-1.f,1.f);
         }
         sliderStep = 38.0f;
+        int depth=edit.style.bellyDepth+2;
+        avStep(ui,"Belly depth",{"Flat","Trim","Original","Full","Round"},depth);
+        edit.style.bellyDepth=depth-2;
     }
 
 auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
@@ -240,11 +261,16 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
             edit.hair=source.hair;
             d.cut=s.cut; d.extension=s.extension; d.locks=s.locks; d.fringe=s.fringe; d.crest=s.crest; d.dye=s.dye;
             d.accent=s.accent; d.second=s.second; d.shine=s.shine;
+            d.hairline=s.hairline; d.temples=s.temples; d.tintOn=s.tintOn; d.tintRGB=s.tintRGB;
         } else if (part==2) {
             edit.avEyes=source.avEyes; edit.avBrows=source.avBrows; edit.avMouth=source.avMouth;
             edit.eyes=source.eyes; edit.makeup=source.makeup; edit.makeupOn=source.makeupOn; edit.eyeHeight=source.eyeHeight;
+            d.jawWidth=s.jawWidth; d.chinShape=s.chinShape; d.cheekFill=s.cheekFill;
+            d.noseSize=s.noseSize; d.eyeSpacing=s.eyeSpacing;
             d.gaze=s.gaze; d.irisSize=s.irisSize; d.irisDesign=s.irisDesign; d.browWidth=s.browWidth; d.lips=s.lips;
             d.moustache=s.moustache; d.beard=s.beard; d.moustache3D=s.moustache3D; d.beard3D=s.beard3D; d.glasses=s.glasses;
+            d.browAngle=s.browAngle; d.browWeight=s.browWeight; d.beardLength=s.beardLength;
+            d.customBeard=s.customBeard; d.beardColour=s.beardColour;
             d.markX=s.markX; d.markY=s.markY;
             d.mood=s.mood; d.nose=s.nose; d.cheeks=s.cheeks; d.pupil=s.pupil; d.browLift=s.browLift;
             d.splitEyes=s.splitEyes; d.iris=s.iris; d.ink=s.ink; d.side=s.side; d.marks=s.marks;
@@ -399,17 +425,86 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
     }
 
 auto CharacterScreen::avFaceTab(UIRenderer& ui) -> void {
+        static const char* pages[]={"Features","Proportions","Colours","Grooming","Expressions"};
+        label(ui,"Face");
+        pickGrid(ui,pages,5,facePage,5);
+        auto& s=edit.style;
+        if (facePage==4) {
+            static const char* poses[]={"Auto","Happy","Angry","Worried","Surprised","Smug","Skeptical","Flinch","Focus","Tired"};
+            label(ui,"Preview");
+            pickGrid(ui,poses,10,previewPose,3);
+            label(ui,"Test event");
+            const char* events[]={"Test hit","Spotted","Parry","Dodge","Guard break"};
+            for (int i=0;i<5;i++) {
+                float width=i<3?(cw-8)/3:(cw-4)/2;
+                if (button(ui,events[i],cx+(i%3)*(width+4),y,width,30)) testReaction(i+1);
+                if (i==2 || i==4) y+=34;
+            }
+            y+=10;
+            avStep(ui,"Resting face",{"Natural","Happy","Angry","Worried","Surprised","Smug"},s.mood);
+            y+=14;
+            const char* lines[]={"Hello there! Are you sure?", "Stop! Help me!", "Wow! That was easy."};
+            for (auto line:lines) {
+                if (button(ui,line,cx,y,cw,32)) {
+                    testReaction(0); previewPose=0;
+                    if (speakTest) speakTest(edit.voice,line);
+                }
+                y+=38;
+            }
+            ui.drawText("Auto follows speech. Other poses are preview only.",cx,y+6,gResourcePacks.getTheme().textDim,1);
+            return;
+        }
+        if (facePage==3) {
+            avStep(ui,"Brow angle",{"Original","Lift","Dip","High lift","Deep dip"},s.browAngle);
+            avStep(ui,"Brow weight",{"Original","Bold","Heavy"},s.browWeight);
+            avStep(ui,"Mustache",{"None","Pencil","Chevron","Handlebar"},s.moustache);
+            if (s.moustache) avStep(ui,"Finish",{"Painted","Sculpted"},s.moustache3D);
+            avStep(ui,"Beard",{"None","Stubble","Goatee","Short","Full","Bushy"},s.beard);
+            if (s.beard) avStep(ui,"Finish",{"Painted","Sculpted","Salt & pepper"},s.beard3D);
+            if (s.beard>1 && s.beard3D)
+                avStep(ui,"Length",{"Original","Medium","Long","Extra long"},s.beardLength);
+            int linkedColour=s.customBeard;
+            avStep(ui,"Facial hair",{"Match hair","Custom"},s.customBeard);
+            if (s.customBeard) {
+                if (!linkedColour && s.beardColour==glm::u8vec3(0)) s.beardColour=edit.hair;
+                colourSliders(ui, 680, s.beardColour);
+            }
+            return;
+        }
+        if (facePage==1) {
+            auto adjust=[&](const char* title,int& value,const char* low,const char* high) {
+                int pos=value+2;
+                avStep(ui,title,{std::string("Very ")+low,low,"Original",high,std::string("Very ")+high},pos,false);
+                value=pos-2;
+            };
+            adjust("Jaw width",s.jawWidth,"Narrow","Wide");
+            adjust("Chin",s.chinShape,"Pointed","Square");
+            adjust("Cheeks",s.cheekFill,"Lean","Full");
+            adjust("Nose size",s.noseSize,"Small","Large");
+            adjust("Eye spacing",s.eyeSpacing,"Close","Wide");
+            if (button(ui,"Reset proportions",cx,y+12,cw,32))
+                s.jawWidth=s.chinShape=s.cheekFill=s.noseSize=s.eyeSpacing=0;
+            return;
+        }
         auto names = [](const char* set) {
             auto it = gAvatars.spriteNames.find(set); std::vector<std::string> v = it == gAvatars.spriteNames.end() ? std::vector<std::string>() : it->second;
             v.erase(std::remove(v.begin(), v.end(), std::string("Closed")), v.end());   // (the blink)
             return v;
         };
-        label(ui, "Skin");
-        swatches(ui, gPalettes.skin, edit.skin);
-        avStep(ui, "Eyes", names("eyes"), edit.avEyes);
-        avStep(ui, "Iris", names("irises"), edit.style.irisDesign);
-        avStep(ui, "Brows", names("brows"), edit.avBrows);
-        avStep(ui, "Mouth", names("mouths"), edit.avMouth);
+        if (!facePage) {
+            avStep(ui, "Eyes", names("eyes"), edit.avEyes);
+            avStep(ui, "Iris", names("irises"), edit.style.irisDesign);
+            avStep(ui, "Brows", names("brows"), edit.avBrows);
+            avStep(ui, "Mouth", names("mouths"), edit.avMouth);
+            avStep(ui,"Nose",names("noses"),s.nose);
+            label(ui,"Eye height");
+            float height=(float)-edit.eyeHeight;
+            slider(ui,90,&height,-(float)Appearance::EYE_SHIFT,(float)Appearance::EYE_SHIFT);
+            edit.eyeHeight=-(int)std::lround(height);
+            return;
+        }
+        label(ui,"Skin");
+        swatches(ui,gPalettes.skin,edit.skin);
         label(ui, "Eye colour");
         swatches(ui, gPalettes.eyes, edit.eyes);
         colourSliders(ui, 120, edit.eyes);
@@ -421,23 +516,43 @@ auto CharacterScreen::avFaceTab(UIRenderer& ui) -> void {
             edit.makeupOn = m == 0;
         }
         if (edit.makeupOn) { label(ui, "Lash colour"); swatches(ui, gPalettes.makeup, edit.makeup); }
-        label(ui, "Eye height");
-        float v = (float)-edit.eyeHeight;
-        slider(ui, 90, &v, -(float)Appearance::EYE_SHIFT, (float)Appearance::EYE_SHIFT);
-        edit.eyeHeight = -(int)std::lround(v);
+
     }
 
 auto CharacterScreen::avHairTab(UIRenderer& ui) -> void {
+        static const char* pages[]={"Style","Hairline","Colours"};
+        label(ui,"Hair"); pickGrid(ui,pages,3,hairPage,3);
+        auto& style=edit.style;
+        if (hairPage==1) {
+            int height=style.hairline+2;
+            avStep(ui,"Height",{"Lowest","Low","Original","High","Highest"},height);
+            style.hairline=height-2;
+            avStep(ui,"Temples",{"Original","Slight","Moderate","Deep","Deepest"},style.temples);
+            if (button(ui,"Reset hairline",cx,y+8,cw,32)) style.hairline=style.temples=0;
+            return;
+        }
+        if (hairPage==2) {
+            const char* channels[]={"Base","Roots","Tips","Highlights"};
+            label(ui,"Colour"); pickGrid(ui,channels,4,hairChannel,4);
+            if (hairChannel) {
+                int& on=style.tintOn[hairChannel-1];
+                avStep(ui,"Tint",{"Natural","Custom"},on);
+                if (!on) return;
+            }
+            auto& colour=hairChannel?style.tintRGB[hairChannel-1]:edit.hair;
+            label(ui,"Palette"); swatches(ui,gPalettes.hair,colour);
+            colourSliders(ui,150,colour);
+            return;
+        }
+        avStep(ui,"Preview wind",{"Still","Breeze","Gusts"},previewWind);
         avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains","High part","Curls","Waves"},edit.style.cut);
         if (edit.style.cut==0 || edit.style.cut==4) {
             const std::vector<int> ids = gAvatars.hairChoices(gAvatars.base(edit.avatar));
             std::vector<const char*> h; int sel = -1;
             for (int i : ids) { if (i == edit.avHair) sel = (int)h.size(); h.push_back(gAvatars.hairLabels[(size_t)i].c_str()); }
-            if (!h.empty()) { int s = sel; pickGrid(ui, h.data(), (int)h.size(), s, 3); if (s != sel && s >= 0) edit.avHair = ids[(size_t)s]; }
+            if (!h.empty()) { int s = sel; pickGrid(ui, h.data(), (int)h.size(), s, 3, 25.f); if (s != sel && s >= 0) edit.avHair = ids[(size_t)s]; }
         }
-        label(ui, "Colour");
-        swatches(ui, gPalettes.hair, edit.hair);
-        colourSliders(ui, 150, edit.hair);
+        // Base colour and optional tints live together under Colours.
     }
 
 auto CharacterScreen::avOutfitTab(UIRenderer& ui) -> void {
@@ -824,9 +939,9 @@ auto CharacterScreen::button(UIRenderer& ui, const char* text, float x, float yy
         return hov && clicked();
     }
 
-auto CharacterScreen::pickGrid(UIRenderer& ui, const char* const* opts, int n, int& selected, int cols) -> void {
+auto CharacterScreen::pickGrid(UIRenderer& ui, const char* const* opts, int n, int& selected, int cols, float rowHeight) -> void {
         const auto& theme = gResourcePacks.getTheme();
-        float gap = 4.0f, bw = (cw - gap * (cols - 1)) / cols, h = 30.0f;
+        float gap = 4.0f, bw = (cw - gap * (cols - 1)) / cols, h = rowHeight;
         int rows = (n + cols - 1) / cols;
         for (int i = 0; i < n; i++) {
             float bx = cx + (i % cols) * (bw + gap), by = y + (i / cols) * (h + gap);

@@ -179,7 +179,7 @@ public:
     // The face, as the builder draws it: the skin, then cheeks, brows, the eyes (frame, then the iris on its own),
     // nose and mouth, each a sprite of colour keys in this look's colours. mouthShape: 0 the look's own, 1 a little
     // open, 2 open (talking); blink: the closed eyes.
-    void faceTexture(const AvatarBase& b, const Appearance& a, bool blink, int mouthShape, std::vector<uint8_t>& out, glm::ivec3 motion = glm::ivec3(0)) const;
+    void faceTexture(const AvatarBase& b, const Appearance& a, bool blink, int mouthShape, std::vector<uint8_t>& out, glm::ivec3 motion = glm::ivec3(0), int reaction=0) const;
 
     // The baked hair in a colour: its base, the shade, the shine and the deepest shade from the hair colour
     void hairTexture(const AvatarBase& b, const std::string& mesh, glm::u8vec3 hair, AvatarImage& out) const;
@@ -212,10 +212,15 @@ inline AvatarLibrary gAvatars;
 // and every mesh's points with them (thickness, waist, hips, chest, head), the clothes and hair the same way as the
 // skin under them (they share its weights), so they keep fitting. Like the character builder's reshape, with more.
 struct AvatarShape {
+    // Shape the head and fitted accessories in the same scaled rest space.
+    glm::vec3 mouthAnchor{0}, faceForm{0};
+    float faceUnit=0, noseHeight=0, noseScale=0;
+    glm::vec3 sculpt(glm::vec3 p) const;
     std::array<glm::vec3, AJ_COUNT> rest{};   // the joints, moved (metres)
     float height = 1.7f;                      // the body's top, moved
     // (what moved each joint, and the factors, for the points)
     std::array<glm::vec3, AJ_COUNT> dHead{}, dTail{};
+    float bellyDepth=0;
     float kArm = 1, kLeg = 1, kWaist = 1, kHip = 1, kChest = 1, kHead = 1, kButt = 1, kBust = 1;
 };
 void avatarShape(const AvatarBase& b, const Appearance& a, AvatarShape& S);
@@ -227,6 +232,9 @@ glm::vec3 avatarMove(const AvatarBase& b, const AvatarShape& S, glm::vec3 p, con
 // look's height: arms and legs straight down with the base's
 // limb lengths (the animator's rest), the rest where the base
 // has them. lift: inches the whole body stands higher (on soles).
+// Resolve occupied cosmetic slots on a copy. Inventory never rewrites the saved look.
+Appearance avatarOutfit(Appearance look,const std::vector<GearLook>& gear);
+void avatarEquip(const AvatarBase& base,const AvatarShape& shape,CharacterModel& model,const std::vector<GearLook>& gear);
 void avatarFitModel(const AvatarBase& b, const AvatarShape& S, CharacterModel& m, float lift);
 
 // ── The avatar's 23 bones from the body's 15 ──────────────

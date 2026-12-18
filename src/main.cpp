@@ -58,6 +58,7 @@
 #include "render/CharacterRenderer.h"
 #include "character/HumanAnim.h"
 #include "render/OutlineFx.h"
+#include "render/Wind.h"
 #include "render/Particles.h"
 #include "render/ParticleRenderer.h"
 #include "render/CameraShake.h"
@@ -237,6 +238,16 @@ void keyCallback(GLFWwindow* window, int key,
 // Bodies further than this (vox) get no outline pass (it draws each body again)
 static constexpr float EDGE_RANGE = 240.0f;
 static int portalSectionDraws = 0, portalSectionDrawsShown = 0, lastFrameDraws = 0, lastFrameVerts = 0, lastFrameSkipped = 0, lastFrameHidden = 0;
+
+static void reactToWorld(Character& model,const Human& h,float dt) {
+    auto voice=sound::gAudio.faceOf(h.uuid);
+    model.effects.step(dt,h.health,h.stamina,h.maxStamina,h.maxHealth);
+    bool aiming=h.attack.active() && (h.attack.def().effect=="arrow" || h.attack.charging() || h.attack.charge()>0);
+    bool falling=!h.grounded && !h.flying && !h.attack.active() && h.velocity.y < -38.f;
+    int pose=model.effects.pose(voice.pose,h.stunned(),h.has(spell::Status::Freeze),
+        falling,aiming || h.guarding,h.has(spell::Status::Burn),h.has(spell::Status::Poison),h.attack.active());
+    model.setTalk(voice.mouth,pose);
+}
 
 static float aimPitchOf(const Human& p, const Camera& cam) {
     glm::vec3 chest = p.position + glm::vec3(0.0f, p.height * 0.78f, 0.0f);
@@ -2169,6 +2180,20 @@ int main() {
         auto plantable = [](const AnimInput& in) {
             return in.grounded && !in.flying && !in.lying && in.move == AnimInput::Move::None && in.down < 0.0f && !in.dead && in.getUp < 0.0f;
         };
+        const double airTime=glfwGetTime();
+        const auto airWind=wind::at(airTime);
+        auto avatarAir=[&](Character& model,const Human& h) {
+            model.breeze=glm::vec3(0);
+            if (!model.isAvatar() || !streamer) return;
+            auto e=h.position+glm::vec3(0,h.eyeHeight,0);
+            float sky=light::skyOf(streamer->lightAt(e.x,e.y,e.z))/15.f;
+            if (sky<=0) return;
+            float canopy=streamer->canopyAt(e.x,e.y,e.z);
+            float t=float(airTime)+.025f*glm::dot(airWind.dir,glm::vec2(e.x,e.z));
+            float gust=1.f+.4f*std::sin(2.7f*t)+.2f*std::sin(5.1f*t);
+            model.breeze=glm::vec3(airWind.dir.x,0,airWind.dir.y)*
+                (6.f*gust*airWind.strength*sky*sky*(1.f-.7f*canopy));
+        };
         if (rules.hasBody) {
             playerBody->setAppearance(player.appearance, hairMesh(), false, gearLooksOf(player.activeInventory()));
             const ItemDef* wielded = player.wielded();
@@ -2204,7 +2229,17 @@ int main() {
             // the left hand: the active off-hand slot
             // (in combat: the loadout's off hand, a shield …)
             playerBody->setOffhandModel(Simulation::offHandOf(player));
-            playerBody->setTalk(sound::gAudio.mouthOf(player.uuid));
+            bool spotted=false;
+            if (!player.dead() && playerBody->isAvatar()) {
+                for (const auto& n:here->sim.npcs().all())
+                    if (n->target==player.uuid && n->seesTarget && !n->dead()) {
+                        spotted=true;
+                        break;
+                    }
+            }
+            playerBody->effects.observe(spotted,frameDt);
+            avatarAir(*playerBody,player);
+            reactToWorld(*playerBody,player,frameDt);
             playerBody->animate(in, frameDt, in.facingYawDeg-camera.yaw);
             if (plantable(in) && !player.riding) playerBody->plantFeet(controller.renderPosition, drawnGround, frameDt);
 
@@ -2301,7 +2336,8 @@ int main() {
                     ch->heldGrow = n.attack.grow();
                     ch->setOffhandModel(Simulation::offHandOf(n));
                 }
-                ch->setTalk(sound::gAudio.mouthOf(n.uuid));        // speaking: its mouth moves (audio)
+                avatarAir(*ch,n);
+                reactToWorld(*ch,n,frameDt);
                 // far off or out of view, its animation steps less often (the
                 // time saved up, so it keeps pace); near and in view, every frame
                 {
@@ -4186,7 +4222,24 @@ int main() {
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         } else if (w == "charanim") {             // charanim <category> <entry>: the creator's Moves tab plays that (testing)
             int c = 0, e = 0; ls >> c >> e; characterScreen.setAnim(c, e);
-        } else if (w == "charturn") {             // charturn <degrees>: turn the creator's preview (testing; it holds on the Moves tab)
+        } else if (w == "chargear") {
+            characterScreen.previewGear.clear();
+            std::string item;
+            while (ls>>item) {
+                auto id=gItems.find(item);
+                if (id && !gItems.get(id).gear.shape.empty()) characterScreen.previewGear.push_back(gItems.get(id).gear);
+            }
+        } else if (w == "charhair") {
+            int page=0,channel=0; ls>>page>>channel;
+            characterScreen.hairPage=std::clamp(page,0,2);
+            characterScreen.hairChannel=std::clamp(channel,0,3);
+        } else if (w == "charwind") {
+            int level=0; ls >> level; characterScreen.previewWind=std::clamp(level,0,2);
+        } else if (w == "charface") {
+            int page=0,pose=0; ls >> page >> pose; characterScreen.setFacePage(page); characterScreen.setReaction(pose);
+            int action=0;
+            if (ls >> action) characterScreen.testReaction(action);
+        } else if (w == "charturn") {             // charturn <degrees>: hold the creator preview at this angle on any tab
             float t = 0; ls >> t; characterScreen.setTurn(t);
         } else if (w == "appearance") {           // appearance <look_key>=<value>: one line of the player's look, as a save has it (testing: look_avatar=…)
             std::string kv; std::getline(ls >> std::ws, kv);
@@ -5503,6 +5556,19 @@ int main() {
                                          exposure, glfwGetTime());
                 }
                 for (const SimEvent& e : happened) {
+                    // Use the resolved combat result, including zero-damage defenses.
+                    if (e.kind==SimEvent::Kind::Hit || e.kind==SimEvent::Kind::PerfectDodge) {
+                        using faceCue::Beat;
+                        Beat beat=e.kind==SimEvent::Kind::PerfectDodge ? Beat::Dodge :
+                            e.parried ? Beat::Parry : e.guardBroken ? Beat::Broken :
+                            e.blocked ? Beat::Block : Beat::None;
+                        if (beat!=Beat::None && e.b) {
+                            auto found=npcBodies.find(e.b);
+                            Character* target=e.b==player.uuid ? playerBody.get() :
+                                found==npcBodies.end() ? nullptr : found->second.get();
+                            if (target) target->effects.response.begin(beat);
+                        }
+                    }
                     gOutlineFx.onEvent(e);       // flashing outlines (hurt, blocked …)
                     gParticles.onEvent(e, here->sim);  // sparks, puffs, splats at the contact
                     // spells (sim/SpellSystem.h): their particles by stage (spells.toml look)
@@ -6442,7 +6508,7 @@ int main() {
             // empty right-hand panel
             CharacterScreen::Rect pr = characterScreen.previewRect();
             if (pr.w > 0) {
-                previewBody->setAppearance(characterScreen.look(), hairMesh());
+                previewBody->setAppearance(characterScreen.look(), hairMesh(),false,characterScreen.previewGear);
                 AnimInput idle;
                 idle.facingYawDeg = 90.0f;     // model faces +Z, toward the preview camera
                 // the Animations tab: a game state or a clip
@@ -6459,7 +6525,16 @@ int main() {
                     if (n.find("TreeChopping") != std::string::npos) held = "axe";
                 }
                 previewBody->setHeldModel(held);
-                previewBody->setTalk(sound::gAudio.mouthOf(sound::SoundDirector::PREVIEW));   // the Voice tab's test line
+                auto sample=sound::gAudio.faceOf(sound::SoundDirector::PREVIEW);
+                int heldPose=characterScreen.previewReaction();
+                previewBody->effects.age=characterScreen.previewHitAge;
+                if (int response=characterScreen.previewResponse.pose()) heldPose=response;
+                if (characterScreen.previewHitAge<.19f) heldPose=faceCue::Flinch;
+                previewBody->setTalk(sample.mouth,heldPose?heldPose:sample.pose);   // the Voice tab's test line
+                float gust=float(glfwGetTime());
+                float strength=characterScreen.previewWind==2 ? 12.f+6.f*std::sin(4.f*gust) :
+                               characterScreen.previewWind==1 ? 4.f+1.5f*std::sin(2.f*gust) : 0.f;
+                previewBody->breeze=glm::vec3(strength,0,.2f*strength);
                 previewBody->animate(idle, dt, characterScreen.previewTurn());
                 charRenderer.drawPreview(*previewBody, pr.x, pr.y, pr.w, pr.h,
                                          gRenderer->getScreenWidth(), gRenderer->getScreenHeight(),

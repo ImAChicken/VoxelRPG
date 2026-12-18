@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <sstream>
 #include <tuple>
+#include <array>
 
 // Optional modern-avatar layers. Append choices at the end for old favorites.
 struct AvatarStyle {
@@ -13,6 +14,20 @@ struct AvatarStyle {
     int sleevesL=0, sleevesR=0, extension=0;
     int outer=0, arms=0, lower=0, gaiters=0, cut=0;
     int irisDesign=0, moustache=0, beard=0, glasses=0;
+    int jawWidth=0, chinShape=0, cheekFill=0, noseSize=0, eyeSpacing=0;
+    int bellyDepth=0, browAngle=0, browWeight=0, beardLength=0, customBeard=0;
+    glm::u8vec3 beardColour{0,0,0};
+    glm::u8vec3 facialTone(glm::u8vec3 hair) const { return customBeard ? beardColour : hair; }
+    int hairline=0, temples=0;
+    std::array<int,3> tintOn{};
+    std::array<glm::u8vec3,3> tintRGB{{{55,37,32},{186,115,79},{235,191,143}}};
+    // Move only the front hairline, with a separate falloff at the temples.
+    float hairRise(glm::vec3 local) const {
+        float edge=glm::smoothstep(.12f,.34f,std::abs(local.x));
+        float front=glm::smoothstep(-.24f,-.02f,local.z);
+        float band=glm::smoothstep(-.12f,.12f,local.y)*(1-glm::smoothstep(.38f,.69f,local.y));
+        return front*band*(.055f*hairline+.043f*temples*edge);
+    }
     int moustache3D=0, beard3D=0;
     int suit=0, jacket=0, noTie=0; // jacket: buttoned, open, off
     glm::u8vec3 coat{28,44,47}, trousers{27,37,42}, shirt{183,218,220}, tie{16,19,26};
@@ -25,16 +40,24 @@ struct AvatarStyle {
                         dye, locks, fringe, crest, collar, belt, wristL, wristR,
                         cuffL, cuffR, fabric, pattern, shine, wings, earrings,
                         gaze, irisSize, lips, browWidth, markX, markY, mask, sleevesL, sleevesR, extension, rightLeg,
-                        outer, arms, lower, gaiters, cut, suit, jacket, noTie, irisDesign, moustache, beard, glasses, moustache3D, beard3D);
+                        outer, arms, lower, gaiters, cut, suit, jacket, noTie, irisDesign, moustache, beard, glasses, moustache3D, beard3D,
+                        jawWidth, chinShape, cheekFill, noseSize, eyeSpacing,
+                        bellyDepth,browAngle,browWeight,beardLength,customBeard,beardColour.r,beardColour.g,beardColour.b);
     }
     bool operator==(const AvatarStyle& o) const {
-        return choices()==o.choices() && coat==o.coat && trousers==o.trousers && shirt==o.shirt && tie==o.tie &&
+        return hairline==o.hairline && temples==o.temples && tintOn==o.tintOn && tintRGB==o.tintRGB &&
+               choices()==o.choices() && coat==o.coat && trousers==o.trousers && shirt==o.shirt && tie==o.tie &&
                 rightLegColour==o.rightLegColour && iris==o.iris && accent==o.accent && second==o.second &&
                ink==o.ink && cloth==o.cloth && trim==o.trim && metal==o.metal;
     }
     void write(std::ostream& out) const {
         out << "look_style=";
-        std::apply([&](auto... n){ ((out << n << ' '), ...); }, choices());
+        std::apply([&](auto... n){ ((out << int(n) << ' '), ...); }, choices());
+        out << hairline << ' ' << temples;
+        for (int i=0;i<3;i++) {
+            out << ' ' << tintOn[i];
+            for (int j=0;j<3;j++) out << ' ' << int(tintRGB[i][j]);
+        }
         out << '\n';
     }
     void read(const std::string& value) {
@@ -51,5 +74,22 @@ struct AvatarStyle {
         take(outer,5); take(arms,3); take(lower,5); take(gaiters,2); take(cut,13);
         take(suit,1); take(jacket,2); take(noTie,1); take(irisDesign,8);
         take(moustache,3); take(beard,5); take(glasses,3); take(moustache3D,1); take(beard3D,2);
+        for (int* field : {&jawWidth,&chinShape,&cheekFill,&noseSize,&eyeSpacing,&bellyDepth}) {
+            int n;
+            *field=(in>>n) ? std::clamp(n,-2,2) : 0;
+        }
+        take(browAngle,4); take(browWeight,2); take(beardLength,3); take(customBeard,1);
+        for (int i=0;i<3;i++) { int channel; take(channel,255); beardColour[i]=static_cast<unsigned char>(channel); }
+        int rise=0;
+        hairline=(in>>rise)?std::clamp(rise,-2,2):0;
+        take(temples,4);
+        tintRGB=AvatarStyle{}.tintRGB;
+        for (int i=0;i<3;i++) {
+            take(tintOn[i],1);
+            for (int j=0;j<3;j++) {
+                int channel;
+                if (in>>channel) tintRGB[i][j]=static_cast<unsigned char>(std::clamp(channel,0,255));
+            }
+        }
     }
 };

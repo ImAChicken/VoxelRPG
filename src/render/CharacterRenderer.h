@@ -13,6 +13,7 @@
 #include "../character/HeldItemModel.h"
 #include "../character/FaceComposer.h"
 #include "../character/FaceMotion.h"
+#include "../character/FaceCue.h"
 #include "../character/MonsterModel.h"
 #include "../character/AvatarPieces.h"
 
@@ -44,18 +45,26 @@ public:
     // the look; the face in its blink and mouth shapes.
     const AvatarBase* avBase = nullptr;
     AvatarShape       avShape;   // its proportions (the joints moved; the meshes moved at upload)
-    struct AvPart { GLuint vao = 0, vbo = 0, ebo = 0, tex = 0; GLsizei count = 0; bool accessory = false; AvatarPart kind = AvatarPart::Body; };
+    struct AvPart { GLuint vao = 0, vbo = 0, ebo = 0, tex = 0; GLsizei count = 0; float hairLow=10, hairHigh=-10; bool accessory = false; AvatarPart kind = AvatarPart::Body; };
     std::vector<AvPart> avParts;
     // the hair's swing (character/HairSim.h): stepped by the first draw after animate(), the other draws (normals,
     // edges, a portal's copy) use the same bones; the spheres it keeps out of (shaped, metres, on their joints)
-    mutable ClothSim cloth;
+    HairFit hairFit;
+    mutable ClothSim cloth, shirtHem;
     unsigned clothingRevision=0, hairRevision=0;
-    mutable HairSim hairSim, lockSim, mantleSim;
+    mutable HairSim hairSim, lockSim, mantleSim, fringeSim;
+    bool groomFringe=false, accessoryFringe=false;
+    glm::vec3 breeze{0}, travelVelocity{0};
+    float mantleDrag=1;
     mutable float   hairDt = 0.0f;
     std::vector<HairSphere> hairSph;
     GLuint avFace[2 * FaceComposer::MOUTHS] = {};
+    bool hasGear() const { return !wearing.empty(); }
     bool   isAvatar() const { return avBase != nullptr; }
     FaceMotion expression;
+    faceCue::Reactions effects;
+    int reaction=0;
+    mutable int cachedReaction[2 * FaceComposer::MOUTHS] = {};
     mutable glm::ivec3 cachedMotion[2 * FaceComposer::MOUTHS] = {};
     GLuint avFaceNow() const;
     // how high the shoes' soles lift it (inches)
@@ -63,13 +72,16 @@ public:
     // a mesh's points moved to this look's proportions
     std::vector<AvatarVertex> shaped(const AvatarMesh& m) const {
         std::vector<AvatarVertex> v = m.v;
-        for (AvatarVertex& q : v) { glm::vec3 p = avatarMove(*avBase, avShape, { q.x, q.y, q.z }, q.bone, q.weight); q.x = p.x; q.y = p.y; q.z = p.z; }
+        for (AvatarVertex& q : v) { glm::vec3 p = avatarMove(*avBase, avShape, { q.x, q.y, q.z }, q.bone, q.weight);
+            if (m.kind==AvatarPart::Face || m.kind==AvatarPart::Body) p=avShape.sculpt(p);
+            q.x = p.x; q.y = p.y; q.z = p.z; }
         return v;
     }
 
     const Pose& animate(const AnimInput& in, float dt, float gazeYaw=0) {
         if (isAvatar() && !in.stopped) expression.step(dt,gazeYaw,in.lookPitchDeg,talkOpen);
         blinkClock += dt;
+        travelVelocity=in.velocity;
         hairDt += dt;                       // (the hair steps when it's next drawn: it needs the world pose)
         animatedOnce = true;
         return animator.update(model, in, dt);
@@ -84,7 +96,7 @@ public:
     const Pose&           pose()       const { return animator.current(); }
     bool                  ready()      const { return built && vao != 0; }
     bool                  animatedOnce = false;
-    void                  resetAnimation()   { animator.reset(); expression={}; }
+    void                  resetAnimation()   { animator.reset(); expression={}; effects={}; setTalk(0); }
 
     // What the right hand holds (character/HeldItemModel.h).
     // Rebuilt only when it, the body or the hair mesh mode
@@ -123,7 +135,7 @@ public:
     GLuint faceTex[2 * FaceComposer::MOUTHS] = {};
     // How open the mouth is (0 .. 1), set each frame while it talks
     // (audio: AudioEngine::mouthOf)
-    void setTalk(float open) { talkOpen = open; }
+    void setTalk(float open,int cue=0) { talkOpen=open; reaction=cue; }
     int mouthShape() const { return talkOpen < 0.18f ? 0 : talkOpen < 0.55f ? 1 : 2; }
     GLuint faceNow() const { return faceTex[(blinking() ? 1 : 0) * FaceComposer::MOUTHS + mouthShape()]; }
     std::array<GLint, BONE_COUNT>   first{};

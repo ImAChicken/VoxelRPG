@@ -53,9 +53,24 @@ auto voicesynth::vowelFor(const std::string& g) -> V {
 auto voicesynth::plan(const Voice& voice, const std::string& text, Rng& rng) -> std::vector<Syl> {
     std::vector<Syl> out;
     std::string word;
+    // Do not change the text, pauses or RNG. Attach one cue to each sentence.
+    size_t first=0;
+    int pose=faceCue::Rest;
+    auto finish=[&](char end) {
+        if (first==out.size()) return;
+        if (!pose && end=='?') pose=faceCue::Skeptical;
+        if (!pose && end=='!') pose=faceCue::Surprised;
+        for (;first<out.size();++first) out[first].pose=pose;
+        pose=faceCue::Rest;
+    };
     const float range = 1.0f + voice.range * 5.0f;               // semitones a syllable may wander
     auto flushWord = [&]() {
         if (word.empty()) return;
+        if (word=="stop" || word=="angry" || word=="hate" || word=="thief") pose=faceCue::Angry;
+        else if (word=="help" || word=="sorry" || word=="afraid" || word=="hurt" || word=="ouch") pose=faceCue::Worried;
+        else if (word=="wow" || word=="whoa" || word=="amazing") pose=faceCue::Surprised;
+        else if (word=="easy" || word=="obviously" || word=="ha") pose=faceCue::Smug;
+        else if (!pose && (word=="hello" || word=="hi" || word=="welcome" || word=="thanks" || word=="great")) pose=faceCue::Happy;
         // vowel groups, and the consonants around them
         std::vector<std::pair<std::string, std::string>> groups;   // (consonants before, vowels)
         std::string cons, tail;
@@ -94,6 +109,7 @@ auto voicesynth::plan(const Voice& voice, const std::string& text, Rng& rng) -> 
         if (out.empty()) continue;
         if (c == ',' || c == ';' || c == ':' || c == '-') out.back().pauseAfter = 0.16f;
         if (c == '.' || c == '!' || c == '?') {
+            finish(c);
             out.back().pauseAfter = 0.3f;
             if (c == '?') out.back().glide = 3.0f + voice.range * 6.0f;         // rises
             if (c == '!') for (size_t i = out.size(); i-- > 0 && out.size() - i <= 4;) { out[i].loud = 1.25f; out[i].semis += 2.0f; }
@@ -101,6 +117,7 @@ auto voicesynth::plan(const Voice& voice, const std::string& text, Rng& rng) -> 
         }
     }
     flushWord();
+    finish(0);
     // the line drifts down as it goes (declination), the style shapes it
     for (size_t i = 0; i < out.size(); i++) {
         float t = out.size() > 1 ? (float)i / (out.size() - 1) : 0.0f;
@@ -142,6 +159,8 @@ auto voicesynth::speak(const Voice& voiceIn, const std::string& text, int rate, 
         return tg;
     };
     for (const Syl& s : syls) {
+        if (s.pose!=(u.reactions.empty()?faceCue::Rest:u.reactions.back().pose))
+            u.reactions.push_back({t,s.pose});
         Target vw = shaped(s.v);
         vw.voiced = s.loud;
         vw.semis = s.semis;

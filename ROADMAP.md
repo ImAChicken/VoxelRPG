@@ -40,16 +40,12 @@ What runs where and what works on a server: docs/engine/multiplayer.md. Parts 1 
   shirts across poses. Expand interchangeable clothing, hats and face accessories.
   Add live garment thumbnails and reactions driven by dialogue.
   Keep OG saves and NPCs working until a migration is agreed.
-- Hair bones: done 2026-12-16 (CHANGELOG "Hair that swings"). Left: the hair between chain points can still cut a
-  shoulder in a big swing (capsules round the upper arms, or more points); wind; bangs that sway.
-- Worn gear on avatars (armour and the built body's outfit pieces aren't drawn on them yet). Plan: tops and
-  armour that follow the body are draped from each base's body like the shirts (tools/avatars/add_shirts.py);
-  rigid pieces (helmets, pauldrons, plates) one model per piece on a single bone, placed per base.
-- Shirts' rough edges (tabled by Eddie 2026-12-16): the hem doesn't ride up when the arms go up (corrective shapes);
-  no swing on loose hems (the same extra bones as hair); the flannel hangs long on the Woman (hem length per base,
-  not one offset from the pelvis); the flannel's collar is small and should stand up at the back; more tops
-  (long sleeves, tank top, hoodie) once these are settled.
-- NPCs as avatars (presets.toml), and levels of detail for crowds.
+- Hair bones, wind, generated fringe motion and garment clearance implemented.
+  Check extreme poses and close-fitting accessories (docs/engine/avatars.md).
+- Check sleeve and hem corrections at extreme poses. Tune Woman flannel
+  length and collar height. Check armour seams on extreme builds and
+  hair against packs before expanding the equipment catalogue.
+- Dusk Guard opts into creator presets. Profile crowd detail before wider use.
 
 ## Wolves (built 2026-12-13: CHANGELOG "Wolves and the Bladefang")
 

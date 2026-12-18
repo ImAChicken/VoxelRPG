@@ -2,26 +2,49 @@
 # Stable creator slot and option numbers match look_style. Dye channels are independent.
 # travel = max free movement (metres), spring = pull toward pose per 60 Hz tick,
 # damping = velocity retained per tick, gravity in m/s^2. Zero travel is rigid.
+# drag scales air acceleration from wind and movement.
 [materials.cloth]
+drag = 1.0
 travel = 0.090
 spring = 0.085
 damping = 0.86
 gravity = 3.5
 
 [materials.canvas]
+drag = 0.55
 travel = 0.045
 spring = 0.16
 damping = 0.80
 gravity = 2.5
 
 [materials.leather]
+drag = 0.22
 travel = 0.023
 spring = 0.24
 damping = 0.72
 gravity = 1.8
 
 [materials.metal]
+drag = 0.0
 travel = 0.0
+
+[[garment]]
+name = "tee"
+slot = "top"
+id = 1
+material = "cloth"
+
+[[garment]]
+name = "striped_tee"
+slot = "top"
+id = 2
+material = "cloth"
+
+[[garment]]
+name = "flannel"
+slot = "top"
+id = 3
+material = "canvas"
 
 [[garment]]
 name = "crop_moto"

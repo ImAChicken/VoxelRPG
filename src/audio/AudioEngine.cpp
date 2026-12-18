@@ -174,11 +174,14 @@ size_t AudioEngine::active() const {
     std::lock_guard<std::mutex> g(lock);
     return sources.size();
 }
-float AudioEngine::mouthOf(uint64_t entity) const {
+AudioEngine::FaceSample AudioEngine::faceOf(uint64_t entity) const {
     std::lock_guard<std::mutex> g(lock);
     for (const Source& s : sources)
-        if (s.utter && s.desc.follow == entity && !s.done) return s.utter->mouthAt((float)(s.cursor / s.rate));
-    return 0.0f;
+        if (s.utter && s.desc.follow == entity && !s.done) {
+            float t=(float)(s.cursor / s.rate);
+            return {s.utter->mouthAt(t),s.utter->reactionAt(t)};
+        }
+    return {};
 }
 bool AudioEngine::speaking(uint64_t entity) const {
     std::lock_guard<std::mutex> g(lock);

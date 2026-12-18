@@ -41,6 +41,27 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Avatar fit (Codex, 2026-12-17)**. See docs/engine/avatars.md for
+  hairline and dyes, pose corrections, gear preview and the opt-in dusk_guard.
+  Check helmet and shoulder clearance at extreme proportions.
+- **Wind and garment clearance (Codex, 2026-12-17)**. Hair > Preview wind
+  or charwind 0..2. See docs/engine/avatars.md for HairFit, material drag,
+  and remaining collision limits. Keep the color and outline passes aligned.
+- **Awareness and defense (Codex, 2026-12-17)**. Face > Expressions >
+  Test event previews FaceCue.h timing. See docs/engine/avatars.md for
+  source events and script controls. No new save or network fields.
+- **Combat reactions (Codex, 2026-12-17)**. Face > Expressions > Test hit.
+  See FaceCue.h, main.cpp reactToWorld and docs/engine/avatars.md for
+  priorities. The body flash is separate from OutlineFx.
+- **Speech reactions (Codex, 2026-12-17)**. Face > Expressions, charface 4 N.
+  See docs/engine/avatars.md. VoiceSynth plans cues, AudioEngine samples
+  them, Character renders them. Keep preview state out of saved looks.
+- **Face proportions (Codex, 2026-12-17)**. The five face fields after
+  the finishes and the subsequent belly depth are signed. See Face >
+  Grooming (charface 3) for brow and facial hair settings appended after depth. Keep zero neutral. Use charscreen 1 then charface 1 to inspect.
+  See docs/engine/avatars.md for preset and attachment behavior.
+- **Creator preview (Codex, 2026-12-17)**. CharacterScreen setTurn now
+  holds angles on all tabs. See docs/engine/avatars.md for preview controls.
 - **Ground effects (Claude, 2026-12-17)**: step 1 built (the system, the two shockwaves on it), then the Storm
   Warhammer: LT Call Lightning (a 3 s unavoidable strike where you look), chaining into Thunder Swing / Stormfall
   (a second phase of bolts round you, 2 + 2 per focus pip); Thunder Swing throws lightning forward (`cast_spell`),
@@ -101,7 +122,7 @@ notes are in docs/project/handoff-history.md.
   Preserve the four base meshes. The old Built label is OG. The cosmetic gear is separate from equipped gear.
   Keep data/avatars/looks.txt when exporting. Review fit on extreme shapes and during motion.
 - **Avatars** (2026-12-14, Claude): the character builder's four base models are characters (docs/engine/avatars.md).
-  Next: hair bones (Eddie), worn gear on avatars, NPC avatars. Re-export data/avatars when the builder changes
+  Follow up on fit and crowd detail (ROADMAP). Re-export data/avatars when the builder changes
   (tools/avatars/export_avatars.py). The SirLancelot hairstyles (VR*) are in hair_extra.vav / hair_VR*.png.
   **After every export run tools/avatars/add_shirts.py data/avatars** (it puts the tops back: export rewrites
   avatar.vav and avatars.toml without them; needs `pip install bpy scikit-image scipy pillow`).
