@@ -43,6 +43,39 @@ second by default. Very slowly. The energy drink should also restore mana").
 | NPCs | cast free (their channels drain their stamina, as before) |
 | Network | the snapshot carries it to its player (Protocol 13) |
 
+## Two-handed weapons and the left trigger
+
+(Eddie, 2026-12-17: "since we are making the new warhammer and it is a 2
+handed weapon, it has access to left trigger. left trigger should summon the
+3 second delay lightning strike where the caster is looking ... after using
+this spell, they can use right button and trigger to chain into new
+combos".) An item with `two_handed = true` holds both hands: in combat no
+off hand shows or guards with it (`Player::offhandInCombat`), and if it has
+a move of its own (a `spell`, a `cast`, `special = "heavy"`) LT is that,
+whatever the loadout's off hand holds (`CombatKit::special`). Without one,
+LT stays its block.
+
+The **Storm Warhammer** (items.toml `storm_warhammer`, model
+`tools/gen_held_models.py storm_warhammer()`) is the first: the electric
+summoner's, and anyone's who takes it. A bigger hammer than the iron one,
+with the warhammer's moves (movesets.toml `storm_warhammer`) and:
+
+| Move | What it does |
+|---|---|
+| LT: Call Lightning | the hammer raised to the sky (cast pose `skyward`); a mark on the ground where you look, up to 70 voxels, and 3 s later a bolt falls on it: everyone in it is hit, guarding or rolling or not (spells.toml `call_lightning`, `delivery = "ground"`; ground_effects.toml `lightning_strike`). Run |
+| RB during it: Thunder Swing | the hammer swung forward, throwing a bolt of lightning ahead (spells.toml `thrown_lightning`: a shock projectile, through the first body; cast by the swing, `cast_spell`, so no mana). RB again: the other way, another bolt, and round again for as long as the stamina lasts (18 a swing). RT from any of them: Thunder Slam (Eddie: "this can be spammed continuously until running out of stamina") |
+| RT after a Thunder Swing: Thunder Slam | the end of the chain: the hammer into the ground. At once, everything standing within 16 voxels is hit and thrown up (ground_effects.toml `thunder_quake`, react launch); 0.55 s later lightning falls on them, in the air or not (`wolf_call`, unavoidable, slams them down), and calls one lightning wolf (npcs.toml `wolf_rune_storm`, the Stormfang) on your side for each focus pip the slam spends, for 40 s (Eddie: "number of pips indicates how many allied lightning wolves spawn") |
+| RT during it: Stormfall | the hammer slammed into the ground: a crackling ring runs out all round (ground_effects.toml `storm_ring`), and a second phase of lightning: bolts round you 22 voxels out, falling one after another from straight ahead, each 0.7 s after its mark (`storm_bolt`). 2 bolts, and 2 more for each focus pip the slam spends: 3 pips, 8 (Eddie: "Depending on number of pips, lighting will increase") |
+
+An attack can also cast a spell as it swings: `cast_spell = "<spell>"`
+(movesets.toml) casts it at the strike from the swinger, the way they face
+and aim, without mana (`Simulation::castEffects`); the blade still hits.
+
+A cast chains on like an attack: a spell's `next_light`, `next_heavy` and
+`combo_from` (spells.toml) are attacks of the movesets, taken from
+`combo_from` s into the cast (`combat::advanceAttack` treats a cast like a
+ground attack). Mana and the cooldown (4 s) are the spell's.
+
 ## The martial staff
 
 The quarterstaff item, shown as the Martial Staff (moveset `martial_staff`,

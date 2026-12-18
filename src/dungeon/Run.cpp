@@ -201,7 +201,7 @@ auto dungeon::Run::tick(const std::vector<Human*>& players, Simulation& sim, Chu
         for (Human* p : players) {
             if (!p || p->dead()) continue;
             const AttackState& a = p->attack;
-            bool live = a.active() && a.t >= a.def().activeStart && a.t <= a.def().activeEnd && a.def().effect.empty();
+            bool live = a.active() && a.t >= a.def().activeStart && a.t <= a.def().activeEnd && a.def().bladeOnly();
             int key = (int)(p->uuid & 0x7fffffff);
             bool was = swinging.count(key) > 0;
             if (live && !was) {

@@ -124,6 +124,12 @@ auto CombatKit::whyNot(uint16_t id, const char* slotName) -> std::string {
 
 auto CombatKit::special(uint16_t mainWeapon, uint16_t* castItem) const -> Special {
         uint16_t off = current().off;
+        // a two-handed weapon with a move of its own (the Storm Warhammer's spell): LT is that, whatever the off hand holds
+        if (mainWeapon) {
+            const ItemDef& m = gItems.get(mainWeapon);
+            if (m.twoHanded && (!m.spell.empty() || !m.cast.empty())) { if (castItem) *castItem = mainWeapon; return Special::Cast; }
+            if (m.twoHanded && m.special == "heavy") return Special::Heavy;
+        }
         if (off) {
             const ItemDef& d = gItems.get(off);
             if (!d.cast.empty() || !d.spell.empty() || d.grappleRange > 0.0f) { if (castItem) *castItem = off; return Special::Cast; }

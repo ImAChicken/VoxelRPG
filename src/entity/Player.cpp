@@ -57,9 +57,8 @@ auto Player::shieldUp() const -> const ItemDef* {
             const ItemDef& d = gItems.get(inventory.offhandItem().itemID);
             return d.shield ? &d : nullptr;
         }
-        int set = std::clamp(inventory.activeWeapon, 0, CombatKit::SETS - 1);
-        uint16_t off = kit.sets[(size_t)set].off;
-        if (!off || inventory.find(off) < 0) return nullptr;
+        uint16_t off = offhandInCombat();          // (none with a two-hander drawn)
+        if (!off) return nullptr;
         const ItemDef& d = gItems.get(off);
         return d.shield ? &d : nullptr;
     }

@@ -58,6 +58,8 @@ struct SpellWorld {
     virtual bool spellRoom(glm::vec3 feet, float radius, float height) = 0;   // a body fits there
     virtual void spellPlace(uint64_t owner, const std::string& structure, glm::vec3 at, glm::ivec3 voxel, int rot) = 0;
     virtual void spellSummon(const std::string& type, glm::vec3 at, glm::vec3 facing, uint64_t summoner, float life) = 0;
+    // leave a ground effect (ground_effects.toml) on the ground at 'at'
+    virtual void spellGround(const std::string& id, uint64_t owner, glm::vec3 at, glm::vec3 facing, float power) = 0;
     // stage: SpellSystem::Stage; for the look (particles, sounds)
     virtual void spellFx(const spell::Def& d, uint8_t stage, glm::vec3 at, glm::vec3 dir, uint64_t a, uint64_t b) = 0;
 };

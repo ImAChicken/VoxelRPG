@@ -64,7 +64,7 @@ int main() {
             check(d->attack && d->attack->spell == d->id && d->attack->pose == "cast_" + d->anim, d->id + ": its cast attack");
         }
         std::printf("    %zu spells, %d with a book of their own\n", gSpells.size(), books);
-        check(deliveries.size() == 9, "every delivery has an example (" + std::to_string(deliveries.size()) + "/9)");
+        check(deliveries.size() == 10, "every delivery has an example (" + std::to_string(deliveries.size()) + "/10: ground is Call Lightning's)");
         check(uses.size() == 5, "every use has an example (" + std::to_string(uses.size()) + "/5)");
         check(books == castable, "every spell you can cast has a spellbook");
         // every cast pose has a clip in anim_map.toml [casts]

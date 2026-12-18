@@ -437,7 +437,8 @@ they're the core of the gameplay loop. Drops and loot come later.
        health, armour 2, `boss = true`) with the `crypt_greatsword`
        (moveset `greatsword`): two wide sweeps, an overhead slam whose
        blade hits and then sends a shockwave along the ground
-       (`effect = "shockwave"`, `Simulation::quake`: jump it, roll it or
+       (the ground effect `greatsword_slam` it leaves:
+       [ground effects](../engine/ground-effects.md); jump it, roll it or
        guard it), and a charge from afar (`specials`, started by name
        through `HumanIntent::special`).
      - Its brain (`style = "boss"`, `Combat::bossFight`): moves picked by

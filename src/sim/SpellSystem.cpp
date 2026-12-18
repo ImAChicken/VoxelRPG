@@ -259,6 +259,14 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
             zoneList.push_back(z);
             break;
         }
+        case spell::Delivery::Ground: {
+            // where it aims, on the ground (or round the caster: at = "self")
+            glm::vec3 at = c && d.atSelf ? ground(c->position + glm::vec3(0, 1, 0))
+                         : c ? groundAlong(from, dir, std::max(std::min(d.range, aimDist + 1.0f), 2.0f)) : ground(from);
+            world.spellGround(d.ground, owner, at, flat, power);
+            world.spellFx(d, Hit, at, flat, owner, 0);
+            break;
+        }
         case spell::Delivery::Summon: {
             glm::vec3 base = c ? c->position : from;
             int n = std::max(1, d.count);

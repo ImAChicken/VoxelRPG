@@ -90,6 +90,26 @@ struct AttackDef {
     // a body it hits (a shockwave)
     bool  blade = true;
     React effectReact = React::None;
+    // ground effects it leaves (ground_effects.toml; docs/engine/ground-effects.md):
+    // `at` s into the swing (< 0: the strike, the start of its hit window), `where`
+    // ahead of the attacker (offset vox past its body, × its size) or round it (at its feet).
+    // Several: `count`, plus `per_pip` for each focus pip the swing spent (FOCUS_*), set
+    // round that spot `spread` vox out (from the way it faces), each `stagger` s after the last
+    struct GroundLeave {
+        std::string id;
+        float at = -1.0f;
+        bool  round = false;
+        float offset = 4.0f;
+        int   count = 1, perPip = 0;
+        float spread = 0.0f, stagger = 0.0f;
+    };
+    std::vector<GroundLeave> grounds;
+    // cast_spell: a spell (spells.toml) the swing also casts at its strike, from the swinger
+    // the way they face and aim (no mana: the swing's stamina is its cost)
+    std::string castSpell;
+    float groundAt(const GroundLeave& g) const { return g.at >= 0.0f ? g.at : activeStart; }
+    // a plain blade swing: no effect and nothing left on the ground (slash trails, secret walls)
+    bool bladeOnly() const { return effect.empty() && grounds.empty(); }   // (a swing that casts is still a blade swing)
     float duration = 0.5f;               // s, wind-up + active + recovery
     float activeStart = 0.2f, activeEnd = 0.3f;   // s: the hit window (all of them, when there are several)
     // several hits in one swing (a spin, a double thrust): each window

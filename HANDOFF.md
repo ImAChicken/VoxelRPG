@@ -41,6 +41,15 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Ground effects (Claude, 2026-12-17)**: step 1 built (the system, the two shockwaves on it), then the Storm
+  Warhammer: LT Call Lightning (a 3 s unavoidable strike where you look), chaining into Thunder Swing / Stormfall
+  (a second phase of bolts round you, 2 + 2 per focus pip); Thunder Swing throws lightning forward (`cast_spell`),
+  RB again and again until the stamina runs out, RT ends it in Thunder Slam (thrown up, lightning, a Stormfang per
+  focus pip: ground effects' `emit`).
+  Next: step 2, the spell zones (sim/SpellSystem `Zone`); the mark and bolt are placeholder lines until step 3;
+  not networked. docs/engine/ground-effects.md, docs/engine/combat.md. Files: game/GroundEffects.*,
+  data/registry/ground_effects.toml, sim/Simulation (`leaveGround`, `runGroundEffects`), game/Combat (`grounds`),
+  game/Spells (`ground`, follow-ups), game/CombatKit (`two_handed`).
 - **The golden pole and the corrupted pocket world (Claude, 2026-12-17)**: built for single player with a
   placeholder boss (crypt_lord); docs/world/corruption.md. Files: world/Corruption.*, worldgen/PocketGenerator.h,
   shaders/corrupt.glsl (+ fog.glsl and the far / impostor / prop / roof shaders), GameSession, main.cpp

@@ -101,6 +101,24 @@ auto combat::MovesetRegistry::load(const char* path) -> bool {
                     d->effectPlace = v["effect_place"].value_or(std::string());
                     d->blade = v["blade"].value_or(d->effect.empty());
                     d->effectReact = reactFromName(v["effect_react"].value_or(std::string()));
+                    d->castSpell = v["cast_spell"].value_or(std::string());
+                    if (const toml::array* ga = v["ground_effects"].as_array())
+                        for (const toml::node& gn : *ga) {
+                            const toml::table* gt = gn.as_table();
+                            if (!gt || !(*gt)["id"]) { std::cerr << path << ": " << d->id << ": a ground effect without an id\n"; continue; }
+                            AttackDef::GroundLeave g;
+                            g.id = (*gt)["id"].value_or(std::string());
+                            if (const auto at = (*gt)["at"].value<double>()) g.at = (float)*at;   // else "strike"
+                            const std::string where = (*gt)["where"].value_or(std::string("ahead"));
+                            g.round = where == "round";
+                            if (where == "head") std::cerr << path << ": " << d->id << ": ground effect where = \"head\" isn't built yet: ahead\n";
+                            g.offset = (float)(*gt)["offset"].value_or(g.round ? 0.0 : 4.0);
+                            g.count = std::max(0, (int)(*gt)["count"].value_or((int64_t)1));
+                            g.perPip = std::max(0, (int)(*gt)["per_pip"].value_or((int64_t)0));
+                            g.spread = (float)(*gt)["spread"].value_or(0.0);
+                            g.stagger = std::max(0.0f, (float)(*gt)["stagger"].value_or(0.0));
+                            d->grounds.push_back(g);
+                        }
                     if (d->id.empty()) { std::cerr << path << ": an attack without an id\n"; continue; }
                     atk[d->id] = std::move(d);
                 }

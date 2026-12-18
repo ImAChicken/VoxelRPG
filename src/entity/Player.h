@@ -93,9 +93,11 @@ public:
     // hand (game/CombatKit.h), while it's still carried
     const ItemDef* shieldUp() const;
     // What's in the left hand in combat: the loadout's off hand
-    // (a shield, a second weapon, a spellbook), if carried
+    // (a shield, a second weapon, a spellbook), if carried; none with a
+    // two-handed weapon drawn (both hands are on it)
     uint16_t offhandInCombat() const {
         if (!combatStance) return 0;
+        if (gItems.get(inventory.weapon().itemID).twoHanded) return 0;
         int set = std::clamp(inventory.activeWeapon, 0, CombatKit::SETS - 1);
         uint16_t off = kit.sets[(size_t)set].off;
         return off && inventory.find(off) >= 0 ? off : 0;

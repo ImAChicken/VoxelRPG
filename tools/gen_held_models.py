@@ -305,6 +305,49 @@ def warhammer():
     m.write("warhammer", "Warhammer")
 
 
+def storm_warhammer():
+    """The Storm Warhammer: the electric summoner's, bigger and more dramatic than the iron one (Eddie, 2026-12-17:
+    "the warhammer should be a bigger more dramatic warhammer"). A 50-inch dark haft bound in brass, a maul's head
+    with a face both ends, a lightning stripe on each flat side, a crown of points on top."""
+    STORM = 11
+    m = Model("Storm warhammer: a 50-inch haft, a two-faced maul head with lightning inlay", grip_back=7)
+    m.palette[DARKIRON] = (58, 62, 74)
+    m.palette[STORM] = (150, 205, 255)
+    m.rod(0, 100, 1.3, DARKWOOD)                  # 50-inch haft
+    m.rod(0, 4, 1.8, BRASS)                       # pommel
+    m.rod(5, 36, 1.5, LEATHER)                    # the long two-hand grip
+    for i0 in (38, 56, 74):                       # brass bands up the haft
+        m.rod(i0, i0 + 2, 1.6, BRASS)
+    m.rod(84, 96, 1.6, DARKIRON)                  # langets up to the head
+    head_lo, head_hi = 94, 112                    # the head: 9 inches tall
+    for i in range(head_lo, head_hi + 1):
+        for j in range(int(CJ) - 9, int(CJ) + 11):
+            for k in range(-4, 8):                # 6 inches thick
+                m.put(i, j, k, DARKIRON)
+    for i in range(head_lo - 1, head_hi + 2):     # a striking face at each end, proud of the block
+        for k in range(-5, 9):
+            for j in (int(CJ) - 10, int(CJ) - 11, int(CJ) + 11, int(CJ) + 12):
+                m.put(i, j, k, IRON)
+    for j in range(int(CJ) - 9, int(CJ) + 11):    # brass rims round the head, top and bottom
+        for k in range(-4, 8):
+            m.put(head_lo - 1, j, k, BRASS)
+            m.put(head_hi + 1, j, k, BRASS)
+    for k in (-5, 8):                             # the lightning stripe on each flat side
+        for j in range(int(CJ) - 8, int(CJ) + 10):
+            t = (j - (CJ - 8)) / 18.0
+            zig = 103 + int(round(4 * math.sin(t * math.pi * 3)))
+            for i in (zig, zig + 1):
+                m.put(i, j, k, STORM)
+    for d in range(1, 7):                         # a crown of points on top
+        r = 3.5 * (1 - d / 7.0)
+        for j0 in (int(CJ) - 6, int(CJ) + 1, int(CJ) + 8):
+            for j in range(j0 - 3, j0 + 4):
+                for k in range(-3, 7):
+                    if abs(j - j0) <= r and abs(k - 1.5) <= r:
+                        m.put(head_hi + 1 + d, j, k, STORM if d >= 5 else DARKIRON)
+    m.write("storm_warhammer", "Storm Warhammer")
+
+
 def greatsword():
     """The Crypt Lord's: a 44-inch blade, a long two-hand grip, a heavy guard."""
     m = Model("Crypt greatsword: a 44-inch black-iron blade on a long grip", grip_back=7)
@@ -535,6 +578,7 @@ if __name__ == "__main__":
     dagger()
     flaming_fist()
     warhammer()
+    storm_warhammer()
     can_lure()
     cut_bait()
     greatsword()

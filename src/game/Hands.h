@@ -53,7 +53,7 @@ inline Kind kindOf(const ItemDef& d) {
     if (d.is(IC_SPELLBOOK)) return Kind::Spellbook;
     if (d.drink()) return Kind::Drink;
     if (d.cast == "throw_can") return Kind::Can;
-    if (d.is(IC_WEAPON)) return (d.moveset == "greatsword" || d.moveset == "bow") ? Kind::TwoHanded : Kind::Melee;
+    if (d.is(IC_WEAPON)) return (d.twoHanded || d.moveset == "greatsword" || d.moveset == "bow") ? Kind::TwoHanded : Kind::Melee;
     if (d.food()) return Kind::Food;
     if (d.is(IC_BLOCK) || d.is(IC_DECOR)) return Kind::Placeable;
     return Kind::Other;

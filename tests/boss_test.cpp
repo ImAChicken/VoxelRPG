@@ -2,7 +2,7 @@
 // Crypt Lord (npcs.toml crypt_lord, style "boss": npc/States.h
 // Combat::bossFight), a giant (Appearance::scale / Human::scale), its
 // greatsword (movesets.toml greatsword: sweeps, the slam's shockwave
-// Simulation::quake, the charge as a special), and its second phase.
+// a ground effect, the charge as a special), and its second phase.
 // The arena (bars, coffins, clearing) is in dungeon_test. Makes a flat
 // world in saves/_boss_test and deletes it. Run from the repo root.
 #include "TestWorld.h"
@@ -43,7 +43,7 @@ int main() {
         const uint16_t GS = gItems.find("crypt_greatsword");
         check(GS && gHeldModels.find(gItems.get(GS).heldModel) && gItems.get(GS).moveset == "greatsword", "  with a greatsword to swing");
         const Moveset* m = gMovesets.find("greatsword");
-        check(m && m->special("gs_charge") && m->heavy && m->heavy->effect == "shockwave" && m->heavy->blade,
+        check(m && m->special("gs_charge") && m->heavy && !m->heavy->grounds.empty() && gGroundEffects.find(m->heavy->grounds[0].id) && m->heavy->blade,
               "  its moves: sweeps, a slam that hits and sends a shockwave, a charge (a special)");
     }
 
@@ -118,7 +118,7 @@ int main() {
             lord->intent = HumanIntent();
             HumanIntent in;
             // jump as the front gets near
-            if (jump && !jumped && !sim.waves().empty() && sim.waves()[0].radius > dist - 30.0f) { in.jump = true; jumped = true; }
+            if (jump && !jumped && !sim.groundEffects().empty() && sim.groundEffects()[0].radius > dist - 30.0f) { in.jump = true; jumped = true; }
             sim.setIntent(p.uuid, in);
             p.position.x = spawn.x; p.position.z = spawn.z;
             lord->position.x = spawn.x; lord->position.z = spawn.z + dist;

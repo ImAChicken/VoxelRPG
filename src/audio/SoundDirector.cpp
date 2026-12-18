@@ -154,6 +154,10 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
                 }
             } else if (e.kind == SimEvent::Kind::Killed) {
                 if (Npc* n = npcs.find(e.b)) bark(*n, "die", 1.0f);
+            } else if (e.kind == SimEvent::Kind::GroundActed) {
+                // a ground effect went off (a lightning strike): a big blast where it fell
+                PlayDesc d; d.pos = e.at;
+                gAudio.play(gSfx.get(sfx::Kind::Blast, "stone", rng(), std::clamp(e.amount / 4.0f, 1.0f, 3.0f)), d);
             }
         }
 

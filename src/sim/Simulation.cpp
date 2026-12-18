@@ -1,6 +1,7 @@
 // Simulation.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "Simulation.h"
+#include "../game/GroundEffects.h"
 
 auto Simulation::crossPortals() -> void {
         // clear of the face it last came out of (or that portal gone): done with it
@@ -155,6 +156,7 @@ auto Simulation::spellSummon(const std::string& type, glm::vec3 at, glm::vec3 fa
         if (!n) return;
         n->summoner = summoner;
         n->summonLeft = life;
+        n->pack = Container();               // a summons carries nothing (no free loot off a called wolf)
         n->home = at;
     }
 
@@ -296,6 +298,7 @@ auto Simulation::step(float dt) -> void {
 
         // NPCs: they hear the noises made last tick
         clock += dt;
+        lastStep = dt;
         replansLeft = REPLANS_PER_TICK;
         std::vector<Noise> heard;
         heard.swap(noises);
@@ -324,7 +327,7 @@ auto Simulation::step(float dt) -> void {
         spellSys.tick(dt);
         tickSummons(dt);
         flyProjectiles(dt, all, hits);
-        runWaves(dt, all, hits);
+        runGroundEffects(dt, all, hits);
         combat::resolveHits(all, [&](glm::vec3 a, glm::vec3 b) {
             bool c = clearLine(a, b);
             if (sight.size() < 64) sight.push_back({ a, b, c, 0.0f });   // for the debug overlay
@@ -702,6 +705,10 @@ auto Simulation::castEffects(const std::vector<Human*>& all) -> void {
         for (Human* c : all) {
             if (!c->attack.active() || c->dead()) continue;
             const AttackDef& d = c->attack.def();
+            if (!d.grounds.empty()) leaveAttackGrounds(*c, d);
+            // a swing that also casts (cast_spell: the Storm Warhammer's Thunder Swing throws lightning)
+            if (!d.castSpell.empty() && c->attack.prevT < d.activeStart && c->attack.t >= d.activeStart)
+                if (const spell::Def* sd = gSpells.find(d.castSpell)) spellSys.castFrom(*c, *sd, 1.0f);
             if (d.effect.empty() || !(c->attack.prevT < d.activeStart && c->attack.t >= d.activeStart)) continue;
             if (!d.spell.empty()) {
                 // a spell (spells.toml): a charge's power comes with it
@@ -714,7 +721,6 @@ auto Simulation::castEffects(const std::vector<Human*>& all) -> void {
             if (d.effect == "windburst") windburst(*c, d, all);
             else if (d.effect == "ice_spike") launch(*c, d, all);
             else if (d.effect == "arrow") shoot(*c, d, all);
-            else if (d.effect == "shockwave") quake(*c, d);
             else if (d.effect == "drink") drinkUp(*c);
             else if (d.effect == "can") throwCan(*c, d, all);
         }
@@ -844,52 +850,140 @@ auto Simulation::shoot(Human& c, const AttackDef& d, const std::vector<Human*>& 
         events.push_back(e);
     }
 
-auto Simulation::quake(Human& c, const AttackDef& d) -> void {
-        glm::vec3 f = c.attack.dir; f.y = 0.0f;
-        f = glm::length(f) > 1e-3f ? glm::normalize(f) : glm::vec3(0, 0, 1);
-        Wave w;
-        w.id = ++nextShot;
-        w.owner = c.uuid;
-        w.origin = c.position + f * (c.radius() + 4.0f * c.scale);
-        w.dir = f;
-        w.cosArc = std::cos(glm::radians(std::clamp(d.effectArc, 0.0f, 180.0f)));
-        w.range = d.effectRange; w.speed = std::max(d.effectSpeed, 1.0f);
-        w.damage = d.effectDamage; w.poise = d.effectPoise; w.knock = d.effectKnock;
-        w.react = d.effectReact != React::None ? d.effectReact : React::Stumble;
-        quakes.push_back(w);
-        SimEvent e; e.kind = SimEvent::Kind::Quake; e.a = c.uuid; e.at = w.origin; e.dir = f; e.amount = w.range;
-        events.push_back(e);
+auto Simulation::groundUnder(glm::vec3 p) const -> glm::vec3 {
+        if (!physics) return p;
+        int x = (int)std::floor(p.x), z = (int)std::floor(p.z), y = (int)std::floor(p.y);
+        if (physics->solidAt(x, y, z)) { for (int i = 0; i < 8 && physics->solidAt(x, y, z); i++) y++; return glm::vec3(p.x, (float)y, p.z); }
+        for (int i = 0; i < 30; i++, y--) if (physics->solidAt(x, y - 1, z)) return glm::vec3(p.x, (float)y, p.z);
+        return p;
     }
 
-auto Simulation::runWaves(float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits) -> void {
-        for (size_t i = 0; i < quakes.size();) {
-            Wave& w = quakes[i];
-            float r0 = w.radius;
-            w.radius += w.speed * dt;
-            Human* owner = find(w.owner);
-            for (Human* b : all) {
-                if (b->uuid == w.owner || b->dead() || !b->grounded) continue;
-                if (owner && !mayHit(*owner, *b)) continue;
-                if (!owner && !b->isPlayer()) continue;
-                if (std::find(w.hit.begin(), w.hit.end(), b->uuid) != w.hit.end()) continue;
-                if (std::fabs(b->position.y - w.origin.y) > WAVE_HEIGHT) continue;
-                glm::vec2 off(b->position.x - w.origin.x, b->position.z - w.origin.z);
-                float d = glm::length(off);
-                float reach = b->radius();
-                if (d + reach < r0 - WAVE_WIDTH || d - reach > w.radius) continue;
-                if (d > 1e-3f && glm::dot(off / d, glm::vec2(w.dir.x, w.dir.z)) < w.cosArc && d > reach + 1.0f) continue;
-                if (!clearLine(w.origin + glm::vec3(0, 1.5f, 0), b->position + glm::vec3(0, 1.5f, 0))) continue;
-                glm::vec3 out = d > 1e-3f ? glm::vec3(off.x / d, 0.0f, off.y / d) : w.dir;
-                combat::HitEvent ev;
-                if (!combat::shotHit(*b, w.owner, w.damage, w.poise, w.knock, w.react, 0.0f, b->bodyPoint(0.15f), out, ev)) {
-                    w.hit.push_back(b->uuid);
-                    continue;
+auto Simulation::leaveGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power, float delay, int pips) -> bool {
+        const int di = gGroundEffects.indexOf(id);
+        const ground::Def* d = gGroundEffects.at(di);
+        if (!d) { std::cerr << "ground effect: no '" << id << "' in ground_effects.toml\n"; return false; }
+        if (!d->built) return false;
+        dir.y = 0.0f;
+        dir = glm::length(dir) > 1e-3f ? glm::normalize(dir) : glm::vec3(0, 0, 1);
+        GroundEffect g;
+        g.id = ++nextShot;
+        g.def = di;
+        g.owner = owner;
+        g.origin = origin;
+        g.dir = dir;
+        g.placedAt = clock - lastStep + std::max(delay, 0.0f);   // as if left at the start of this tick: it grows this tick too
+        g.power = power;
+        g.pips = std::max(pips, 0);
+        g.radius = d->growFrom;
+        grounds.push_back(g);
+        SimEvent e; e.kind = SimEvent::Kind::Quake; e.a = owner; e.at = origin; e.dir = dir; e.amount = d->growTo;
+        e.ground = di;
+        events.push_back(e);
+        return true;
+    }
+
+auto Simulation::leaveAttackGrounds(Human& c, const AttackDef& d) -> void {
+        for (const AttackDef::GroundLeave& g : d.grounds) {
+            const float at = d.groundAt(g);
+            if (!(c.attack.prevT < at && c.attack.t >= at)) continue;
+            glm::vec3 f = c.attack.dir; f.y = 0.0f;
+            f = glm::length(f) > 1e-3f ? glm::normalize(f) : glm::vec3(0, 0, 1);
+            const float out = (g.round ? 0.0f : c.radius()) + g.offset * c.scale;
+            const glm::vec3 base = c.position + f * out;
+            // how many: its count, and more for each focus pip the swing spent
+            const int n = g.count + g.perPip * std::max(c.attack.focus, 0);
+            const float face = std::atan2(f.z, f.x);
+            for (int k = 0; k < n; k++) {
+                glm::vec3 at = base;
+                if (g.spread > 0.0f) {
+                    float a = face + 6.2831853f * (float)k / (float)n;     // round the spot, from straight ahead
+                    at = groundUnder(base + glm::vec3(std::cos(a), 0.0f, std::sin(a)) * (g.spread * c.scale) + glm::vec3(0, 2, 0));
                 }
-                ev.kind = AttackKind::Heavy;
-                w.hit.push_back(b->uuid);
-                hits.push_back(ev);
+                leaveGround(g.id, c.uuid, at, f, 1.0f, g.stagger * (float)k, c.attack.focus);
             }
-            if (w.radius > w.range) quakes.erase(quakes.begin() + i);
+        }
+    }
+
+auto Simulation::runGroundEffects(float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits) -> void {
+        for (size_t i = 0; i < grounds.size();) {
+            GroundEffect& w = grounds[i];
+            const ground::Def* d = gGroundEffects.at(w.def);
+            // short-lived: gone with its ground (and with its definition, after a reload that dropped it)
+            if (!d || (physics && !physics->columnLoaded((int)std::floor(w.origin.x), (int)std::floor(w.origin.z)))) {
+                grounds.erase(grounds.begin() + i);
+                continue;
+            }
+            const float age = clock - w.placedAt;
+            if (age < 0.0f) { i++; continue; }    // (a staggered one, not started yet)
+            Human* owner = find(w.owner);
+            // who it may touch: not its owner, not the dead, the owner's side decides (no owner: players)
+            auto touchable = [&](const Human& b) {
+                if (b.uuid == w.owner || b.dead()) return false;
+                if (d->groundOnly && !b.grounded) return false;
+                if (owner && !mayHit(*owner, b)) return false;
+                if (!owner && !b.isPlayer()) return false;
+                if (std::find(w.hit.begin(), w.hit.end(), b.uuid) != w.hit.end()) return false;
+                return std::fabs(b.position.y - w.origin.y) <= d->reachHeight;
+            };
+            auto strike = [&](Human& b, glm::vec3 out) {
+                combat::HitEvent ev;
+                w.hit.push_back(b.uuid);
+                if (!combat::shotHit(b, w.owner, d->damage * w.power, d->poise * w.power, d->knock, d->react, 0.0f, b.bodyPoint(0.15f), out, ev, d->unavoidable))
+                    return false;
+                ev.kind = AttackKind::Heavy;
+                hits.push_back(ev);
+                return true;
+            };
+            int acted = 0;                       // times it has acted (a once: 1 after its telegraph)
+            if (d->shape == ground::Shape::Circle) {
+                // a circle that acts once, when its telegraph runs out: everyone in it then
+                w.radius = d->radius;
+                acted = age >= d->telegraph ? 1 : 0;
+                const float prev = age - dt;                 // (no telegraph: it acts on its first tick)
+                if (age >= d->telegraph && (prev < d->telegraph || prev <= 0.0f)) {
+                    int n = 0;
+                    for (Human* b : all) {
+                        if (!touchable(*b)) continue;
+                        glm::vec2 off(b->position.x - w.origin.x, b->position.z - w.origin.z);
+                        float dist = glm::length(off);
+                        if (dist - b->radius() > d->radius) continue;
+                        glm::vec3 out = dist > 1e-3f ? glm::vec3(off.x / dist, 0.0f, off.y / dist) : w.dir;
+                        if (strike(*b, out)) n++;
+                    }
+                    // what it brings with it: summons on its owner's side (more for each pip spent)
+                    if (!d->emitSummon.empty() && owner && !owner->dead()) {
+                        const int m = d->emitCount + d->emitPerPip * w.pips;
+                        const float face = std::atan2(w.dir.z, w.dir.x);
+                        for (int k = 0; k < m; k++) {
+                            float a = face + 6.2831853f * ((float)k + 0.5f) / (float)m;
+                            glm::vec3 at = groundUnder(w.origin + glm::vec3(std::cos(a), 0.0f, std::sin(a)) * d->emitSpread + glm::vec3(0, 3, 0));
+                            spellSummon(d->emitSummon, at, w.dir, w.owner, d->emitLife);
+                        }
+                    }
+                    SimEvent e; e.kind = SimEvent::Kind::GroundActed; e.a = w.owner; e.at = w.origin; e.amount = d->radius;
+                    e.ground = w.def; e.count = n;
+                    events.push_back(e);
+                }
+            } else {
+                // a ring running out: each body once, as its front passes
+                const float speed = std::max(d->growSpeed, 1.0f);
+                const float r0 = d->growFrom + speed * std::max(age - dt, 0.0f);
+                w.radius = d->growFrom + speed * age;
+                const float cosArc = std::cos(glm::radians(std::clamp(d->arc, 0.0f, 180.0f)));
+                for (Human* b : all) {
+                    if (!touchable(*b)) continue;
+                    glm::vec2 off(b->position.x - w.origin.x, b->position.z - w.origin.z);
+                    float dist = glm::length(off);
+                    float reach = b->radius();
+                    if (dist + reach < r0 - d->frontWidth || dist - reach > w.radius) continue;
+                    if (dist > 1e-3f && glm::dot(off / dist, glm::vec2(w.dir.x, w.dir.z)) < cosArc && dist > reach + 1.0f) continue;
+                    if (!clearLine(w.origin + glm::vec3(0, 1.5f, 0), b->position + glm::vec3(0, 1.5f, 0))) continue;
+                    strike(*b, dist > 1e-3f ? glm::vec3(off.x / dist, 0.0f, off.y / dist) : w.dir);
+                }
+            }
+            const bool done = (d->endsGrown && w.radius > d->growTo) || (d->endsSeconds > 0.0f && age >= d->endsSeconds) ||
+                              (d->endsTriggers > 0 && acted >= d->endsTriggers);
+            if (done) grounds.erase(grounds.begin() + i);
             else i++;
         }
     }

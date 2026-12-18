@@ -252,6 +252,28 @@ damage_type = "blunt"
 held_model = "warhammer"
 color = [0.50, 0.52, 0.56]
 
+# The Storm Warhammer (Eddie, 2026-12-17: "With our boss's warhammer, I want him to use a normal player model, so
+# the player can take and use his weapon. That said, the warhammer should be a bigger more dramatic warhammer").
+# The electric summoner's, once he's built; any player who has it fights with it. Two hands: the iron hammer's
+# moves bigger (movesets.toml storm_warhammer), and LT casts Call Lightning (spell: a bolt where you look, 3 s
+# later; then RB / RT chain on). Its model: tools/gen_held_models.py storm_warhammer().
+[[item]]
+id = 1110
+name = "storm_warhammer"
+display = "Storm Warhammer"
+description = "A huge hammer bound in brass, humming with stored lightning. LT calls a bolt down where you look; strike again as it rises to chain into Thunder Swing or Stormfall."
+value = 400
+weight = 7.5              # kg
+categories = ["weapon"]
+weapon_class = "warhammer"
+moveset = "storm_warhammer"
+spell = "call_lightning"  # LT: Call Lightning
+two_handed = true         # both hands: LT is its spell, whatever the loadout's off hand holds
+damage = 21.0
+damage_type = "blunt"
+held_model = "storm_warhammer"
+color = [0.42, 0.48, 0.62]
+
 [[item]]
 id = 1101
 name = "wooden_club"

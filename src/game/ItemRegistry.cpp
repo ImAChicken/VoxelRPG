@@ -111,6 +111,7 @@ auto ItemRegistry::loadFile(const char* path) -> bool {
                 d.spell   = (*t)["spell"].value_or(std::string());
                 if (!d.spell.empty()) d.categories |= IC_SPELLBOOK;
                 d.special = (*t)["special"].value_or(std::string());
+                d.twoHanded = (*t)["two_handed"].value_or(false);
                 d.shield  = (*t)["shield"].value_or(false);
                 if (d.is(IC_SHIELD)) d.shield = true;
                 if (d.shield) d.categories |= IC_SHIELD;

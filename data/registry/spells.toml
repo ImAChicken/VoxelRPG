@@ -37,6 +37,12 @@
 #                            round it. Gone after duration (60)
 #                summon      'count' of an npcs.toml type ('summon')
 #                            that fight for you for 'duration' s
+#                ground      leaves a ground effect (ground_effects.toml:
+#                            ground = "<id>") on the ground where you aim,
+#                            up to range (at = "self": round you)
+#   next_light, next_heavy, combo_from: the cast's follow-ups (movesets.toml
+#              attacks): a light or heavy pressed during it chains on from
+#              combo_from s into it, as an attack's combo does
 #   use        how the button works:
 #                tap      quick (cast_time 0.08)
 #                cast     a wind-up (cast_time), then it goes
@@ -53,7 +59,7 @@
 #              (mid-pull: game/Grapple.h), rolling (default: ground, air)
 #   hands      1 (the other hand keeps its weapon or shield) or 2
 #   anim       the cast pose (anim_map.toml [casts]): push, overhead,
-#              slam, self, throw, channel, sweep, place
+#              slam, self, throw, channel, sweep, place, skyward
 #   tags       free words other things find spells by (skill trees,
 #              items, resistances): fire, projectile, aerial, grapple…
 #   targets    enemies (default), allies, all, self (default for self)
@@ -444,3 +450,57 @@ summon = "mushnub"
 count = 2
 duration = 30
 look = { color = [0.5, 0.9, 0.6] }
+
+# ── The Storm Warhammer's (items.toml storm_warhammer: LT casts it) ──
+# The hammer raised to the sky calls a bolt down where you look: a mark on the
+# ground, 3 s, then it falls (ground_effects.toml lightning_strike: no guard or
+# roll saves you). RB during it chains into Thunder Swing, RT into Stormfall.
+# (Eddie, 2026-12-17: "left trigger should summon the 3 second delay lightning
+# strike where the caster is looking ... after using this spell, they can use
+# right button and trigger to chain into new combos")
+[[spell]]
+id = "call_lightning"
+name = "Call Lightning"
+school = "shock"
+delivery = "ground"
+ground = "lightning_strike"
+use = "cast"
+anim = "skyward"
+hands = 2
+when = ["ground"]
+tags = ["shock", "ground", "lightning", "warhammer"]
+cost = { mana = 20, cooldown = 4 }
+cast_time = 0.45
+recover = 0.60
+range = 70
+assist = 0                   # exactly where you look
+next_light = "sw_thunder_swing"
+next_heavy = "sw_stormfall"
+combo_from = 0.50
+look = { color = [0.65, 0.80, 1.0] }
+
+# Thrown Lightning: what Thunder Swing (the Storm Warhammer, RB out of Call Lightning) casts as it swings: a
+# bolt of lightning thrown forward (Eddie, 2026-12-17: "chaining the lighting with right button should swing the
+# warhammer forward and cast a spell throwing lightning forward. not a ground effect. this can be spammed
+# continuously until running out of stamina"). Cast by the swing (movesets.toml cast_spell), so no mana: the
+# swing's stamina is the cost.
+[[spell]]
+id = "thrown_lightning"
+name = "Thrown Lightning"
+school = "shock"
+delivery = "projectile"
+use = "cast"
+anim = "push"
+tags = ["shock", "projectile", "lightning", "warhammer", "child"]   # (child: cast by something else, the swing; no book)
+cost = { mana = 0 }
+cast_time = 0.10
+recover = 0.20
+range = 80
+speed = 150
+pierce = 1                   # through the first body, on to the next
+assist = 8
+effects = [
+  { kind = "damage", amount = 16 },          # (shock: its school)
+  { kind = "poise", amount = 18 },
+]
+look = { color = [0.65, 0.80, 1.0], light = 5 }

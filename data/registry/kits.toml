@@ -45,6 +45,7 @@ items = [
   "iron_sword",
   "flaming_fist",
   "iron_warhammer",
+  "storm_warhammer",   # two hands; LT calls a lightning strike where you look (3 s: run), RB / RT during it chain on
   "wooden_shield",    # the off hand of both loadouts: Q / LT guards with it
   "iron_axe",
   "spear",

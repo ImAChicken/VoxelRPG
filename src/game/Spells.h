@@ -4,7 +4,8 @@
 // ══════════════════════════════════════════════════════════
 // A spell is put together from parts (ROADMAP "Spells"):
 //   delivery  how it reaches what it touches: self, touch, cone,
-//             projectile, beam, area, wall, rune, summon
+//             projectile, beam, area, wall, rune, summon, ground (leaves
+//             a ground effect where it aims: ground_effects.toml `ground`)
 //   use       how the button works: tap, cast, charge, channel, toggle
 //   when      where it can be cast: ground, air, sprinting, grappling,
 //             rolling
@@ -37,7 +38,7 @@
 
 namespace spell {
 
-enum class Delivery : uint8_t { Self, Touch, Cone, Projectile, Beam, Area, Wall, Rune, Summon };
+enum class Delivery : uint8_t { Self, Touch, Cone, Projectile, Beam, Area, Wall, Rune, Summon, Ground };
 enum class Use : uint8_t { Tap, Cast, Charge, Channel, Toggle };
 enum class EffectKind : uint8_t { Damage, Push, Poise, Status, Heal, Ward, Place, Blink, Light };
 enum class Status : uint8_t { None, Burn, Slow, Freeze, Poison, Silence, Haste, Regen, Vigor, COUNT };
@@ -113,6 +114,11 @@ struct Def {
     std::vector<Effect> effects;
     std::string onHit, onExpire;   // spells cast where it hits / where it ends
     std::string summon;            // npcs.toml type it calls up (count of them)
+    std::string ground;            // delivery ground: the ground effect it leaves (ground_effects.toml)
+    // its cast's follow-ups (movesets.toml attacks): a light or heavy pressed during it chains on
+    // from combo_from (s into the cast; < 0: none), as in an attack's combo
+    std::string nextLight, nextHeavy;
+    float comboFrom = -1.0f;
     std::string place;             // a wall: the structure set across the way (effect kind, with its lifetime)
     Look look;
 
@@ -131,7 +137,7 @@ struct Def {
 
 Delivery deliveryFrom(const std::string& s, bool& ok);
 inline const char* deliveryName(Delivery d) {
-    static const char* N[] = { "self", "touch", "cone", "projectile", "beam", "area", "wall", "rune", "summon" };
+    static const char* N[] = { "self", "touch", "cone", "projectile", "beam", "area", "wall", "rune", "summon", "ground" };
     return N[(int)d];
 }
 Use useFrom(const std::string& s, bool& ok);

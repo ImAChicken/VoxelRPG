@@ -14,6 +14,7 @@
 #include "SpellSystem.h"
 #include "Atv.h"
 #include "../game/CombatMoves.h"
+#include "../game/GroundEffects.h"
 #include "../world/Woodcutting.h"
 #include "../game/Drinks.h"
 #include "../world/PortalLinks.h"
@@ -63,7 +64,7 @@ struct SimEvent {
         WallHit,            // b: knocked into a wall (or driven into the ground) and pinned; at
         PerfectDodge,       // a: the attacker (now slowed), b: who dodged at the last moment
         Shot,               // a: who loosed an arrow; at (where from), dir (its way), charge (the draw)
-        Quake,              // a: who slammed; at (where the shockwave starts), dir (its way), amount (its range)
+        Quake,              // a ground effect was left: a: whose; at (where), dir (its facing), amount (its full size), ground (which)
         PortalCrossed,      // b: who went through a portal; at (where they came out)
         Spell,              // spell: its index (gSpells.at), stage (SpellSystem::Stage); at, dir; a: its caster, b: a body it reached
         AtvSummoned,        // a: whose, count: its id; at (where it appeared)
@@ -72,6 +73,7 @@ struct SimEvent {
         AtvTrick,           // b: the rider, count: the trick begun (atvTricks)
         AtvLanded,          // b: the rider; amount: the jump's trick score, count: how many tricks (-1: bailed mid-trick)
         Revived,            // b: a dead player healed back up where they lay (game/Respawn.h); a: who healed (0: unknown)
+        GroundActed,        // a ground effect went off (a lightning strike's bolt): a: whose; at (where), amount (its radius), ground (which), count (bodies it hit)
     };
     uint32_t   encounter = 0;
     Kind       kind = Kind::Hit;
@@ -93,6 +95,7 @@ struct SimEvent {
     float      charge = 0.0f;         // 0..1
     int        window = 0;            // which hit of a multi-hit swing
     int        spell = -1;            // Spell: gSpells index
+    int        ground = -1;           // Quake, GroundActed: gGroundEffects index (the ground effect)
     uint8_t    stage = 0;
 };
 
@@ -166,6 +169,7 @@ public:
         landings.push_back(l);
     }
     void spellSummon(const std::string& type, glm::vec3 at, glm::vec3 facing, uint64_t summoner, float life) override;
+    void spellGround(const std::string& id, uint64_t owner, glm::vec3 at, glm::vec3 facing, float power) override { leaveGround(id, owner, at, facing, power); }
     void spellFx(const spell::Def& d, uint8_t stage, glm::vec3 at, glm::vec3 dir, uint64_t a, uint64_t b) override {
         SimEvent e; e.kind = SimEvent::Kind::Spell; e.spell = d.index; e.stage = stage; e.at = at; e.dir = dir; e.a = a; e.b = b;
         events.push_back(e);
@@ -415,28 +419,40 @@ public:
     static constexpr float ARROW_ASSIST_DEG = 6.0f;
     static constexpr float ARROW_MIN_SPEED = 0.55f;    // × effect_speed at no draw at all
     void shoot(Human& c, const AttackDef& d, const std::vector<Human*>& all);
-    // ── Shockwaves (effect = "shockwave": a boss's slam) ──
-    // A ring that runs out along the ground from where the blade
-    // came down, effect_arc either side of the swing, at
-    // effect_speed out to effect_range. Anyone standing on the ground
-    // near its height as the front passes is hit (effect_damage,
-    // effect_poise, effect_react; combat::shotHit, so a guard facing
-    // it takes it and a roll lets it pass). Jump it: a body in the air
-    // isn't touched.
-    struct Wave {
+    // ── Ground effects (game/GroundEffects.h, docs/engine/ground-effects.md) ──
+    // Anything left on the ground that does something and has a
+    // condition for being destroyed. Attacks leave them (movesets.toml
+    // `ground_effects`): the warhammer's and the greatsword's slams
+    // leave a shockwave, a ring that runs out along the ground; anyone
+    // standing near its height as its front passes is hit
+    // (combat::shotHit, so a guard facing it takes it and a roll lets
+    // it pass). Jump it: a body in the air isn't touched.
+    // A placed one is stateless: its definition, where, its facing,
+    // its owner, when, how strong. Its size comes from its age
+    // (`radius` is only that, kept for drawing). `hit` is what it has
+    // already done (each body once), not its own state. A short-lived
+    // one whose ground unloads is gone.
+    struct GroundEffect {
         uint32_t  id = 0;
+        int       def = -1;                // gGroundEffects index
         EntityId  owner = 0;
         glm::vec3 origin{ 0.0f }, dir{ 0.0f, 0.0f, 1.0f };
-        float     cosArc = 0.0f, radius = 0.0f, range = 40.0f, speed = 60.0f;
-        float     damage = 0.0f, poise = 0.0f, knock = 0.0f;
-        React     react = React::Stumble;
+        float     placedAt = 0.0f;         // the clock at the start of the tick it was left in (+ its delay: before that it waits, unseen)
+        float     power = 1.0f;            // × its damage and poise
+        int       pips = 0;                // focus pips the attack that left it spent (its emit's per_pip)
+        float     radius = 0.0f;           // (from its age: for drawing)
         std::vector<EntityId> hit;
     };
-    static constexpr float WAVE_WIDTH = 3.0f;          // vox: how deep its front is
-    static constexpr float WAVE_HEIGHT = 4.0f;         // vox above or below the origin it still meets feet
-    const std::vector<Wave>& waves() const { return quakes; }
-    void quake(Human& c, const AttackDef& d);
-    void runWaves(float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits);
+    const std::vector<GroundEffect>& groundEffects() const { return grounds; }
+    // seconds since it was left (its telegraph, its ring's size, its mark all go by this)
+    float groundAge(const GroundEffect& g) const { return clock - g.placedAt; }
+    // leave one (from an attack, a spell, a command or a test); false if the id is unknown or not built yet
+    // delay: s before it starts (one of a staggered set)
+    bool leaveGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power = 1.0f, float delay = 0.0f, int pips = 0);
+    // the ground under a point: the first open voxel over solid (down up to 30, up out of solid up to 8)
+    glm::vec3 groundUnder(glm::vec3 p) const;
+    void leaveAttackGrounds(Human& c, const AttackDef& d);
+    void runGroundEffects(float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits);
     static constexpr float LEAD = 1.0f;                // share of the target's movement led (1: all)
     // Where an arrow hits the world: stuck there a while
     void stickArrow(glm::vec3 at, glm::vec3 vel) {
@@ -631,7 +647,7 @@ private:
     std::vector<SimEvent> events;
     std::vector<Projectile> shots;      // spells and arrows in flight
     std::vector<StuckArrow> stuck;      // arrows in walls
-    std::vector<Wave> quakes;           // shockwaves running along the ground
+    std::vector<GroundEffect> grounds;  // ground effects left (shockwaves...)
     std::vector<Landing> landings;      // where they hit the world, for GameSession::tickWorld
     uint32_t nextShot = 0;
     SpellSystem spellSys{ *this };       // spells happening (sim/SpellSystem.h)
@@ -640,5 +656,6 @@ private:
     std::vector<Noise> noises;        // made this tick, heard next tick
     encounter::Registry fights;       // encounters, slots, tokens, breadcrumbs
     float clock = 0.0f;
+    float lastStep = 0.0f;              // the tick being stepped (ground effects left in it date from its start)
     float stepClock = 0.0f;
 };

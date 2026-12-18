@@ -102,6 +102,7 @@ struct ItemDef {
     std::string cast;                       // used (X / Y / B, or LT in the off hand): the attack it plays (movesets.toml), e.g. a spell's cast
     std::string spell;                      // … or a spell (spells.toml): its own cast (game/Spells.h)
     std::string special;                    // LT with this in hand: "guard" (block, timed = parry), "heavy", or "" (weapons: guard)
+    bool twoHanded = false;                 // two_handed: held in both hands; its own LT (spell, heavy) wins over the off hand
     bool        shield      = false;        // an off-hand item that guards (LT: block and parry)
     // shield = { block = 1.0, cost = 0.6, arc = 100, parry = 0.22 }:
     // how much of a hit it stops, × stamina per point stopped, the

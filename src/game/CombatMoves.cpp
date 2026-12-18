@@ -176,7 +176,8 @@ auto combat::advanceAttack(Human& h, float dt) -> void {
     // a heavy to next_heavy; in the air a light chains to next_light
     // (air lights in a row), a heavy to next_heavy (the plunge)
     if ((a.queuedLight || a.queuedHeavy) && d.comboFrom >= 0.0f && a.t >= d.comboFrom) {
-        const bool ground = h.grounded && (a.kind == AttackKind::Light || a.kind == AttackKind::Heavy);
+        // (a cast with follow-ups chains on like a ground attack: spells.toml next_light / next_heavy)
+        const bool ground = h.grounded && (a.kind == AttackKind::Light || a.kind == AttackKind::Heavy || a.kind == AttackKind::Cast);
         const bool air = !h.grounded && a.kind == AttackKind::AirLight;
         const int next = a.chain + 1;
         if (a.queuedHeavy && d.nextHeavy && (ground || air)) {

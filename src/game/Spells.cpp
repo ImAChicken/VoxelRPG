@@ -35,6 +35,7 @@ auto spell::deliveryFrom(const std::string& s, bool& ok) -> Delivery {
     if (s == "wall") return Delivery::Wall;
     if (s == "rune" || s == "trap") return Delivery::Rune;
     if (s == "summon") return Delivery::Summon;
+    if (s == "ground") return Delivery::Ground;
     ok = false;
     return Delivery::Projectile;
 }
@@ -111,6 +112,11 @@ auto spell::Registry::load(const char* path) -> bool {
                 d->onHit = v["on_hit"].value_or(std::string());
                 d->onExpire = v["on_expire"].value_or(std::string());
                 d->summon = v["summon"].value_or(std::string());
+                d->ground = v["ground"].value_or(std::string());
+                if (d->delivery == Delivery::Ground && d->ground.empty()) std::cerr << path << ": " << d->id << ": delivery ground without a ground effect\n";
+                d->nextLight = v["next_light"].value_or(std::string());
+                d->nextHeavy = v["next_heavy"].value_or(std::string());
+                d->comboFrom = (float)v["combo_from"].value_or(-1.0);
                 d->place = v["place"].value_or(std::string());
                 if (auto* ef = v["effects"].as_array())
                     for (auto& e : *ef) {
@@ -183,6 +189,16 @@ auto spell::Registry::load(const char* path) -> bool {
                 if (d->use == Use::Channel) {
                     a->channel = true;
                     a->channelMax = d->duration > 0.0f ? d->duration : 6.0f;
+                }
+                // follow-ups: attacks of the movesets (loaded first: gMovesets)
+                if (d->comboFrom >= 0.0f) {
+                    a->comboFrom = d->comboFrom;
+                    a->nextLightId = d->nextLight;
+                    a->nextHeavyId = d->nextHeavy;
+                    a->nextLight = d->nextLight.empty() ? nullptr : gMovesets.attack(d->nextLight);
+                    a->nextHeavy = d->nextHeavy.empty() ? nullptr : gMovesets.attack(d->nextHeavy);
+                    if ((!d->nextLight.empty() && !a->nextLight) || (!d->nextHeavy.empty() && !a->nextHeavy))
+                        std::cerr << path << ": " << d->id << ": a follow-up isn't an attack in movesets.toml\n";
                 }
                 d->attack = a.get();
                 atks.push_back(std::move(a));

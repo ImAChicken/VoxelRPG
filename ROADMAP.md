@@ -6,6 +6,23 @@ to them as new ideas come up. More than one agent may be working at
 once: before starting an item, check HANDOFF.md "In progress" and
 mark yours there.
 
+## Ground effects (Eddie, 2026-12-17: "a new gameplay system", first called runes)
+- **design** Anything left on the ground with an effect and a condition that destroys it: stateless (its
+  definition, where, facing, owner, when, power), short-lived (gone with its chunk) or persistent (saved), drawn
+  and animated, able to emit summons; only those marked breakable can be broken, some can't be blocked or rolled
+  (a lightning strike in 3 s: run). Attacks lay them within combos; the electric summoner (a person, his bigger
+  warhammer one you can take) is built on them. docs/engine/ground-effects.md "Build order".
+- **step 1 done** (2026-12-17): the system, with both slams' shockwaves on it (CHANGELOG). Then the Storm Warhammer's
+  LT, Call Lightning: circles that strike once after a telegraph, `unavoidable`, spells that leave ground effects,
+  casts that chain into combos (CHANGELOG).
+- **the strike over a server**: ground effects run where they're left; clients need them (or their events with the
+  effect) to draw the mark and the bolt.
+- **step 2** the spell zones (`area`, `wall`, `rune` deliveries in sim/SpellSystem) moved onto it.
+- **step 3** looks: the ground decal shader, models and their clips by age.
+- **step 4** emitters and summons; then strips, `enter` / `every`, `breakable`, `persistent` (saved with the chunk),
+  `where = "head"`, a damage type on effects (the strike as shock against resistances).
+- **step 5** the summoner's ground effects, once the boss is designed.
+
 ## Multiplayer (Eddie, 2026-12-17: "Make sure everything works on multiplayer")
 What runs where and what works on a server: docs/engine/multiplayer.md. Parts 1 and 2 are done (CHANGELOG
 "Multiplayer pass"). Left:

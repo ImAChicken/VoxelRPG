@@ -5,6 +5,66 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Thunder Slam and the lightning wolves (2026-12-17, Claude; Eddie: "we should be able to end that chain with right
+  trigger to do a ground slam which places a lightning wolf summon ground effect. it should do immediate ground
+  damage sending entities upwards then strike lightning. number of pips indicates how many allied lightning wolves
+  spawn"). RT after a Thunder Swing: the hammer into the ground (movesets.toml `sw_thunder_slam`). At once
+  everything standing within 16 voxels is hit and thrown up (ground_effects.toml `thunder_quake`), then 0.55 s later
+  lightning falls on them (`wolf_call`: unavoidable, slams them down) and calls one Stormfang (wolf_rune_storm) on
+  your side for each focus pip the slam spends, for 40 s. Ground effects can now emit summons (`emit = { summon,
+  count, per_pip, life, spread }`, a placed one remembers its attack's pips) and act at once (`telegraph = 0`).
+  Summons no longer carry their type's loot pack (any spell summon could be searched for loot). Stormfall stays the
+  cast's own RT. tests/ground_effect_test.cpp (the slam chains, a dummy thrown 12 voxels up before the lightning,
+  0 / 2 / 3 wolves for 0 / 2 / 3 pips, on your side).
+- Thunder Swing throws lightning (2026-12-17, Claude; Eddie: "chaining the lighting with right button should swing
+  the warhammer forward and cast a spell throwing lightning forward. not a ground effect. this can be spammed
+  continuously until running out of stamina"). Call Lightning then RB: the Storm Warhammer swung forward, and a bolt
+  of lightning thrown ahead (spells.toml `thrown_lightning`: a shock projectile at 150 voxels a second, through the
+  first body). RB again swings back the other way with another bolt, and round again (`sw_thunder_swing` /
+  `sw_thunder_swing2` chain into each other) until the stamina runs out, 18 a swing; RT from any of them is Stormfall.
+  New: an attack's `cast_spell` in movesets.toml (the swing casts a spell at its strike, from the swinger, no mana:
+  `Simulation::castEffects`). The bolt is drawn as spell projectiles are (a bright shot with shock sparks).
+  tests/ground_effect_test.cpp (6 swings and 6 throws from full stamina, a hit 45 voxels ahead, no mana spent).
+- Stormfall's second phase of lightning (2026-12-17, Claude; Eddie: "chaining the lightning strike with right
+  trigger should slam the hammer and bring down another phase of lightning. Depending on number of pips, lighting
+  will increase"). Call Lightning then RT: the hammer slammed down, its crackling ring, and bolts round you 22 voxels
+  out falling one after another (ground_effects.toml `storm_bolt`: 0.7 s marks, unavoidable): 2, and 2 more for each
+  focus pip the slam spends (3 pips: 8). An attack's `ground_effects` entry can now leave a set: `count`, `per_pip`,
+  `spread`, `stagger` (movesets.toml; `Simulation::leaveAttackGrounds`, a placed one's delay). Bolts no longer draw
+  their pieces right by the camera (one behind you filled the screen). tests/ground_effect_test.cpp (2 with no
+  focus, 8 with 3 pips, staggered, the one ahead hits); docs/engine/combat.md, docs/engine/ground-effects.md.
+- The Storm Warhammer and Call Lightning (2026-12-17, Claude; Eddie: "since we are making the new warhammer and it
+  is a 2 handed weapon, it has access to left trigger. left trigger should summon the 3 second delay lightning strike
+  where the caster is looking. This is a mix of a few systems. The hammer, uses a spell, which places a ground effect.
+  after using this spell, they can use right button and trigger to chain into new combos"). A new two-handed hammer
+  (items.toml `storm_warhammer`, in the player kit; a bigger model with a two-faced maul head, brass bands and a
+  lightning stripe: tools/gen_held_models.py `storm_warhammer()`) with the warhammer's moves. LT casts Call Lightning
+  (spells.toml `call_lightning`): a mark on the ground where you look, a ring closing in as the 3 s run out, then a
+  bolt; everyone in the 12-ft circle is hit, guarding or rolling or not (ground_effects.toml `lightning_strike`:
+  `shape = "circle"`, `trigger = "once"`, `telegraph`, `unavoidable`). RB during the cast chains into Thunder Swing,
+  RT into Stormfall (a crackling ring all round: `storm_ring`). New pieces, each usable by anything else: spells
+  `delivery = "ground"` (leaves a ground effect where you aim), spells' `next_light` / `next_heavy` / `combo_from`
+  (a cast chains into attacks), items' `two_handed` (no off hand in combat; its own LT move wins over the off hand),
+  `combat::shotHit`'s `unavoidable`, `SimEvent::GroundActed` (a blast sound, the bolt, the shake). The mark and the
+  bolt are placeholder lines (BoxRenderer) until the decal shader. Not over a server yet. game/GroundEffects,
+  sim/Simulation (`runGroundEffects`), game/Spells, sim/SpellSystem, game/CombatMoves, game/CombatKit, entity/Player,
+  game/ItemRegistry, game/Hands.h, main.cpp, audio/SoundDirector; tests/ground_effect_test.cpp (and magic_test's count
+  of deliveries); docs/engine/combat.md "Two-handed weapons and the left trigger", docs/engine/ground-effects.md.
+- Ground effects, step 1: the system, with the shockwaves on it (2026-12-17, Claude; Eddie: "Anything left on the
+  ground that has an effect and a condition for the stateless object to be destroyed. For things like the
+  warhammer's ground attack, this should be a rune"; then "ground effect is better"). Something left on the ground is
+  a definition in data/registry/ground_effects.toml (F6 reloads it) placed by `Simulation::leaveGround`: which one,
+  where, its facing, its owner, when, how strong; its size comes from its age (`runGroundEffects`). A short-lived one
+  is gone when the chunk under it unloads. Attacks leave them with `ground_effects = [{ id, at, where, offset }]` in
+  movesets.toml (`AttackDef::grounds`, any number per attack, at the strike or a time into the swing). The
+  warhammer's Earthshaker and the greatsword's slam now leave `earthshaker` and `greatsword_slam` instead of
+  `effect = "shockwave"`, with the same numbers: they play exactly as before (boss_test and hit_test print the same).
+  Built: rings acting as their front passes; the rest of the format (circles, strips, enter / every / once,
+  breakable, unavoidable, persistent, emitters, looks) is planned in docs/engine/ground-effects.md, and the loader
+  logs what isn't built yet. Replaces `Simulation::quake` / `runWaves` / `waves()`. game/GroundEffects.h/.cpp,
+  sim/Simulation, game/Combat (the attack's list, `bladeOnly`), main.cpp (particles and camera shake from the
+  definition); tests/ground_effect_test.cpp.
+
 - Instances that close with the one they came from, and the portal you really travelled through as your respawn
   (2026-12-17, Claude; Eddie: "slice closed so now i'm trapped in the corrupt. This should instead send you to the
   spawn island ... I wanted the intentional world travel portal to be last spawn when the slice is still open. We may

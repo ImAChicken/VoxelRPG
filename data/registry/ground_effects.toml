@@ -1,0 +1,121 @@
+# Ground effects (game/GroundEffects.h; docs/engine/ground-effects.md): anything left on the
+# ground that does something and has a condition for being destroyed. Attacks leave them
+# (movesets.toml `ground_effects = [{ id = "..." }]`). Reloads with F6.
+#
+#   shape        ring (growing outward from where it's left), circle (with trigger once); strip, arc later
+#   grow         from, to (voxels), speed (voxels a second)
+#   arc          degrees either side of its facing (180: all round)
+#   trigger      front: a body is reached as the ring's edge passes it (once each)
+#                once: everyone in the circle when its telegraph runs out
+#   radius       a circle's size (voxels)
+#   telegraph    seconds it shows before it acts
+#   unavoidable  a guard or a roll doesn't save you: only being out of it (run)
+#   touches      enemies (the side of whoever left it decides)
+#   ground_only  a body in the air isn't touched: jump it
+#   front_width  voxels: how deep the ring's front is
+#   reach_height voxels above or below where it was left that it still meets feet
+#   effects      damage, poise, knock, react: to each body it reaches (a guard facing it
+#                takes it, a roll lets it pass)
+#   emit         summon (npcs.toml type), count, per_pip (more for each focus pip the attack that
+#                left it spent), life (s), spread (vox round it): brought on its owner's side when
+#                it acts (a circle acting once)
+#   ends         grown: when the ring passes its full size; seconds; triggers (a once: 1)
+#   look         particles (particles.toml, thrown up along a ring's front or a mark's edge),
+#                shake (the camera's, within shake_reach voxels: a ring's when it's left, a
+#                circle's when it acts), color, mark (a ring on the ground through the
+#                telegraph, a second one closing in as it runs out), bolt (a bolt from the sky
+#                when it acts), act (particles where it acts)
+#
+# (Claude, 2026-12-17: step 1, the shockwaves moved here from their attacks' effect_* numbers,
+# playing as before)
+
+[[effect]]
+id = "earthshaker"           # the warhammer's heavy from a stand: the hammer into the ground (wh_quake)
+shape = "ring"
+grow = { from = 0, to = 24, speed = 60 }
+arc = 180                    # a ring: all round
+trigger = "front"
+touches = "enemies"
+ground_only = true
+effects = { damage = 14, poise = 45, knock = 24, react = "knockdown" }
+ends = { grown = true }
+look = { particles = "quake_dust", shake = 0.45, shake_reach = 90 }
+
+[[effect]]
+id = "greatsword_slam"       # the greatsword's overhead slam: the blade, then a shockwave ahead (gs_slam)
+shape = "ring"
+grow = { from = 0, to = 56, speed = 75 }
+arc = 32
+trigger = "front"
+touches = "enemies"
+ground_only = true
+effects = { damage = 18, poise = 30, knock = 22, react = "stumble" }
+ends = { grown = true }
+look = { particles = "quake_dust", shake = 0.45, shake_reach = 90 }
+
+[[effect]]
+id = "lightning_strike"      # Call Lightning (spells.toml): a bolt falls on the spot 3 s later. Run.
+shape = "circle"
+radius = 18                  # vox: 12 ft across, too big to step out of: run
+telegraph = 3.0              # s: the mark on the ground, a ring closing in, then the bolt
+trigger = "once"
+touches = "enemies"
+ground_only = false          # jumping doesn't save you either
+reach_height = 40
+unavoidable = true           # (Eddie: "Players have no choice but to run")
+effects = { damage = 45, poise = 80, knock = 26, react = "knockdown" }
+look = { color = [0.65, 0.80, 1.0], mark = true, bolt = true, particles = "spell_shock_tick", act = "spell_shock_hit", shake = 0.6, shake_reach = 120 }
+
+[[effect]]
+id = "storm_ring"            # Stormfall (the Storm Warhammer's heavy after Call Lightning): a crackling ring all round
+shape = "ring"
+grow = { from = 0, to = 30, speed = 70 }
+arc = 180
+trigger = "front"
+touches = "enemies"
+ground_only = true
+effects = { damage = 16, poise = 40, knock = 20, react = "stumble" }
+ends = { grown = true }
+look = { particles = "spell_shock_tick", shake = 0.5, shake_reach = 90 }
+
+[[effect]]
+id = "storm_bolt"            # Stormfall's second phase of lightning: bolts round the slam, more for every focus pip
+shape = "circle"             #   (movesets.toml sw_stormfall: count + per_pip, falling one after another)
+radius = 9
+telegraph = 0.7              # s: a quick mark, then the bolt
+trigger = "once"
+touches = "enemies"
+ground_only = false
+reach_height = 40
+unavoidable = true
+effects = { damage = 26, poise = 60, knock = 22, react = "knockdown" }
+look = { color = [0.65, 0.80, 1.0], mark = true, bolt = true, particles = "spell_shock_tick", act = "spell_shock_hit", shake = 0.35, shake_reach = 100 }
+
+# Thunder Slam (the Storm Warhammer: the end of the Thunder Swing chain, RT): the ground hit at once, throwing what
+# stands on it upward, then lightning on them, and the lightning wolves it calls (Eddie, 2026-12-17: "a ground slam
+# which places a lightning wolf summon ground effect. it should do immediate ground damage sending entities upwards
+# then strike lightning. number of pips indicates how many allied lightning wolves spawn")
+[[effect]]
+id = "thunder_quake"         # the slam's ground hit: at once (no telegraph), whatever stands on the ground, thrown up
+shape = "circle"
+radius = 16
+telegraph = 0
+trigger = "once"
+touches = "enemies"
+ground_only = true
+effects = { damage = 16, poise = 40, knock = 6, react = "launch" }
+look = { particles = "quake_dust", shake = 0.5, shake_reach = 90 }
+
+[[effect]]
+id = "wolf_call"             # then the lightning, on them as they hang in the air, and the wolves it brings:
+shape = "circle"             #   one Stormfang (npcs.toml wolf_rune_storm) on your side for each focus pip the slam spent
+radius = 16
+telegraph = 0.55
+trigger = "once"
+touches = "enemies"
+ground_only = false
+reach_height = 40
+unavoidable = true
+effects = { damage = 28, poise = 60, knock = 20, react = "slam" }
+emit = { summon = "wolf_rune_storm", count = 0, per_pip = 1, life = 40, spread = 7 }
+look = { color = [0.65, 0.80, 1.0], mark = true, bolt = true, particles = "spell_shock_tick", act = "spell_shock_hit", shake = 0.6, shake_reach = 120 }

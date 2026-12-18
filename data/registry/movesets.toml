@@ -1622,14 +1622,7 @@ cancel_from = 1.20
 armor_from = 0.0
 guard_crush = 2.5
 blade = true
-effect = "shockwave"
-effect_range = 24
-effect_arc = 180           # (a ring: all round)
-effect_speed = 60
-effect_damage = 14
-effect_poise = 45
-effect_knock = 24
-effect_react = "knockdown"
+ground_effects = [{ id = "earthshaker" }]   # a shockwave all round (ground_effects.toml), left at the strike
 
 [[attack]]
 id = "wh_rush"
@@ -1744,14 +1737,144 @@ cancel_from = 0.70
 armor_from = 0.0
 guard_crush = 3.0
 
+# ── Storm Warhammer: the electric summoner's, and yours if you take it ─
+# (Eddie, 2026-12-17: "since we are making the new warhammer and it is a 2 handed weapon, it has access to
+# left trigger. left trigger should summon the 3 second delay lightning strike where the caster is looking ...
+# after using this spell, they can use right button and trigger to chain into new combos"). The iron
+# warhammer's moves, bigger, plus LT: Call Lightning (spells.toml call_lightning, the item's `spell`). During
+# the cast RB chains into Thunder Swing (forward swings, each throwing a bolt of lightning ahead: cast_spell
+# thrown_lightning; RB again and again until the stamina runs out; RT ends it in Thunder Slam: everything round
+# you thrown up, lightning, and a lightning wolf for each focus pip), RT into Stormfall (the hammer into
+# the ground: a crackling ring all round, ground_effects.toml storm_ring, and a second phase of lightning round
+# you, storm_bolt: more bolts for every focus pip it spends). Poses are the warhammer's (measured
+# strikes in anim_map.toml [attacks]).
+[[moveset]]
+id = "storm_warhammer"
+ref_weight = 7.0
+light = ["wh_swing", "wh_backhand", "wh_overhead"]
+heavy = "wh_hammerfall"
+air_light = "wh_air"
+air_heavy = "wh_meteor"
+run_heavy = "wh_rush"
+run_heavy_charged = "wh_leap"
+
+[[attack]]
+id = "sw_thunder_swing"
+display = "Thunder Swing"
+desc = "Out of Call Lightning, the hammer swung forward, throwing a bolt of lightning ahead. Light again: again, as long as your stamina lasts; heavy: Thunder Slam."
+pose = "wh_swing"
+duration = 1.00
+active = [0.50, 0.66]
+damage = 1.0
+poise = 26
+stamina = 18
+reach = 11
+arc = [-70, 50]
+band = [3, 18]
+knock = 18
+lift = 0.12
+lunge = 6
+lunge_time = [0.30, 0.62]
+step = 4
+combo_from = 0.62
+cancel_from = 0.72
+armor_from = 0.35
+guard_crush = 2.0
+cast_spell = "thrown_lightning"   # (spells.toml: thrown forward at the strike, no mana)
+next_light = "sw_thunder_swing2"
+next_heavy = "sw_thunder_slam"   # (RT ends the chain: Thunder Slam)
+
+[[attack]]
+id = "sw_thunder_swing2"
+display = "Thunder Swing"
+desc = "Back the other way, throwing another bolt ahead. Light again: again; heavy: Thunder Slam."
+pose = "wh_backhand"
+duration = 1.00
+active = [0.40, 0.55]
+damage = 1.0
+poise = 26
+stamina = 18
+reach = 11
+arc = [-50, 70]
+band = [3, 18]
+knock = 18
+lift = 0.12
+lunge = 6
+lunge_time = [0.20, 0.52]
+step = 4
+combo_from = 0.55
+cancel_from = 0.70
+armor_from = 0.25
+guard_crush = 2.0
+cast_spell = "thrown_lightning"
+next_light = "sw_thunder_swing"   # (and round again: until the stamina runs out)
+next_heavy = "sw_thunder_slam"   # (RT ends the chain: Thunder Slam)
+
+[[attack]]
+id = "sw_thunder_slam"
+display = "Thunder Slam"
+desc = "The end of the Thunder Swings: the hammer slammed into the ground, throwing everything round you upward, then lightning on them, and a lightning wolf at your side for every focus pip."
+pose = "wh_quake"
+duration = 1.40
+active = [0.28, 0.36]
+damage = 1.8
+poise = 50
+stamina = 26
+reach = 9
+arc = [-80, 80]
+band = [-2, 10]
+knock = 8
+react = "launch"
+armor_from = 0.10
+cancel_from = 1.10
+blade = true
+# at the strike: the ground hit at once (thunder_quake: up into the air), then the lightning and the wolves
+# (wolf_call: one wolf for each focus pip this heavy spends), both round you (ground_effects.toml)
+ground_effects = [
+  { id = "thunder_quake", where = "round" },
+  { id = "wolf_call", where = "round" },
+]
+
+[[attack]]
+id = "sw_stormfall"
+display = "Stormfall"
+desc = "Out of Call Lightning, the hammer into the ground: a crackling ring, and a second wave of lightning round you, more bolts for every focus pip."
+pose = "wh_quake"
+duration = 1.40
+active = [0.28, 0.36]
+react = "knockdown"
+damage = 2.2
+poise = 60
+stamina = 30
+reach = 10
+arc = [-25, 25]
+band = [-2, 15]
+knock = 30
+lift = 0.30
+knockdown = true
+step = 2
+lunge_time = [0.10, 0.30]
+cancel_from = 1.20
+armor_from = 0.0
+guard_crush = 3.0
+blade = true
+# at the strike: a crackling ring all round, and the second phase of lightning (Eddie, 2026-12-17: "chaining the
+# lightning strike with right trigger should slam the hammer and bring down another phase of lightning. Depending
+# on number of pips, lighting will increase"): 2 bolts round you, 2 more for each focus pip the slam spends (3
+# pips: 8), 22 vox out, one every 0.12 s going round from straight ahead
+ground_effects = [
+  { id = "storm_ring" },
+  { id = "storm_bolt", where = "round", count = 2, per_pip = 2, spread = 22, stagger = 0.12 },
+]
+
 # ── Greatsword: the Crypt Lord's (docs/world/dungeons.md step 5) ─
 # Slow and wide, swung by a giant (its body's scale lengthens the
 # steps and the blade's reach with it). specials: attacks with no
 # button, started by name (an NPC's HumanIntent::special): the charge.
 # The slam's blade hits AND it sends a shockwave along the ground
-# (blade = true with an effect; effect = "shockwave": effect_range,
-# effect_arc, effect_speed, effect_damage, effect_poise,
-# effect_react). Jump the wave, roll through it or guard it.
+# (a ground effect it leaves: ground_effects = [{ id = ... }], the
+# wave's numbers in ground_effects.toml). Jump the wave, roll through
+# it or guard it.
 [[moveset]]
 id = "greatsword"
 ref_weight = 6.0
@@ -1822,14 +1945,7 @@ cancel_from = 1.70
 armor_from = 0.2
 track = 200
 blade = true
-effect = "shockwave"
-effect_range = 56
-effect_arc = 32
-effect_speed = 75
-effect_damage = 18
-effect_poise = 30
-effect_knock = 22
-effect_react = "stumble"
+ground_effects = [{ id = "greatsword_slam" }]   # a shockwave ahead (ground_effects.toml), left at the strike
 
 [[attack]]
 id = "gs_charge"           # shoulders down and runs you over: a long step, a knockdown

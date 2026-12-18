@@ -203,6 +203,7 @@ throw    = { clip = "OverhandThrow",      strike = [0.40, 0.55] }
 channel  = { clip = "Spell_Simple_Shoot", strike = [0.35, 0.55] }
 sweep    = { clip = "Sword_Regular_A",    strike = [0.45, 0.65] }
 place    = { clip = "Farm_PlantSeed",     strike = [0.45, 0.65] }
+skyward  = { clip = "Sword_UpperCut",     strike = [0.18, 0.43] }   # a two-hander raised to the sky (Call Lightning)
 
 # ── Animation sets (character/AnimMap.h AnimSets) ─────────
 # A kind of body's own clips over the shared ones above, picked by

@@ -335,6 +335,7 @@ int main() {
     economy::gRules.load();                          // village_economy.toml
     gMovesets.load("data/registry/movesets.toml");
     gSpells.load();
+    gGroundEffects.load();
     fishing::gFish.load();                          // fish.toml (game/Fishing.h)
     trade::gTraders.load();                         // traders.toml (game/Trade.h; needs the items)
     cooking::gRecipes.load();                       // recipes.toml (game/Cooking.h; needs the items)
@@ -420,6 +421,9 @@ int main() {
     if (!charRenderer.init()) std::cerr << "Character renderer failed to start\n";
     BoxRenderer blobs;                        // bodies with no skeleton (slimes): stacked boxes
     if (!blobs.init()) std::cerr << "Box renderer failed to start\n";
+    // bolts from the sky where a ground effect went off (look.bolt: the lightning strike), for a moment
+    struct GroundBolt { glm::vec3 at{ 0.0f }, color{ 1.0f }; float age = 0.0f, radius = 4.0f; uint32_t seed = 1; };
+    std::vector<GroundBolt> groundBolts;
     ParticleRenderer particleRenderer;        // sparks, puffs, dust (render/Particles.h)
     if (!particleRenderer.init()) std::cerr << "Particle renderer failed to start\n";
     Trails trails;                            // slash trails behind blades in their hit windows
@@ -2937,17 +2941,78 @@ int main() {
             for (int k = 0; k < 6; k++)
                 blobs.draw(vp, tip - dir * (0.4f + k * 0.9f) - glm::vec3(0.0f, 0.15f, 0.0f), { 1.0f, 0.3f, 0.3f }, yaw, k == 0 ? HEAD : k == 5 ? FLETCH : SHAFT);
         };
-        // Shockwaves: dust thrown up along the front as it runs
-        if (gState == GameState::Playing)
-            for (const Simulation::Wave& w : here->sim.waves()) {
-                float base = std::atan2(w.dir.z, w.dir.x), half = std::acos(std::clamp(w.cosArc, -1.0f, 1.0f));
+        // Ground effects (game/GroundEffects.h): a ring's particles thrown up along its front as it
+        // runs; a circle's mark through its telegraph (its edge, and a ring closing in as the time runs
+        // out, flashing faster); a bolt from the sky where one went off
+        if (gState == GameState::Playing) {
+            glm::mat4 gvp = glm::perspective(glm::radians(Camera::FOV_DEG), aspect, Camera::NEAR_PLANE, Camera::FAR_PLANE) * glr->getViewMatrix();
+            static std::mt19937 groundRng(4321u);
+            auto circleAt = [&](glm::vec3 c, float r, float thick, glm::vec3 col) {
+                const int n = std::clamp((int)(r * 2.5f), 12, 64);
+                for (int k = 0; k < n; k++) {
+                    float a0 = 6.2831853f * k / n, a1 = 6.2831853f * (k + 1) / n;
+                    blobs.beam(gvp, c + glm::vec3(std::cos(a0), 0.0f, std::sin(a0)) * r, c + glm::vec3(std::cos(a1), 0.0f, std::sin(a1)) * r, thick, col);
+                }
+            };
+            for (const Simulation::GroundEffect& w : here->sim.groundEffects()) {
+                const ground::Def* gd = gGroundEffects.at(w.def);
+                if (!gd || !gd->mark || gd->shape != ground::Shape::Circle || gd->telegraph <= 0.0f || here->sim.groundAge(w) < 0.0f) continue;
+                if (glm::length(w.origin - camera.position) > 220.0f) continue;
+                const float t = std::clamp(here->sim.groundAge(w) / gd->telegraph, 0.0f, 1.0f);
+                const float flash = 0.5f + 0.5f * std::sin(here->sim.now() * (6.0f + 30.0f * t * t));
+                const glm::vec3 c = w.origin + glm::vec3(0.0f, 0.9f, 0.0f);           // (over the grass blades)
+                const glm::vec3 col = gd->color * (0.7f + 0.6f * flash + 0.8f * t);
+                circleAt(c, gd->radius, 0.8f, col);                                     // its edge
+                circleAt(c, std::max(gd->radius * (1.0f - t), 0.4f), 1.1f, col * 1.4f); // closing in: the time left
+                for (int k = 0; k < 3; k++) {                                            // a glyph: three crossing strokes
+                    float a = 1.0471976f * k + here->sim.groundAge(w) * 0.4f;
+                    glm::vec3 d(std::cos(a), 0.0f, std::sin(a));
+                    blobs.beam(gvp, c - d * gd->radius * 0.85f, c + d * gd->radius * 0.85f, 0.4f, gd->color * (0.5f + 0.6f * t));
+                }
+                if (!gd->particles.empty() && std::uniform_real_distribution<float>(0.0f, 1.0f)(groundRng) < 0.25f + 0.6f * t) {
+                    float a = std::uniform_real_distribution<float>(0.0f, 6.2831853f)(groundRng);
+                    gParticles.burst(gd->particles, c + glm::vec3(std::cos(a), 0.0f, std::sin(a)) * gd->radius, glm::vec3(0, 1, 0), 1.0f, 0.5f, 1.0f);
+                }
+            }
+            for (size_t i = 0; i < groundBolts.size();) {
+                GroundBolt& b = groundBolts[i];
+                b.age += frameDt;
+                if (b.age > 0.45f) { groundBolts.erase(groundBolts.begin() + i); continue; }
+                // a jagged line from high above down to the spot, redrawn every 1/20 s (it flickers)
+                std::mt19937 r(b.seed + (uint32_t)(b.age * 20.0f) * 7919u);
+                std::uniform_real_distribution<float> j(-1.0f, 1.0f);
+                const float fade = 1.0f - b.age / 0.45f;
+                const int SEG = 12;
+                glm::vec3 prev = b.at + glm::vec3(j(r) * 6.0f, 110.0f, j(r) * 6.0f);
+                for (int k = 1; k <= SEG; k++) {
+                    float f = (float)k / SEG;
+                    glm::vec3 next = k == SEG ? b.at : b.at + glm::vec3(j(r) * 4.0f * (1.0f - f * 0.6f), 110.0f * (1.0f - f), j(r) * 4.0f * (1.0f - f * 0.6f));
+                    // (not the pieces right by the camera: a bolt falling behind you would fill the screen)
+                    const glm::vec3 mid = (prev + next) * 0.5f;
+                    if (glm::length(mid - camera.position) < 10.0f) { prev = next; continue; }
+                    blobs.beam(gvp, prev, next, 2.0f * fade + 0.5f, b.color * (1.2f + 1.0f * fade));     // its glow
+                    blobs.beam(gvp, prev, next, 0.8f, glm::vec3(2.4f, 2.5f, 2.8f) * fade + b.color * 0.6f);   // its core
+                    if (k % 4 == 2) {                                                                     // a fork
+                        glm::vec3 fork = next + glm::vec3(j(r) * 10.0f, -8.0f - 6.0f * std::fabs(j(r)), j(r) * 10.0f);
+                        blobs.beam(gvp, next, fork, 0.7f, b.color * (0.6f + 1.4f * fade));
+                    }
+                    prev = next;
+                }
+                if (b.age < 0.15f) circleAt(b.at + glm::vec3(0, 0.9f, 0), b.radius * (0.3f + b.age * 6.0f), 1.6f, glm::vec3(2.2f, 2.3f, 2.6f));   // the flash on the ground
+                i++;
+            }
+            for (const Simulation::GroundEffect& w : here->sim.groundEffects()) {
+                const ground::Def* gd = gGroundEffects.at(w.def);
+                if (!gd || gd->particles.empty() || gd->shape != ground::Shape::Ring || here->sim.groundAge(w) < 0.0f) continue;
+                float base = std::atan2(w.dir.z, w.dir.x), half = glm::radians(std::clamp(gd->arc, 0.0f, 180.0f));
                 int n = std::max(3, (int)(w.radius * half * 0.25f));
                 for (int k = 0; k < n; k++) {
                     float a = base - half + 2.0f * half * (k + 0.5f) / n;
                     glm::vec3 at = w.origin + glm::vec3(std::cos(a), 0.0f, std::sin(a)) * w.radius + glm::vec3(0, 0.5f, 0);
-                    gParticles.burst("quake_dust", at, glm::vec3(0, 1, 0), 1.0f, 0.5f, 1.0f);
+                    gParticles.burst(gd->particles, at, glm::vec3(0, 1, 0), 1.0f, 0.5f, 1.0f);
                 }
             }
+        }
         if (!here->sim.stuckArrows().empty()) {
             glm::mat4 vp = glm::perspective(glm::radians(Camera::FOV_DEG), aspect, Camera::NEAR_PLANE, Camera::FAR_PLANE) * glr->getViewMatrix();
             for (const Simulation::StuckArrow& a : here->sim.stuckArrows())
@@ -4687,6 +4752,7 @@ int main() {
                 economy::gRules.load();
                 gMovesets.load("data/registry/movesets.toml");
                 gSpells.load();
+                gGroundEffects.load();
                 fishing::gFish.load();
                 trade::gTraders.load();
                 cooking::gRecipes.load();
@@ -5357,7 +5423,7 @@ int main() {
                 trails.update(frameDt);
                 for (Human* h : here->sim.bodies()) {
                     const AttackState& a = h->attack;
-                    if (!a.active() || h->dead() || !a.def().effect.empty()) continue;
+                    if (!a.active() || h->dead() || !a.def().bladeOnly()) continue;
                     const AttackDef& d = a.def();
                     if (a.t < d.activeStart - 0.04f || a.t > d.activeEnd + 0.05f) continue;
                     if (glm::length(h->position - camera.position) > 160.0f) continue;
@@ -5469,7 +5535,19 @@ int main() {
                         gCamShake.add(k + 0.15f * e.charge);
                     }
                     if (e.kind == SimEvent::Kind::WallHit && glm::length(e.at - player.position) < 60.0f) gCamShake.add(0.25f);
-                    if (e.kind == SimEvent::Kind::Quake && glm::length(e.at - player.position) < 90.0f) gCamShake.add(0.45f);
+                    if (e.kind == SimEvent::Kind::Quake)        // a ground effect left: a ring shakes as it starts
+                        if (const ground::Def* gd = gGroundEffects.at(e.ground))
+                            if (gd->shape == ground::Shape::Ring && gd->shake > 0.0f && glm::length(e.at - player.position) < gd->shakeReach) gCamShake.add(gd->shake);
+                    if (e.kind == SimEvent::Kind::GroundActed)  // one went off: a circle shakes as it acts; its bolt, its particles
+                        if (const ground::Def* gd = gGroundEffects.at(e.ground)) {
+                            if (gd->shake > 0.0f && glm::length(e.at - player.position) < gd->shakeReach) gCamShake.add(gd->shake);
+                            if (gd->bolt) { GroundBolt b; b.at = e.at; b.color = gd->color; b.radius = e.amount; b.seed = (uint32_t)(e.at.x * 131.0f + e.at.z * 977.0f) | 1u; groundBolts.push_back(b); }
+                            if (!gd->actParticles.empty())
+                                for (int k = 0; k < 10; k++) {
+                                    float a = 6.2831853f * k / 10.0f;
+                                    gParticles.burst(gd->actParticles, e.at + glm::vec3(std::cos(a), 0.3f, std::sin(a)) * (e.amount * 0.5f), glm::vec3(0, 1, 0), 1.0f, 1.0f, 1.0f);
+                                }
+                        }
                     if (e.kind == SimEvent::Kind::PerfectDodge && e.b == player.uuid) {
                         gOutlineFx.start(player.uuid, "perfect");
                         rumble::gRumble.kick(0.1f, 0.5f, 0.15f);

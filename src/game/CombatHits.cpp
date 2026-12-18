@@ -327,8 +327,8 @@ auto combat::land(Human& a, Human& b, const Contact* contact) -> HitEvent {
 }
 
 auto combat::shotHit(Human& b, uint64_t attacker, float dmg, float poiseDmg, float knock, React r,
-                    float charge, glm::vec3 point, glm::vec3 dir, HitEvent& ev) -> bool {
-    if (invulnerable(b)) return false;
+                    float charge, glm::vec3 point, glm::vec3 dir, HitEvent& ev, bool unavoidable) -> bool {
+    if (unavoidable ? b.getUpGrace > 0.0f : invulnerable(b)) return false;
     ev = HitEvent();
     ev.attacker = attacker; ev.target = b.uuid; ev.kind = AttackKind::Shot;
     ev.point = point; ev.charge = charge;
@@ -338,7 +338,7 @@ auto combat::shotHit(Human& b, uint64_t attacker, float dmg, float poiseDmg, flo
     glm::vec2 bf(b.facing.x, b.facing.z);
     const Human::GuardStyle& gs = b.guardStyle;
     bool facing = glm::length(bf) > 1e-3f && glm::dot(glm::normalize(bf), -glm::vec2(flat.x, flat.z)) > gs.facing;
-    if (b.guarding && facing) {
+    if (b.guarding && facing && !unavoidable) {
         ev.blocked = true;
         float cost = dmg * (1.0f - gs.keep) * GUARD_COST * gs.cost;
         if (!b.infiniteStamina) { b.stamina -= cost; b.staminaWait = STAMINA_DELAY; }

@@ -159,8 +159,10 @@ HitEvent land(Human& a, Human& b, const Contact* contact = nullptr);
 // rolling body it passes through (returns false). 'r' is what it
 // does to the body (a full draw: Stumble), against the body's
 // armor like a swing; poise still wears down.
+// unavoidable: no guard or roll saves the body (a ground effect's lightning strike); only
+// the moment after getting up does
 bool shotHit(Human& b, uint64_t attacker, float dmg, float poiseDmg, float knock, React r,
-                    float charge, glm::vec3 point, glm::vec3 dir, HitEvent& ev);
+                    float charge, glm::vec3 point, glm::vec3 dir, HitEvent& ev, bool unavoidable = false);
 
 // Every attack in its active window against every other body
 // canHit(attacker, target): false skips the pair (an NPC's swing

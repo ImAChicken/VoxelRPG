@@ -1,0 +1,108 @@
+#pragma once
+// ══════════════════════════════════════════════════════════
+// Ground effects as data (data/registry/ground_effects.toml)
+// ══════════════════════════════════════════════════════════
+// A ground effect is anything left on the ground that does
+// something and has a condition for being destroyed: a hammer's
+// shockwave running out along the ground, a fire left burning, a
+// trap, a spot marked for a lightning strike, a summoning circle
+// (docs/engine/ground-effects.md; Eddie, 2026-12-17, first called
+// "runes"). It doesn't have to be magic.
+//
+// A placed one is stateless: which definition, where, which way it
+// faces, who left it, when, how strong. Everything it does at any
+// moment comes from those and its age (Simulation::GroundEffect).
+//
+// A definition:
+//   shape    circle, ring (growing outward), strip, arc
+//   grow     from, to (vox), speed (vox/s): its size over its life
+//   arc      degrees either side of its facing (180: all round)
+//   trigger  front (as a growing ring's edge passes a body), enter,
+//            every, once
+//   touches  enemies, allies, all; ground_only: not a body in the air
+//   effects  damage, poise, knock, react: what it does to a body
+//   radius   a circle's size (vox)
+//   telegraph s it shows before it can act (a `once` acts when it ends)
+//   unavoidable  a guard or a roll doesn't save you: only being out of it
+//   emit     summon (npcs.toml type) when it acts, on its owner's side: count, plus
+//            per_pip for each focus pip the attack that left it spent; life (s),
+//            spread (vox round it)
+//   ends     grown (a ring at its full size), seconds, triggers (times it acted)
+//   look     particles (particles.toml, along a ring's front or a mark's
+//            edge), shake (the camera, within shake_reach), color, mark
+//            (a ring on the ground through the telegraph), bolt (a bolt
+//            from the sky when it acts), act (particles where it acts)
+//   persistent  saved with its chunk (else gone when the chunk unloads)
+//
+// Built so far (docs/engine/ground-effects.md "Built so far"): rings
+// that act on their front (the shockwaves) and circles that act once
+// when their telegraph ends (the lightning strike). The rest of the
+// format is read and warned about until it's built.
+// (Claude, 2026-12-17)
+#include "Combat.h"
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace ground {
+
+enum class Shape : uint8_t { Circle, Ring, Strip, Arc };
+enum class Trigger : uint8_t { Front, Enter, Every, Once };
+enum class Touches : uint8_t { Enemies, Allies, All };
+
+struct Def {
+    std::string id;
+    Shape   shape = Shape::Ring;
+    float   growFrom = 0.0f, growTo = 20.0f, growSpeed = 60.0f;   // vox, vox, vox/s
+    float   arc = 180.0f;                // degrees either side of its facing
+    Trigger trigger = Trigger::Front;
+    Touches touches = Touches::Enemies;
+    bool    groundOnly = true;           // a body in the air isn't touched (jump a shockwave)
+    float   radius = 6.0f;               // vox: a circle's size
+    float   telegraph = 0.0f;            // s it shows before it can act
+    bool    unavoidable = false;         // no guard or roll saves you (combat::shotHit's unavoidable)
+    float   frontWidth = 3.0f;           // vox: how deep a ring's front is
+    float   reachHeight = 4.0f;          // vox above or below where it was left that it still meets feet
+    // what it does to each body it reaches (combat::shotHit: a guard facing it takes it, a roll lets it pass)
+    float   damage = 0.0f, poise = 0.0f, knock = 0.0f;
+    React   react = React::Stumble;
+    // when it ends (any one)
+    bool    endsGrown = true;            // a ring past its full size
+    float   endsSeconds = 0.0f;          // 0: not by time
+    int     endsTriggers = 0;            // > 0: when it has acted that many times
+    bool    persistent = false;          // saved with its chunk (not built yet: step 1 has only short-lived ones)
+    // what it brings into the world when it acts (a circle's once): summons on its owner's side
+    std::string emitSummon;
+    int     emitCount = 0, emitPerPip = 0;
+    float   emitLife = 30.0f, emitSpread = 6.0f;
+    // how it looks
+    std::string particles;               // particles.toml emitter thrown up along a ring's front
+    float   shake = 0.0f, shakeReach = 90.0f;   // the camera's shake when it acts (a ring: when it's left), and how near you must be
+    glm::vec3 color{ 1.0f };             // the mark's and the bolt's
+    bool    mark = false;                // a ring on the ground through its telegraph, closing in as it runs out
+    bool    bolt = false;                // a bolt from the sky when it acts
+    std::string actParticles;            // particles.toml emitter where it acts
+    bool    built = true;                // false: uses parts not built yet (it's read, but never placed)
+};
+
+class Registry {
+public:
+    bool load(const char* path = "data/registry/ground_effects.toml");
+    const Def* find(const std::string& id) const {
+        auto it = byId.find(id);
+        return it == byId.end() ? nullptr : &list[it->second];
+    }
+    int indexOf(const std::string& id) const { auto it = byId.find(id); return it == byId.end() ? -1 : (int)it->second; }
+    const Def* at(int i) const { return i >= 0 && i < (int)list.size() ? &list[(size_t)i] : nullptr; }
+    size_t size() const { return list.size(); }
+private:
+    std::vector<Def> list;
+    std::unordered_map<std::string, size_t> byId;
+};
+
+const char* shapeName(Shape s);
+const char* triggerName(Trigger t);
+
+} // namespace ground
+
+inline ground::Registry gGroundEffects;
