@@ -1,0 +1,104 @@
+#pragma once
+// ══════════════════════════════════════════════════════════
+// The corruption: a world's ground taken into a pocket world
+// ══════════════════════════════════════════════════════════
+// (Claude, 2026-12-17; Eddie's design, ROADMAP "The golden pole and the
+// corrupted pocket world".) Touch the golden pole (the Vertical Slice's
+// last landmark) and:
+//
+//   Spreading  chunk by chunk, spiralling out from the pole, every chunk
+//              within radius + rim is copied into a new instance (a
+//              pocket world, world type "pocket"), cut round into a
+//              floating disc on the way (cut()). The ground turns blood
+//              red as each chunk is taken (shaders/fog.glsl corrupt()),
+//              the sky and light turn at once. 'spread_seconds' in all
+//   Open       the copies are all made: the pocket world opens, and
+//              anyone inside the radius is moved into it where they
+//              stand (main.cpp: the land is a copy, so nothing seems to
+//              change but the sky). Here the circle is a veil of mist
+//              (fog.glsl veil()); walking into it is walking in
+//   Done       the pocket's boss fell and it closed (players put back
+//              where they stood): the land here is itself again, the
+//              pole spent
+//
+// The world it came from is never changed: the red and the veil are
+// drawn, not built. A pocket world carries the same State (pocket =
+// true) naming the world it came from. Numbers from portals.toml
+// (realm::DungeonKind: radius, rim, spread_seconds, underside, boss).
+//
+// Saved in each world's folder as corruption.dat. GL-free (voxelrpg_core).
+#include "../chunk/Chunk.h"
+#include <glm/glm.hpp>
+#include <cstdint>
+#include <functional>
+#include <future>
+#include <memory>
+#include <string>
+#include <vector>
+
+class TerrainGenerator;
+
+namespace corruption {
+
+enum class Phase : uint8_t { None = 0, Spreading = 1, Open = 2, Done = 3 };
+
+struct State {
+    Phase       phase = Phase::None;
+    bool        pocket = false;          // this world is the pocket (the copy)
+    glm::vec3   centre{ 0.0f };          // the pole
+    float       radius = 320.0f, rim = 96.0f, underside = 150.0f, spreadSeconds = 8.0f;
+    float       ringY = -1.0f;      // the ground's height round the circle, where its mist stands (-1: not known; the pole's)
+    float ringGround() const { return ringY >= 0.0f ? ringY : centre.y; }
+    float       t = 0.0f;                // s since the spread began
+    std::string kind = "corrupted_pocket";   // portals.toml id
+    std::string instance;                // the other side's instance id (from here: the pocket's; in a pocket: the world it came from, "" = the realm's main)
+    std::string world;                   // the other side's world name
+    std::string boss;                    // (a pocket) the NPC type fought there
+    bool        bossSpawned = false;     // (a pocket)
+
+    bool active() const { return phase == Phase::Spreading || phase == Phase::Open; }
+    // 0..1 through the spread
+    float progress() const { return spreadSeconds > 0.0f ? std::min(1.0f, t / spreadSeconds) : 1.0f; }
+    // How red the sky is: up in the first 1.5 s, full in a pocket
+    float skyAmount() const { return pocket || active() ? 1.0f : 0.0f; }   // (red at once: Eddie, 2026-12-17)
+    // Inside the circle (flat distance): where the veil is, where you cross
+    bool inside(glm::vec3 p) const { return glm::length(glm::vec2(p.x - centre.x, p.z - centre.z)) < radius; }
+
+    bool save(const std::string& folder) const;
+    bool load(const std::string& folder);
+};
+
+// The chunks to copy: every one touching the circle of 'reach' round
+// 'centre', nearest ring first, round each ring by angle (the red you
+// see is the mist wall's, shaders/corrupt.glsl: it sweeps out in time
+// with the copying, which is done when the wall reaches the circle)
+float spiralKey(glm::ivec2 chunk, glm::ivec2 centreChunk);
+std::vector<glm::ivec2> spiral(glm::vec3 centre, float reach);
+
+// One chunk's copy made into the pocket's: every column past the disc's
+// edge emptied, and under the ground the disc's underside cut away
+// (deepest under the middle, a thin ragged lip at the edge). 'ground'
+// gives the land's surface height (the world it came from)
+void cut(Chunk& c, int cx, int cz, const State& s, const std::function<int(int, int)>& ground);
+
+// The copying, on worker threads (a chunk is a few tens of ms)
+class Spread {
+public:
+    // a loaded chunk: its sections as they are now (taken on the main thread);
+    // one that isn't loaded: read through 'source' (its file, else the seed)
+    struct Job {
+        int cx = 0, cz = 0;
+        std::vector<std::shared_ptr<const RleData>> sections;   // empty: use source
+    };
+    // Start copying one chunk into folder's chunks/
+    void start(Job job, const State& s, const std::string& folder,
+               std::function<ChunkPtr(int, int)> source, std::function<int(int, int)> ground);
+    // Finished copies taken off; true when none are running
+    bool poll();
+    size_t running() const { return jobs.size(); }
+    size_t done = 0, failed = 0;
+private:
+    std::vector<std::future<bool>> jobs;
+};
+
+} // namespace corruption

@@ -64,9 +64,14 @@ public:
     static constexpr float LIP = 0.0f;                  // banks flush with their water
 
     // A place on the map (GameSession::tickSlice places its structure)
-    struct Site { enum Kind : uint8_t { Bonfire, Shack, Landmark } kind; int index = 0; glm::ivec3 at{ 0 }; int r = 6; };
+    struct Site { enum Kind : uint8_t { Bonfire, Shack, Landmark } kind; int index = 0; glm::ivec3 at{ 0 }; int r = 6;
+                  bool ring = false; };   // (ring: the landmark outside the big lake's ring road, the golden pole's)
     static constexpr int TOWER_LANDMARK = 2;     // landmark 2 (by road from the start) is the bandit tower
+    // The golden pole (world/Corruption.h) stands at the big lake's landmark (the chart's `ring` one): the last
+    // landmark, but not always number 5 (a map with fewer roads between lakes has fewer road landmarks before it)
+    static bool isPole(const Site& s) { return s.kind == Site::Landmark && s.ring; }
     static const char* siteStructure(const Site& s) {
+        if (isPole(s)) return "golden_pole";
         if (s.kind == Site::Landmark && s.index == TOWER_LANDMARK) return "bandit_tower";   // (GameSession::placeTower)
         return s.kind == Site::Bonfire ? "bonfire" : s.kind == Site::Shack ? "fish_market" : "stone_pillar";
     }

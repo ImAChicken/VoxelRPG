@@ -5,6 +5,47 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Instances that close with the one they came from, and the portal you really travelled through as your respawn
+  (2026-12-17, Claude; Eddie: "slice closed so now i'm trapped in the corrupt. This should instead send you to the
+  spawn island ... I wanted the intentional world travel portal to be last spawn when the slice is still open. We may
+  have other instance dungeon that follow this rule"). Each instance records the one it was opened from
+  (`realm::Instance::parent`, saved in realm.dat); when that closes, so does it (`Realm::tick`, `Event::withParent`), and
+  anyone in it goes to the main world. A portals.toml kind with `respawn_portal = false` (the corrupted pocket) doesn't
+  set your portal respawn going in or out (main.cpp `switchFocus`), so dying there offers the slice's gate.
+  world/Realm.h, game/Portals.cpp, main.cpp, portals.toml; tests/corruption_test.cpp; docs/world/dungeons.md,
+  docs/world/corruption.md.
+- The corruption's ring, a red sky at once, falling off the pocket, and respawning out of it (2026-12-17, Claude;
+  Eddie: "respawning in the corrupted world send you to the corrupted world spawn ... it should be the previous
+  world"; "don't like the cylinder of mist ... the sky globally turning red ... is more striking"; "create a ring on
+  the ground where the mist will be and then have it slowly grow then dramatically rise and transport you"; picked
+  "Floating, fall = death"). Touching the pole turns the whole slice's sky red at once. A ring glows on the ground
+  at the circle with a low band of mist on it, both growing as the land is copied; when the circle is complete the
+  mist rises into a tall wall over 1.6 s and you cross behind it (walking in later too, and the trip home), the wall
+  sinking back into the ground on the other side. Falling off the pocket's island kills (main.cpp `pocketFloor`,
+  straight to the death menu), and dying there offers the world it came from, just outside the circle on dry land
+  (`pocketWayOut`; before, the way out was saved at height 0 and any portal since replaced it). The pocket draws no
+  distant terrain: the height map drew its floating island as a blob with walls down to the world's floor. No roaming
+  spawns in a pocket (a slime spawned past the island hung in the void: nothing out there loads, so it never fell). A sky world's distant
+  view (the starter island's) is kept with its world on a portal trip, like the normal far view (main.cpp `FarKept::sky`):
+  before, it went on drawing in every world after it, hung in the pocket's void, and was saved into their folders. `portal
+  corrupt` with no pole built yet takes you to its site; the pole goes by the big lake's landmark (SliceGenerator
+  `isPole`). shaders/corrupt.glsl, render/Sky.h, world/Corruption.h (`ringY`), main.cpp; docs/world/corruption.md.
+- The golden pole and the corrupted pocket world (2026-12-17, Claude; Eddie's design: "interacting with this pole
+  should start what we should call a corrupted pocket world. Chunk by chunk spiraling around the pole should be
+  copied and saved"; "Let's just use a placeholder boss for now"). A golden pole on a stone pedestal at the
+  Vertical Slice's landmark 5 (structures.toml `golden_pole`, station "pole"; SliceGenerator `isPole`: the big lake's `ring` landmark).
+  Touch it: the sky and light turn blood red, and over 8 s the ground round it turns red chunk by chunk in a
+  spiral while each chunk is copied (on workers) into a new instance, cut into a floating disc with a ragged
+  underside. Then everyone inside the circle is moved into the pocket world where they stand; from outside the
+  circle is a veil of mist, and walking into it takes you in. The boss (a placeholder: the crypt lord) rises by
+  the pole; when it falls the pocket closes 15 s later and you're moved back where you stand, the land itself
+  again and the pole spent. Numbers in portals.toml `corrupted_pocket` (radius, rim, spread_seconds, underside,
+  boss); world type `pocket` (worldgen/PocketGenerator.h); world/Corruption.h/.cpp (the state, spiral, cut,
+  copying), GameSession `beginCorruption` / `tickCorruption`, main.cpp `touchPole` / `tickCorruptionHere` /
+  `crossCorruption`, `PortalDirector::closeHere`; the red and the veil in shaders/corrupt.glsl (every world
+  shader, the far land and the sky). Console `portal corrupt [tp|state|win]`. Single player only for now.
+  Also: a realm's "closes in 1 minute" isn't said just after a boss's shorter clock. docs/world/corruption.md.
+  Test: corruption_test.
 - Facial hair and Jack Black (2026-12-17, Codex). Design > Shape offers
   independent painted and sculpted finishes. The seventh built-in preset
   showcases Waves, a Bushy salt-and-pepper beard and a chevron mustache.

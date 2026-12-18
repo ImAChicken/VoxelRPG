@@ -48,5 +48,5 @@ void main() {
     vec3 lit = uSkyLight * vShade * (0.5 + 0.5 * wrap * sunVis) + uAmbient;
     vec3 rgb = col * lit;
     if (uGroundPaint == 1) rgb = paintShade(rgb, wrap * sunVis * vShade);
-    outColor = vec4(mix(rgb, fogColor(viewDir), fogAmount(vDist)), 1.0);
+    outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fogAmount(vDist))), 1.0);
 }

@@ -53,6 +53,10 @@ uniform float uNight;
 // painted skies (render/SkyBox.h): night, morning, day, how much of each,
 // and how far each is turned (its sun, or moon, where ours is)
 uniform int uPainted;
+// the corruption (world/Corruption.h): how red the sky is; the ring's wall of mist, seen against the sky (shaders/corrupt.glsl)
+uniform float uRed;
+uniform vec3 uCamPos;
+uniform vec4 uCorruptA, uCorruptB;
 uniform sampler2D uPano0, uPano1, uPano2;
 uniform vec3 uPanoW, uPanoTurn;
 out vec4 outColor;
@@ -87,6 +91,29 @@ void main() {
         float h = hash(g);
         if (h > 0.9965) col += vec3(0.75 + 0.25 * hash(g + 3.1)) * uNight * (h - 0.9965) / 0.0035 * smoothstep(0.02, 0.2, up);
     }
+    if (uRed > 0.001) {
+        float l = dot(col, vec3(0.35, 0.5, 0.15));
+        col = mix(col, vec3(0.45, 0.05, 0.05) * (0.3 + 1.0 * l), uRed * (uPainted == 1 ? 0.9 : 0.5));   // (the gradient's colours are reddened already: main.cpp)
+    }
+    if (uCorruptB.w > 0.001) {                                                     // the mist wall, against the sky (corrupt.glsl corruptVeilAmount, the ray out to 4000)
+        vec3 D = d * 4000.0;
+        vec2 oc = uCamPos.xz - uCorruptA.xy;
+        float a = dot(D.xz, D.xz), b = dot(D.xz, oc);
+        float ro = uCorruptB.x + 48.0, ri = uCorruptB.x;
+        float d0 = b * b - a * (dot(oc, oc) - ro * ro), d1 = b * b - a * (dot(oc, oc) - ri * ri);
+        if (a > 1e-6 && d0 > 0.0) {
+            float s0 = sqrt(d0);
+            vec2 o = vec2(max((-b - s0) / a, 0.0), min((-b + s0) / a, 1.0));
+            vec2 i = vec2(1.0, 0.0);
+            if (d1 > 0.0) { float s1 = sqrt(d1); i = vec2(max((-b - s1) / a, 0.0), min((-b + s1) / a, 1.0)); }
+            float t = (o.y - o.x) - max(i.y - i.x, 0.0);
+            float enter = (i.y > i.x && i.x <= 0.0) ? i.y : o.x;
+            float low = min(uCamPos.y + D.y * enter, uCamPos.y + D.y * o.y);
+            float h = 1.0 - smoothstep(uCorruptB.y - 40.0, uCorruptB.y, low);
+            if (t > 0.0 && h > 0.0)
+                col = mix(col, mix(vec3(0.50, 0.15, 0.14), vec3(0.15, 0.035, 0.045), uNight), (1.0 - exp(-t * 4000.0 * 0.2)) * h * uCorruptB.w);
+        }
+    }
     outColor = vec4(col, 1.0);
 })";
         prog = link(vs, fs);
@@ -105,6 +132,10 @@ void main() {
         v3("uZenith", s.zenith); v3("uHorizon", s.horizon); v3("uSunGlow", s.sunGlow);
         v3("uSunDir", s.sunDir); v3("uMoonDir", s.moonDir);
         glUniform1f(glGetUniformLocation(prog, "uNight"), s.night);
+        glUniform1f(glGetUniformLocation(prog, "uRed"), red);
+        glUniform3f(glGetUniformLocation(prog, "uCamPos"), camPos.x, camPos.y, camPos.z);
+        glUniform4f(glGetUniformLocation(prog, "uCorruptA"), corruptA.x, corruptA.y, corruptA.z, corruptA.w);
+        glUniform4f(glGetUniformLocation(prog, "uCorruptB"), corruptB.x, corruptB.y, corruptB.z, corruptB.w);
         // painted skies (Settings > Sky: Painted)
         int painted = 0;
         gSkyRefl.on = false;
@@ -137,6 +168,10 @@ void main() {
     }
     // Settings > Sky: 0 the gradient, 1 painted (render/SkyBox.h); main sets it each frame
     int style = 1;
+    // the corruption (world/Corruption.h): how red, the eye, the veil (main sets them each frame)
+    float red = 0.0f;
+    glm::vec3 camPos{ 0.0f };
+    glm::vec4 corruptA{ 0.0f }, corruptB{ 0.0f };
     // With painted skies, the haze's colours from them (so the far land fades
     // into the painting); call after SkyState::at, before anything uses it
     void tint(SkyState& s) {
@@ -185,5 +220,8 @@ struct FrameLight {
     float seamStart  = 0.0f;       // voxels: where the haze at the voxel / far-terrain border begins
     float seamEnd    = 0.0f;       //         … and reaches its full strength
     float seamHaze   = 0.0f;       // how much haze from there on (0..1)
+    // the corruption (world/Corruption.h; shaders/corrupt.glsl): the pole's x, z, how red, the mode (0 none,
+    // 1 spreading, 2 the veil, 3 a pocket world); the mist wall's radius, top, density and how much of it
+    glm::vec4 corruptA{ 0.0f }, corruptB{ 0.0f };
 };
 inline FrameLight gFrameLight;

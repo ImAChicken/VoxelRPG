@@ -61,5 +61,5 @@ void main() {
     float grad = mix(0.42, 0.82, smoothstep(0.0, 1.0, up)) * mix(0.8, 1.0, n.y * 0.5 + 0.5);
     vec3 lit = uSkyLight * sky * facing * grad + blockCurve(L.rgb) * 0.8 + uAmbient;
     vec3 rgb = vTint * 0.85 * lit;
-    outColor = vec4(mix(rgb, fogColor(viewDir), fogAmount(vDist)), 1.0);
+    outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fogAmount(vDist))), 1.0);
 }

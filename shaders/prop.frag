@@ -40,6 +40,7 @@ uniform int uLightCurve;
 #include "terrainlight.glsl"
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
 
+#include "corrupt.glsl"
 void main() {
     vec2 inTile = fract(vFacePos / uVoxelsPerTile);
     vec4 color = texture(uAtlas, (vTile + inTile) * uTileUV);
@@ -63,5 +64,5 @@ void main() {
     vec3 rgb = color.rgb * lit;
     vec3 viewDir = normalize(vWorld - uCamPos);
     float fog = 1.0 - exp(-vDist * uFogDensity);
-    outColor = vec4(mix(rgb, fogColor(viewDir), fog), color.a * uAlpha);
+    outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fog)), color.a * uAlpha);
 }

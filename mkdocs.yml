@@ -63,6 +63,7 @@ nav:
   - World:
       - World generation: world/world-generation.md
       - Dimensions, portals and dungeons: world/dungeons.md
+      - The golden pole and the corruption: world/corruption.md
   - Rendering:
       - Overview: rendering/overview.md
       - Trees: rendering/trees.md

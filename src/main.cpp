@@ -638,7 +638,8 @@ int main() {
     static constexpr int FAR_MESH_RADIUS = 2;
     // ... and each such world's distant terrain and what's been seen of it
     // (kept, not made again, when you cross back: no horizon popping in)
-    struct FarKept { std::unique_ptr<FarTerrain> view; WorldMemory memory; int seen = 0; };
+    // (a sky world's far view is its own too: the starter island's, left on, hung in every world after it)
+    struct FarKept { std::unique_ptr<FarTerrain> view; std::unique_ptr<SkyFarView> sky; WorldMemory memory; int seen = 0; };
     std::map<std::string, FarKept> farKept;
     dropFarStreamer = [&](const std::string& name) {
         farKept.erase(name);
@@ -1227,6 +1228,9 @@ int main() {
         // the sky world's islands float: a height map can't draw them
         // (its own far view: render/SkyFarView.h)
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) { farView.reset(); makeSkyFar(here->info.getWorldPath() + "/skyfar.dat"); return; }
+        // a corrupted pocket (world/Corruption.h) floats too, and all of it is near: no far view (a height map
+        // drew its island as a blob with walls hanging to the world's floor)
+        if (dynamic_cast<const PocketGenerator*>(here->gen.get())) { farView.reset(); return; }
         auto colors = std::make_shared<FarTerrain::ColorTable>(blockTable->blocks.size());
         for (size_t id = 0; id < blockTable->blocks.size(); id++) {
             const BlockRenderInfo& info = blockTable->get((uint16_t)id);
@@ -1504,13 +1508,13 @@ int main() {
         // the distant terrain: this world's kept, the other's made (or kept from before)
         {
             FarKept& k = farKept[from->name()];
-            k.view = std::move(farView); k.memory = std::move(memory); k.seen = memorySeen;
+            k.view = std::move(farView); k.sky = std::move(skyFar); k.memory = std::move(memory); k.seen = memorySeen;
         }
         here = to;
         worlds.setStreamed(here, false);
         worlds.setFocus(here);
-        if (auto fk = farKept.find(here->name()); fk != farKept.end() && fk->second.view) {
-            farView = std::move(fk->second.view); memory = std::move(fk->second.memory); memorySeen = fk->second.seen;
+        if (auto fk = farKept.find(here->name()); fk != farKept.end() && (fk->second.view || fk->second.sky)) {
+            farView = std::move(fk->second.view); skyFar = std::move(fk->second.sky); memory = std::move(fk->second.memory); memorySeen = fk->second.seen;
             farKept.erase(fk);
         } else {
             memory = WorldMemory();
@@ -1530,7 +1534,16 @@ int main() {
         player.spawnChosen = false;                 // (a rest spot belongs to the world it's in)
         if (auto rsIt = restSpots.find(here->name()); rsIt != restSpots.end()) player.chooseSpawn(rsIt->second);   // (back to a world: its bonfire still yours)
         hud.devWorld = here->info.isDevWorld();
-        player.respawnAt.portal = { here->name(), player.position, "", false };   // came out of a portal here (game/Respawn.h)
+        // came out of a portal here (game/Respawn.h); not into or out of a world whose crossing isn't travel (portals.toml
+        // respawn_portal = false: the corrupted pocket; Eddie: "I wanted the intentional world travel portal to be last spawn")
+        auto travelCounts = [&](const std::string& name) {
+            for (const realm::Instance& i : portals.realm.instances)
+                if (portals.realm.worldName(i) == name)
+                    if (const realm::DungeonKind* k = portals.realm.kindOf(i)) return k->respawnPortal;
+            return true;
+        };
+        if (travelCounts(from->name()) && travelCounts(here->name()))
+            player.respawnAt.portal = { here->name(), player.position, "", false };
         portals.arrivedSeamless(here->name());
         std::cout << "through to " << here->name() << "\n";
     };
@@ -1544,14 +1557,156 @@ int main() {
         for (const realm::Instance& i : portals.realm.instances) if (portals.realm.worldName(i) == name) return true;
         return false;
     };
+    // ── The corruption (world/Corruption.h): the golden pole's pocket world, single player ──
+    std::string pocketDrop;                 // a pocket that closed with you in it: removed next frame
+    float corruptCooldown = 0.0f;           // s before the veil takes you again
+    float pocketReady = 0.0f;               // s the pocket's ground under you has been loaded (then you cross)
+    float pocketFloor = 0.0f;               // in a pocket: where you last stood (falling far below it: off the island)
+    // The ring's wall of mist (shaders/corrupt.glsl): risen (1) or rising from the ground when the circle is
+    // complete; after a crossing, standing (corruptWall 1) and sinking back into the ground
+    const float CORRUPT_RISE_S = 1.6f, CORRUPT_SINK_S = 2.5f;
+    float corruptRise = 1.0f;
+    float corruptWall = 0.0f;
+    auto instanceOfWorld = [&](const std::string& name) -> std::string {     // the instance a world is ("" the main one)
+        for (const realm::Instance& i : portals.realm.instances) if (portals.realm.worldName(i) == name) return i.id;
+        return "";
+    };
+    // Over to the other side where you stand: the same land, copied, so nothing moves
+    auto crossCorruption = [&](GameSession* to, const std::string& toInstance) -> bool {
+        if (!to || !to->world || to == here) return false;
+        Simulation::Transfer t;
+        t.id = player.uuid; t.world = to->name();
+        const std::string from = here->name();
+        if (!Worlds::transfer(*here, *to, t)) return false;
+        switchFocus(to);
+        portals.realm.here = toInstance;
+        portals.realm.save();
+        corruptCooldown = 2.0f;
+        corruptWall = 1.0f;                                   // (standing on this side too; it sinks after)
+        std::cout << "corruption: crossed from " << from << " to " << to->name() << "\n";
+        return true;
+    };
+    // The golden pole touched
+    auto touchPole = [&](glm::ivec3 origin) {
+        corruption::State& c = here->corruption;
+        if (c.pocket) return;
+        if (c.phase == corruption::Phase::Done) { say("The pole is cold. Its power is spent."); return; }
+        if (c.phase != corruption::Phase::None) { say("The corruption is already spreading."); return; }
+        const realm::DungeonKind* k = realm::gDungeonKinds.find("corrupted_pocket");
+        if (!k || !portals.realm.loaded()) { say("Nothing happens (no corrupted_pocket in portals.toml)."); return; }
+        std::string why;
+        realm::Instance* inst = portals.realm.create(k->id, 0, &why, here->world->sizeX(), instanceOfWorld(here->name()));   // (it closes with this one)
+        if (!inst) { say("Nothing happens: " + why); return; }
+        corruption::State s;
+        s.centre = glm::vec3(origin) + glm::vec3(0.5f, 0.0f, 0.5f);
+        s.radius = k->radius; s.rim = k->rim; s.underside = k->underside; s.spreadSeconds = k->spreadSeconds;
+        {   // the ground round the circle (its ring of mist stands on it): the average of 32 points on it
+            float sum = 0.0f;
+            for (int i = 0; i < 32; i++) {
+                const float a = 6.2831853f * (float)i / 32.0f;
+                sum += (float)here->gen->getSurfaceY((int)std::floor(s.centre.x + std::cos(a) * s.radius), (int)std::floor(s.centre.z + std::sin(a) * s.radius));
+            }
+            s.ringY = sum / 32.0f + 1.0f;
+        }
+        s.kind = k->id; s.instance = inst->id; s.world = portals.realm.worldName(*inst);
+        const std::string folder = std::string(WorldSaveManager::rootFor(portals.realm.dev)) + "/" + s.world;
+        // the pocket's own: where it came from, its boss (opened once the copying's done)
+        corruption::State p = s;
+        p.pocket = true; p.phase = corruption::Phase::Open;
+        p.instance = instanceOfWorld(here->name()); p.world = here->name(); p.boss = k->boss;
+        p.save(folder);
+        if (!here->beginCorruption(s, folder)) { portals.removeInstance(inst->id); return; }
+        say("The pole burns your hand. The ground round it bleeds red...");
+    };
+    // Each frame: open the pocket when it's ready, take you in where you stand, bring you back when it closes
+    auto tickCorruptionHere = [&](float dt) {
+        corruptCooldown = std::max(0.0f, corruptCooldown - dt);
+        corruptWall = std::max(0.0f, corruptWall - dt / CORRUPT_SINK_S);
+        corruptRise = std::min(1.0f, corruptRise + dt / CORRUPT_RISE_S);
+        if (!pocketDrop.empty()) { const std::string id = pocketDrop; pocketDrop.clear(); portals.removeInstance(id); }
+        corruption::State& c = here->corruption;
+        if (c.pocket) {
+            if (worldAlive(c.world)) worlds.open(c.world, portals.realm.dev);   // (the world it came from: kept, to go back to; once
+                                                                            //  it's closed, so is this: Realm::tick)
+            // Off the island's edge: nothing under it but the red. Falling past the deepest its underside goes
+            // below where you last stood kills, straight to the death menu (as the sky world's void: Simulation
+            // voidKills); the respawn is outside the pocket (pocketWayOut)
+            if (player.grounded || player.dead()) pocketFloor = player.position.y;
+            else if (player.position.y < pocketFloor - (8.0f + c.underside * 1.25f + 40.0f)) {
+                player.health = 0.0f;
+                player.deadFor = respawn::REVIVE_WINDOW;
+                pocketFloor = player.position.y;
+                say("You fell from the island into the red.");
+            }
+            return;
+        }
+        if (here->corruptionOpened) { here->corruptionOpened = false; corruptRise = 0.0f; say("The circle is complete. The mist rises."); }
+        if (c.phase != corruption::Phase::Open) { pocketReady = 0.0f; return; }
+        if (!portals.realm.find(c.instance)) {                // (closed while you were away: the land is itself again)
+            c.phase = corruption::Phase::Done;
+            c.save(here->info.getWorldPath());
+            say("The red has gone from the ground.");
+            return;
+        }
+        GameSession* P = worlds.open(c.world, portals.realm.dev);
+        if (!P || !P->world) return;
+        worlds.watch(P->name(), player.position);
+        if (!c.inside(player.position) || player.dead() || corruptCooldown > 0.0f || corruptRise < 1.0f) { pocketReady = 0.0f; return; }
+        if (!P->world->isLoaded((int)std::floor(player.position.x / VOXEL_DIM), (int)std::floor(player.position.z / VOXEL_DIM))) { pocketReady = 0.0f; return; }
+        pocketReady += dt;
+        if (pocketReady < 0.75f) return;                      // (its meshes round you a moment to catch up)
+        pocketReady = 0.0f;
+        const corruption::State was = c;
+        crossCorruption(P, was.instance);                     // (dying in there: back out here, past the veil: pocketWayOut)
+    };
+    portals.closeHere = [&](const std::string& id) -> bool {
+        if (!here->corruption.pocket) return false;
+        const corruption::State c = here->corruption;
+        GameSession* src = worlds.open(c.world, portals.realm.dev);
+        if (!src || !src->world || !crossCorruption(src, c.instance)) return false;
+        src->corruption.phase = corruption::Phase::Done;      // (the land is itself again, the pole spent)
+        src->corruption.save(src->info.getWorldPath());
+        pocketDrop = id;
+        corruptCooldown = 3.0f;
+        return true;
+    };
     auto worldLabel = [&](const std::string& name) -> std::string {
         if (name == portals.realm.main) return "home";
         for (const realm::Instance& i : portals.realm.instances) if (portals.realm.worldName(i) == name) return portals.nameOf(i);
         return "";
     };
+    // Dying in a pocket: back in the world it came from, just outside the veil on your side of it, on dry ground
+    // (the big lake is beside the pole). Worked out each time, so no portal used since can stand in for it
+    auto pocketWayOut = [&](respawn::Spot& out) -> bool {
+        const corruption::State& c = here->corruption;
+        if (!c.pocket || c.world.empty() || !worldAlive(c.world)) return false;
+        GameSession* src = worlds.open(c.world, portals.realm.dev);
+        if (!src || !src->gen) return false;
+        const float a0 = std::atan2(player.position.z - c.centre.z, player.position.x - c.centre.x);
+        for (float out_ = 90.0f; out_ <= 250.0f; out_ += 40.0f)   // (past the wall: shaders/corrupt.glsl CORRUPT_WALL, 48)
+            for (int i = 0; i < 16; ++i) {                    // (your way first, then turning either side)
+                const float a = a0 + (i % 2 ? 1.0f : -1.0f) * ((i + 1) / 2) * (6.2831853f / 16.0f);
+                const int x = (int)std::floor(c.centre.x + std::cos(a) * (c.radius + out_));
+                const int z = (int)std::floor(c.centre.z + std::sin(a) * (c.radius + out_));
+                const TerrainColumn col = src->gen->column(x, z);
+                if (col.waterLevel > col.ground) continue;    // (in the lake)
+                out = { c.world, glm::vec3(x + 0.5f, (float)col.ground + 1.0f, z + 0.5f), "", false };
+                return true;
+            }
+        return false;
+    };
     auto deathOptions = [&]() {
         respawn::Spot fallback{ here->name(), glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ())), "", true };
-        return respawn::options(player.respawnAt, here->name(), fallback, worldAlive, worldLabel);
+        respawn::Points at = player.respawnAt;
+        if (respawn::Spot out; pocketWayOut(out)) {           // (never the pocket's own spawn: it's the fight)
+            fallback = out;
+            // the portal you came through (into the slice: crossing into the pocket doesn't count, respawn_portal);
+            // only with none, or one in here, just outside the circle
+            if (at.portal.world.empty() || at.portal.world == here->name() || !worldAlive(at.portal.world)) at.portal = out;
+            if (at.bonfire.world == here->name()) at.bonfire = respawn::Spot();
+            if (at.bed.world == here->name()) at.bed = respawn::Spot();
+        }
+        return respawn::options(at, here->name(), fallback, worldAlive, worldLabel);
     };
     // Picked: here (the Simulation stands you up there), or whole again and a trip there (the gate's fade, arriving
     // where the spot is: PortalDirector::Travel::toSaved)
@@ -1690,6 +1845,7 @@ int main() {
         memory.load(remote->cacheFolder() + "/lowres.dat");
         memorySeen = 0;
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) makeSkyFar(remote->cacheFolder() + "/skyfar.dat");
+        else if (dynamic_cast<const PocketGenerator*>(here->gen.get())) farView.reset();   // (a pocket: as makeFarView)
         else {
             auto colors = std::make_shared<FarTerrain::ColorTable>(blockTable->blocks.size());
             for (size_t id = 0; id < blockTable->blocks.size(); id++) {
@@ -1763,6 +1919,59 @@ int main() {
             // the land's sun and shade (render/TerrainLight.h): this world's, kept turning with the light
             fl.terrain = nullptr;
             if (farView) { farView->lightMap().update(fl.sky.lightDir()); fl.terrain = &farView->lightMap(); }
+            // the corruption (world/Corruption.h; shaders/fog.glsl): the red ground, the veil, a red sky and light
+            const corruption::State& cs = here->corruption;
+            // The sky turns red the moment the pole is touched, all over the world (Eddie: "an abrupt transition
+            // of the sky globally turning red ... is more striking"); the ground goes red as it's copied, out from
+            // the pole; a ring glows on the ground at the circle, growing; when the circle is complete the mist
+            // rises from it into a wall (Eddie: "slowly grow then dramatically rise and transport you"), and every
+            // crossing happens behind it, the wall sinking back into the ground on the other side
+            fl.corruptA = glm::vec4(0.0f); fl.corruptB = glm::vec4(0.0f);
+            float red = cs.skyAmount();
+            // the wall's top: a low band on the ring (growing as it spreads), risen high over the pole; sinking
+            // (in the pocket, home again) back down into the ground
+            const float ringLow = cs.ringGround() + 6.0f, ringHigh = cs.ringGround() + 34.0f, wallHigh = std::max(cs.centre.y, cs.ringGround()) + 260.0f;
+            auto wallAt = [&](float up) { const float e = up * up * (3.0f - 2.0f * up); return glm::mix(ringHigh, wallHigh, e); };
+            auto sinkAt = [&](float up) { const float e = up * up * (3.0f - 2.0f * up); return glm::mix(cs.ringGround() - 80.0f, wallHigh, e); };
+            float redR = 0.0f, glow = 0.0f, top = ringLow, amt = 0.0f, mode = 0.0f;
+            if (cs.pocket) {
+                mode = 3.0f;
+                float closing = 0.0f;                                  // (the trip home: rising over the instance's last 2 s)
+                if (const realm::Instance* in = portals.realm.find(portals.realm.here); in && (in->cleared || in->closing))
+                    closing = std::clamp(1.0f - in->left / 2.0f, 0.0f, 1.0f);
+                const float up = std::max(corruptWall, closing);
+                if (up > 0.0f) { top = sinkAt(up); amt = 1.0f; glow = 1.0f; }
+            } else if (cs.phase == corruption::Phase::Spreading) {
+                mode = 1.0f;
+                const float f = std::clamp(cs.t / std::max(0.1f, cs.spreadSeconds), 0.0f, 1.0f);
+                redR = glm::mix(8.0f, cs.radius, f);
+                glow = 0.15f + 0.85f * f;
+                top = glm::mix(ringLow, ringHigh, f); amt = 0.25f + 0.75f * f;      // (the ring's mist, slowly growing)
+            } else if (cs.phase == corruption::Phase::Open) {
+                mode = 1.0f; redR = cs.radius; glow = 1.0f;
+                top = wallAt(corruptRise); amt = 1.0f;                    // (rising when it's just complete; else standing)
+            } else if (cs.phase == corruption::Phase::Done && corruptWall > 0.0f) {   // (home from the pocket: the wall sinks, the red goes with it)
+                mode = 1.0f; redR = cs.radius; glow = corruptWall; top = sinkAt(corruptWall); amt = 1.0f; red = 1.0f;
+            }
+            if (mode > 0.0f) {
+                fl.corruptA = glm::vec4(cs.centre.x, cs.centre.z, redR, mode);
+                fl.corruptB = glm::vec4(cs.radius, top, glow, amt);
+            }
+            if (red > 0.0f) {
+                auto redden = [&](glm::vec3& v, glm::vec3 hue, float k) {
+                    const float l = glm::dot(v, glm::vec3(0.35f, 0.5f, 0.15f));
+                    v = glm::mix(v, hue * (0.35f + 1.0f * l), k * red);
+                };
+                redden(fl.sky.zenith, glm::vec3(0.30f, 0.025f, 0.035f), 0.95f);     // (a deep blood red overhead,
+                redden(fl.sky.horizon, glm::vec3(0.56f, 0.12f, 0.10f), 0.9f);       //  a dull ember round the edge)
+                redden(fl.sky.sunGlow, glm::vec3(1.0f, 0.30f, 0.15f), 0.8f);
+                fl.sky.skyLight = glm::mix(fl.sky.skyLight, fl.sky.skyLight * glm::vec3(1.05f, 0.55f, 0.5f), red * 0.8f);
+                fl.sky.ambient = glm::mix(fl.sky.ambient, fl.sky.ambient * glm::vec3(1.3f, 0.6f, 0.6f), red * 0.8f);
+                skyRenderer.tint(fl.sky);
+            }
+            skyRenderer.red = red;
+            skyRenderer.camPos = camera.position;
+            skyRenderer.corruptA = fl.corruptA; skyRenderer.corruptB = fl.corruptB;
         }
         // the sky dome behind everything
         {
@@ -2635,6 +2844,7 @@ int main() {
                     const FrameLight ownLight = gFrameLight;
                     if (fw != here) {
                         gFrameLight.sky = SkyState::at(fw->sim.day.time);
+                        gFrameLight.corruptA = gFrameLight.corruptB = glm::vec4(0.0f);   // (that world's own: not this one's corruption)
                         skyRenderer.tint(gFrameLight.sky);
                         auto fk = farKept.find(fw->name());
                         gFrameLight.terrain = fk != farKept.end() && fk->second.view ? &fk->second.view->lightMap() : nullptr;
@@ -3586,6 +3796,49 @@ int main() {
                 if (R.instances.empty()) s += "no instances open";
                 for (auto& i : R.instances) s += i.id + " " + realm::Realm::clock(i.left) + (i.cleared ? " cleared" : "") + (i.closing ? " closing" : "") + "  ";
                 say(s);
+            } else if (a[0] == "corrupt") {
+                // portal corrupt: touch the golden pole here (world/Corruption.h); corrupt tp: stand by it first;
+                // corrupt state: where it's at
+                glm::ivec3 pole(0); bool found = false;
+                here->structs->forEachInstance([&](const StructureInstance& si) {
+                    if (const StructureType* t = gStructures.get(si.type); t && t->station == "pole") { pole = si.origin; found = true; }
+                });
+                const corruption::State& c = here->corruption;
+                if (a.size() > 1 && a[1] == "state") {
+                    static const char* P[] = { "none", "spreading", "open", "done" };
+                    say(std::string(c.pocket ? "a pocket world from " + c.world : "corruption ") + P[(int)c.phase] + " at " +
+                        std::to_string((int)c.centre.x) + " " + std::to_string((int)c.centre.z) + ", t " + std::to_string(c.t) +
+                        (c.pocket ? std::string(", boss ") + (c.bossSpawned ? "up" : "not yet") : std::string()) +
+                        (found ? "; the pole at " + std::to_string(pole.x) + " " + std::to_string(pole.y) + " " + std::to_string(pole.z) : "; no pole here"));
+                    return;
+                }
+                if (a.size() > 1 && a[1] == "win") {                      // (testing: the pocket's boss falls)
+                    if (!c.pocket) { say("not in a pocket world"); return; }
+                    int n = 0;
+                    for (auto& m : here->sim.npcs().all()) if (m->typeId == c.boss && !m->dead()) { m->health = 0.0f; n++; }
+                    say(n ? "the " + c.boss + " falls" : "no " + c.boss + " standing here");
+                    return;
+                }
+                if (!found)                                              // (not built yet, tp or not: to its site, where it rises as you come)
+                    if (const auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get()))
+                        for (const SliceGenerator::Site& st : sg->placeSites())
+                            if (SliceGenerator::isPole(st)) {
+                                player.position = glm::vec3(st.at.x + 0.5f, here->gen->getSurfaceY(st.at.x, st.at.z - 14) + 2.0f, st.at.z - 13.5f);
+                                player.velocity = glm::vec3(0.0f);
+                                player.facing = glm::vec3(0.0f, 0.0f, 1.0f);
+                                say(a.size() > 1 && a[1] == "tp" ? "to the golden pole's site (it rises as you come)"
+                                                                 : "to the golden pole's site (it rises as you come; portal corrupt again to touch it)");
+                                return;
+                            }
+                if (!found) { say("no golden pole in this world (the Vertical Slice's, by the big lake)"); return; }
+                if (a.size() > 1 && a[1] == "tp") {
+                    player.position = glm::vec3(pole) + glm::vec3(0.5f, 2.0f, -14.0f);
+                    player.velocity = glm::vec3(0.0f);
+                    player.facing = glm::vec3(0.0f, 0.0f, 1.0f);
+                    say("by the golden pole");
+                    return;
+                }
+                touchPole(pole);
             } else if (a[0] == "open") {
                 if (portals.inInstance() || R.gateInstance()) { say("one's open already (portal close)"); return; }
                 portals.options = { { "", "open:" + (a.size() > 1 ? a[1] : std::string("crypt")) } };
@@ -4530,6 +4783,10 @@ int main() {
                 std::map<std::string, glm::vec3> want;
                 for (const PortalLink& l : here->portals.links)
                     if (!l.b.world.empty() && glm::length(l.a.centre - player.position) < 260.0f) want[l.b.world] = l.b.centre;
+                // the corruption's other side, round you (world/Corruption.h): the pocket from near its veil, the world it came from from in it
+                if (const corruption::State& cs = here->corruption; (cs.pocket || cs.phase == corruption::Phase::Open) && !cs.world.empty()
+                        && (cs.pocket || glm::length(glm::vec2(player.position.x - cs.centre.x, player.position.z - cs.centre.z)) < cs.radius + 200.0f))
+                    want[cs.world] = cs.centre;                       // (the whole disc, round the pole: no pop-in as you cross)
                 for (auto it = farStreamers.begin(); it != farStreamers.end();) {
                     GameSession* w = worlds.get(it->first);
                     if (!want.count(it->first) || !w || !w->world) { if (w) worlds.setStreamed(w, false); it = farStreamers.erase(it); }
@@ -4547,6 +4804,8 @@ int main() {
                         fs->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
                         worlds.setStreamed(w, true);
                     }
+                    fs->meshRadius = name == here->corruption.world
+                        ? (int)std::ceil((here->corruption.radius + here->corruption.rim) / (float)VOXEL_DIM) + 1 : FAR_MESH_RADIUS;
                     glm::ivec2 c = w->world->worldToChunk(at);
                     fs->update(c.x, c.y);
                 }
@@ -5014,6 +5273,7 @@ int main() {
                 if (!remote) here->syncSpawners();
                 // portals (game/Portals.h): the gates, the instances' clocks
                 if (!remote) portals.syncGates([&](const std::string& n) { return worlds.get(n); });   // gates: seamless when both worlds are up
+                if (!remote && fadePhase == 0 && portals.realm.loaded()) tickCorruptionHere(dt);   // (world/Corruption.h)
                 if (!remote && fadePhase == 0) portals.tick(dt, *here, player, here->info.getSpawnPortal(), say);
                 // the far side of a gate you're near: open and loading
                 // before you step through (server/Worlds.h)
@@ -5829,7 +6089,8 @@ int main() {
                         uint32_t sid = hands.openStation;
                         hands.openStation = 0;
                         const StructureType* st = nullptr;
-                        here->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == sid) st = gStructures.get(si.type); });
+                        glm::ivec3 stAt(0);
+                        here->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == sid) { st = gStructures.get(si.type); stAt = si.origin; } });
                         if (st && st->station == "market") {                // a fish market: selling (on a server: game/ShopRequest.h)
                             marketScreen.open(&player.activeInventory(), st->title);
                             marketScreen.onEnter();
@@ -5866,6 +6127,9 @@ int main() {
                                 gState = GameState::Trade;
                                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
                             }
+                        } else if (st && st->station == "pole") {                  // the golden pole: the corruption (world/Corruption.h)
+                            if (remote) say("The golden pole only wakes in single player for now.");
+                            else touchPole(stAt);
                         } else if (st && st->station == "pot") {                   // a cooking pot: its recipes
                             cookScreen.open(&player.activeInventory(), st->title.empty() ? st->displayName : st->title, "pot");
                             cookScreen.onEnter();

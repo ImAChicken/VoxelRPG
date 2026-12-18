@@ -702,6 +702,7 @@ auto SliceGenerator::sitesIn() -> void {
         for (size_t i = 0; i < chart.landmarks.size(); i++) {
             if (i == 0 && chart.park.on) continue;          // (landmark 1 is the ATV park)
             add(Site::Landmark, (int)i + 1, slice::Chart::world(chart.landmarks[i].k), 4);
+            siteList.back().ring = chart.landmarks[i].ring;
         }
         if (second() && chart.rare >= 0)                    // (Slice 2: the rare landmark beside the trail; a post for now)
             add(Site::Landmark, (int)chart.landmarks.size() + 1, slice::Chart::world(chart.rare), 4);

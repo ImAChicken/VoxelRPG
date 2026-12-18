@@ -878,8 +878,9 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
     reg.add("portalgun", "portalgun [oneway|twoway|clear]",
         "the portal gun (dev_portal_gun; game/PortalGun.h): its ends; one way (only blue opens) or two way; take them away",
         [](C& c, const Args& a) { if (c.portalGun) c.portalGun(a); else c.log("no world open"); });
-    reg.add("portal", "portal [open <dungeon>|close|go|time <minutes>|tp]",
-        "the realm's gates and instances (game/Portals.h): what's open; open one (crypt); close it; go through now; set its clock; tp to the gate",
+    reg.add("portal", "portal [open <dungeon>|close|go|time <minutes>|tp|corrupt [tp|state|win]]",
+        "the realm's gates and instances (game/Portals.h): what's open; open one (crypt); close it; go through now; set its clock; tp to the gate; "
+        "corrupt: touch the golden pole (world/Corruption.h), tp: stand by it, state: how it's going, win: its pocket's boss falls (testing)",
         [](C& c, const Args& a) { if (c.portal) c.portal(a); else c.log("no portals here"); });
     reg.add("dungeon", "dungeon [tp <n>|portal|boss|stair] | map",
         "a Dungeon world (docs/world/dungeons.md): how it was grown; tp to a tile on the main path (#n), the portal, the stair or the boss; map: the layout",

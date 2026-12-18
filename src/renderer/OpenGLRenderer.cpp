@@ -171,6 +171,8 @@ auto OpenGLRenderer::frameUniforms(GLuint p) -> void {
             v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
             f1("uFogDensity", fl.fogDensity); f1("uSeamStart", fl.seamStart); f1("uSeamEnd", fl.seamEnd);
             f1("uSeamHaze", fl.seamHaze); f1("uNight", fl.sky.night);
+            glUniform4f(uniformLoc(p, "uCorruptA"), fl.corruptA.x, fl.corruptA.y, fl.corruptA.z, fl.corruptA.w);   // (shaders/fog.glsl: world/Corruption.h)
+            glUniform4f(uniformLoc(p, "uCorruptB"), fl.corruptB.x, fl.corruptB.y, fl.corruptB.z, fl.corruptB.w);
             // plants: off-grid, rounded light and wind (render/Wind.h), or plain
             double now = glfwGetTime();
             wind::Now w = wind::at(now);

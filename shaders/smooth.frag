@@ -227,5 +227,5 @@ void main() {
     rgb *= lit;
     if (uGroundPaint == 1) rgb = paintShade(rgb, sunVis * max(dot(nl, uLightDir), 0.0) * sky);
     vec3 viewDir = normalize(vWorld - uCamPos);
-    outColor = vec4(mix(rgb, fogColor(viewDir), fogAmount(vDist)), 1.0);
+    outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fogAmount(vDist))), 1.0);
 }

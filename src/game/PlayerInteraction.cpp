@@ -416,6 +416,7 @@ auto PlayerInteraction::describeAim(StructureManager& structs, StructureInstance
                                          t->station == "trade" ? "   {interact}: trade" :
                                          t->station == "radio" ? "   {interact}: pair / unpair your MP3 player" :
                                          t->station == "campfire" ? "   {interact}: roast" :
+                                         t->station == "pole" ? "   {interact}: touch" :
                                          t->station == "pot" ? "   {interact}: cook" : "   {interact}: use");
         else if (t->hasTag("rest") && t->hasTag("light"))
             aimLabel = t->displayName + "   hold {interact}: sit and rest" + holdBar();

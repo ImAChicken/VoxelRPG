@@ -1985,3 +1985,25 @@ layers = [
   [ "iddiddddiddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddiddddiddi" ],
   [ "iiiiiiiiiiii", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iddddddddddi", "iiiiiiiiiiii" ],
 ]
+
+# ── The golden pole (the Vertical Slice's last landmark: world/Corruption.h) ─
+# Touch it and the ground round it is taken into a corrupted pocket world,
+# where the slice's final boss waits (portals.toml corrupted_pocket)
+[[structure]]
+name = "golden_pole"
+display = "Golden Pole"
+part = "station"
+kind = "station"
+station = "pole"
+title = "Golden Pole"
+menu = false
+needs_support = false
+legend = { s = "stone_bricks", g = "gold_block" }
+layers = [
+  { rows = [ "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss" ], repeat = 2 },
+  { rows = [ "...........", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", "..........." ], repeat = 2 },
+  { rows = [ "...........", "...........", "..sssssss..", "..sssssss..", "..ssgggss..", "..ssgggss..", "..ssgggss..", "..sssssss..", "..sssssss..", "...........", "..........." ], repeat = 2 },
+  { rows = [ "...........", "...........", "...........", "...........", "....ggg....", "....ggg....", "....ggg....", "...........", "...........", "...........", "..........." ], repeat = 30 },
+  [ "...........", "...........", "...........", "...ggggg...", "...ggggg...", "...ggggg...", "...ggggg...", "...ggggg...", "...........", "...........", "..........." ],
+  { rows = [ "...........", "...........", "...........", "...........", "...........", ".....g.....", "...........", "...........", "...........", "...........", "..........." ], repeat = 3 },
+]

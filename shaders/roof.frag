@@ -48,6 +48,7 @@ uniform int uLightCurve;
 #include "terrainlight.glsl"
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
 
+#include "corrupt.glsl"
 void main() {
     vec3 n = normalize(vNormal);
     // down the slope, along the surface (for the rows' tilt)
@@ -109,5 +110,5 @@ void main() {
     vec3 rgb = color.rgb * tone * lit;
     vec3 viewDir = normalize(vWorld - uCamPos);
     float fog = 1.0 - exp(-vDist * uFogDensity);
-    outColor = vec4(mix(rgb, fogColor(viewDir), fog), 1.0);
+    outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fog)), 1.0);
 }

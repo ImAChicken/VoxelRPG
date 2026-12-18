@@ -85,5 +85,5 @@ void main() {
     vec3 base = vTint * (0.55 + 0.75 * tex.r);
     vec3 lit = uSkyLight * sky * (facing * inside + through) + blockCurve(L.rgb) + uAmbient;
     vec3 rgb = base * lit;
-    outColor = vec4(mix(rgb, fogColor(viewDir), fogAmount(vDist)), 1.0);
+    outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fogAmount(vDist))), 1.0);
 }

@@ -1,5 +1,6 @@
 // GameSession.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
+#include <thread>
 #include "GameSession.h"
 
 auto GameSession::begin(const std::string& name, bool dev) -> bool {
@@ -35,6 +36,7 @@ auto GameSession::attach() -> void {
         structs = std::make_unique<StructureManager>(*world, *editor, *gen);
         structs->log = log;
         structs->load(path);
+        corruption.load(path);                         // (world/Corruption.h: none, or one begun here; a pocket's own)
         plans = std::make_unique<PlanManager>(*world, *editor, structs.get());
         plans->load(path + "/plans.dat");
         farms = std::make_unique<FarmStore>(*plans, *editor);
@@ -774,4 +776,75 @@ auto GameSession::close() -> void {
         worldName.clear();
         portals.clear();
         sim.portals = nullptr;
+    }
+
+// ── The corruption (world/Corruption.h) ───────────────────
+auto GameSession::beginCorruption(const corruption::State& s, const std::string& pocketFolder) -> bool {
+        if (corruption.phase != corruption::Phase::None || !world) return false;
+        corruption = s;
+        corruption.pocket = false;
+        corruption.phase = corruption::Phase::Spreading;
+        corruption.t = 0.0f;
+        corruptFolder = pocketFolder;
+        corruptOrder = corruption::spiral(s.centre, s.radius + s.rim + 16.0f);
+        corruptNext = 0;
+        corruptSpread = std::make_unique<corruption::Spread>();
+        corruption.save(path);
+        std::cout << "The corruption begins at " << (int)s.centre.x << " " << (int)s.centre.y << " " << (int)s.centre.z
+                  << ": " << corruptOrder.size() << " chunks into " << pocketFolder << "\n";
+        return true;
+    }
+
+auto GameSession::tickCorruption(float dt) -> void {
+        corruption::State& c = corruption;
+        if (c.pocket) {
+            // the boss, once its ground is here (portals.toml boss)
+            if (c.phase != corruption::Phase::Open || !world || !physics) return;
+            if (!c.bossSpawned && !c.boss.empty()) {
+                const glm::vec3 at = c.centre + glm::vec3(0.0f, 0.0f, 40.0f);
+                if (!world->isLoaded((int)std::floor(at.x / VOXEL_DIM), (int)std::floor(at.z / VOXEL_DIM))) return;
+                int y = WORLD_HEIGHT - 2;
+                while (y > 1 && !physics->solidAt((int)std::floor(at.x), y - 1, (int)std::floor(at.z))) y--;
+                if (y <= 1) y = (int)c.centre.y;
+                if (sim.npcs().spawn(c.boss, glm::vec3(at.x, (float)y + 0.5f, at.z), glm::vec3(0.0f, 0.0f, -1.0f))) {
+                    c.bossSpawned = true;
+                    c.save(path);
+                    std::cout << "The pocket's " << c.boss << " rises at " << (int)at.x << " " << y << " " << (int)at.z << "\n";
+                }
+                return;
+            }
+            if (c.bossSpawned) {
+                bool alive = false;
+                for (auto& n : sim.npcs().all()) if (n->typeId == c.boss && !n->dead()) alive = true;
+                if (!alive) {
+                    finishInstance("The corruption breaks. ");
+                    c.phase = corruption::Phase::Done;
+                    c.save(path);
+                }
+            }
+            return;
+        }
+        if (c.phase != corruption::Phase::Spreading || !corruptSpread || !world) return;
+        c.t += dt;
+        // start the chunks the spiral has reached (no more than a few at once)
+        const size_t due = std::min(corruptOrder.size(), (size_t)std::ceil(c.progress() * (float)corruptOrder.size()));
+        const TerrainGenerator* g = gen.get();
+        auto ground = [g](int x, int z) { return g->getSurfaceY(x, z); };
+        const size_t most = std::max<size_t>(2, std::thread::hardware_concurrency() / 2);
+        while (corruptNext < due && corruptSpread->running() < most) {
+            const glm::ivec2 k = corruptOrder[corruptNext++];
+            corruption::Spread::Job job;
+            job.cx = k.x; job.cz = k.y;
+            if (Chunk* ch = world->getChunk(k.x, k.y))               // (loaded: as it is now, edits and all)
+                for (int si = 0; si < SECTIONS; si++) job.sections.push_back(ch->snapshot(si));
+            corruptSpread->start(std::move(job), c, corruptFolder, chunkSource(), ground);
+        }
+        corruptSpread->poll();
+        if (c.t >= c.spreadSeconds && corruptNext >= corruptOrder.size() && corruptSpread->running() == 0) {
+            c.phase = corruption::Phase::Open;
+            corruptionOpened = true;
+            c.save(path);
+            std::cout << "The corruption is complete: " << corruptSpread->done << " chunks copied"
+                      << (corruptSpread->failed ? ", " + std::to_string(corruptSpread->failed) + " failed" : std::string()) << "\n";
+        }
     }

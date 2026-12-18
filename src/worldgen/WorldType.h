@@ -7,6 +7,7 @@
 #include "StarterGenerator.h"
 #include "ValleyGenerator.h"
 #include "SliceGenerator.h"
+#include "PocketGenerator.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -55,26 +56,26 @@
 //             has a Glimmer meadow, the gate home in its middle, you arriving
 //             by it (Eddie, 2026-12-13: an unlock, later)
 enum class WorldType : uint8_t { Classic = 0, Island = 1, SingleBiome = 2, Flat = 3, Dungeon = 4, Sky = 5, Starter = 6, Valley = 7, Slice = 8,
-                                 Slice2 = 9, Slice2Glimmer = 10, COUNT };
+                                 Slice2 = 9, Slice2Glimmer = 10, Pocket = 11, COUNT };   // (Pocket: a corrupted pocket world, worldgen/PocketGenerator.h)
 inline bool isSlice2(WorldType t) { return t == WorldType::Slice2 || t == WorldType::Slice2Glimmer; }
 
 inline const char* worldTypeKey(WorldType t) {
     return t == WorldType::Island ? "island" : t == WorldType::SingleBiome ? "single" : t == WorldType::Flat ? "flat" :
            t == WorldType::Dungeon ? "dungeon" : t == WorldType::Sky ? "sky" : t == WorldType::Starter ? "starter" :
            t == WorldType::Valley ? "valley" : t == WorldType::Slice ? "slice" : t == WorldType::Slice2 ? "slice2" :
-           t == WorldType::Slice2Glimmer ? "slice2_glimmer" : "classic";
+           t == WorldType::Slice2Glimmer ? "slice2_glimmer" : t == WorldType::Pocket ? "pocket" : "classic";
 }
 inline const char* worldTypeName(WorldType t) {
     return t == WorldType::Island ? "Island" : t == WorldType::SingleBiome ? "One biome" : t == WorldType::Flat ? "Flat" :
            t == WorldType::Dungeon ? "Dungeon" : t == WorldType::Sky ? "Mushroom Islands" : t == WorldType::Starter ? "Starter Island" :
            t == WorldType::Valley ? "Valley" : t == WorldType::Slice ? "Vertical Slice" : t == WorldType::Slice2 ? "Vertical Slice 2" :
-           t == WorldType::Slice2Glimmer ? "Vertical Slice 2 (Glimmer portal)" : "Classic";
+           t == WorldType::Slice2Glimmer ? "Vertical Slice 2 (Glimmer portal)" : t == WorldType::Pocket ? "Corrupted pocket world" : "Classic";
 }
 inline WorldType worldTypeFromKey(const std::string& k) {
     return k == "island" ? WorldType::Island : k == "single" ? WorldType::SingleBiome : k == "flat" ? WorldType::Flat :
            k == "dungeon" ? WorldType::Dungeon : k == "sky" ? WorldType::Sky : k == "starter" ? WorldType::Starter :
            k == "valley" ? WorldType::Valley : k == "slice" ? WorldType::Slice : k == "slice2" ? WorldType::Slice2 :
-           k == "slice2_glimmer" ? WorldType::Slice2Glimmer : WorldType::Classic;
+           k == "slice2_glimmer" ? WorldType::Slice2Glimmer : k == "pocket" ? WorldType::Pocket : WorldType::Classic;
 }
 // What a world type is, in a line (New World screen)
 inline const char* worldTypeBlurb(WorldType t) {
@@ -126,6 +127,7 @@ inline int worldSizeFor(WorldType t, int requested) {
     if (t == WorldType::Starter) return SkyGenerator::sizeChunks(StarterGenerator::LAYOUT);
     if (t == WorldType::Valley) return ValleyGenerator::SIZE_CHUNKS;
     if (t == WorldType::Slice || isSlice2(t)) return SliceGenerator::SIZE_CHUNKS;
+    if (t == WorldType::Pocket) return std::max(requested, SliceGenerator::SIZE_CHUNKS);   // (the size of the world it came from)
     if (t != WorldType::Island) return CLASSIC_WORLD_SIZE;
     for (int s : ISLAND_SIZES) if (requested <= s) return s;
     return ISLAND_SIZES[2];
@@ -170,6 +172,8 @@ inline std::unique_ptr<TerrainGenerator> makeGenerator(WorldType t, uint64_t see
         return std::make_unique<SliceGenerator>(seed, size);
     if (isSlice2(t))
         return std::make_unique<SliceGenerator>(seed, size, 2, t == WorldType::Slice2Glimmer);
+    if (t == WorldType::Pocket)
+        return std::make_unique<PocketGenerator>(seed, size);
     IslandOptions opt;
     opt.bakeCache    = bakeCache;
     opt.params       = params;

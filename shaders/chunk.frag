@@ -609,7 +609,7 @@ void main() {
     }
     float fog = fogAmount(vDist);
     if (vGlow > 0.5) fog *= 0.3;                 // lights shine through the haze
-    outColor = vec4(mix(rgb, fogColor(viewDir), fog), alpha);
+    outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fog)), alpha);
 
     if (vPane > 0.5) {
         // Glass: the lead and frame (dark texels) are solid; the panes

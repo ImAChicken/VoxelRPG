@@ -105,7 +105,10 @@ auto PortalDirector::tick(float dt, GameSession& s, Player& p, bool portalsOn, c
         for (const auto& e : realm.tick(dt)) {
             if (e.kind == realm::Realm::Event::Kind::Warning) { if (e.id == realm.here || !inInstance()) say(e.text); continue; }
             // closed: out of it, then it goes
-            if (e.id == realm.here) { say(e.text + ". You're pulled back out."); goHome(e.id); return; }
+            if (e.id == realm.here) {
+                if (!e.withParent && closeHere && closeHere(e.id)) { say(e.text + "."); return; }   // (its parent gone: home, the main world)
+                say(e.text + ". You're pulled back out."); goHome(e.id); return;
+            }
             removeInstance(e.id);
             say(e.text);
         }
@@ -295,7 +298,7 @@ auto PortalDirector::openMenu() -> void {
             } else {
                 menuLine = "The gate is dark. Where will you open it onto?";
                 for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
-                    options.push_back({ "Open: " + k.name + "  (" + std::to_string((int)k.minutes) + " min)", "open:" + k.id });
+                    if (k.menu) options.push_back({ "Open: " + k.name + "  (" + std::to_string((int)k.minutes) + " min)", "open:" + k.id });
             }
         } else if (realm::Instance* i = realm.current()) {
             menuLine = "The way home. The " + nameOf(*i) + " closes in " + realm::Realm::clock(i->left) + ".";

@@ -42,6 +42,15 @@ struct DungeonKind {
     float minutes = 60.0f, afterBoss = 5.0f, closeWarn = 30.0f;
     bool plan = true;     // a trip world: its sites and trails planned in the land (ValleyGenerator::plan); false: placed at runtime
     uint64_t seed = 0;    // a fixed seed (the Vertical Slice: the same map every time); 0: a new one each time
+    // a corrupted pocket world (type = "pocket": world/Corruption.h), all in voxels / seconds
+    float radius = 320.0f;        // the corrupted circle round the pole (hidden by the veil in the world it came from)
+    float rim = 96.0f;            // the floating rim past it (copied land, its underside cut away)
+    float spreadSeconds = 8.0f;   // from touching the pole to the switch (Eddie: 5-10 s, tuned by feel)
+    float underside = 150.0f;     // how deep the floating disc is under its middle (thinning to its edge)
+    std::string boss;             // the NPC fought there (npcs.toml id)
+    bool menu = true;             // offered on a gate's menu (false: opened some other way, the pocket by its pole)
+    bool respawnPortal = true;    // going in or out sets your portal respawn (false: the pocket; dying in it brings you
+                                  // back at the portal you really travelled through, while its world is open)
 };
 
 class DungeonKinds {
@@ -63,6 +72,13 @@ public:
                     k.closeWarn = (float)(*d)["close_warn"].value_or(30.0);
                     k.plan = (*d)["plan"].value_or(true);
                     k.seed = (uint64_t)(*d)["seed"].value_or((int64_t)0);
+                    k.radius = (float)(*d)["radius"].value_or((double)k.radius);
+                    k.rim = (float)(*d)["rim"].value_or((double)k.rim);
+                    k.spreadSeconds = (float)(*d)["spread_seconds"].value_or((double)k.spreadSeconds);
+                    k.underside = (float)(*d)["underside"].value_or((double)k.underside);
+                    k.boss = (*d)["boss"].value_or(std::string());
+                    k.menu = (*d)["menu"].value_or(true);
+                    k.respawnPortal = (*d)["respawn_portal"].value_or(true);
                     if (!k.id.empty()) out.push_back(k);
                 }
         } catch (const toml::parse_error& e) {
@@ -92,6 +108,8 @@ struct Instance {
     bool        cleared = false; // its boss is beaten
     bool        closing = false; // closed at a gate: 'left' is the warning
     bool        warned10 = false, warned1 = false;
+    std::string parent;          // the instance it was opened from ("": the main world): it closes with it
+                                 // (Eddie, 2026-12-17: the slice closed and left him trapped in its pocket)
 };
 
 // ── The realm ─────────────────────────────────────────────
@@ -136,6 +154,7 @@ public:
                 Instance i; int c = 0, cl = 0, w10 = 0, w1 = 0;
                 if (ls >> i.id >> i.kind >> i.seed >> i.left >> c >> cl >> w10 >> w1) {
                     i.cleared = c; i.closing = cl; i.warned10 = w10; i.warned1 = w1;
+                    if (std::string pa; ls >> pa && pa != "-") i.parent = pa;     // (since 2026-12-17)
                     if (validId(i.id) && std::filesystem::exists(instanceFolder(i) + "/world.vxrp")) instances.push_back(i);
                 }
             } else if (k == "here") { ls >> here; }
@@ -147,11 +166,11 @@ public:
     bool save() const {
         if (!loaded()) return false;
         std::ofstream f(folder() + "/realm.dat");
-        f << "# the realm (world/Realm.h): open instances (id kind seed seconds-left cleared closing warned10 warned1),\n"
+        f << "# the realm (world/Realm.h): open instances (id kind seed seconds-left cleared closing warned10 warned1 parent),\n"
              "# where the player is, the spawn gate (x y z axis built)\n";
         for (const Instance& i : instances)
             f << "instance " << i.id << " " << i.kind << " " << i.seed << " " << i.left << " " << (int)i.cleared << " "
-              << (int)i.closing << " " << (int)i.warned10 << " " << (int)i.warned1 << "\n";
+              << (int)i.closing << " " << (int)i.warned10 << " " << (int)i.warned1 << " " << (i.parent.empty() ? "-" : i.parent) << "\n";
         if (!here.empty()) f << "here " << here << "\n";
         if (hasGate) f << "gate " << gate.x << " " << gate.y << " " << gate.z << " " << gateAxis << " " << (int)gateBuilt << "\n";
         return (bool)f;
@@ -160,7 +179,9 @@ public:
     // ── Opening and closing instances ─────────────────────
     // A new instance of a dungeon: its world made on disk (opened
     // later, when someone goes through). nullptr if it can't be
-    Instance* create(const std::string& kind, uint64_t seed, std::string* why = nullptr) {
+    //   size   its size in chunks (0: its type's own; a pocket world: the world it came from)
+    //   parent the instance it's opened from ("": the main world): when that closes, so does this
+    Instance* create(const std::string& kind, uint64_t seed, std::string* why = nullptr, int size = 0, const std::string& parent = "") {
         const DungeonKind* k = gDungeonKinds.find(kind);
         if (!k) { if (why) *why = "no dungeon '" + kind + "'"; return nullptr; }
         if (k->seed) seed = k->seed;    // (a fixed map: portals.toml seed)
@@ -168,9 +189,9 @@ public:
         char hex[16]; std::snprintf(hex, sizeof(hex), "%06llx", (unsigned long long)(seed & 0xffffff));
         i.id = kind + "-" + hex;
         for (int n = 2; find(i.id) || std::filesystem::exists(instanceFolder(i)); n++) i.id = kind + "-" + hex + "-" + std::to_string(n);
-        i.kind = kind; i.seed = seed; i.left = k->minutes * 60.0f;
+        i.kind = kind; i.seed = seed; i.left = k->minutes * 60.0f; i.parent = parent;
         WorldSaveManager w;             // its own (every open world has its own)
-        if (!w.createWorld(worldName(i), seed, GameMode::Survival, k->type, 0, -1, TerrainStyle::NoErosion,
+        if (!w.createWorld(worldName(i), seed, GameMode::Survival, k->type, size, -1, TerrainStyle::NoErosion,
                            WorldGenParams(), FlatOptions(), dev)) {
             if (why) *why = "couldn't make its folder";
             return nullptr;
@@ -198,6 +219,7 @@ public:
         const DungeonKind* k = kindOf(*i);
         i->left = std::min(i->left, (k ? k->afterBoss : 5.0f) * 60.0f);
         i->warned10 = true;
+        if (i->left <= 60.0f) i->warned1 = true;    // (its new clock was just said: no "1 minute" after "0:15")
         save();
     }
     // Closed at a gate: everyone out after 'close_warn' s
@@ -215,6 +237,7 @@ public:
     struct Event {
         enum class Kind { Warning, Closed } kind = Kind::Warning;
         std::string id, text;
+        bool withParent = false;     // closed because the instance it was opened from did (no way back to it)
     };
     std::vector<Event> tick(float dt) {
         std::vector<Event> out;
@@ -225,6 +248,16 @@ public:
             if (!i.warned10 && i.left <= 600.0f) { i.warned10 = true; out.push_back({ Event::Kind::Warning, i.id, name + " closes in 10 minutes" }); }
             if (!i.warned1 && i.left <= 60.0f) { i.warned1 = true; out.push_back({ Event::Kind::Warning, i.id, name + " closes in 1 minute" }); }
             if (i.left <= 0.0f) out.push_back({ Event::Kind::Closed, i.id, name + " has closed" });
+        }
+        // what was opened from a closed one closes with it (and what was opened from that ...)
+        for (size_t n = 0; n < out.size(); n++) {
+            if (out[n].kind != Event::Kind::Closed) continue;
+            for (Instance& c : instances)
+                if (c.parent == out[n].id && c.left > 0.0f) {
+                    c.left = 0.0f;
+                    const DungeonKind* k = kindOf(c);
+                    out.push_back({ Event::Kind::Closed, c.id, (k ? k->name : c.kind) + " has closed with it", true });
+                }
         }
         return out;
     }

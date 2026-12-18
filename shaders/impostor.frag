@@ -85,6 +85,7 @@ bool viewSample(ivec2 view, out vec3 rgb) {
     return true;
 }
 
+#include "corrupt.glsl"
 void main() {
     // the three views nearest the way from the tree to the camera, and their weights
     vec2 g = domeEncode(normalize(uCamPos - vCenter)) * float(uViews - 1);
@@ -105,5 +106,5 @@ void main() {
     float s = pow(max(dot(viewDir, uSunDir), 0.0), 6.0);
     vec3 fogCol = mix(uFogHorizon, uFogSunGlow, s * 0.5 * (1.0 - uNight));
     float fog = max(1.0 - exp(-vDist * uFogDensity), seamFog(vWorld));
-    outColor = vec4(mix(lit, fogCol, fog), 1.0);
+    outColor = vec4(corruptVeil(mix(corruptSurface(lit), fogCol, fog)), 1.0);
 }

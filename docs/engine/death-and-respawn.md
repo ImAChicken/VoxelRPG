@@ -15,7 +15,7 @@ Code: `src/game/Respawn.h` (the rules and the records), `sim/Simulation` (the co
 
 | Spot | What it is | When it's offered |
 |---|---|---|
-| **The portal** | where you last came out of a portal (a gate, a dungeon's portal room), or the portal you last used | always; if you've never come through one, or its world is gone, it's the world's own spawn instead ("Respawn at the world's spawn") |
+| **The portal** | where you last came out of a portal (a gate, a dungeon's portal room), or the portal you last used; crossing into or out of an instance with portals.toml `respawn_portal = false` (the corrupted pocket) doesn't count | always; if you've never come through one, or its world is gone, it's the world's own spawn instead ("Respawn at the world's spawn") |
 | **The bonfire** | where you last rested at a bonfire (hold E by it) | once you've rested at one, **in any world**, unless that world was an instance that has since closed |
 | **The bed** | where you last slept in a bed (E on it) | the same: once you have, in any world, unless its instance has closed (Eddie: "Beds should be a third option") |
 

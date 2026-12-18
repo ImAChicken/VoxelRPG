@@ -62,6 +62,7 @@ float seamFog(vec3 world) {
     return smoothstep(uSeamStart, uSeamEnd, d) * mix(1.0, 0.55, smoothstep(uSeamEnd + 200.0, uSeamEnd + 1400.0, d)) * uSeamHaze;
 }
 
+#include "corrupt.glsl"
 void main() {
     vec3 viewDir = normalize(vWorld - uCamPos);
     float s = pow(max(dot(viewDir, uSunDir), 0.0), 6.0);
@@ -96,5 +97,5 @@ void main() {
         w = mix(w, white, 0.1);
         lit = mix(lit, w, clamp(vWater, 0.0, 1.0));
     }
-    outColor = vec4(mix(lit, fogCol, fog), 1.0);
+    outColor = vec4(corruptVeil(mix(corruptSurface(lit), fogCol, fog)), 1.0);
 }

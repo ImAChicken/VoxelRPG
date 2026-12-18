@@ -213,6 +213,8 @@ auto FarTerrain::frameUniforms(GLuint p) -> void {
             v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
             f1("uFogDensity", fl.fogDensity); f1("uSeamStart", fl.seamStart); f1("uSeamEnd", fl.seamEnd);
             f1("uSeamHaze", fl.seamHaze); f1("uNight", fl.sky.night);
+            glUniform4f(glGetUniformLocation(p, "uCorruptA"), fl.corruptA.x, fl.corruptA.y, fl.corruptA.z, fl.corruptA.w);   // (shaders/corrupt.glsl)
+            glUniform4f(glGetUniformLocation(p, "uCorruptB"), fl.corruptB.x, fl.corruptB.y, fl.corruptB.z, fl.corruptB.w);
             v3("uLightDir", fl.sky.lightDir());
             // far water as the near water's toon look averages to (Settings > Water: Waves, Water look: Toon)
             glUniform1i(glGetUniformLocation(p, "uWaterToon"), gSettings.waterStyle == 2 && gSettings.waterLook >= 1 ? 1 : 0);

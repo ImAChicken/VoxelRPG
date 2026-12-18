@@ -597,3 +597,20 @@ before portals exist. Step 6 joins it to the main world.
 - Instance options at the portal (later): which ones?
 - Loot and resources from dungeons (later): what drops, and what
   only comes from dungeons?
+
+## Pocket worlds
+
+An instance can also be a *pocket world*: world type `pocket`, opened not by a gate but by the golden pole, its
+land copied out of the world it came from and lined up with it voxel for voxel. See
+[The golden pole and the corruption](corruption.md).
+
+Two rules any instance can follow (Eddie, 2026-12-17: "We may have other instance dungeons that follow this rule"):
+
+- **An instance opened from inside another closes with it.** Each instance records the one it was opened from
+  (`Instance::parent`, the last field of an `instance` line in realm.dat; "-" for the main world). When that one
+  closes, `Realm::tick` closes its children too (`Event::withParent`), and anyone in one goes to the main world:
+  the world it would have gone back to is gone. Before, the slice could close round its pocket and leave you
+  trapped in it.
+- **`respawn_portal = false`** (portals.toml) marks an instance whose crossings aren't travel: going into or out
+  of it doesn't set your portal respawn (main.cpp `switchFocus`), so dying in it offers the portal you really
+  came through (the slice's gate) while that world is open. The corrupted pocket has it.

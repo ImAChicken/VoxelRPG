@@ -1,0 +1,185 @@
+# The golden pole and the corruption
+
+The Vertical Slice's last fight. A golden pole stands on a stone pedestal at
+landmark 5, by the big lake (the chart's `ring` landmark: SliceGenerator `isPole`). Touch it and the ground round it is taken out of
+the world, one chunk at a time, into a *corrupted pocket world*: the same land,
+blood red, floating in a red sky. Its boss waits there. Beat the boss and you're
+put back where you stand, and the land is itself again.
+
+Eddie's design (2026-12-17), built by Claude. The boss is a placeholder for now
+(the crypt lord); the slice's own boss comes later (Eddie: an electric summoner
+with a modified warhammer).
+
+## What the player sees
+
+1. **The pole.** Aim at it: "Golden Pole  E: touch". Touch it.
+2. **The spread** (8 s, portals.toml `spread_seconds`). The sky and the light
+   turn blood red at once, all over the slice (Eddie: "an abrupt transition of
+   the sky globally turning red"). The ground turns red out from the pole as
+   the land is copied, chunk by chunk in a spiral. Out at the circle (radius
+   320 voxels, about 107 ft) a ring glows on the ground with a low band of red
+   mist on it, both slowly growing.
+3. **The circle is complete.** "The mist rises": over 1.6 s the mist climbs
+   out of the ring into a tall wall that hides everything past it (Eddie: "a
+   ring on the ground where the mist will be and then have it slowly grow then
+   dramatically rise and transport you"). Anyone inside is moved into the
+   pocket world where they stand, behind the wall. The land there is a copy
+   and the same wall stands on that side, so the switch can't be seen; then it
+   sinks back into the ground over 2.5 s, showing the red void past the rim.
+4. **From outside**, the circle is a standing wall of red mist. Walk into it
+   and you're in the pocket world (the same trick: the wall sinks after).
+5. **In the pocket world** the copied land is a floating island: a rim of
+   96 voxels past the circle, its underside cut away into a ragged cone
+   (deepest under the pole, a thin lip at the edge), over a red void. The boss
+   rises 40 voxels from the pole. There is no way out: beat the boss, or die
+   and respawn somewhere else. Dying offers the portal you came through into
+   the world the pocket came from (crossing into the pocket doesn't count as
+   travel: portals.toml `respawn_portal = false`); with no such portal, a
+   spot just outside the circle on your side of it, on dry land (main.cpp
+   `pocketWayOut`). The fight stays open to walk back into. If the world it
+   came from closes (its own clock), the pocket closes with it and you go to
+   the main world ([dungeons](dungeons.md) "Pocket worlds"). Fall off the
+   island and you die once you're past the deepest its underside could reach
+   below where you last stood (main.cpp `pocketFloor`), straight to the death
+   menu, as in the sky world's void. The pocket has no distant-terrain view:
+   all of it is near, and a height map drew the floating island as a blob with
+   walls hanging down to the world's floor. No roaming monsters spawn in a pocket
+   (WorldSaveManager `getRoamingSpawns`): its boss is alone there.
+6. **The boss falls.** "The corruption breaks." The pocket closes 15 s later
+   (portals.toml `after_boss`). The wall rises round you over its last 2 s,
+   you're moved back into the slice where you stand, and there the wall sinks
+   and the red goes with it; the pole is spent ("The pole is cold").
+
+## How it works
+
+```mermaid
+flowchart LR
+  T[touch the pole] --> C[realm.create: a pocket instance]
+  C --> S[Spreading: chunks copied in spiral order on workers]
+  S --> O[Open: the pocket world opens]
+  O --> X[inside the circle: moved across where you stand]
+  X --> B[the boss falls: finishInstance]
+  B --> R[the instance closes: moved back, Done]
+```
+
+**One record, two worlds.** `corruption::State` (world/Corruption.h) lives on
+each `GameSession` and is saved as `corruption.dat` in the world's folder:
+
+| Field | In the world it began in | In the pocket world |
+|---|---|---|
+| `phase` | None, Spreading, Open, Done | Open (until the boss falls: Done) |
+| `pocket` | false | true |
+| `centre`, `radius`, `rim`, `underside` | the pole and the sizes (portals.toml) | the same |
+| `instance`, `world` | the pocket's instance id and world name | the instance and world it came from ("" = the realm's main world) |
+| `boss`, `bossSpawned` | | the NPC fought there |
+
+**The pocket is an instance.** portals.toml has a `[[dungeon]]`
+`corrupted_pocket` of the new world type `pocket` (worldgen/PocketGenerator.h:
+a generator with no ground at all). `menu = false` keeps it off the gates'
+menus. Touching the pole calls `Realm::create` with the size of the world it
+came from, so the two line up voxel for voxel.
+
+**The copying** (`GameSession::beginCorruption` / `tickCorruption`,
+Corruption.cpp `Spread`): the chunks touching a circle of radius + rim + 16 are
+put in spiral order (`corruption::spiral`: by ring, then by angle round it). As
+the spread's clock moves on, the share of chunks it has reached is started on
+worker threads (at most half the cores at once). A loaded chunk is copied as it
+is now (its sections' run data, edits and all); one that isn't loaded is read
+through the world's `chunkSource()` (its file, else the seed). Each copy is cut
+(`corruption::cut`) and saved into the pocket's `chunks/` folder. The world it
+came from is never changed.
+
+**The cut.** Each column of a copy: past the disc's ragged edge (radius + rim,
+plus or minus 14 voxels of noise) it's emptied; inside, everything more than a
+depth below the surface is emptied, the depth falling from `underside` (150)
+under the middle to 8 at the edge, with noise. The surface comes from the
+generator's `getSurfaceY`.
+
+**The red and the mist are drawn, not built** (shaders/corrupt.glsl, included
+by fog.glsl and by the far terrain, tree impostor, prop and roof shaders). Two
+uniforms from `FrameLight::corruptA / corruptB`, set in main.cpp each frame:
+
+- `corruptA`: the pole's x, z, how far out the ground is red, the mode (0
+  none, 1 the ground going red round the pole, 3 a pocket world: all red);
+- `corruptB`: the circle's radius (the ring and the wall stand on it), the
+  wall's top (y), the ring's glow (0..1), how much wall there is (0..1).
+
+The ground is turned blood red keeping its brightness (`corruptColor`, `corruptMist`), and
+the ring is a glowing band on it at the radius, widening with its glow. The
+wall is a shell `CORRUPT_WALL` (48) voxels thick outside the radius, opaque
+(`CORRUPT_DENSITY` 0.2 a voxel): the line from the eye to each fragment is
+cut against the two cylinders, and the length of it inside the shell thickens
+the mist, which fades over the `CORRUPT_FADE` (40) voxels under its top. Its
+top is what moves: the sky shader does the same for the sky behind it
+(render/Sky.h). The ring's ground height is the average of 32 points on it,
+worked out when the pole is touched (`State::ringY`, `ring` in corruption.dat).
+
+What main.cpp sets, by phase:
+
+| Where | The wall's top | How much | The ring's glow |
+|---|---|---|---|
+| spreading | the ring's ground + 6 to + 34 over `spread_seconds` | 0.25 to 1 | 0.15 to 1 |
+| just complete | rising to 260 over the pole over 1.6 s (`corruptRise`); the crossing waits for it | 1 | 1 |
+| open, later | risen | 1 | 1 |
+| in the pocket | risen just after you cross, sinking to 80 under the ground over 2.5 s (`corruptWall`); rising again over the instance's last 2 s | 1 | 1 |
+| back home (Done) | sinking over 2.5 s, the red with it | 1 | fading |
+
+The sky and the light: main.cpp reddens the frame's `SkyState` (zenith,
+horizon, sun glow, sky light, ambient) by `State::skyAmount()`, so the haze,
+the far land and the light all follow; the sky shader reddens painted skies too
+(`SkyRenderer::red`).
+
+**Crossing** (main.cpp `tickCorruptionHere`, single player). When the spread
+is done the world's `corruptionOpened` is set and the pocket world is opened
+(`Worlds::open`). Its chunks over the whole disc, round the pole, are kept
+meshed (the far sides' `want` map, `meshRadius` (radius + rim) / 128 + 1) from
+radius + 200 of the pole, and in the pocket the world it came from likewise:
+when you cross, that streamer becomes the main one, so nothing inside pops in. Inside the circle, once the pocket's chunk
+under you has been loaded for 0.75 s, `crossCorruption` moves your body with
+`Worlds::transfer` (no turn: the same spot), `switchFocus` swaps the worlds,
+and the realm's `here` becomes the pocket. Going back is the same, from the
+pocket's `PortalDirector::closeHere` hook when its instance closes: you're
+moved back, the world it came from is marked Done, and the instance is removed
+the next frame. If it closes while you're elsewhere, the world it came from
+notices the instance is gone and turns Done itself.
+
+**The boss** (`GameSession::tickCorruption` in the pocket): once the ground by
+the pole is loaded, `boss` is spawned 40 voxels from the pole; when no living
+NPC of that type is left, `finishInstance` starts the after-boss clock.
+
+## Tuning
+
+All in data/registry/portals.toml, `[[dungeon]] id = "corrupted_pocket"`:
+
+| Key | Default | What |
+|---|---|---|
+| `radius` | 320 | the corrupted circle (the ring, its wall, the crossing) |
+| `rim` | 96 | the floating rim past it |
+| `spread_seconds` | 8 | touching the pole to the switch (Eddie: 5-10 s, by feel) |
+| `underside` | 150 | the disc's depth under its middle |
+| `boss` | crypt_lord | the NPC fought there (npcs.toml) |
+| `after_boss` | 0.25 | minutes from the boss's fall to going back |
+| `respawn_portal` | false | crossing in and out doesn't set your portal respawn |
+
+The colours are in shaders/corrupt.glsl (`corruptColor`), main.cpp
+(the sky's `redden` hues) and render/Sky.h.
+
+## Console
+
+`portal corrupt` touches the golden pole in this world (with no pole built yet, it takes you to its site first; run it again there); `portal corrupt tp`
+stands you by it (or at its site, where it rises as you come); `portal corrupt
+state` says how it's going; `portal corrupt win` (testing) fells the pocket's
+boss.
+
+## Not yet
+
+- **Servers.** The pole only wakes in single player; on a server it says so.
+  The spread itself runs in `GameSession` (headless), so a server can run it;
+  what's left is the crossing (`ServerHost` moving clients between worlds) and
+  sending the corruption state to clients for the shaders.
+- **The boss.** A placeholder; the electric summoner with a warhammer is next.
+- **Whether the other landmarks gate the pole**, and what winning gives.
+- The mist is a flat colour; a little drift in it would read better as mist.
+
+Test: `corruption_test` (the spiral, the cut, corruption.dat, the copying, the
+pocket world type, portals.toml).

@@ -19,3 +19,5 @@ float fogAmount(float d) {
     float f = 1.0 - exp(-d * uFogDensity);
     return max(f, seamFog(vWorld));
 }
+
+#include "corrupt.glsl"

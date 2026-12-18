@@ -52,3 +52,23 @@ theme = "crypt"
 minutes = 60
 after_boss = 5
 close_warn = 30
+
+# The corrupted pocket world (world/Corruption.h; ROADMAP "The golden pole and the corrupted
+# pocket world"). Not on a gate's menu: the golden pole at the Vertical Slice's last landmark
+# opens it. The ground round the pole is copied chunk by chunk into it, turned blood red, and
+# floated in a red sky; you fight its boss there, and when it's beaten you're put back where
+# you stand. Voxels and seconds.
+[[dungeon]]
+id = "corrupted_pocket"
+name = "Corrupted Pocket"
+type = "pocket"
+menu = false
+respawn_portal = false   # crossing in and out isn't travel: dying in it, back at the portal you came through
+minutes = 240
+after_boss = 0.25    # 15 s after the boss falls, back to the world it came from
+close_warn = 10
+radius = 320         # the corrupted circle round the pole (2.5 chunks)
+rim = 96             # the floating rim past it
+spread_seconds = 8   # touching the pole to the switch (Eddie: 5-10 s, by feel)
+underside = 150      # the floating disc's depth under its middle
+boss = "crypt_lord"  # a placeholder (Eddie: an electric summoner with a modified warhammer, later)

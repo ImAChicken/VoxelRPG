@@ -41,6 +41,11 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **The golden pole and the corrupted pocket world (Claude, 2026-12-17)**: built for single player with a
+  placeholder boss (crypt_lord); docs/world/corruption.md. Files: world/Corruption.*, worldgen/PocketGenerator.h,
+  shaders/corrupt.glsl (+ fog.glsl and the far / impostor / prop / roof shaders), GameSession, main.cpp
+  ("The corruption" lambdas, the frame's light), Portals (`closeHere`, `menu`), Realm (pocket fields). Since: the sky goes red at once, a ring of mist rises to hide the crossing; falling off the pocket kills; dying there respawns outside it (`pocketWayOut`). Next: the
+  slice's real boss (Eddie: an electric summoner with a modified warhammer), then servers.
 - **Facial hair (Codex, 2026-12-17)**. Mustache and beard finish fields
   append to look_style. Zero keeps the painted versions. AvatarPieces
   generates the sculpted versions. The seventh preset uses cut 13, Waves.

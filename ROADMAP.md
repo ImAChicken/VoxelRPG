@@ -101,9 +101,29 @@ Slice world")
 - **built** The bandit tower (CHANGELOG, 2026-12-08): three 20-ft rooms and a roof on landmark 2, a crew of 11 with
   an archer, a brute and the captain, his stash on the roof. Check: a play through it (too hard / too easy: the crew
   list in GameSession::towerPlan, their health in npcs.toml); the stash's loot (bandit_stash) as the slice's reward.
-- **to do** The golden pole on a pedestal: the final landmark, starts the boss fight. To decide: the boss, whether
-  the other landmarks gate it (keys / offerings) or it's open from the start, what winning gives (the end of the
-  demo: a screen, credits, a trophy back home).
+- **part** The golden pole and the corrupted pocket world (Eddie, 2026-12-17; the plan below agreed with Claude).
+  Built for single player (CHANGELOG 2026-12-17, docs/world/corruption.md) with a placeholder boss (crypt_lord).
+  To do: the boss (Eddie: an electric summoner that uses a modified version of the warhammer); servers (the
+  crossing in ServerHost, the corruption's state sent to clients); tune the spread's time and the reds by feel.
+  Still to decide: whether the other landmarks gate the pole, what winning gives (the end of the demo: a screen,
+  credits, a trophy back home).
+  - **The pole:** a golden pole on a pedestal at landmark 5, outside the big lake's ring road (in place of its post).
+    Interacting with it starts the corruption.
+  - **The spread:** chunk by chunk, spiralling out from the pole to a radius of 2 chunks (about 85 ft), each chunk
+    is copied and saved into a new instance, the corrupted pocket world. The land's shape stays exactly the same;
+    the ground's colours shift to a deep blood red. The sky and the light change the moment it starts. About 5-10 s
+    in all, tuned by feel (so a number in data, not code).
+  - **The switch:** once the circle is complete, everyone inside it is moved into the pocket world at the same spot.
+    The chunks are copies, so it's near seamless. Round the corrupted circle the pocket world generates a floating
+    island rim, so the area seems to float in a new dimension.
+  - **From outside:** the corrupted chunks are missing, shown as a veil of mist. Walking into it enters the instance.
+  - **The fight:** the slice's final boss, in the pocket world. There's no way out until the boss is beaten (or you
+    die and respawn somewhere else).
+  - **Afterwards:** when the instance's close is triggered (after the boss), players are moved back to the same
+    relative position in the slice, again near seamless.
+  - Engine notes: the pocket is another instance of the realm (the slice is one too); both worlds line up voxel for
+    voxel, so crossing is by a circle on the ground rather than a flat portal; the red is a shader shift, so the
+    slice's own chunks are never changed; on a server the server runs the spread and sends it.
 
 **Combat and enemies**
 - **part** Mobs: roaming is off in the slice (CHANGELOG). To do: which mobs where (roaming.toml for the slice
@@ -132,7 +152,7 @@ Slice world")
 - **check** Controller from start to finish (menus, the build HUD, dialogue, the MP3 player).
 
 **Ending, saving, settings**
-- **to do** The ending (the golden pole's boss): what you see.
+- **to do** The ending (the golden pole's boss in the corrupted pocket world): what you see.
 - **built** Saving mid-run and coming back (CHANGELOG, 2026-12-09): back inside, where you stood; the instance's
   places, its dead and its clock as they were. Only its clock, closing it, a boss or `finishInstance` end it.
 - **built** Settings in a sensible order (2026-12-17: tabs, headings, a help line: docs/engine/settings.md). Card

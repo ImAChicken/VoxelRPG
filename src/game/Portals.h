@@ -58,6 +58,10 @@ public:
     // an instance's world is about to be deleted: close it if it's open
     // (server/Worlds.h)
     std::function<void(const std::string& worldName)> beforeRemove;
+    // the instance you're in has closed: true if the game takes you out
+    // itself (a corrupted pocket: back where you stand, world/Corruption.h;
+    // it removes the instance then), else you're faded out to the main world
+    std::function<bool(const std::string& id)> closeHere;
     static constexpr float PRELOAD = 90.0f;   // vox from a gate: its far side opens and loads
 
     // The far sides worth having open now: the world past a gate you're

@@ -50,6 +50,7 @@ auto worldmap::slice2Map(const SliceGenerator& g) -> Map {
     for (int f : C.fires) mark(f, 0xff9a1f, "", 3.5f);
     for (size_t i = 0; i < C.landmarks.size(); i++)
         mark(C.landmarks[i].k, 0xffd23f, i == 0 && C.park.on ? std::string("ATV park")
+                                         : C.landmarks[i].ring ? std::string("Golden pole")
                                          : (int)i + 1 == SliceGenerator::TOWER_LANDMARK ? std::string("Bandit tower") : "Landmark " + std::to_string(i + 1), 4.5f);
     mark(C.rare, 0xff5cf0, "Glimmer meadow", 4.5f);
     mark(C.shack, 0xffffff, "Fishing shack");
@@ -95,6 +96,7 @@ auto worldmap::slice(const SliceGenerator& g) -> Map {
     for (int f : C.fires) mark(f, 0xff9a1f, "", 3.5f);
     for (size_t i = 0; i < C.landmarks.size(); i++)
         mark(C.landmarks[i].k, 0xffd23f, i == 0 && C.park.on ? std::string("ATV park")
+                                         : C.landmarks[i].ring ? std::string("Golden pole")
                                          : (int)i + 1 == SliceGenerator::TOWER_LANDMARK ? std::string("Bandit tower") : "Landmark " + std::to_string(i + 1), 4.5f);
     mark(C.shack, 0xffffff, "Fishing shack");
     mark(C.portal, 0x7cf2e0, "Gate home", 5.0f);
