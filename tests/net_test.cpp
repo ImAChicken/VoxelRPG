@@ -446,6 +446,140 @@ int main() {
         sa = sim.findPlayer(A.w->myId);
     }
 
+    std::printf("ground effects (Msg::Ground)\n");
+    {
+        // the server leaves a lightning strike by bob; both clients are told, by name, then told when it falls
+        Player* sb = sim.findPlayer(B.w->myId);
+        A.w->grounds.clear(); B.w->grounds.clear();
+        const float beforeB = sb->health;
+        check(sim.leaveGround("lightning_strike", sa->uuid, sb->position, glm::vec3(0, 0, 1), 1.0f, 0.25f, 2), "the server leaves a lightning strike by bob");
+        tickAll(15);
+        auto has = [](const std::vector<proto::GroundMsg>& v, int what, const char* id) -> const proto::GroundMsg* {
+            for (const auto& g : v) if (g.what == what && g.id == id) return &g;
+            return nullptr;
+        };
+        const proto::GroundMsg* la = has(A.w->grounds, 0, "lightning_strike");
+        const proto::GroundMsg* lb = has(B.w->grounds, 0, "lightning_strike");
+        check(la && lb && la->owner == A.w->myId && glm::length(la->at - sb->position) < 2.0f && std::fabs(la->delay - 0.25f) < 0.01f && la->pips == 2,
+              "both clients are told it was left: by name, whose, where, its delay and pips");
+        const proto::GroundMsg left = la ? *la : proto::GroundMsg();
+        tickAll(240);
+        const proto::GroundMsg* fa = has(A.w->grounds, 1, "lightning_strike");
+        const proto::GroundMsg* fb = has(B.w->grounds, 1, "lightning_strike");
+        check(fa && fb && fb->count >= 1 && sb->health < beforeB, "and when it falls (it hit bob on the server: " + std::to_string((int)(beforeB - sb->health)) + ")");
+
+        // the client's world is a mirror: it draws the server's copy and makes, hits and summons nothing itself
+        testworld::World cw;
+        cw.sim.mirror = true;
+        const glm::vec3 C(256.0f, (float)GROUND, 256.0f);
+        Npc* dummy = cw.sim.npcs().spawn("dummy", C + glm::vec3(3, 0, 0), glm::vec3(0, 0, -1));
+        const float dh = dummy ? dummy->health : 0.0f;
+        check(!cw.sim.leaveGround("lightning_strike", 0, C, glm::vec3(0, 0, 1)), "a mirror leaves no ground effects of its own");
+        check(cw.sim.mirrorGround(left.id, left.owner, C, left.dir, left.power, left.delay, left.pips) && cw.sim.groundEffects().size() == 1,
+              "it copies the server's in");
+        const size_t npcs = cw.sim.npcs().all().size();
+        cw.sim.spellSummon("wolf_rune_storm", C, glm::vec3(0, 0, 1), 0, 10.0f);
+        check(cw.sim.npcs().all().size() == npcs, "and calls up no summons (the server's come as its NPCs)");
+        for (int i = 0; i < 240; i++) cw.sim.step(DT);
+        check(dummy && dummy->health == dh && cw.sim.groundEffects().empty(), "the copy runs out without hitting anything, and is gone");
+        A.w->grounds.clear(); B.w->grounds.clear();
+        sb->health = sb->maxHealth;
+
+        // a summons on the server: clients are told whose it is (its side: her wolf, not a wild one)
+        sim.spellSummon("wolf_rune_storm", sa->position + glm::vec3(6, 0, 0), glm::vec3(0, 0, 1), sa->uuid, 30.0f);
+        tickAll(30);
+        bool told = false;
+        for (auto& [id, body] : B.w->bodies) told = told || (body.info.type == "wolf_rune_storm" && body.info.summoner == A.w->myId);
+        check(told, "a summons comes with whose it is (bob sees alice's wolf as hers)");
+        for (auto& np : sim.npcs().all()) if (np->summoner == sa->uuid) np->health = 0.0f;
+    }
+
+    std::printf("spells and projectiles (Msg::Spell)\n");
+    {
+        // alice casts a firebolt on the server: both clients are told, by name, and told when it's gone
+        Player* sb = sim.findPlayer(B.w->myId);
+        A.w->spells.clear(); B.w->spells.clear();
+        sa->facing = glm::vec3(0, 0, 1);
+        check(sim.castNow(*sa, "firebolt"), "the server casts alice's firebolt");
+        tickAll(15);
+        auto find = [](const std::vector<proto::SpellMsg>& v, uint8_t what, const std::string& id) -> const proto::SpellMsg* {
+            for (const auto& m : v) if (m.what == what && m.id == id) return &m;
+            return nullptr;
+        };
+        using M = proto::SpellMsg;
+        const M* cast = find(B.w->spells, M::Cast, "firebolt");
+        check(cast && cast->owner == A.w->myId && cast->num > 0 && glm::length(cast->from - sa->position) < 20.0f && !cast->child,
+              "bob is told it was cast: by name, whose, from where, its bolt's id");
+        check(find(B.w->spells, M::Fx, "firebolt") && find(A.w->spells, M::Cast, "firebolt"), "  with its flash; alice is told too");
+        const uint32_t boltId = cast ? cast->num : 0;
+        tickAll(180);
+        const M* gone = find(B.w->spells, M::Gone, "firebolt");
+        check(gone && gone->num == boltId, "  and when its bolt is gone (hit, or out of range)");
+        // a trap and its trigger: the rune, then the burst it sets off (a trigger's: shown to its caster too)
+        B.w->spells.clear();
+        check(sim.castNow(*sa, "frost_rune"), "alice lays a frost rune");
+        tickAll(60);
+        const M* rune = find(B.w->spells, M::Cast, "frost_rune");
+        check(rune && glm::length(glm::vec2(rune->at.x - sa->position.x, rune->at.z - sa->position.z)) > 1.0f, "  bob is told where it lies");
+        Npc* walker = rune ? sim.npcs().spawn("dummy", rune->at + glm::vec3(0, 0.5f, 0), glm::vec3(0, 0, -1)) : nullptr;
+        tickAll(60);
+        const M* burst = find(B.w->spells, M::Cast, "frost_burst");
+        check(find(B.w->spells, M::Gone, "frost_rune") && burst && burst->child, "  a dummy on it sets it off: it's gone, and its burst comes as a trigger's");
+        if (walker) walker->health = 0.0f;
+        if (sb) { sb->health = sb->maxHealth; sb->statuses.clear(); }
+        // an arrow loosed: told by its kind, then gone
+        B.w->spells.clear();
+        if (const AttackDef* bow = gMovesets.attack("bow_quick")) { sa->attack = AttackState(); sa->attack.dir = glm::vec3(1, 0, 0); sim.shoot(*sa, *bow, sim.bodies()); }
+        tickAll(15);
+        const M* shot = find(B.w->spells, M::Shot, "arrow");
+        check(shot && shot->owner == A.w->myId && glm::length(shot->dir) > 50.0f, "alice looses an arrow: bob is told (its kind, where, its speed)");
+        tickAll(180);
+        check(shot && [&] { for (const auto& m : B.w->spells) if (m.what == M::ShotGone && m.num == shot->num) return true; return false; }(), "  and when it's gone");
+
+        // the client's world draws copies: they fly and stand, reach nobody, and go when the server says
+        testworld::World cw;
+        cw.sim.mirror = true;
+        const glm::vec3 C(256.0f, (float)GROUND, 256.0f);
+        Npc* dummy = cw.sim.npcs().spawn("dummy", C + glm::vec3(0, 0, 8), glm::vec3(0, 0, -1));
+        const float dh = dummy ? dummy->health : 0.0f;
+        SpellSystem& ss = cw.sim.spells();
+        const spell::Def* fb = gSpells.find("firebolt");
+        if (fb) ss.show(*fb, 999, C + glm::vec3(0, 10, 0), glm::vec3(0, 0, 1), C, 1.0f, 77);
+        check(ss.bolts().size() == 1 && ss.bolts()[0].ghost, "a copy of the server's bolt flies here");
+        for (int i = 0; i < 20; i++) cw.sim.step(DT);
+        check(dummy && dummy->health == dh, "  through the dummy in its way, hurting nothing");
+        if (fb) ss.gone(*fb, 999, 77, C);
+        check(ss.bolts().empty(), "  gone when the server says");
+        const spell::Def* fr = gSpells.find("frost_rune");
+        if (fr && dummy) ss.show(*fr, 999, C, glm::vec3(0, 0, 1), dummy->position, 1.0f, 78);
+        for (int i = 0; i < 60; i++) cw.sim.step(DT);
+        check(ss.zones().size() == 1 && dummy && dummy->statuses.empty(), "a copy of a rune lies under the dummy, and doesn't go off");
+        if (fr) ss.gone(*fr, 999, 78, C);
+        check(ss.zones().empty(), "  until the server says");
+        cw.sim.mirrorShot(5, 999, "arrow", 0, C + glm::vec3(0, 8, -10), glm::vec3(0, 0, 150), 40.0f, 140.0f);
+        for (int i = 0; i < 6; i++) cw.sim.step(DT);
+        check(cw.sim.projectiles().size() == 1 && dummy && dummy->health == dh, "a copy of an arrow flies through the dummy");
+        cw.sim.shotGone(5, 999, C);
+        check(cw.sim.projectiles().empty(), "  gone when the server says");
+        A.w->spells.clear(); B.w->spells.clear();
+    }
+
+    std::printf("a monster's swing (BodyState)\n");
+    {
+        Npc* wolf = sim.npcs().spawn("wolf", sa->position + glm::vec3(30, 0, 0), glm::vec3(-1, 0, 0));
+        tickAll(10);
+        if (wolf) { wolf->swing = 0; wolf->swingT = 0.0f; wolf->swingDone = true; }
+        tickAll(14);                             // (others are shown a few ticks behind: the snapshots' delay)
+        proto::BodyState st;
+        const bool seen = wolf && B.w->sample(wolf->uuid, st);
+        check(seen && (st.flags & proto::BodyState::F_MON_SWING) && st.monSwing == 0 && st.monSwingT > 0.0f,
+              "bob's game is told the wolf is in its first swing, and how far in" +
+              std::string(seen ? " (flags " + std::to_string(st.flags) + ", swing " + std::to_string((int)st.monSwing) + " at " + std::to_string(st.monSwingT) +
+                          "; on the server " + std::to_string(wolf->swing) + ")" : " (not seen)"));
+        if (wolf) wolf->health = 0.0f;
+        tickAll(10);
+    }
+
     std::printf("dying (game/Respawn.h)\n");
     {
         Player* sb = sim.findPlayer(B.w->myId);
@@ -657,6 +791,15 @@ int main() {
             tickAll(20);
             check(sa1->activeInventory().count(gItems.find("planks")) == pl + 5, "  give planks 5 (" + std::to_string(pl) + " -> " +
                   std::to_string(sa1->activeInventory().count(gItems.find("planks"))) + ", " + (A.w->notices.empty() ? std::string() : A.w->notices.back()) + ")");
+            // the game's own console commands (game/Commands.cpp) run on the server too: a fill bob's game sees
+            const glm::ivec3 f0 = at + glm::ivec3(0, 3, 0);
+            A.w->command("fill " + std::to_string(f0.x) + " " + std::to_string(f0.y) + " " + std::to_string(f0.z) + " " +
+                         std::to_string(f0.x + 2) + " " + std::to_string(f0.y) + " " + std::to_string(f0.z + 2) + " planks");
+            for (int i = 0; i < 6; i++) { session.editor->flush(); tickAll(10); }
+            check(session.world->typeAtVoxel(f0.x + 2, f0.y, f0.z + 2) == PLANKS && B.w->world->typeAtVoxel(f0.x + 1, f0.y, f0.z + 1) == PLANKS,
+                  "  the game's console commands run on the server: her fill, seen by bob (" + (A.w->notices.empty() ? std::string() : A.w->notices.back()) + ")");
+            { EditBatch un; un.label = "clear"; for (int x = 0; x < 3; x++) for (int z = 0; z < 3; z++) un.set(f0.x + x, f0.y, f0.z + z, BLOCK_AIR);
+              session.editor->submit(std::move(un)); session.editor->flush(); }
             A.w->command("mode survival");
             tickAll(20);
             host.admins.clear();
@@ -1027,6 +1170,101 @@ int main() {
         if (I2) for (auto& pl : I2->sim.players()) inCrypt = inCrypt || pl->uuid == E.w->myId;
         check(I2 && !inCrypt, "  (gone from the crypt)");
         E.stop();
+        server.shutdown("done");
+        server.closeAll(false);
+        fs::remove_all(std::string("saves/") + RN, ec);
+        fs::remove_all("/tmp/vrpg_cache", ec);
+    }
+
+    // ── The golden pole on a server (world/Corruption.h; RealmServer tickCorruptions) ──
+    std::printf("the golden pole on a server\n");
+    {
+        const char* RN = "_net_pole";
+        fs::remove_all(std::string("saves/") + RN, ec);
+        RealmServer server;
+        server.log = [](const std::string&) {};
+        GameSession* m = server.worlds.create(RN, 9, GameMode::Survival, WorldType::Flat, 32, -1, TerrainStyle::NoErosion, WorldGenParams(), FlatOptions(), false);
+        m->info.setRoamingSpawns(false);
+        m->buildGenerator(); m->attach();
+        m->sim.roaming.enabled = false;
+        net::LoopbackListener rl([] { return gNow; });
+        server.start(*m, false, rl);
+        auto serve = [&](int ticks, const std::function<bool()>& until, std::vector<TestClient*> cs = {}) {
+            for (int i = 0; i < ticks; i++) {
+                gNow += DT;
+                server.tick(DT);
+                for (TestClient* c : cs) c->frame();
+                if (i % 20 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                if (until && until()) return true;
+            }
+            return false;
+        };
+        TestClient C;
+        C.w = std::make_unique<ClientWorld>(rl.connect(), "/tmp/vrpg_cache");
+        C.w->join("pia", Appearance());
+        serve(600, [&] { return C.keeper && C.w->state == ClientWorld::State::Joined; }, { &C });
+        Player* sp = m->sim.players().empty() ? nullptr : m->sim.players()[0].get();
+        check(sp != nullptr, "a player joins");
+        // a pole by her
+        uint16_t poleType = 0;
+        for (uint16_t i = 0; i < 4000 && !poleType; i++) if (const StructureType* t = gStructures.get(i); t && t->station == "pole") poleType = i;
+        const glm::ivec3 pole = glm::ivec3(sp ? sp->position : glm::vec3(0)) + glm::ivec3(6, 0, 0);
+        StructureInstance* pi = poleType ? m->structs->place(poleType, pole, 0, EditSource::Command, 0) : nullptr;
+        check(pi != nullptr, "a golden pole beside her");
+        const glm::ivec3 po = pi ? pi->origin : pole;
+        C.w->gate("pole 0 0 0");
+        serve(30, nullptr, { &C });
+        check(m->corruption.phase == corruption::Phase::None, "  touching a pole that isn't there: nothing");
+        C.w->gate("pole " + std::to_string(po.x) + " " + std::to_string(po.y) + " " + std::to_string(po.z));
+        serve(30, nullptr, { &C });
+        check(m->corruption.phase == corruption::Phase::Spreading && server.portals.realm.instances.size() == 1, "she touches it: the spread begins, a pocket instance made");
+        bool told = false;
+        for (const std::string& n : C.w->notices) told = told || n.rfind("The pole burns", 0) == 0;
+        check(told, "  she's told (everyone in the world is)");
+        serve(30, [&] { return C.w->realmChanged; }, { &C });
+        auto remoteState = [&](const std::string& text) {
+            std::string lines;
+            std::istringstream in(text);
+            for (std::string l; std::getline(in, l);) if (l.rfind("corrupt ", 0) == 0) lines += l.substr(8) + "\n";
+            corruption::State s; s.read(lines);
+            return s;
+        };
+        corruption::State seen = remoteState(C.w->realmText);
+        check(seen.phase == corruption::Phase::Spreading && glm::length(seen.centre - m->corruption.centre) < 0.01f && seen.radius == m->corruption.radius,
+              "  her game is told the corruption with the realm (for the red, the ring, the wall)");
+        bool open = false;                       // (the copying is on worker threads: real time, not ticks)
+        for (int k = 0; k < 1500 && !open; k++) {
+            open = serve(6, [&] { return m->corruption.phase == corruption::Phase::Open; }, { &C });
+            if (!open) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        check(open, "the spread finishes on the server (" + std::to_string((int)m->corruption.t) + " s)");
+        GameSession* P = server.worlds.get(m->corruption.world);
+        bool crossed = serve(60 * 20, [&] { P = server.worlds.get(m->corruption.world); return P && !P->sim.players().empty(); }, { &C });
+        check(crossed && m->sim.players().empty() && C.w->travel, "inside the circle: moved into the pocket where she stands, her game told to join it");
+        Player* pp = P && !P->sim.players().empty() ? P->sim.players()[0].get() : nullptr;
+        check(pp && sp && glm::length(glm::vec2(pp->position.x - po.x, pp->position.z - po.z)) < 12.0f, "  (by the pole still)");
+        C.stop();
+        C = TestClient();
+        C.w = std::make_unique<ClientWorld>(rl.connect(), "/tmp/vrpg_cache");
+        C.w->join("pia", Appearance());
+        serve(600, [&] { return C.keeper && C.w->state == ClientWorld::State::Joined && C.w->realmChanged; }, { &C });
+        check(C.w->state == ClientWorld::State::Joined && remoteState(C.w->realmText).pocket, "joining again: in the pocket, told so");
+        if (pp && P) {
+            auto opts = server.respawnChoices(*P, *pp);
+            const bool outside = !opts.empty() && opts[0].spot.world == m->name() &&
+                glm::length(glm::vec2(opts[0].spot.pos.x - m->corruption.centre.x, opts[0].spot.pos.z - m->corruption.centre.z)) > m->corruption.radius;
+            check(outside, "  dying in there would bring her back just outside the circle, at home");
+        }
+        // the boss rises; it falls; the pocket closes and she's put back where she stands
+        bool boss = serve(60 * 10, [&] { return P && P->corruption.bossSpawned; }, { &C });
+        check(boss, "the pocket's boss rises");
+        for (auto& n : P->sim.npcs().all()) if (n->typeId == P->corruption.boss) n->health = 0.0f;
+        const glm::vec3 stood = pp ? pp->position : glm::vec3(0);
+        bool home = serve(60 * 40, [&] { return !m->sim.players().empty(); }, { &C });
+        check(home && m->corruption.phase == corruption::Phase::Done, "it falls: the pocket closes, she's back home, the pole spent");
+        if (home) check(glm::length(glm::vec2(m->sim.players()[0]->position.x - stood.x, m->sim.players()[0]->position.z - stood.z)) < 8.0f,
+                        "  where she stood");
+        C.stop();
         server.shutdown("done");
         server.closeAll(false);
         fs::remove_all(std::string("saves/") + RN, ec);

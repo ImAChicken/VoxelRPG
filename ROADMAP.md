@@ -15,11 +15,12 @@ mark yours there.
 - **step 1 done** (2026-12-17): the system, with both slams' shockwaves on it (CHANGELOG). Then the Storm Warhammer's
   LT, Call Lightning: circles that strike once after a telegraph, `unavoidable`, spells that leave ground effects,
   casts that chain into combos (CHANGELOG).
-- **the strike over a server**: ground effects run where they're left; clients need them (or their events with the
-  effect) to draw the mark and the bolt.
 - **step 2** the spell zones (`area`, `wall`, `rune` deliveries in sim/SpellSystem) moved onto it.
 - **step 3** looks: the ground decal shader, models and their clips by age.
-- **step 4** emitters and summons; then strips, `enter` / `every`, `breakable`, `persistent` (saved with the chunk),
+- **the Storm Warhammer's kit is built** (2026-12-17/18, CHANGELOG): Thunder Swings throwing lightning, Thunder Slam
+  calling a lightning wolf a pip, its heavies' own lightning patterns (line, crown, spokes, spiral). Needs Eddie's
+  hands on a controller for feel and numbers (all in movesets.toml / ground_effects.toml).
+- **step 4** emitters and summons (summons built: `emit`); then strips, `enter` / `every`, `breakable`, `persistent` (saved with the chunk),
   `where = "head"`, a damage type on effects (the strike as shock against resistances).
 - **step 5** the summoner's ground effects, once the boss is designed.
 
@@ -28,9 +29,8 @@ What runs where and what works on a server: docs/engine/multiplayer.md. Parts 1 
 "Multiplayer pass"). Left:
 - **Try it on two machines** (Eddie): riding the ATV over real lag (the steering's predicted; check it doesn't
   jitter), talking to villagers, the Build tab with the build camera, an admin's dev fill.
-- **The game's whole console on a server.** Admins have a server set of commands (give, tp, mode, time, spawn …).
-  `fill`, `village`, `blueprint` and the rest are in game/Commands.cpp, which needs the game's graphics. Splitting
-  out its world commands would let the dedicated server run them.
+- **The golden pole over two real machines** (Eddie): net_test runs it end to end, but nobody has crossed into a
+  pocket on a server with a real game yet (the seamless swap: the watch connection near the circle).
 - **The camera spinning near a gate on a server** (Open issues below): needs seeing in game.
 - A stricter fishing server (rolling the catch itself) if it's ever played with strangers.
 
@@ -61,8 +61,6 @@ Next:
   as one (a leader the rest follow, not only a shared home).
 - Pelts, meat and bones to use: leather work, bone crafts, a meat stew in the pot (recipes.toml).
 - More rune types (arcane, wind): a glyph each in npc/NpcTypes.h RUNE_GLYPHS (and RUNE_NAMES), no re-import.
-- NPC swings aren't sent to network clients (pre-existing: a joined player sees a monster's swings as idle); the
-  rune wolves' eye glow there follows its casts only.
 - The pack's Fox and Husky as more animals (a fox thief, a sled dog); the Stag, Deer, Horse and others as wildlife.
 - Wolves in Vertical Slice 2's forests and hills (roaming is off in the slices; turn it on with `roaming on`, or place
   packs by the map).
@@ -116,8 +114,8 @@ Slice world")
   list in GameSession::towerPlan, their health in npcs.toml); the stash's loot (bandit_stash) as the slice's reward.
 - **part** The golden pole and the corrupted pocket world (Eddie, 2026-12-17; the plan below agreed with Claude).
   Built for single player (CHANGELOG 2026-12-17, docs/world/corruption.md) with a placeholder boss (crypt_lord).
-  To do: the boss (Eddie: an electric summoner that uses a modified version of the warhammer); servers (the
-  crossing in ServerHost, the corruption's state sent to clients); tune the spread's time and the reds by feel.
+  To do: the boss (Eddie: an electric summoner that uses a modified version of the warhammer); tune the spread's
+  time and the reds by feel. On servers since 2026-12-18 (CHANGELOG).
   Still to decide: whether the other landmarks gate the pole, what winning gives (the end of the demo: a screen,
   credits, a trophy back home).
   - **The pole:** a golden pole on a pedestal at landmark 5, outside the big lake's ring road (in place of its post).
@@ -1117,7 +1115,7 @@ Ordered roughly by when; see the notes under each.
 **Movement**
 
 **Combat**
-- Spells next: projectiles seen by other players on a server (now only the caster's own and the ice they leave), aiming up and down (the camera's pitch in the intent), (mana: built 2026-12-13; still to tune: costs against 1/s regen, mana potions, gear or skills that raise max mana or regen), more spells (a fire bolt that lights things, a ward), spellbooks NPCs can use
+- Spells next: aiming up and down (the camera's pitch in the intent), (mana: built 2026-12-13; still to tune: costs against 1/s regen, mana potions, gear or skills that raise max mana or regen), more spells (a fire bolt that lights things, a ward), spellbooks NPCs can use
 - Combat layout, next steps: a second sword's own off-hand attack (the shield is done), what charms do (and the first charms), more spells
 - Pickaxe and block breaking feel slow to respond: revisit with destructive weapons (pickaxe is being phased out)
 
@@ -1154,7 +1152,7 @@ Ordered roughly by when; see the notes under each.
 - Animation clips, next: clips for backstep and air dodge; check hand and weapon angles across the sword clips; a shield model for the shield clips; a longer blend into attacks (the 0.06 s blend whips the blade across before the wind-up)
 - Outline effects next: a real hold-to-charge heavy (the 'charge' glow now shows the wind-up), more triggers (poise break, i-frames, low health, a status like poison, the lock-on target, an NPC about to notice you), per-faction or per-NPC glow colours, a pulse in the echo's offset while glowing
 - Hits next: blade against blade (parries, a guard that blocks with the weapon instead of a facing cone), damage by limb (head, arms, legs), NPCs choosing to swing from their real blade reach (moveset reach 10 vs ~16 measured for light 1), the axe swing moved into the simulation, the ragdoll's target set by the simulation (now the renderer sets it)
-- Multiplayer next: chests on a server (open, take, put: the container as server state), falling logs and dropped items seen by clients, the dig timer checked by the server (now the client says when a block is dug), dev tools on a server for trusted players; entity ids stable across saves and machines (now a counter)
+- Multiplayer next: falling logs and dropped items seen by clients (on a server the wood goes straight to the player), the dig timer checked by the server (now the client says when a block is dug); entity ids stable across saves and machines (now a counter)
 - NPCs next: real menus (dialogue, trade) behind the 'unavailable' state, loot tables for the review, NPC texture sets (presets' texture_set, e.g. undead) drawn by the renderer, a second skeleton for animals, patrol routes placed with a dev tool, opportunistic NPCs picking on fleeing ones, morale
 - Woodcutting: chop sounds and a little tree shake on hits; stamina; stumps that can be dug out; saplings or sticks from the leaves; other tools digging a log voxel by voxel skip its wood count; falling trees only move while a body is in the world (not in Spectator); logs float in water later; axe tiers (stone, bronze) with their own power
 - Offer the character creator when a new world starts

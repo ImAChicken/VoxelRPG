@@ -182,6 +182,8 @@ public:
     std::string refusedWhy;
     std::vector<std::string> notices;
     std::vector<proto::EventMsg> events;      // the game takes these
+    std::vector<proto::GroundMsg> grounds;    // the server's ground effects, left and gone off (the game takes these too)
+    std::vector<proto::SpellMsg> spells;      // the server's spells and projectiles, and spells' flashes (the game takes these)
     proto::IdMap ids;                         // the server's block / item numbers ↔ ours (from the Welcome)
 
     // A change to the world, for the server to do (game/WorldActions.h)

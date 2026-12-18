@@ -113,8 +113,8 @@ change the list and save it.
 An admin in Test Play can use the dev tools: fill, brush, copy and paste, the cube, explode and the rest. Their edits go
 to the server as a `DevEdit`: the voxels with their blocks by name, 64 x 64 x 64 at most in one edit.
 
-The game's console sends anything it doesn't run itself (`debug`, `where`, `outline`, `ping`) to the server. For
-an admin the server runs:
+The game's console sends anything it doesn't run itself (`debug`, `where`, `outline`, `particle`, `rumble`, `ping`)
+to the server. For an admin the server runs its own commands:
 
 - `give <item> [n]`
 - `tp <x y z>`
@@ -128,9 +128,12 @@ an admin the server runs:
 - `players`
 - `help`
 
-Anyone else is told they need to be an admin. The rest of the game's console (`fill`, `village`, `blueprint` and so
-on) runs only in your own worlds. It lives in `game/Commands.cpp`, which is built with the game's graphics, so the
-dedicated server doesn't have it.
+and, after those, the rest of the game's console (`fill`, `village`, `blueprint`, `flatten`, `cleartrees` and so on:
+`help <command>`). Those are the same commands as single player's (`game/Commands.cpp`, built into `voxelrpg_core` so
+the dedicated server has them), run on the server's world (`ServerHost::gameCommand`) with the admin's own dev tools
+there (their selection and clipboard, kept for them). Their edits reach everyone as any edit does. There's no
+crosshair on the server, so a command takes coordinates (`~` is where you stand). Anyone else is told they need to be
+an admin.
 
 ## Fishing
 
@@ -147,11 +150,67 @@ the player's own input every frame. What it changes is the server's:
 The client is trusted with *which* fish bit, since it rolled it from the same `fish.toml`; the server refuses only what
 can't be. That's enough for friends playing together. A stricter server would roll the catch itself.
 
+## Ground effects
+
+Ground effects (the shockwaves, the lightning, [Ground effects](ground-effects.md)) are the server's: it leaves
+them, they hit on the server, and their summons are its NPCs. The game's own copy of a server's world is a *mirror*
+(`Simulation::mirror`, set in main.cpp beside `atvMirror`): nothing in it leaves a ground effect or calls up a
+summons, even your own predicted swing. Instead:
+
+- when one is left, the server sends `Msg::Ground` (`proto::GroundMsg`: by its ground_effects.toml id, never its
+  number; whose, where, facing, delay, power, pips) to every client whose view reaches it. The game copies it in
+  (`Simulation::mirrorGround`) and draws it by its age: the mark, the ring's dust. The copy never hits anything.
+- when one goes off, a second `Msg::Ground` (how big, how many it hit) becomes the game's `GroundActed` event:
+  the bolt, the shake, the sound.
+- a summons comes with its summoner (`SpawnMsg::summoner`), so your Thunder Slam's wolves are on your side in
+  your game too (lock-on, their bar); the server keeps their time.
+
+Your own lightning shows a round trip after you press for it (the server's word), not at once.
+
+## Spells and projectiles
+
+Spells and projectiles are the server's too: it casts them, they hit there, and what they leave (ice, structures,
+summons) is its. Others' bodies in your game are only copies, which never cast or shoot, so the server tells every
+client in view, with `Msg::Spell` (`proto::SpellMsg`, by spells.toml id or the projectile's kind, never a number):
+
+| What | When | The game does |
+|---|---|---|
+| `Cast` | a spell's delivery (`SpellWorld::spellCast`): from, its aim, where it went (a beam's end, an area's, wall's or rune's spot), its first bolt's or zone's id | draws a copy (`SpellSystem::show`): bolts that fly, a beam, an area, a wall's strip, a rune; they reach nobody |
+| `Gone` | a bolt or rune gone on the server (it hit, ran out, was set off: `spellGone`) | takes the copy with that id away, or (yours, flown ahead) the nearest of that spell |
+| `Shot`, `ShotGone` | an arrow, an ice spike or a thrown can loosed and gone (`Simulation::Shown`, from the projectiles' list) | a copy that flies and is drawn (`Simulation::mirrorShot`), then taken away (`shotGone`) |
+| `Fx` | every spell's flash (`SimEvent` Spell: its cast, a hit, a tick, an aura on or off) | the event that plays its particles and sound; an aura on someone else |
+
+Your own casts are already in your game (predicted), so their `Cast` and `Shot` are skipped, except a trigger's
+(`child`: an `on_hit` burst). In the mirror (`SpellSystem::mirror`) your bolts still fly, but set off no triggers
+and place nothing: the server's come in. Every flash is the server's, so even your own sparks come a round trip
+late. The server sends these only when `Simulation::showFeed` is on (`ServerHost` sets it).
+
+A monster's swings (`npcs.toml swings`, `Simulation::swingTick`) and a hopper's lunge go in the snapshot
+(`BodyState` `F_MON_SWING` with the swing and its time, `F_LUNGE`), and a cast is marked `F_CAST`, so its clips
+play in every game, not only the server's.
+
+## The golden pole
+
+The corruption ([The golden pole](../world/corruption.md)) runs on the server. Touching the pole in your game sends
+`Msg::Gate` `"pole x y z"`. The server checks you're by a pole there, then makes the pocket and starts the spread
+(`PortalDirector::touchPole`, the same code as single player). The world it's in copies its chunks as it does in
+single player. Its state goes to every client in that world with the realm's text (`"corrupt"` lines: corruption.dat's,
+the clock to the half second; main.cpp `readRemoteCorruption`). Your game draws the red, the ring and the wall from
+it, and runs the clock between the server's words.
+
+`RealmServer::tickCorruptions` moves you across. Inside a complete circle (after its 1.6 s rise), once the pocket's
+ground under you is loaded, your body goes to the pocket where you stand. Near the circle your game watches the
+pocket (a watch connection, like a portal's far side), so the server swaps the two connections and nothing loads.
+In the pocket, falling far below where you last stood kills you. Dying offers just outside the circle in the world
+it came from (`respawnOptions`, `corruption::wayOut`). When the boss falls the pocket's clock runs out
+(`instanceFinished`), and `evacuate` puts everyone back in that world where they stand, the pole spent.
+
 ## What works on a server
 
 | Feature | On a server |
 |---|---|
-| Moving, combat, spells, dying and respawning | yes |
+| Moving, combat, spells, dying and respawning | yes; others' spells, arrows and monsters' swings drawn for you (2026-12-18: `Msg::Spell`) |
+| Ground effects: shockwaves, lightning, the summons they call | yes (2026-12-18: `Msg::Ground`) |
 | Breaking, placing, doors, chopping, the hammer's pieces and blueprints | yes |
 | Chests | yes (`Msg::Container`) |
 | Eating, farm plots, resting at bonfires and beds | yes |
@@ -160,11 +219,12 @@ can't be. That's enough for friends playing together. A stricter server would ro
 | Fishing, lures and bait, the fish journal | yes (2026-12-17) |
 | The map, the journal and the character screen from the pause menu | yes (2026-12-17); a new look reaches the others |
 | Portals, gates and instances | yes, through `RealmServer` (see [Dungeons](../world/dungeons.md)) |
+| The golden pole: the spread, the pocket world, its boss, back home | yes (2026-12-18) |
 | Talking to NPCs, trading with a shopkeeper, searching a body's pack | yes (2026-12-17) |
 | The ATV: summoning, riding, tricks, others seen riding | yes (2026-12-17) |
 | The hammer's Build tab (plans, farms) | yes (2026-12-17) |
 | Meals on the HUD | yes (2026-12-17) |
 | Dev tools and server commands from the game's console | for the server's admins (2026-12-17) |
-| The game's other console commands (`fill`, `village`, `blueprint` …) | your own worlds only |
+| The game's other console commands (`fill`, `village`, `blueprint` …) | for the server's admins (2026-12-18) |
 
 ROADMAP.md "Multiplayer" lists what's next.

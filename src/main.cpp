@@ -1005,6 +1005,7 @@ int main() {
                 made->type = gNpcTypes.find(body.info.type);
                 if (made->type) made->animSet = gAnimSets.find(made->type->animSet);   // (a puppet: its kind's clips too)
                 made->name = body.info.name;
+                made->summoner = body.info.summoner;     // (a summons: on its summoner's side, for lock-on and its bar; the server keeps its time)
                 made->appearance = body.look;
                 if (made->appearance.scale != 1.0f) made->setScale(made->appearance.scale);   // a giant
                 if (made->type) { made->faction = gFactions.find(made->type->faction); NpcManager::applyBody(*made, *made->type); }
@@ -1045,7 +1046,14 @@ int main() {
             const AttackDef* ad = st.attack.empty() ? nullptr : gMovesets.attack(st.attack);
             n->puppetSwing = (st.flags & B::F_SWING) ? st.swingT : -1.0f;
             n->attack = AttackState();
-            if (ad) { n->attack.kind = AttackKind::Light; n->attack.d = ad; n->attack.t = st.attackT; n->attack.dir = st.attackDir; n->attack.focus = st.attackFocus; }
+            if (ad) {
+                n->attack.kind = (st.flags & B::F_CAST) ? AttackKind::Cast : AttackKind::Light;   // (a cast: its cast clip)
+                n->attack.d = ad; n->attack.t = st.attackT; n->attack.dir = st.attackDir; n->attack.focus = st.attackFocus;
+            }
+            // a monster's swing (its clip: npcs.toml swings) and a hopper's lunge, as the server has them
+            n->swing = (st.flags & B::F_MON_SWING) ? (int)st.monSwing : -1;
+            n->swingT = st.monSwingT;
+            n->hop.lunging = st.flags & B::F_LUNGE;
             // knocked down or dead: it falls here too (for looks; the server decides what's hit)
             bool down = st.flags & (B::F_DEAD | B::F_LIMP);
             if (down && !puppetDown[id]) {
@@ -1099,6 +1107,47 @@ int main() {
     std::function<bool(const std::string&, const Simulation::Transfer&, bool)> crossIntoWatched;
     // One tick on a server: this tick's input goes out, the local
     // simulation predicts it, the fallen bodies' ragdolls move
+    // the server's ground effects (Msg::Ground): each one left is copied into our world (drawn by its age, never
+    // hitting: Simulation::mirror), each one gone off becomes the event that draws its bolt, shakes and sounds
+    auto takeServerGrounds = [&](std::vector<SimEvent>* out) {
+        for (const proto::GroundMsg& g : remote->grounds) {
+            const int di = gGroundEffects.indexOf(g.id);
+            const ground::Def* gd = gGroundEffects.at(di);
+            if (!gd) continue;                                 // (one this game doesn't know: an older data folder)
+            if (g.what == 0) here->sim.mirrorGround(g.id, g.owner, g.at, g.dir, g.power, g.delay, g.pips);
+            if (!out) continue;
+            SimEvent e;
+            e.kind = g.what == 0 ? SimEvent::Kind::Quake : SimEvent::Kind::GroundActed;
+            e.a = g.owner; e.at = g.at; e.dir = g.dir; e.ground = di; e.delay = g.delay;
+            e.amount = g.what == 0 ? gd->growTo : g.amount;
+            e.count = g.what == 0 ? g.pips : g.count;
+            out->push_back(e);
+        }
+        remote->grounds.clear();
+    };
+    // the server's spells and projectiles (Msg::Spell): copies that fly and stand but reach nobody
+    // (SpellSystem::show, Simulation::mirrorShot; yours are already here, predicted), gone when the server
+    // says; and every spell's flash, as the event that draws its particles and plays its sound
+    auto takeServerSpells = [&](std::vector<SimEvent>* out) {
+        SpellSystem& ss = here->sim.spells();
+        for (const proto::SpellMsg& m : remote->spells) {
+            using M = proto::SpellMsg;
+            if (m.what == M::Shot) { if (m.owner != player.uuid) here->sim.mirrorShot(m.num, m.owner, m.id, m.drop.empty() ? 0 : gItems.find(m.drop), m.from, m.dir, m.gravity, m.range); continue; }
+            if (m.what == M::ShotGone) { here->sim.shotGone(m.num, m.owner, m.at); continue; }
+            const spell::Def* d = gSpells.find(m.id);
+            if (!d) continue;                                  // (one this game doesn't know: an older data folder)
+            if (m.what == M::Cast) { if (m.owner != player.uuid || m.child) ss.show(*d, m.owner, m.from, m.dir, m.at, m.power, m.num); continue; }
+            if (m.what == M::Gone) { ss.gone(*d, m.owner, m.num, m.at); continue; }
+            // a flash; an aura on or off on someone else (yours is predicted here)
+            if (m.owner != player.uuid && (m.stage == SpellSystem::AuraOn || m.stage == SpellSystem::AuraOff))
+                if (Npc* n = here->sim.npcs().find(m.owner); n && n->puppet) n->aura = m.stage == SpellSystem::AuraOn ? d : nullptr;
+            if (!out) continue;
+            SimEvent e;
+            e.kind = SimEvent::Kind::Spell; e.spell = d->index; e.stage = m.stage; e.at = m.at; e.dir = m.dir; e.a = m.owner; e.b = m.b;
+            out->push_back(e);
+        }
+        remote->spells.clear();
+    };
     auto remoteTick = [&](const HumanIntent& in) {
         if (!remote->groundReady()) return;      // wait with the server until the ground is here
         player.aimPitch = aimPitchOf(player, camera);
@@ -1582,10 +1631,6 @@ int main() {
     const float CORRUPT_RISE_S = 1.6f, CORRUPT_SINK_S = 2.5f;
     float corruptRise = 1.0f;
     float corruptWall = 0.0f;
-    auto instanceOfWorld = [&](const std::string& name) -> std::string {     // the instance a world is ("" the main one)
-        for (const realm::Instance& i : portals.realm.instances) if (portals.realm.worldName(i) == name) return i.id;
-        return "";
-    };
     // Over to the other side where you stand: the same land, copied, so nothing moves
     auto crossCorruption = [&](GameSession* to, const std::string& toInstance) -> bool {
         if (!to || !to->world || to == here) return false;
@@ -1603,35 +1648,9 @@ int main() {
     };
     // The golden pole touched
     auto touchPole = [&](glm::ivec3 origin) {
-        corruption::State& c = here->corruption;
-        if (c.pocket) return;
-        if (c.phase == corruption::Phase::Done) { say("The pole is cold. Its power is spent."); return; }
-        if (c.phase != corruption::Phase::None) { say("The corruption is already spreading."); return; }
-        const realm::DungeonKind* k = realm::gDungeonKinds.find("corrupted_pocket");
-        if (!k || !portals.realm.loaded()) { say("Nothing happens (no corrupted_pocket in portals.toml)."); return; }
-        std::string why;
-        realm::Instance* inst = portals.realm.create(k->id, 0, &why, here->world->sizeX(), instanceOfWorld(here->name()));   // (it closes with this one)
-        if (!inst) { say("Nothing happens: " + why); return; }
-        corruption::State s;
-        s.centre = glm::vec3(origin) + glm::vec3(0.5f, 0.0f, 0.5f);
-        s.radius = k->radius; s.rim = k->rim; s.underside = k->underside; s.spreadSeconds = k->spreadSeconds;
-        {   // the ground round the circle (its ring of mist stands on it): the average of 32 points on it
-            float sum = 0.0f;
-            for (int i = 0; i < 32; i++) {
-                const float a = 6.2831853f * (float)i / 32.0f;
-                sum += (float)here->gen->getSurfaceY((int)std::floor(s.centre.x + std::cos(a) * s.radius), (int)std::floor(s.centre.z + std::sin(a) * s.radius));
-            }
-            s.ringY = sum / 32.0f + 1.0f;
-        }
-        s.kind = k->id; s.instance = inst->id; s.world = portals.realm.worldName(*inst);
-        const std::string folder = std::string(WorldSaveManager::rootFor(portals.realm.dev)) + "/" + s.world;
-        // the pocket's own: where it came from, its boss (opened once the copying's done)
-        corruption::State p = s;
-        p.pocket = true; p.phase = corruption::Phase::Open;
-        p.instance = instanceOfWorld(here->name()); p.world = here->name(); p.boss = k->boss;
-        p.save(folder);
-        if (!here->beginCorruption(s, folder)) { portals.removeInstance(inst->id); return; }
-        say("The pole burns your hand. The ground round it bleeds red...");
+        if (remote) { remote->gate("pole " + std::to_string(origin.x) + " " + std::to_string(origin.y) + " " + std::to_string(origin.z)); return; }   // (the server's: RealmServer::touchPole)
+        const std::string said = portals.touchPole(*here, origin);   // (game/Portals.cpp)
+        if (!said.empty()) say(said);
     };
     // Each frame: open the pocket when it's ready, take you in where you stand, bring you back when it closes
     auto tickCorruptionHere = [&](float dt) {
@@ -1674,6 +1693,33 @@ int main() {
         const corruption::State was = c;
         crossCorruption(P, was.instance);                     // (dying in there: back out here, past the veil: pocketWayOut)
     };
+    // On a server (RealmServer::tickCorruptions moves you): its state comes with the realm's text ("corrupt"
+    // lines); here only the wall's rise and sink, the spread's clock between the server's words
+    std::string corruptLastWorld;
+    bool corruptLastSide = false;               // the last world was one with a crossing (a pocket, or an open circle)
+    auto readRemoteCorruption = [&](const std::string& text) {
+        std::string lines;
+        std::istringstream in(text);
+        for (std::string l; std::getline(in, l);) if (l.rfind("corrupt ", 0) == 0) lines += l.substr(8) + "\n";
+        corruption::State& c = here->corruption;
+        const corruption::State was = c;
+        if (lines.empty()) { c = corruption::State(); return; }
+        c.read(lines);
+        if (was.phase == corruption::Phase::Spreading && c.phase == corruption::Phase::Spreading && std::fabs(was.t - c.t) < 0.75f)
+            c.t = was.t;                                      // (its clock runs here between)
+        if (!c.pocket && was.phase == corruption::Phase::Spreading && c.phase == corruption::Phase::Open) corruptRise = 0.0f;
+    };
+    auto tickCorruptionRemote = [&](float dt) {
+        corruptWall = std::max(0.0f, corruptWall - dt / CORRUPT_SINK_S);
+        corruptRise = std::min(1.0f, corruptRise + dt / CORRUPT_RISE_S);
+        corruption::State& c = here->corruption;
+        if (c.phase == corruption::Phase::Spreading) c.t += dt;
+        if (here->name() != corruptLastWorld) {               // moved across (the server's Swap): the wall stands, then sinks
+            if (corruptLastSide && !corruptLastWorld.empty()) corruptWall = 1.0f;
+            corruptLastWorld = here->name();
+        }
+        corruptLastSide = c.pocket || c.phase == corruption::Phase::Open;
+    };
     portals.closeHere = [&](const std::string& id) -> bool {
         if (!here->corruption.pocket) return false;
         const corruption::State c = here->corruption;
@@ -1697,18 +1743,12 @@ int main() {
         if (!c.pocket || c.world.empty() || !worldAlive(c.world)) return false;
         GameSession* src = worlds.open(c.world, portals.realm.dev);
         if (!src || !src->gen) return false;
-        const float a0 = std::atan2(player.position.z - c.centre.z, player.position.x - c.centre.x);
-        for (float out_ = 90.0f; out_ <= 250.0f; out_ += 40.0f)   // (past the wall: shaders/corrupt.glsl CORRUPT_WALL, 48)
-            for (int i = 0; i < 16; ++i) {                    // (your way first, then turning either side)
-                const float a = a0 + (i % 2 ? 1.0f : -1.0f) * ((i + 1) / 2) * (6.2831853f / 16.0f);
-                const int x = (int)std::floor(c.centre.x + std::cos(a) * (c.radius + out_));
-                const int z = (int)std::floor(c.centre.z + std::sin(a) * (c.radius + out_));
-                const TerrainColumn col = src->gen->column(x, z);
-                if (col.waterLevel > col.ground) continue;    // (in the lake)
-                out = { c.world, glm::vec3(x + 0.5f, (float)col.ground + 1.0f, z + 0.5f), "", false };
-                return true;
-            }
-        return false;
+        const TerrainGenerator* g = src->gen.get();
+        glm::vec3 at;
+        if (!corruption::wayOut(c, player.position, [g](int x, int z, int& y) {
+                const TerrainColumn col = g->column(x, z); y = col.ground; return col.waterLevel <= col.ground; }, at)) return false;
+        out = { c.world, at, "", false };
+        return true;
     };
     auto deathOptions = [&]() {
         respawn::Spot fallback{ here->name(), glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ())), "", true };
@@ -3864,7 +3904,7 @@ int main() {
             // on a server only what's yours to change runs here
             std::string w = line.substr(0, line.find(' '));
             if (w == "ping") { char b[64]; std::snprintf(b, sizeof(b), "ping %.0f ms", remote->pingMs()); say(b); return; }
-            if (w != "debug" && w != "where" && w != "outline") {      // the rest: the server's (an admin's: ServerHost::command)
+            if (w != "debug" && w != "where" && w != "outline" && w != "particle" && w != "rumble") {   // the rest: the server's (an admin's: ServerHost::command)
                 remote->command(line);
                 return;
             }
@@ -4569,6 +4609,7 @@ int main() {
             // the server's ATVs (Msg::Atvs): drawn from its word; the one you ride is
             // stepped here too (a prediction, put right with your body: onCorrection)
             here->sim.atvMirror = true;
+            here->sim.mirror = true;        // (and its ground effects and summons: the server's, Msg::Ground and its NPCs)
             remote->onCorrection = [&](glm::vec3 err, glm::vec3 verr) {
                 if (Atv* a = player.riding ? here->sim.atvById(player.riding) : nullptr) { a->pos += err; a->prevPos += err; a->vel += verr; }
             };
@@ -4676,6 +4717,7 @@ int main() {
             auto applyRealm = [&]() {
                 if (!remote->realmChanged) return;
                 portals.readRemote(remote->realmText);
+                readRemoteCorruption(remote->realmText);
                 remote->realmChanged = false;
                 if (!portals.remoteWorld.empty() && here->name() != "srv:" + portals.remoteWorld) here->nameRemote("srv:" + portals.remoteWorld);
                 // its seamless links, to draw (the far world: our copy of it)
@@ -4712,6 +4754,8 @@ int main() {
                     remoteTime = std::min(remoteTime + dt, 0.25f);
                     while (remoteTime >= PHYSICS_STEP) { remoteTick(HumanIntent()); remoteTime -= PHYSICS_STEP; }
                     remote->events.clear();
+                    takeServerGrounds(nullptr);
+                    takeServerSpells(nullptr);
                     here->sim.takeEvents();
                 }
             }
@@ -4933,6 +4977,11 @@ int main() {
                 std::map<std::string, glm::vec3> want;           // the server's world name → the far end
                 for (const PortalLink& l : here->portals.links)
                     if (l.b.world.rfind("srv:", 0) == 0 && glm::length(l.a.centre - player.position) < 260.0f) want[l.b.world.substr(4)] = l.b.centre;
+                // the corruption's other side (its pocket near the veil; in it, the world it came from): watched, so the
+                // server's crossing swaps the two connections and nothing loads (RealmServer::moved)
+                if (const corruption::State& cs = here->corruption; (cs.pocket || cs.phase == corruption::Phase::Open) && !cs.world.empty()
+                        && (cs.pocket || glm::length(glm::vec2(player.position.x - cs.centre.x, player.position.z - cs.centre.z)) < cs.radius + 200.0f))
+                    want[cs.world] = cs.centre;
                 for (auto it = watches.begin(); it != watches.end();) {
                     if (!want.count(it->first) || (it->second->cw && it->second->cw->state != ClientWorld::State::Connecting &&
                                                    it->second->cw->state != ClientWorld::State::Joined)) {
@@ -4976,6 +5025,8 @@ int main() {
                         fs->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
                         fs->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
                     }
+                    if (world == here->corruption.world)            // (the whole disc: no pop-in as you cross)
+                        fs->meshRadius = (int)std::ceil((here->corruption.radius + here->corruption.rim) / (float)VOXEL_DIM) + 1;
                     glm::ivec2 c = W.s->world->worldToChunk(at);
                     fs->update(c.x, c.y);
                     syncPuppetsOf(*W.cw, *W.s, frameTime);
@@ -5393,6 +5444,7 @@ int main() {
                 // portals (game/Portals.h): the gates, the instances' clocks
                 if (!remote) portals.syncGates([&](const std::string& n) { return worlds.get(n); });   // gates: seamless when both worlds are up
                 if (!remote && fadePhase == 0 && portals.realm.loaded()) tickCorruptionHere(dt);   // (world/Corruption.h)
+                else if (remote) tickCorruptionRemote(dt);
                 if (!remote && fadePhase == 0) portals.tick(dt, *here, player, here->info.getSpawnPortal(), say);
                 // the far side of a gate you're near: open and loading
                 // before you step through (server/Worlds.h)
@@ -5513,6 +5565,8 @@ int main() {
                             (e.kind >= SimEvent::Kind::AtvSummoned && e.kind <= SimEvent::Kind::AtvLanded)) happened.push_back(e);   // (ATV sounds, tricks)
                     }
                     remote->events.clear();
+                    takeServerGrounds(&happened);
+                    takeServerSpells(&happened);
                     // the bodies hit react here too, for looks (the server
                     // decided the hit; it doesn't send the reaction, so a
                     // broken poise or guard shows as a stumble)
@@ -6272,8 +6326,7 @@ int main() {
                                 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
                             }
                         } else if (st && st->station == "pole") {                  // the golden pole: the corruption (world/Corruption.h)
-                            if (remote) say("The golden pole only wakes in single player for now.");
-                            else touchPole(stAt);
+                            touchPole(stAt);
                         } else if (st && st->station == "pot") {                   // a cooking pot: its recipes
                             cookScreen.open(&player.activeInventory(), st->title.empty() ? st->displayName : st->title, "pot");
                             cookScreen.onEnter();

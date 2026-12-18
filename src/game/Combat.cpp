@@ -43,11 +43,29 @@ auto combat::MovesetRegistry::load(const char* path) -> bool {
                     a = (float)arr->get(0)->value_or(0.0); b = (float)arr->get(1)->value_or(0.0);
                 }
             };
+            // like = "<attack>": start from that attack's table, this one's keys over it (the Storm
+            // Warhammer's moves: the iron one's swings with their own links and lightning)
+            std::unordered_map<std::string, const toml::table*> raw;
+            if (auto arr = tbl["attack"].as_array())
+                for (auto& e : *arr) if (auto* t = e.as_table()) raw[(*t)["id"].value_or(std::string())] = t;
             if (auto arr = tbl["attack"].as_array())
                 for (auto& e : *arr) {
                     auto* t = e.as_table(); if (!t) continue;
                     auto d = std::make_unique<AttackDef>();
-                    toml::table& v = *t;
+                    toml::table merged;
+                    const std::string like = (*t)["like"].value_or(std::string());
+                    if (!like.empty()) {
+                        auto b = raw.find(like);
+                        if (b == raw.end()) std::cerr << path << ": attack " << (*t)["id"].value_or(std::string()) << ": like '" << like << "', no such attack\n";
+                        else {
+                            if ((*b->second)["like"]) std::cerr << path << ": attack " << like << " is itself like another: only one step is followed\n";
+                            merged = *b->second;
+                            merged.erase("display"); merged.erase("desc");     // (its own name or none: never another's)
+                        }
+                        if (b != raw.end() && !merged.contains("pose")) merged.insert_or_assign("pose", like);   // (its pose: the one it's like)
+                        for (auto&& [k, val] : *t) merged.insert_or_assign(k, val);
+                    }
+                    toml::table& v = like.empty() ? *t : merged;
                     d->id = v["id"].value_or(std::string());
                     d->pose = v["pose"].value_or(d->id);
                     d->duration = (float)v["duration"].value_or(0.5);
@@ -117,6 +135,13 @@ auto combat::MovesetRegistry::load(const char* path) -> bool {
                             g.perPip = std::max(0, (int)(*gt)["per_pip"].value_or((int64_t)0));
                             g.spread = (float)(*gt)["spread"].value_or(0.0);
                             g.stagger = std::max(0.0f, (float)(*gt)["stagger"].value_or(0.0));
+                            const std::string pat = (*gt)["pattern"].value_or(std::string("ring"));
+                            using P = AttackDef::GroundLeave::Pattern;
+                            g.pattern = pat == "line" ? P::Line : pat == "spokes" ? P::Spokes : pat == "spiral" ? P::Spiral : P::Ring;
+                            if (pat != "ring" && pat != "line" && pat != "spokes" && pat != "spiral")
+                                std::cerr << path << ": attack " << d->id << ": ground effect pattern '" << pat << "'? (ring, line, spokes, spiral)\n";
+                            g.steps = std::max(1, (int)(*gt)["steps"].value_or((int64_t)3));
+                            g.spacing = (float)(*gt)["spacing"].value_or(10.0);
                             d->grounds.push_back(g);
                         }
                     if (d->id.empty()) { std::cerr << path << ": an attack without an id\n"; continue; }

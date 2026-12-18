@@ -151,6 +151,7 @@ auto Simulation::spellHit(uint64_t from, Human& b, float damage, float poise, bo
     }
 
 auto Simulation::spellSummon(const std::string& type, glm::vec3 at, glm::vec3 facing, uint64_t summoner, float life) -> void {
+        if (mirror) return;                    // (a server's copy: the server's summons come as its NPCs)
         if (type == "atv") { summonAtv(summoner, at, facing); return; }   // the Spectral ATV (sim/Atv.h)
         Npc* n = npcList.spawn(type, at, facing);
         if (!n) return;
@@ -163,7 +164,7 @@ auto Simulation::spellSummon(const std::string& type, glm::vec3 at, glm::vec3 fa
 auto Simulation::tickSummons(float dt) -> void {
         for (auto& np : npcList.all()) {
             Npc& n = *np;
-            if (!n.summoner || n.dead()) continue;
+            if (!n.summoner || n.dead() || n.puppet) continue;      // (a server's, copied here: the server's clock)
             Human* s = find(n.summoner);
             n.summonLeft -= dt;
             if (!s || s->dead() || n.summonLeft <= 0.0f) { n.health = 0.0f; continue; }
@@ -323,9 +324,18 @@ auto Simulation::step(float dt) -> void {
         for (auto& r : sight) r.age += dt;
         sight.erase(std::remove_if(sight.begin(), sight.end(), [](const SightRay& r) { return r.age > 2.0f; }), sight.end());
         spellAll = all;
+        spellSys.mirror = mirror;
         castEffects(all);
         spellSys.tick(dt);
         tickSummons(dt);
+        if (showFeed)                                        // projectiles loosed this tick, for a server's clients
+            for (const Projectile& p : shots)
+                if (!p.ghost && p.id > shownShot) {
+                    shownShot = p.id;
+                    Shown s; s.what = Shown::Shot; s.id = p.id; s.owner = p.owner; s.from = p.pos; s.dir = p.vel;
+                    s.gravity = p.gravity; s.range = p.range; s.kind = p.kind; s.drop = p.drop;
+                    shown.push_back(s);
+                }
         flyProjectiles(dt, all, hits);
         runGroundEffects(dt, all, hits);
         combat::resolveHits(all, [&](glm::vec3 a, glm::vec3 b) {
@@ -633,7 +643,8 @@ auto Simulation::swingTick(const std::vector<Human*>& all, float dt) -> void {
         for (auto& np : npcList.all()) {
             Npc& n = *np;
             if (n.swing < 0) continue;
-            if (!n.type || n.swing >= (int)n.type->swings.size() || n.dead() || n.puppet) { n.swing = -1; continue; }
+            if (n.puppet) continue;                                   // (a server's: its swing is as the server says)
+            if (!n.type || n.swing >= (int)n.type->swings.size() || n.dead()) { n.swing = -1; continue; }
             const NpcType::Swing& sw = n.type->swings[n.swing];
             n.swingT += dt * sw.speed;
             if (!n.swingLeapt && sw.leapAt >= 0.0f && n.swingT >= sw.leapAt) {
@@ -859,6 +870,11 @@ auto Simulation::groundUnder(glm::vec3 p) const -> glm::vec3 {
     }
 
 auto Simulation::leaveGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power, float delay, int pips) -> bool {
+        if (mirror) return false;              // (a server's copy: its ground effects come from the server, Msg::Ground)
+        return placeGround(id, owner, origin, dir, power, delay, pips);
+    }
+
+auto Simulation::placeGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power, float delay, int pips) -> bool {
         const int di = gGroundEffects.indexOf(id);
         const ground::Def* d = gGroundEffects.at(di);
         if (!d) { std::cerr << "ground effect: no '" << id << "' in ground_effects.toml\n"; return false; }
@@ -877,30 +893,47 @@ auto Simulation::leaveGround(const std::string& id, EntityId owner, glm::vec3 or
         g.radius = d->growFrom;
         grounds.push_back(g);
         SimEvent e; e.kind = SimEvent::Kind::Quake; e.a = owner; e.at = origin; e.dir = dir; e.amount = d->growTo;
-        e.ground = di;
+        e.ground = di; e.delay = std::max(delay, 0.0f); e.count = g.pips; e.charge = power;
         events.push_back(e);
         return true;
     }
 
 auto Simulation::leaveAttackGrounds(Human& c, const AttackDef& d) -> void {
         for (const AttackDef::GroundLeave& g : d.grounds) {
-            const float at = d.groundAt(g);
-            if (!(c.attack.prevT < at && c.attack.t >= at)) continue;
+            float at = d.groundAt(g);
+            // a plunge: its clock waits in the air and jumps to SLAM_AT as it lands (prevT with it): its ground
+            // effects go down then, the tick after landing at the earliest
+            if (c.attack.kind == AttackKind::AirHeavy) {
+                if (!c.attack.landed) continue;
+                at = std::max(at, combat::SLAM_AT);
+                if (!(c.attack.prevT <= at && c.attack.t > at) && !(c.attack.prevT < at && c.attack.t >= at)) continue;
+            } else if (!(c.attack.prevT < at && c.attack.t >= at)) continue;
             glm::vec3 f = c.attack.dir; f.y = 0.0f;
             f = glm::length(f) > 1e-3f ? glm::normalize(f) : glm::vec3(0, 0, 1);
             const float out = (g.round ? 0.0f : c.radius()) + g.offset * c.scale;
             const glm::vec3 base = c.position + f * out;
             // how many: its count, and more for each focus pip the swing spent
             const int n = g.count + g.perPip * std::max(c.attack.focus, 0);
-            const float face = std::atan2(f.z, f.x);
-            for (int k = 0; k < n; k++) {
+            const float face = std::atan2(f.z, f.x), sc = c.scale;
+            using P = AttackDef::GroundLeave::Pattern;
+            auto put = [&](float a, float r, float delay) {       // r vox out from the spot at angle a
                 glm::vec3 at = base;
-                if (g.spread > 0.0f) {
-                    float a = face + 6.2831853f * (float)k / (float)n;     // round the spot, from straight ahead
-                    at = groundUnder(base + glm::vec3(std::cos(a), 0.0f, std::sin(a)) * (g.spread * c.scale) + glm::vec3(0, 2, 0));
+                if (r > 0.0f) at = groundUnder(base + glm::vec3(std::cos(a), 0.0f, std::sin(a)) * (r * sc) + glm::vec3(0, 2, 0));
+                leaveGround(g.id, c.uuid, at, f, 1.0f, delay, c.attack.focus);
+            };
+            for (int k = 0; k < n; k++)
+                switch (g.pattern) {
+                case P::Ring:   put(face + 6.2831853f * (float)k / (float)n, g.spread, g.stagger * (float)k); break;
+                case P::Line:   put(face, g.spread + g.spacing * (float)k, g.stagger * (float)k); break;
+                case P::Spokes:                                    // each spoke walks out at once
+                    for (int s = 0; s < g.steps; s++) put(face + 6.2831853f * (float)k / (float)n, g.spread + g.spacing * (float)s, g.stagger * (float)s);
+                    break;
+                case P::Spiral: {
+                    const float u = n > 1 ? (float)k / (float)(n - 1) : 0.0f;
+                    put(face + 9.424778f * u, std::max(g.spread * u, 0.0f), g.stagger * (float)k);
+                    break;
                 }
-                leaveGround(g.id, c.uuid, at, f, 1.0f, g.stagger * (float)k, c.attack.focus);
-            }
+                }
         }
     }
 
@@ -918,6 +951,7 @@ auto Simulation::runGroundEffects(float dt, const std::vector<Human*>& all, std:
             Human* owner = find(w.owner);
             // who it may touch: not its owner, not the dead, the owner's side decides (no owner: players)
             auto touchable = [&](const Human& b) {
+                if (mirror) return false;          // (a server's copy: the server's hits)
                 if (b.uuid == w.owner || b.dead()) return false;
                 if (d->groundOnly && !b.grounded) return false;
                 if (owner && !mayHit(*owner, b)) return false;
@@ -951,7 +985,7 @@ auto Simulation::runGroundEffects(float dt, const std::vector<Human*>& all, std:
                         if (strike(*b, out)) n++;
                     }
                     // what it brings with it: summons on its owner's side (more for each pip spent)
-                    if (!d->emitSummon.empty() && owner && !owner->dead()) {
+                    if (!d->emitSummon.empty() && owner && !owner->dead() && !mirror) {
                         const int m = d->emitCount + d->emitPerPip * w.pips;
                         const float face = std::atan2(w.dir.z, w.dir.x);
                         for (int k = 0; k < m; k++) {
@@ -1004,6 +1038,7 @@ auto Simulation::flyProjectiles(float dt, const std::vector<Human*>& all, std::v
                 glm::vec3 q = from + (to - from) * ((float)s / steps);
                 // a body
                 for (Human* b : all) {
+                    if (p.ghost) break;                                  // (a server's: it says when it hits)
                     if (b->uuid == p.owner || b->dead()) continue;
                     if (owner && !mayHit(*owner, *b)) continue;
                     if (p.arrow && std::find(p.passed.begin(), p.passed.end(), b->uuid) != p.passed.end()) continue;
@@ -1042,6 +1077,7 @@ auto Simulation::flyProjectiles(float dt, const std::vector<Human*>& all, std::v
                 glm::ivec3 v((int)std::floor(q.x), (int)std::floor(q.y), (int)std::floor(q.z));
                 if (physics->solidAt(v.x, v.y, v.z) || q.y < 0.0f) {
                     if (p.arrow) stickArrow(from + (to - from) * ((float)(s - 1) / steps), p.vel);
+                    if (p.ghost || mirror) { done = true; break; }      // (a copy: the can and the ice are the server's)
                     if (p.drop && wood) {
                         const glm::vec3 back = from + (to - from) * ((float)(s - 1) / steps);
                         wood->drop(p.drop, 1, back, glm::vec3(0.0f));
@@ -1058,10 +1094,36 @@ auto Simulation::flyProjectiles(float dt, const std::vector<Human*>& all, std::v
             }
             p.travelled += len;
             p.pos = to;
-            if (!done && p.travelled > p.range && p.drop && wood) wood->drop(p.drop, 1, p.pos, glm::vec3(0.0f));
-            if (done || p.travelled > p.range) shots.erase(shots.begin() + i);
+            if (!done && p.travelled > p.range && p.drop && wood && !p.ghost && !mirror) wood->drop(p.drop, 1, p.pos, glm::vec3(0.0f));
+            if (done || p.travelled > p.range) {
+                if (showFeed && !p.ghost) {
+                    Shown g; g.what = Shown::ShotGone; g.id = p.id; g.owner = p.owner; g.at = p.pos;
+                    shown.push_back(g);
+                }
+                shots.erase(shots.begin() + i);
+            }
             else i++;
         }
+    }
+
+auto Simulation::mirrorShot(uint32_t server, EntityId owner, const std::string& kind, uint16_t drop, glm::vec3 pos, glm::vec3 vel, float gravity, float range) -> void {
+        Projectile p;
+        p.id = ++nextShot; p.server = server; p.ghost = true;
+        p.owner = owner; p.kind = kind; p.arrow = kind == "arrow"; p.drop = drop;
+        p.pos = pos; p.vel = vel; p.gravity = gravity; p.range = range;
+        shots.push_back(p);
+    }
+
+auto Simulation::shotGone(uint32_t server, EntityId owner, glm::vec3 at) -> void {
+        for (size_t i = 0; i < shots.size(); i++)
+            if (shots[i].ghost && shots[i].server == server) { shots.erase(shots.begin() + (long)i); return; }
+        long best = -1; float bestD = 40.0f;                 // yours, flown here ahead of the server's
+        for (size_t i = 0; i < shots.size(); i++) {
+            if (shots[i].ghost || shots[i].owner != owner) continue;
+            float d = glm::length(shots[i].pos - at);
+            if (d < bestD) { bestD = d; best = (long)i; }
+        }
+        if (best >= 0) shots.erase(shots.begin() + best);
     }
 
 auto Simulation::windburst(Human& c, const AttackDef& d, const std::vector<Human*>& all) -> void {

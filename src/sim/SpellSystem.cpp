@@ -139,9 +139,11 @@ auto SpellSystem::aimOf(Human& c, const spell::Def& d) -> glm::vec3 {
         return pick;
     }
 
-auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::vec3 from, glm::vec3 dir, float power, int depth) -> void {
+auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::vec3 from, glm::vec3 dir, float power, int depth, bool child) -> void {
         glm::vec3 flat(dir.x, 0.0f, dir.z);
         flat = glm::length(flat) > 1e-3f ? glm::normalize(flat) : glm::vec3(0, 0, 1);
+        const uint32_t first = nextId + 1;         // (for a server's clients: its bolts' and zones' ids)
+        glm::vec3 shownAt = from;                  // … and where it went
         switch (d.delivery) {
         case spell::Delivery::Self:
             if (c) { apply(d, owner, *c, from, flat, power); world.spellFx(d, Hit, from, flat, owner, owner); }
@@ -219,6 +221,7 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
             }
             Beam bm; bm.d = &d; bm.a = from; bm.b = end;
             beamList.push_back(bm);
+            shownAt = end;
             if (stop) castChild(d.onHit, owner, end, dir, power, depth);
             break;
         }
@@ -226,6 +229,7 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
             glm::vec3 at = c && d.atSelf ? c->position : !c ? from : groundAlong(from, dir, std::min(d.range, aimDist + 1.0f));
             Zone z = zone(d, owner, at, power, depth);
             z.radius = d.radius;
+            shownAt = at;
             placeEffects(d, owner, at, flat);
             zoneList.push_back(z);
             runZone(zoneList.back(), 0.0f);                          // its first go, now
@@ -234,6 +238,7 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
         case spell::Delivery::Wall: {
             glm::vec3 centre = (c ? c->position : from) + flat * std::max(d.range, 4.0f);
             centre = ground(centre);
+            shownAt = centre;
             glm::vec3 side(-flat.z, 0.0f, flat.x);
             if (!d.place.empty()) {
                 // turned to lie across the way (a quarter turn per 90°)
@@ -256,6 +261,7 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
             Zone z = zone(d, owner, at, power, depth);
             z.rune = true; z.arm = RUNE_ARM; z.radius = d.radius;
             if (z.left <= 0.0f) z.left = 60.0f;
+            shownAt = at;
             zoneList.push_back(z);
             break;
         }
@@ -279,6 +285,65 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
             break;
         }
         }
+        world.spellCast(d, owner, from, dir, shownAt, power, child, first);
+    }
+
+auto SpellSystem::show(const spell::Def& d, uint64_t owner, glm::vec3 from, glm::vec3 dir, glm::vec3 at, float power, uint32_t first) -> void {
+        glm::vec3 flat(dir.x, 0.0f, dir.z);
+        flat = glm::length(flat) > 1e-3f ? glm::normalize(flat) : glm::vec3(0, 0, 1);
+        const Human* c = world.spellBody(owner);
+        switch (d.delivery) {
+        case spell::Delivery::Projectile: {
+            int n = std::max(1, d.count);
+            for (int i = 0; i < n; i++) {
+                float yaw = (i - (n - 1) * 0.5f) * glm::radians(d.spread);
+                glm::vec3 v(dir.x * std::cos(yaw) - dir.z * std::sin(yaw), dir.y, dir.x * std::sin(yaw) + dir.z * std::cos(yaw));
+                Bolt b;
+                b.id = ++nextId; b.d = &d; b.owner = owner; b.power = power;
+                b.ghost = true; b.server = first + (uint32_t)i;
+                b.pos = from + glm::normalize(glm::vec3(v.x, 0.0f, v.z) + glm::vec3(1e-6f)) * ((c ? c->radius() : 0.0f) + 1.0f);
+                b.vel = glm::normalize(v) * d.speed;
+                b.bounces = d.bounces;
+                boltList.push_back(b);
+            }
+            break;
+        }
+        case spell::Delivery::Beam: {
+            Beam bm; bm.d = &d; bm.a = from; bm.b = at;
+            beamList.push_back(bm);
+            break;
+        }
+        case spell::Delivery::Area: case spell::Delivery::Wall: case spell::Delivery::Rune: {
+            if (d.delivery == spell::Delivery::Wall && d.effects.empty()) break;   // (only a structure: the server sets it down)
+            Zone z = zone(d, owner, at, power, 0);
+            z.ghost = true; z.server = first;
+            z.radius = d.radius;
+            if (d.delivery == spell::Delivery::Wall) {
+                glm::vec3 side(-flat.z, 0.0f, flat.x);
+                z.strip = true; z.a = at - side * (d.width * 0.5f); z.b = at + side * (d.width * 0.5f); z.radius = 2.0f;
+            }
+            if (d.delivery == spell::Delivery::Rune) { z.rune = true; z.arm = RUNE_ARM; if (z.left <= 0.0f) z.left = 60.0f; }
+            zoneList.push_back(z);
+            break;
+        }
+        default: break;        // the rest is the moment's flash (Msg::Spell fx), the server's ground effects and summons
+        }
+    }
+
+auto SpellSystem::gone(const spell::Def& d, uint64_t owner, uint32_t id, glm::vec3 at) -> void {
+        for (size_t i = 0; i < boltList.size(); i++)
+            if (boltList[i].ghost && boltList[i].server == id && boltList[i].d == &d) { boltList.erase(boltList.begin() + (long)i); return; }
+        for (size_t i = 0; i < zoneList.size(); i++)
+            if (zoneList[i].ghost && zoneList[i].server == id && zoneList[i].d == &d) { zoneList.erase(zoneList.begin() + (long)i); return; }
+        // yours, flown here ahead of the server's (a round trip): the nearest of that spell
+        long best = -1; float bestD = 40.0f;
+        for (size_t i = 0; i < boltList.size(); i++) {
+            const Bolt& b = boltList[i];
+            if (b.ghost || b.owner != owner || b.d != &d) continue;
+            float dd = glm::length(b.pos - at);
+            if (dd < bestD) { bestD = dd; best = (long)i; }
+        }
+        if (best >= 0) boltList.erase(boltList.begin() + best);
     }
 
 auto SpellSystem::burst(const spell::Def& d, uint64_t owner, glm::vec3 at, glm::vec3 dir, float radius, float power) -> void {
@@ -313,7 +378,7 @@ auto SpellSystem::flyBolts(float dt) -> void {
             Bolt& p = boltList[i];
             const spell::Def& d = *p.d;
             // homing: turned toward an enemy ahead
-            if (d.homing > 0.0f) {
+            if (d.homing > 0.0f && !p.ghost) {
                 glm::vec3 v = glm::normalize(p.vel);
                 Human* tgt = nullptr; float best = std::cos(glm::radians(40.0f));
                 for (Human* b : world.spellBodies()) {
@@ -344,6 +409,7 @@ auto SpellSystem::flyBolts(float dt) -> void {
             for (int s = 1; s <= steps && !done; s++) {
                 glm::vec3 q = from + (to - from) * ((float)s / steps);
                 for (Human* b : world.spellBodies()) {
+                    if (p.ghost) break;                          // (a server's: it says when it hits)
                     if (b->uuid == p.owner || !reaches(d, p.owner, *b)) continue;
                     if (std::find(p.passed.begin(), p.passed.end(), b->uuid) != p.passed.end()) continue;
                     if (!inBody(*b, q, 0.6f)) continue;
@@ -371,9 +437,10 @@ auto SpellSystem::flyBolts(float dt) -> void {
                         if (!flipped) p.vel = -p.vel * 0.85f;
                         p.bounces--;
                         to = prev;
-                        world.spellFx(d, Tick, prev, glm::normalize(p.vel + glm::vec3(1e-6f)), p.owner, 0);
+                        if (!p.ghost) world.spellFx(d, Tick, prev, glm::normalize(p.vel + glm::vec3(1e-6f)), p.owner, 0);
                         break;
                     }
+                    if (p.ghost) { done = true; break; }        // (into a wall: gone, the flash is the server's)
                     glm::vec3 dir = glm::length(p.vel) > 1e-3f ? glm::normalize(p.vel) : glm::vec3(0, 0, 1);
                     world.spellFx(d, Hit, prev, dir, p.owner, 0);
                     for (const spell::Effect& e : d.effects)
@@ -387,10 +454,13 @@ auto SpellSystem::flyBolts(float dt) -> void {
             p.travelled += len;
             p.pos = to;
             if (!done && p.travelled > d.range) {
-                world.spellFx(d, Expire, p.pos, glm::normalize(p.vel + glm::vec3(1e-6f)), p.owner, 0);
-                castChild(d.onExpire, p.owner, p.pos, glm::normalize(p.vel + glm::vec3(1e-6f)), p.power, p.depth);
+                if (!p.ghost) {
+                    world.spellFx(d, Expire, p.pos, glm::normalize(p.vel + glm::vec3(1e-6f)), p.owner, 0);
+                    castChild(d.onExpire, p.owner, p.pos, glm::normalize(p.vel + glm::vec3(1e-6f)), p.power, p.depth);
+                }
                 done = true;
             }
+            if (done && !p.ghost) world.spellGone(d, p.owner, p.id, p.pos);
             if (done) boltList.erase(boltList.begin() + (long)i);
             else i++;
         }
@@ -409,9 +479,10 @@ auto SpellSystem::runZone(Zone& z, float dt) -> bool {
         z.age += dt;
         z.left -= dt;
         z.next -= dt;
+        if (z.ghost) return z.left <= 0.0f && !z.rune;     // (a server's: drawn; a rune goes when the server says)
         if (z.rune) {
             z.arm -= dt;
-            if (z.left <= 0.0f) { world.spellFx(d, Expire, z.pos, glm::vec3(0, 1, 0), z.owner, 0); return true; }
+            if (z.left <= 0.0f) { world.spellFx(d, Expire, z.pos, glm::vec3(0, 1, 0), z.owner, 0); world.spellGone(d, z.owner, z.id, z.pos); return true; }
             if (z.arm > 0.0f) return false;
             for (Human* b : world.spellBodies()) {
                 if (!reaches(d, z.owner, *b)) continue;
@@ -421,6 +492,7 @@ auto SpellSystem::runZone(Zone& z, float dt) -> bool {
                 world.spellFx(d, Hit, z.pos, glm::vec3(0, 1, 0), z.owner, b->uuid);
                 if (!d.onHit.empty()) castChild(d.onHit, z.owner, z.pos, glm::vec3(0, 1, 0), z.power, z.depth);
                 else burst(d, z.owner, z.pos, glm::vec3(0, 1, 0), z.radius, z.power);
+                world.spellGone(d, z.owner, z.id, z.pos);
                 return true;
             }
             return false;

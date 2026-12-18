@@ -143,6 +143,13 @@ moved back, the world it came from is marked Done, and the instance is removed
 the next frame. If it closes while you're elsewhere, the world it came from
 notices the instance is gone and turns Done itself.
 
+**On a server** (2026-12-18) the same happens on `RealmServer`: the touch is a
+`Msg::Gate` "pole x y z", `PortalDirector::touchPole` is shared with single
+player, the state reaches the clients with the realm's text, and
+`RealmServer::tickCorruptions` / `evacuate` / `respawnOptions` do the crossing,
+the way back, the fall and the way out ([Multiplayer](../engine/multiplayer.md)
+"The golden pole").
+
 **The boss** (`GameSession::tickCorruption` in the pocket): once the ground by
 the pole is loaded, `boss` is spawned 40 voxels from the pole; when no living
 NPC of that type is left, `finishInstance` starts the after-boss clock.
@@ -173,13 +180,10 @@ boss.
 
 ## Not yet
 
-- **Servers.** The pole only wakes in single player; on a server it says so.
-  The spread itself runs in `GameSession` (headless), so a server can run it;
-  what's left is the crossing (`ServerHost` moving clients between worlds) and
-  sending the corruption state to clients for the shaders.
 - **The boss.** A placeholder; the electric summoner with a warhammer is next.
 - **Whether the other landmarks gate the pole**, and what winning gives.
 - The mist is a flat colour; a little drift in it would read better as mist.
 
 Test: `corruption_test` (the spiral, the cut, corruption.dat, the copying, the
-pocket world type, portals.toml).
+pocket world type, portals.toml); on a server, `net_test` "the golden pole on a
+server" (the touch, the spread, the crossing, the way out, the boss, back home).

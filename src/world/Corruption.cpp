@@ -16,6 +16,12 @@ namespace corruption {
 bool State::save(const std::string& folder) const {
     std::ofstream f(folder + "/corruption.dat");
     if (!f) return false;
+    f << text();
+    return (bool)f;
+}
+
+std::string State::text() const {
+    std::ostringstream f;
     f << "# the corruption (world/Corruption.h): phase 0 none, 1 spreading, 2 open, 3 done\n"
       << "phase " << (int)phase << "\npocket " << (int)pocket << "\n"
       << "centre " << centre.x << " " << centre.y << " " << centre.z << "\n"
@@ -24,12 +30,35 @@ bool State::save(const std::string& folder) const {
       << "t " << t << "\nkind " << kind << "\n"
       << "instance " << (instance.empty() ? "-" : instance) << "\nworld " << (world.empty() ? "-" : world) << "\n"
       << "boss " << (boss.empty() ? "-" : boss) << " " << (int)bossSpawned << "\n";
-    return (bool)f;
+    return f.str();
 }
 
 bool State::load(const std::string& folder) {
-    std::ifstream f(folder + "/corruption.dat");
-    if (!f) return false;
+    std::ifstream in(folder + "/corruption.dat");
+    if (!in) return false;
+    std::ostringstream all;
+    all << in.rdbuf();
+    read(all.str());
+    return true;
+}
+
+bool wayOut(const State& c, glm::vec3 from, const std::function<bool(int, int, int&)>& dry, glm::vec3& out) {
+    const float a0 = std::atan2(from.z - c.centre.z, from.x - c.centre.x);
+    for (float o = 90.0f; o <= 250.0f; o += 40.0f)       // (past the wall: shaders/corrupt.glsl CORRUPT_WALL, 48)
+        for (int i = 0; i < 16; ++i) {                   // (your way first, then turning either side)
+            const float a = a0 + (i % 2 ? 1.0f : -1.0f) * ((i + 1) / 2) * (6.2831853f / 16.0f);
+            const int x = (int)std::floor(c.centre.x + std::cos(a) * (c.radius + o));
+            const int z = (int)std::floor(c.centre.z + std::sin(a) * (c.radius + o));
+            int ground = 0;
+            if (!dry(x, z, ground)) continue;            // (in the lake)
+            out = glm::vec3(x + 0.5f, (float)ground + 1.0f, z + 0.5f);
+            return true;
+        }
+    return false;
+}
+
+void State::read(const std::string& text) {
+    std::istringstream f(text);
     *this = State();
     std::string line;
     auto word = [](std::istringstream& ls) { std::string w; ls >> w; return w == "-" ? std::string() : w; };
@@ -48,7 +77,6 @@ bool State::load(const std::string& folder) {
         else if (k == "world") world = word(ls);
         else if (k == "boss") { boss = word(ls); int b = 0; ls >> b; bossSpawned = b != 0; }
     }
-    return true;
 }
 
 // ── The spiral ────────────────────────────────────────────

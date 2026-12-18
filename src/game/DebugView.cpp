@@ -2,24 +2,6 @@
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "DebugView.h"
 
-auto DebugLayers::find(const std::string& n) -> bool* {
-        if (n == "bodies") return &bodies;
-        if (n == "ragdoll") return &ragdoll;
-        if (n == "combat") return &combat;
-        if (n == "labels") return &labels;
-        if (n == "props") return &props;
-        if (n == "sight") return &sight;
-        if (n == "world") return &world;
-        if (n == "ai") return &ai;
-        if (n == "steering") return &steering;
-        if (n == "pad") return &pad;
-        if (n == "spawns") return &spawns;
-        if (n == "fight") return &fight;
-        if (n == "tiles") return &tiles;
-        if (n == "dungeon") return &dungeonMap;
-        return nullptr;
-    }
-
 auto debugview::moveName(Human::Move m) -> const char* {
     switch (m) {
     case Human::Move::Roll: return "roll";

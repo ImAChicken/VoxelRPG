@@ -62,6 +62,12 @@ struct SpellWorld {
     virtual void spellGround(const std::string& id, uint64_t owner, glm::vec3 at, glm::vec3 facing, float power) = 0;
     // stage: SpellSystem::Stage; for the look (particles, sounds)
     virtual void spellFx(const spell::Def& d, uint8_t stage, glm::vec3 at, glm::vec3 dir, uint64_t a, uint64_t b) = 0;
+    // For a server's clients (SpellSystem::show): a delivery made (from, its aim, where it went: a beam's
+    // end, an area's / rune's / wall's spot; child: a trigger's; first: its first bolt's or zone's id),
+    // and a bolt or rune gone (hit, ran out)
+    virtual void spellCast(const spell::Def&, uint64_t /*owner*/, glm::vec3 /*from*/, glm::vec3 /*dir*/, glm::vec3 /*at*/,
+                           float /*power*/, bool /*child*/, uint32_t /*first*/) {}
+    virtual void spellGone(const spell::Def&, uint64_t /*owner*/, uint32_t /*id*/, glm::vec3 /*at*/) {}
 };
 
 class SpellSystem {
@@ -83,6 +89,8 @@ public:
         float travelled = 0.0f, power = 1.0f;
         int bounces = 0, pierce = 0, depth = 0;
         std::vector<uint64_t> passed;
+        bool ghost = false;             // a server's, copied in (show): flies and is drawn, reaches nothing
+        uint32_t server = 0;            // … its id there (gone() takes it away)
     };
     // an area, a wall's strip, a rune: a circle at pos, or a strip
     // a → b (radius: its half-width)
@@ -94,6 +102,8 @@ public:
         bool strip = false, rune = false;
         float radius = 6.0f, left = 0.0f, next = 0.0f, power = 1.0f, arm = 0.0f, age = 0.0f;
         int depth = 0;
+        bool ghost = false;             // a server's (show): drawn, never goes off here
+        uint32_t server = 0;
     };
     struct Beam {
         const spell::Def* d = nullptr;
@@ -116,10 +126,20 @@ public:
     void castAt(const spell::Def& d, uint64_t owner, glm::vec3 at, glm::vec3 dir, float power, int depth) {
         if (depth > MAX_DEPTH) return;
         world.spellFx(d, Cast, at, dir, owner, 0);
-        deliver(d, owner, nullptr, at, dir, power, depth);
+        deliver(d, owner, nullptr, at, dir, power, depth, true);
     }
+
+    // ── A server's copy (the game on a server: Simulation::mirror) ──
+    // The server's spells are copied in to be drawn (show: its bolts fly, its beams, areas, walls and
+    // runes stand), reaching nobody, and taken away when the server says (gone). This world's own casts
+    // (yours, predicted) still fly but set off no triggers: the server's come in
+    bool mirror = false;
+    void show(const spell::Def& d, uint64_t owner, glm::vec3 from, glm::vec3 dir, glm::vec3 at, float power, uint32_t first);
+    // a bolt or rune gone on the server: the copy with its id, else (yours, predicted) the nearest of that
+    // spell and caster
+    void gone(const spell::Def& d, uint64_t owner, uint32_t id, glm::vec3 at);
     void castChild(const std::string& id, uint64_t owner, glm::vec3 at, glm::vec3 dir, float power, int depth) {
-        if (id.empty()) return;
+        if (id.empty() || mirror) return;           // (a server's copy: its triggers come from the server)
         if (const spell::Def* c = gSpells.find(id)) castAt(*c, owner, at, dir, power, depth + 1);
     }
 
@@ -149,7 +169,7 @@ private:
     glm::vec3 aimOf(Human& c, const spell::Def& d);
 
     // ── Deliveries ────────────────────────────────────────
-    void deliver(const spell::Def& d, uint64_t owner, Human* c, glm::vec3 from, glm::vec3 dir, float power, int depth);
+    void deliver(const spell::Def& d, uint64_t owner, Human* c, glm::vec3 from, glm::vec3 dir, float power, int depth, bool child = false);
 
     Zone zone(const spell::Def& d, uint64_t owner, glm::vec3 at, float power, int depth) {
         Zone z;

@@ -67,6 +67,22 @@ with the warhammer's moves (movesets.toml `storm_warhammer`) and:
 | RT after a Thunder Swing: Thunder Slam | the end of the chain: the hammer into the ground. At once, everything standing within 16 voxels is hit and thrown up (ground_effects.toml `thunder_quake`, react launch); 0.55 s later lightning falls on them, in the air or not (`wolf_call`, unavoidable, slams them down), and calls one lightning wolf (npcs.toml `wolf_rune_storm`, the Stormfang) on your side for each focus pip the slam spends, for 40 s (Eddie: "number of pips indicates how many allied lightning wolves spawn") |
 | RT during it: Stormfall | the hammer slammed into the ground: a crackling ring runs out all round (ground_effects.toml `storm_ring`), and a second phase of lightning: bolts round you 22 voxels out, falling one after another from straight ahead, each 0.7 s after its mark (`storm_bolt`). 2 bolts, and 2 more for each focus pip the slam spends: 3 pips, 8 (Eddie: "Depending on number of pips, lighting will increase") |
 
+The rest of the hammer is the iron warhammer's moves, each its own copy
+(movesets.toml `like = "wh_..."`: the iron attack's numbers and pose, with
+its own name, links and lightning), so its heavies bring lightning in their
+own shapes, more bolts for each focus pip they spend (ground_effects.toml
+`storm_bolt`), and three of them chain on into Thunder Swing with RB:
+
+| Move | How | Its lightning | Then |
+|---|---|---|---|
+| Rising Thunder | RB, RT | a line racing out ahead (3, +1 a pip) | RB: Thunder Swing, throwing lightning up after them |
+| Storm Hammerfall | RT, or RB RB RT | a crown all at once round the impact (3, +1 a pip) | RT: Storm Earthshaker |
+| Storm Earthshaker | RB RB RB RT, or Hammerfall RT | the shockwave, then spokes walking out behind it (4 spokes of 3, +1 spoke a pip) | RB: Thunder Swing |
+| Thunder Meteor | in the air, RT | a spiral winding out from where you land (6, +2 a pip) | RB: Thunder Swing |
+
+(Eddie, 2026-12-18: "we may want a few more dynamic lightning patterns for
+each additional spell".)
+
 An attack can also cast a spell as it swings: `cast_spell = "<spell>"`
 (movesets.toml) casts it at the strike from the swinger, the way they face
 and aim, without mana (`Simulation::castEffects`); the blade still hits.

@@ -28,8 +28,13 @@
 //                 warnings go to the players inside, and when one closes
 //                 everyone in it is moved out to the main gate
 //
-// Not yet: the far side seen through the gate on a client (the client
-// has one world).
+//   the corruption the golden pole (world/Corruption.h; docs/world/corruption.md): touched from
+//                 the game (Msg::Gate "pole x y z": touchPole), its spread run by the world it's
+//                 in (GameSession::tickCorruption), its state sent with the realm's text (the
+//                 clients' red, ring and wall: "corrupt" lines); then everyone inside the circle
+//                 moved into the pocket where they stand (tickCorruptions; seamless when their
+//                 game watches it), back out where they stand when it closes (evacuate), dying
+//                 there back outside the circle (respawnOptions), falling off its island death
 
 #include "Worlds.h"
 #include "ServerHost.h"
@@ -37,6 +42,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <sstream>
 #include <string>
 
 class RealmServer {
@@ -155,6 +161,8 @@ public:
         }
         return "portal [open <dungeon>|close|time <minutes>]";
     }
+    // Where a player in world s could come back if they died now (tests; the death menu's: respawnOptions)
+    std::vector<respawn::Option> respawnChoices(GameSession& s, Player& p) { return respawnOptions(s, p); }
 
 private:
     net::IListener* listener = nullptr;
@@ -252,7 +260,14 @@ private:
         respawn::Spot fallback = worldAlive(s.name())
             ? respawn::Spot{ s.name(), glm::vec3(s.gen->spawnPoint(s.world->sizeX(), s.world->sizeZ())), "", true }
             : respawn::Spot{ main->name(), homeArrival(), "gate", false };
-        return respawn::options(p.respawnAt, s.name(), fallback,
+        respawn::Points at = p.respawnAt;
+        if (respawn::Spot out; pocketWayOut(s, p, out)) {     // a pocket: never its own spawn (it's the fight; main.cpp deathOptions)
+            fallback = out;
+            if (at.portal.world.empty() || at.portal.world == s.name() || !worldAlive(at.portal.world)) at.portal = out;
+            if (at.bonfire.world == s.name()) at.bonfire = respawn::Spot();
+            if (at.bed.world == s.name()) at.bed = respawn::Spot();
+        }
+        return respawn::options(at, s.name(), fallback,
                                 [this](const std::string& w) { return worldAlive(w); },
                                 [this](const std::string& w) { return worldLabel(w); });
     }
@@ -285,23 +300,35 @@ private:
         return "";
     }
 
-    // Everyone in a world that's closing: out by the main gate
+    // Everyone in a world that's closing: out by the main gate (a pocket: back where they stand in the world it
+    // came from, the land there itself again)
     void evacuate(GameSession& s) {
         if (&s == main) return;
+        GameSession* back = main;
+        bool inPlace = false;
+        if (s.corruption.pocket)
+            if (GameSession* src = worlds.get(s.corruption.world.empty() ? main->name() : s.corruption.world); src && src != &s && src->world) {
+                back = src; inPlace = true;
+                src->corruption.phase = corruption::Phase::Done;
+                src->corruption.save(src->info.getWorldPath());
+                if (ServerHost* h = hostOf(src)) h->tell("The red has gone from the ground.");
+            }
         std::vector<EntityId> ids;
         for (auto& p : s.sim.players()) ids.push_back(p->uuid);
         for (EntityId id : ids) {
             Simulation::Transfer t;
-            t.id = id; t.world = main->name();
+            t.id = id; t.world = back->name();
             Player* found = nullptr;
             for (auto& p : s.sim.players()) if (p->uuid == id) found = p.get();
             if (!found) continue;
-            glm::vec3 at = homeArrival();
+            glm::vec3 at = inPlace ? found->position : homeArrival();
             t.through = glm::translate(glm::mat4(1.0f), at - found->position);
-            if (Human* h = Worlds::transfer(s, *main, t)) {
-                h->velocity = glm::vec3(0.0f);
+            if (Human* h = Worlds::transfer(s, *back, t)) {
+                if (!inPlace) h->velocity = glm::vec3(0.0f);
+                h->lastPortal = glm::mat4(1.0f); h->lastExitCentre = h->position;   // (seamless: the same spot)
                 h->lastExitNormal = glm::vec3(0.0f);
-                moved(static_cast<Player&>(*h), s, *main);
+                if (inPlace) crossers[id].cooldown = 3.0f;
+                moved(static_cast<Player&>(*h), s, *back, !inPlace);
             }
         }
     }
@@ -328,6 +355,14 @@ private:
         for (auto& i : portals.realm.instances)
             t += "inst " + i.id + " " + i.kind + " " + std::to_string((int)std::ceil(i.left)) + " " + (i.cleared ? "1" : "0") + " " + (i.closing ? "1" : "0") + "\n";
         for (const Gate& g : gatesIn(s)) t += PortalDirector::remoteLine(g);
+        // the corruption here (the clients' red, ring and wall): corruption.dat's lines, the spread's clock to
+        // the half second (so this isn't resent every tick; the game runs it between)
+        if (s.corruption.phase != corruption::Phase::None || s.corruption.pocket) {
+            corruption::State c = s.corruption;
+            c.t = std::floor(c.t * 2.0f) * 0.5f;
+            std::istringstream cl(c.text());
+            for (std::string line; std::getline(cl, line);) if (!line.empty() && line[0] != '#') t += "corrupt " + line + "\n";
+        }
         // the seamless links out of this world: the client watches each far
         // side (a watch connection: Hello's watch) and draws it through
         for (const PortalLink& l : s.portals.links)
@@ -336,6 +371,7 @@ private:
     }
     // An option a player picked at a gate's menu in world s
     std::string gateAction(GameSession& s, Player& p, const std::string& action) {
+        if (action.rfind("pole ", 0) == 0) return touchPole(s, p, action.substr(5));
         bool near = false;
         for (const Gate& g : gatesIn(s)) near = near || g.near(p.position);
         if (!near || p.dead()) return "";                     // (not at a gate: nothing)
@@ -392,6 +428,11 @@ private:
                 if (ServerHost* h = hostOf(w)) h->tell("The way out is open. " + portals.nameOf(i) + " closes in " + realm::Realm::clock(i.left) + ".");
                 break;                                       // (beaten() may change the list's clocks: once a tick)
             }
+            if (w && w->instanceFinished && !i.cleared) {    // a world's own trigger (GameSession::finishInstance: the pocket's boss)
+                R.beaten(i.id);
+                if (ServerHost* h = hostOf(w)) h->tell(w->instanceFinishedWhy + portals.nameOf(i) + " closes in " + realm::Realm::clock(i.left) + ".");
+                break;
+            }
         }
         // the gate by the spawn, and every instance's world open with its host
         portals.tickMainGate(*main, main->info.getSpawnPortal());
@@ -410,8 +451,110 @@ private:
         }
         if (R.hasGate) worlds.watch(main->name(), portals.mainGate().arrival());
         portals.syncGates([&](const std::string& n) { return worlds.get(n); });
+        tickCorruptions(dt);
         for (auto& h : hosts) h.second->realmText = realmTextFor(h.second->world());
         realmSaveTimer += dt;
         if (realmSaveTimer > 10.0f) { realmSaveTimer = 0.0f; R.save(); }
+    }
+    // ── The golden pole and its pocket (world/Corruption.h) ──
+    static constexpr float CORRUPT_RISE_S = 1.6f;          // the wall rising when the circle is complete (main.cpp's)
+    struct Crosser { float cooldown = 0.0f, ready = 0.0f, floor = 0.0f; bool floorSet = false; };
+    std::map<EntityId, Crosser> crossers;                  // each player's crossing, by body
+    std::map<std::string, float> risen;                    // s since each world's circle was complete
+
+    // "pole x y z" from a player in world s: a golden pole there, in reach
+    std::string touchPole(GameSession& s, Player& p, const std::string& where) {
+        glm::ivec3 o;
+        std::istringstream ws(where);
+        if (!(ws >> o.x >> o.y >> o.z) || p.dead() || !s.structs) return "";
+        bool pole = false;
+        s.structs->forEachInstance([&](const StructureInstance& si) {
+            if (const StructureType* t = gStructures.get(si.type); t && t->station == "pole" && si.origin == o) pole = true;
+        });
+        if (!pole || glm::length(glm::vec3(o) - p.position) > 24.0f) return "";
+        const std::string said = portals.touchPole(s, o);
+        if (said.rfind("The pole burns", 0) == 0) {
+            log("player " + std::to_string(p.uuid) + " touched the golden pole in " + s.name());
+            if (ServerHost* h = hostOf(&s)) h->tell(said);      // (everyone here sees the sky turn)
+            return "";
+        }
+        return said;
+    }
+    // Dying in a pocket: just outside the circle on your side, in the world it came from
+    bool pocketWayOut(GameSession& s, Player& p, respawn::Spot& out) {
+        const corruption::State& c = s.corruption;
+        if (!c.pocket || c.world.empty() || !worldAlive(c.world)) return false;
+        GameSession* src = worlds.get(c.world);
+        if (!src) src = worlds.open(c.world, portals.realm.dev);
+        if (!src || !src->gen) return false;
+        const TerrainGenerator* g = src->gen.get();
+        glm::vec3 at;
+        if (!corruption::wayOut(c, p.position, [g](int x, int z, int& y) {
+                const TerrainColumn col = g->column(x, z); y = col.ground; return col.waterLevel <= col.ground; }, at)) return false;
+        out = { c.world, at, "", false };
+        return true;
+    }
+    // Each tick: inside a complete circle, across into the pocket where you stand; in a pocket, off its island
+    void tickCorruptions(float dt) {
+        for (auto& [id, k] : crossers) k.cooldown = std::max(0.0f, k.cooldown - dt);
+        for (GameSession* s : worlds.all()) {
+            corruption::State& c = s->corruption;
+            if (!s->world) continue;
+            if (c.pocket) {
+                // off the island's edge: falling past the deepest its underside goes below where you last stood
+                for (auto& pp : s->sim.players()) {
+                    Player& p = *pp;
+                    Crosser& k = crossers[p.uuid];
+                    if (p.grounded || p.dead() || !k.floorSet) { k.floor = p.position.y; k.floorSet = true; }
+                    else if (p.position.y < k.floor - (8.0f + c.underside * 1.25f + 40.0f)) {
+                        p.health = 0.0f;
+                        p.deadFor = respawn::REVIVE_WINDOW;
+                        k.floor = p.position.y;
+                        if (ServerHost* h = hostOf(s)) h->tellPlayer(&p, "You fell from the island into the red.");
+                    }
+                }
+                continue;
+            }
+            if (s->corruptionOpened) {
+                s->corruptionOpened = false;
+                risen[s->name()] = 0.0f;
+                if (ServerHost* h = hostOf(s)) h->tell("The circle is complete. The mist rises.");
+            }
+            if (c.phase != corruption::Phase::Open) continue;
+            if (!portals.realm.find(c.instance)) {           // (closed while nobody was in it: the land is itself again)
+                c.phase = corruption::Phase::Done;
+                c.save(s->info.getWorldPath());
+                if (ServerHost* h = hostOf(s)) h->tell("The red has gone from the ground.");
+                continue;
+            }
+            float& up = risen.emplace(s->name(), CORRUPT_RISE_S).first->second;   // (open when the server started: risen)
+            up += dt;
+            GameSession* P = worlds.get(c.world);            // (open with its host: tickRealm, every instance)
+            if (!P || !P->world) continue;
+            std::vector<EntityId> going;
+            for (auto& pp : s->sim.players()) {
+                Player& p = *pp;
+                Crosser& k = crossers[p.uuid];
+                if (glm::length(glm::vec2(p.position.x - c.centre.x, p.position.z - c.centre.z)) < c.radius + 200.0f)
+                    worlds.watch(P->name(), p.position);     // (its ground under you before you cross)
+                if (!c.inside(p.position) || p.dead() || k.cooldown > 0.0f || up < CORRUPT_RISE_S ||
+                    !P->world->isLoaded((int)std::floor(p.position.x / VOXEL_DIM), (int)std::floor(p.position.z / VOXEL_DIM))) { k.ready = 0.0f; continue; }
+                k.ready += dt;
+                if (k.ready < 0.75f) continue;               // (its meshes round you a moment to catch up, on the game's side)
+                k.ready = 0.0f;
+                going.push_back(p.uuid);
+            }
+            for (EntityId id : going) {
+                Simulation::Transfer t;
+                t.id = id; t.world = P->name();              // (no turn, no move: the same land, copied)
+                Human* h = Worlds::transfer(*s, *P, t);
+                if (!h) continue;
+                h->lastPortal = glm::mat4(1.0f); h->lastExitCentre = h->position; h->lastExitNormal = glm::vec3(0.0f);
+                crossers[id].cooldown = 2.0f;
+                crossers[id].floorSet = false;
+                log("corruption: player " + std::to_string(id) + " crossed into " + P->name());
+                moved(static_cast<Player&>(*h), *s, *P, false);   // (not travel: respawn_portal = false)
+            }
+        }
     }
 };

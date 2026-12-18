@@ -64,7 +64,8 @@ struct SimEvent {
         WallHit,            // b: knocked into a wall (or driven into the ground) and pinned; at
         PerfectDodge,       // a: the attacker (now slowed), b: who dodged at the last moment
         Shot,               // a: who loosed an arrow; at (where from), dir (its way), charge (the draw)
-        Quake,              // a ground effect was left: a: whose; at (where), dir (its facing), amount (its full size), ground (which)
+        Quake,              // a ground effect was left: a: whose; at (where), dir (its facing), amount (its full size), ground (which),
+                            //   delay (s before it starts), count (the pips its attack spent), charge (its power)
         PortalCrossed,      // b: who went through a portal; at (where they came out)
         Spell,              // spell: its index (gSpells.at), stage (SpellSystem::Stage); at, dir; a: its caster, b: a body it reached
         AtvSummoned,        // a: whose, count: its id; at (where it appeared)
@@ -96,6 +97,7 @@ struct SimEvent {
     int        window = 0;            // which hit of a multi-hit swing
     int        spell = -1;            // Spell: gSpells index
     int        ground = -1;           // Quake, GroundActed: gGroundEffects index (the ground effect)
+    float      delay = 0.0f;          // Quake: s before it starts (one of a staggered set)
     uint8_t    stage = 0;
 };
 
@@ -165,6 +167,7 @@ public:
     bool spellSolid(int x, int y, int z) override { return physics && physics->solidAt(x, y, z); }
     bool spellRoom(glm::vec3 feet, float radius, float height) override { return physics && physics->capsuleIsClear(feet, radius, height); }
     void spellPlace(uint64_t owner, const std::string& structure, glm::vec3 at, glm::ivec3 voxel, int rot) override {
+        if (mirror) return;                 // (a server's copy: the server sets it down)
         Landing l; l.owner = owner; l.place = structure; l.at = at; l.voxel = voxel; l.rot = rot;
         landings.push_back(l);
     }
@@ -174,6 +177,41 @@ public:
         SimEvent e; e.kind = SimEvent::Kind::Spell; e.spell = d.index; e.stage = stage; e.at = at; e.dir = dir; e.a = a; e.b = b;
         events.push_back(e);
     }
+    void spellCast(const spell::Def& d, uint64_t owner, glm::vec3 from, glm::vec3 dir, glm::vec3 at, float power, bool child, uint32_t first) override {
+        if (!showFeed) return;
+        Shown s; s.what = Shown::Cast; s.spell = d.index; s.owner = owner; s.from = from; s.dir = dir; s.at = at;
+        s.power = power; s.child = child; s.id = first;
+        shown.push_back(s);
+    }
+    void spellGone(const spell::Def& d, uint64_t owner, uint32_t id, glm::vec3 at) override {
+        if (!showFeed) return;
+        Shown s; s.what = Shown::Gone; s.spell = d.index; s.owner = owner; s.id = id; s.at = at;
+        shown.push_back(s);
+    }
+
+    // ── What a server's clients are shown of spells and projectiles ──
+    // (ServerHost: Msg::Spell). A spell's delivery and its bolts' and runes' ends, projectiles loosed and
+    // gone; only kept with showFeed on (a server). The clients copy them in (SpellSystem::show,
+    // mirrorShot) to draw: docs/engine/multiplayer.md "Spells and projectiles"
+    struct Shown {
+        enum What : uint8_t { Cast, Gone, Shot, ShotGone } what = Cast;
+        int spell = -1;                     // gSpells index (Cast, Gone)
+        EntityId owner = 0;
+        uint32_t id = 0;                    // Cast: its first bolt's / zone's id; Gone: the one gone; Shot, ShotGone: the projectile's
+        glm::vec3 from{ 0.0f }, dir{ 0.0f }, at{ 0.0f };   // Shot: from = where, dir = its velocity
+        float power = 1.0f;
+        bool child = false;                 // Cast: a trigger's (on_hit, on_expire)
+        float gravity = 0.0f, range = 0.0f; // Shot
+        std::string kind;                   // Shot: Projectile::kind ("arrow", "ice_spike", "can")
+        uint16_t drop = 0;                  // Shot: the item it is (a thrown can)
+    };
+    bool showFeed = false;
+    std::vector<Shown> takeShown() { std::vector<Shown> s; s.swap(shown); return s; }
+    // a server's projectile, copied in (Simulation::mirror): it flies and is drawn, hits nothing; kind as
+    // Projectile::kind, drop the can it is
+    void mirrorShot(uint32_t server, EntityId owner, const std::string& kind, uint16_t drop, glm::vec3 pos, glm::vec3 vel, float gravity, float range);
+    // … gone on the server: the copy, else (yours, predicted) the nearest of that owner's
+    void shotGone(uint32_t server, EntityId owner, glm::vec3 at);
     // Summons: they stay near their summoner, and go when their time's up
     // (or it's gone)
     void tickSummons(float dt);
@@ -253,6 +291,10 @@ public:
     // Nothing is summoned or wrecked here and nobody's ATV rolls on its own; the
     // one you ride is still stepped by rideTick, as a prediction (ClientWorld)
     bool atvMirror = false;
+    // a server's copy (the game connected to a server): ground effects and summons are the server's
+    // word. Nothing here leaves one or calls one up; the server's are copied in (mirrorGround, from
+    // Msg::Ground) and drawn, and never hit (docs/engine/multiplayer.md "Ground effects")
+    bool mirror = false;
     Atv& mirrorAtv(uint32_t id) {
         if (Atv* a = atvById(id)) return *a;
         atvList.push_back(std::make_unique<Atv>());
@@ -384,6 +426,8 @@ public:
         React       react = React::Flinch;
         float       charge = 0.0f;
         std::vector<EntityId> passed;
+        bool        ghost = false;      // a server's, copied in (mirrorShot): drawn, hits nothing
+        uint32_t    server = 0;         // … its id there
     };
     // An arrow that hit the world: it stays stuck there a while (drawn)
     struct StuckArrow {
@@ -449,9 +493,14 @@ public:
     // leave one (from an attack, a spell, a command or a test); false if the id is unknown or not built yet
     // delay: s before it starts (one of a staggered set)
     bool leaveGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power = 1.0f, float delay = 0.0f, int pips = 0);
+    // a server's ground effect, copied into its client's world (Simulation::mirror): drawn, never hitting
+    bool mirrorGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power, float delay, int pips) {
+        return placeGround(id, owner, origin, dir, power, delay, pips);
+    }
     // the ground under a point: the first open voxel over solid (down up to 30, up out of solid up to 8)
     glm::vec3 groundUnder(glm::vec3 p) const;
     void leaveAttackGrounds(Human& c, const AttackDef& d);
+    bool placeGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power, float delay, int pips);
     void runGroundEffects(float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits);
     static constexpr float LEAD = 1.0f;                // share of the target's movement led (1: all)
     // Where an arrow hits the world: stuck there a while
@@ -650,6 +699,8 @@ private:
     std::vector<GroundEffect> grounds;  // ground effects left (shockwaves...)
     std::vector<Landing> landings;      // where they hit the world, for GameSession::tickWorld
     uint32_t nextShot = 0;
+    uint32_t shownShot = 0;             // the last projectile put in shown (showFeed)
+    std::vector<Shown> shown;
     SpellSystem spellSys{ *this };       // spells happening (sim/SpellSystem.h)
     std::vector<Human*> spellAll;       // the bodies this tick, for them
     std::vector<SightRay> sight;

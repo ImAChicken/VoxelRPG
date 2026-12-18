@@ -39,12 +39,15 @@ up does), `grow`, `arc`, `ground_only`, `reach_height`, `touches =
 "enemies"` (the owner's side decides), `effects` (damage, poise, knock,
 react), `ends` (`grown`, `seconds`, `triggers`), short-lived only (gone
 when the chunk under it unloads), `where = "ahead"` / `"round"` in attacks,
-sets of them from one attack (`count`, `per_pip`, `spread`, `stagger`),
+sets of them from one attack (`count`, `per_pip`, `spread`, `stagger`,
+`pattern`: ring, line, spokes, spiral),
 summons when one acts (`emit`).
+On a server (built 2026-12-18) they run on the server only; each client
+gets a copy to draw when one is left and is told when it goes off (see
+[Multiplayer](multiplayer.md) "Ground effects"). Console: `ground <effect>
+[distance] [pips]` leaves one ahead of you (an admin's, on a server).
 Not yet: a damage type (the strike is plain damage, not shock against
-resistances), other players seeing them over a server (they're simulated
-where they're left; the event reaches clients without which one it was). The
-loader reads the rest and says in the log what isn't built yet; a
+resistances). The loader reads the rest and says in the log what isn't built yet; a
 definition that uses a part not built is never placed.
 
 In the game: `earthshaker` (the warhammer's heavy from a stand, `wh_quake`)
@@ -290,6 +293,13 @@ ground_effects = [
   the last (a placed one's `delay`: it waits unseen until then). Stormfall's
   second phase of lightning is `{ id = "storm_bolt", where = "round", count
   = 2, per_pip = 2, spread = 22, stagger = 0.12 }`.
+- `pattern` (built): how a set is laid out round the spot. `ring` (the
+  default: `count` on a circle `spread` out), `line` (in a row straight
+  ahead from `spread` out, `spacing` apart), `spokes` (`count` lines out,
+  `steps` each, `spacing` apart; `stagger` per step, so every spoke walks
+  out at once), `spiral` (a turn and a half winding out to `spread`). The
+  Storm Warhammer's heavies use one each ([combat](combat.md) "Two-handed
+  weapons"). A plunge leaves its ground effects as it lands.
 - a circle with `telegraph = 0` acts on the tick it's left (Thunder Slam's
   `thunder_quake`: the ground hit at once).
 - emitters (built for summons): `emit = { summon = "<npcs.toml type>", count,

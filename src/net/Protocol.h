@@ -65,7 +65,7 @@
 //                 waits for their ChunkData instead of generating them
 namespace proto {
 
-constexpr uint32_t VERSION = 16;       // 15: the Craft and Shop requests (game/CraftRequest.h, ShopRequest.h, FishRequest.h), the bank, journal, lure and bait in PlayerState, Msg::Look; then 16: Msg::Talk, Msg::Atvs, the ATV's controls in Input, WorldRequest Op::Ride and Op::Plan, Msg::Plans, Msg::DevEdit, Msg::Command; 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
+constexpr uint32_t VERSION = 18;       // 18: Msg::Spell (spells, projectiles and their flashes, by name), a monster's swing, lunge and cast in BodyState; 17: Msg::Ground (ground effects left and gone off, by name), a summons' summoner in Spawn; 15: the Craft and Shop requests (game/CraftRequest.h, ShopRequest.h, FishRequest.h), the bank, journal, lure and bait in PlayerState, Msg::Look; then 16: Msg::Talk, Msg::Atvs, the ATV's controls in Input, WorldRequest Op::Ride and Op::Plan, Msg::Plans, Msg::DevEdit, Msg::Command; 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
                                       // 5: a hit's point in Event, a held heavy in Input; 6: Travel (several worlds); 7: Gate, RealmState; 8: Hello's watch; 9: Swap; 10: the axe swing in BodyState; 11: Container, ContainerState
 constexpr int TICK_HZ = 60;            // the simulation
 constexpr int DEV_EDIT_MAX = 262144;  // voxels in one Msg::DevEdit (64 x 64 x 64)
@@ -90,6 +90,9 @@ enum class Msg : uint8_t {
     DevEdit = 41,         // client to server: a dev tool's edit (DevTools::send): label, onlyReplace, block names, voxels
                           // (an admin's, in Test Play: ServerHost::devEdit; DEV_EDIT_MAX voxels at most)
     Command = 42,         // text, client to server: a console line for the server (an admin's: ServerHost::command)
+    Ground = 43,          // server to client: a ground effect left or gone off (GroundMsg: by its ground_effects.toml id)
+    Spell = 44,           // server to client: a spell delivered, a bolt or rune gone, a projectile loosed or gone, a spell's
+                          // flash (SpellMsg: by spells.toml id; the client draws copies, Simulation::mirror)
     Talk = 38,            // text, both ways: talking to an NPC (ServerHost::talk): "open <npc>", "ask <n>", "bye" up;
                           // "line <npc> <text>", "trade <npc> <trader>", "busy <npc> <why>" down
     Swap = 34,            // you went through a portal into the world your watch connection sees: that one's yours now, this
@@ -283,12 +286,13 @@ struct SpawnMsg {
     uint8_t     kind = 0;            // 0 player, 1 NPC
     std::string name, type, look;    // look: Appearance as key=value text
     std::string gear;                // players: the worn items' names, space separated (sent again when it changes)
+    uint64_t    summoner = 0;        // NPCs: who called it up (its side: a player's wolves are theirs)
 };
 inline std::vector<uint8_t> spawn(const SpawnMsg& s) {
-    wire::Writer w; w.u8((uint8_t)Msg::Spawn); w.u64(s.id); w.u8(s.kind); w.str(s.name); w.str(s.type); w.str(s.look); w.str(s.gear); return w.buf;
+    wire::Writer w; w.u8((uint8_t)Msg::Spawn); w.u64(s.id); w.u8(s.kind); w.str(s.name); w.str(s.type); w.str(s.look); w.str(s.gear); w.u64(s.summoner); return w.buf;
 }
 inline SpawnMsg readSpawn(wire::Reader& r) {
-    SpawnMsg s; s.id = r.u64(); s.kind = r.u8(); s.name = r.str(128); s.type = r.str(128); s.look = r.str(4096); s.gear = r.str(1024); return s;
+    SpawnMsg s; s.id = r.u64(); s.kind = r.u8(); s.name = r.str(128); s.type = r.str(128); s.look = r.str(4096); s.gear = r.str(1024); s.summoner = r.u64(); return s;
 }
 inline std::vector<uint8_t> despawn(uint64_t id) { wire::Writer w; w.u8((uint8_t)Msg::Despawn); w.u64(id); return w.buf; }
 
@@ -309,8 +313,10 @@ struct BodyState {
     float       focus = 0;            // focus pips (game/Combat.h FOCUS_*): yours, for your HUD
     float       mana = 0;             // your mana (Human::mana), for your HUD
     uint8_t     attackFocus = 0;      // pips the attack spent (its weapon grows)
+    uint8_t     monSwing = 0;         // a monster's swing (npcs.toml swings: Npc::swing), sent with F_MON_SWING
+    float       monSwingT = 0;        // … s into it
     enum : uint16_t { F_GROUNDED = 1, F_CROUCH = 2, F_SPRINT = 4, F_FLY = 8, F_GUARD = 16, F_DEAD = 32, F_COMBAT = 64, F_LIMP = 128,
-                      F_SWING = 256 };
+                      F_SWING = 256, F_MON_SWING = 512, F_LUNGE = 1024 /* a hopper's lunge */, F_CAST = 2048 /* its attack is a cast */ };
 };
 void putBody(wire::Writer& w, const BodyState& b);
 BodyState getBody(wire::Reader& r);
@@ -360,6 +366,60 @@ inline std::vector<uint8_t> event(const EventMsg& e) {
 }
 inline EventMsg readEvent(wire::Reader& r) {
     EventMsg e; e.kind = r.u8(); e.a = r.u64(); e.b = r.u64(); e.attack = r.u8(); e.amount = r.f32(); e.flags = r.u16(); e.at = r.vec3(); return e;
+}
+
+// ── Ground effects ────────────────────────────────────────
+// The server's ground effects, for its clients to draw (Simulation::mirror): one when it's left
+// (the client copies it in: its mark, its ring), one when it goes off (the bolt, the shake, the
+// sound). By id, never by number: each side numbers ground_effects.toml for itself.
+struct GroundMsg {
+    uint8_t   what = 0;              // 0 left, 1 gone off
+    std::string id;
+    uint64_t  owner = 0;
+    glm::vec3 at{0.0f}, dir{0.0f, 0.0f, 1.0f};
+    float     delay = 0.0f, power = 1.0f;    // left: s before it starts, × damage
+    float     amount = 0.0f;                 // gone off: its radius
+    uint8_t   pips = 0;                      // left: its attack's focus pips
+    uint16_t  count = 0;                     // gone off: bodies it hit
+};
+inline std::vector<uint8_t> ground(const GroundMsg& g) {
+    wire::Writer w; w.u8((uint8_t)Msg::Ground); w.u8(g.what); w.str(g.id); w.u64(g.owner); w.vec3(g.at); w.vec3(g.dir);
+    w.f32(g.delay); w.f32(g.power); w.f32(g.amount); w.u8(g.pips); w.u16(g.count);
+    return w.buf;
+}
+inline GroundMsg readGround(wire::Reader& r) {
+    GroundMsg g; g.what = r.u8(); g.id = r.str(256); g.owner = r.u64(); g.at = r.vec3(); g.dir = r.vec3();
+    g.delay = r.f32(); g.power = r.f32(); g.amount = r.f32(); g.pips = r.u8(); g.count = r.u16();
+    return g;
+}
+
+// ── Spells and projectiles ────────────────────────────────
+// What the server's spells and projectiles do, for its clients to draw (Simulation::Shown, SimEvent Spell):
+// copies that fly and stand but reach nobody (SpellSystem::show, Simulation::mirrorShot), taken away when
+// the server says, and each spell's flashes (its cast, hits, ticks: particles and sounds). By name: each side
+// numbers spells.toml and items.toml for itself
+struct SpellMsg {
+    enum What : uint8_t { Cast, Gone, Shot, ShotGone, Fx };
+    uint8_t   what = Cast;
+    std::string id;                  // the spell (Cast, Gone, Fx) or the projectile's kind (Shot: "arrow", "ice_spike", "can")
+    std::string drop;                // Shot: the item it is (a thrown can), by name
+    uint64_t  owner = 0, b = 0;      // whose; Fx: the body it reached (0: none)
+    uint32_t  num = 0;               // Cast: its first bolt's / zone's id; Gone, Shot, ShotGone: the one's id
+    glm::vec3 from{0.0f}, dir{0.0f, 0.0f, 1.0f}, at{0.0f};   // Shot: from = where, dir = its velocity; Fx: at, dir
+    float     power = 1.0f, gravity = 0.0f, range = 0.0f;
+    uint8_t   stage = 0;             // Fx: SpellSystem::Stage
+    bool      child = false;         // Cast: a trigger's (on_hit, on_expire): shown to its caster too
+};
+inline std::vector<uint8_t> spell(const SpellMsg& m) {
+    wire::Writer w; w.u8((uint8_t)Msg::Spell); w.u8(m.what); w.str(m.id); w.str(m.drop); w.u64(m.owner); w.u64(m.b); w.u32(m.num);
+    w.vec3(m.from); w.vec3(m.dir); w.vec3(m.at); w.f32(m.power); w.f32(m.gravity); w.f32(m.range); w.u8(m.stage); w.u8(m.child ? 1 : 0);
+    return w.buf;
+}
+inline SpellMsg readSpell(wire::Reader& r) {
+    SpellMsg m; m.what = r.u8(); m.id = r.str(256); m.drop = r.str(256); m.owner = r.u64(); m.b = r.u64(); m.num = r.u32();
+    m.from = r.vec3(); m.dir = r.vec3(); m.at = r.vec3(); m.power = r.f32(); m.gravity = r.f32(); m.range = r.f32();
+    m.stage = r.u8(); m.child = r.u8() != 0;
+    return m;
 }
 
 } // namespace proto

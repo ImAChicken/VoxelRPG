@@ -334,3 +334,35 @@ auto PortalDirector::choose(int i) -> std::string {
         }
         return out;
     }
+
+auto PortalDirector::touchPole(GameSession& s, glm::ivec3 origin) -> std::string {
+        corruption::State& c = s.corruption;
+        if (c.pocket || !s.world || !s.gen) return "";
+        if (c.phase == corruption::Phase::Done) return "The pole is cold. Its power is spent.";
+        if (c.phase != corruption::Phase::None) return "The corruption is already spreading.";
+        const realm::DungeonKind* k = realm::gDungeonKinds.find("corrupted_pocket");
+        if (!k || !realm.loaded()) return "Nothing happens (no corrupted_pocket in portals.toml).";
+        std::string why;
+        realm::Instance* inst = realm.create(k->id, 0, &why, s.world->sizeX(), instanceOfWorld(s.name()));   // (it closes with this one)
+        if (!inst) return "Nothing happens: " + why;
+        corruption::State st;
+        st.centre = glm::vec3(origin) + glm::vec3(0.5f, 0.0f, 0.5f);
+        st.radius = k->radius; st.rim = k->rim; st.underside = k->underside; st.spreadSeconds = k->spreadSeconds;
+        {   // the ground round the circle (its ring of mist stands on it): the average of 32 points on it
+            float sum = 0.0f;
+            for (int i = 0; i < 32; i++) {
+                const float a = 6.2831853f * (float)i / 32.0f;
+                sum += (float)s.gen->getSurfaceY((int)std::floor(st.centre.x + std::cos(a) * st.radius), (int)std::floor(st.centre.z + std::sin(a) * st.radius));
+            }
+            st.ringY = sum / 32.0f + 1.0f;
+        }
+        st.kind = k->id; st.instance = inst->id; st.world = realm.worldName(*inst);
+        const std::string folder = std::string(WorldSaveManager::rootFor(realm.dev)) + "/" + st.world;
+        // the pocket's own: where it came from, its boss (opened once the copying's done)
+        corruption::State p = st;
+        p.pocket = true; p.phase = corruption::Phase::Open;
+        p.instance = instanceOfWorld(s.name()); p.world = s.name(); p.boss = k->boss;
+        p.save(folder);
+        if (!s.beginCorruption(st, folder)) { removeInstance(inst->id); return ""; }
+        return "The pole burns your hand. The ground round it bleeds red...";
+    }

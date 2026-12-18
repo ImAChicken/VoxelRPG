@@ -66,9 +66,15 @@ notes are in docs/project/handoff-history.md.
   Warhammer: LT Call Lightning (a 3 s unavoidable strike where you look), chaining into Thunder Swing / Stormfall
   (a second phase of bolts round you, 2 + 2 per focus pip); Thunder Swing throws lightning forward (`cast_spell`),
   RB again and again until the stamina runs out, RT ends it in Thunder Slam (thrown up, lightning, a Stormfang per
-  focus pip: ground effects' `emit`).
-  Next: step 2, the spell zones (sim/SpellSystem `Zone`); the mark and bolt are placeholder lines until step 3;
-  not networked. docs/engine/ground-effects.md, docs/engine/combat.md. Files: game/GroundEffects.*,
+  focus pip: ground effects' `emit`). The hammer's other heavies are `like` copies of the iron ones with their own
+  lightning patterns (line, crown, spokes, spiral) and RB links into Thunder Swing. On a server: `Msg::Ground`,
+  `Simulation::mirror` (docs/engine/multiplayer.md "Ground effects").
+  Next: step 2, the spell zones (sim/SpellSystem `Zone`); the mark and bolt are placeholder lines until step 3.
+- **The rest of the server work (Claude, 2026-12-18, done)**: `Msg::Spell` (spells, projectiles, flashes: copies
+  in the mirror, `SpellSystem::show`, `Simulation::mirrorShot`), monsters' swings in `BodyState`, the golden pole on
+  `RealmServer` (`tickCorruptions`, `touchPole`, `evacuate` for pockets), the game's console on the server for
+  admins (game/Commands.cpp in voxelrpg_core, `ServerHost::gameCommand`). Protocol 18. To try on real machines
+  (Eddie): crossing into a pocket on a server. docs/engine/multiplayer.md. docs/engine/ground-effects.md, docs/engine/combat.md. Files: game/GroundEffects.*,
   data/registry/ground_effects.toml, sim/Simulation (`leaveGround`, `runGroundEffects`), game/Combat (`grounds`),
   game/Spells (`ground`, follow-ups), game/CombatKit (`two_handed`).
 - **The golden pole and the corrupted pocket world (Claude, 2026-12-17)**: built for single player with a

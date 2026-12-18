@@ -187,6 +187,7 @@ auto proto::putBody(wire::Writer& w, const BodyState& b) -> void {
     w.str(b.held); w.str(b.attack); w.str(b.off);
     if (!b.attack.empty()) { w.f32(b.attackT); w.vec3(b.attackDir); w.u8(b.attackFocus); }
     if (b.flags & BodyState::F_SWING) w.f32(b.swingT);
+    if (b.flags & BodyState::F_MON_SWING) { w.u8(b.monSwing); w.f32(b.monSwingT); }
     w.f32(b.focus); w.f32(b.mana);
 }
 
@@ -197,6 +198,7 @@ auto proto::getBody(wire::Reader& r) -> BodyState {
     b.held = r.str(64); b.attack = r.str(64); b.off = r.str(64);
     if (!b.attack.empty()) { b.attackT = r.f32(); b.attackDir = r.vec3(); b.attackFocus = r.u8(); }
     if (b.flags & BodyState::F_SWING) b.swingT = r.f32();
+    if (b.flags & BodyState::F_MON_SWING) { b.monSwing = r.u8(); b.monSwingT = r.f32(); }
     b.focus = r.f32(); b.mana = r.f32();
     return b;
 }

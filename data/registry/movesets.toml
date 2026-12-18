@@ -1751,12 +1751,98 @@ guard_crush = 3.0
 [[moveset]]
 id = "storm_warhammer"
 ref_weight = 7.0
-light = ["wh_swing", "wh_backhand", "wh_overhead"]
-heavy = "wh_hammerfall"
-air_light = "wh_air"
-air_heavy = "wh_meteor"
+# the iron warhammer's moves (like = ..., below) with their own links into the lightning
+light = ["sw_swing", "sw_backhand", "sw_overhead"]
+heavy = "sw_hammerfall"
+air_light = "sw_air"
+air_heavy = "sw_meteor"
 run_heavy = "wh_rush"
 run_heavy_charged = "wh_leap"
+
+# The storm hammer's own versions of the warhammer's swings (Eddie, 2026-12-18: lightning links on Earthshaker,
+# Meteor Hammer and Rising Smash, "a few more dynamic lightning patterns for each additional spell"). Each is
+# `like` the iron one (its numbers and pose) with its own links, and each heavy brings its own shape of lightning
+# (storm_bolt, ground_effects.toml), more bolts for each focus pip it spends:
+#   Rising Thunder   a line racing out ahead          Storm Hammerfall  a crown all at once round the impact
+#   Storm Earthshaker spokes walking out behind the wave  Thunder Meteor  a spiral winding out from where you land
+[[attack]]
+id = "sw_swing"
+like = "wh_swing"
+display = "Crushing Swing"
+desc = "A heavy sideways swing. Light: the backhand; heavy: Rising Thunder."
+next_light = "sw_backhand"
+next_heavy = "sw_rising"
+
+[[attack]]
+id = "sw_backhand"
+like = "wh_backhand"
+display = "Backhand"
+desc = "Back the other way. Light: the overhead; heavy: Storm Hammerfall."
+next_light = "sw_overhead"
+next_heavy = "sw_hammerfall"
+
+[[attack]]
+id = "sw_overhead"
+like = "wh_overhead"
+display = "Overhead"
+desc = "Straight down on them: drives them back. Heavy: Storm Earthshaker."
+next_heavy = "sw_earthshaker"
+
+[[attack]]
+id = "sw_rising"
+like = "wh_rising"
+display = "Rising Thunder"
+desc = "Up from the ground under them, throwing them into the air, and a line of lightning races out ahead. Light: Thunder Swing, throwing lightning up after them."
+ground_effects = [
+  { id = "storm_bolt", count = 3, per_pip = 1, spread = 6, spacing = 9, stagger = 0.10, pattern = "line" },
+]
+next_light = "sw_thunder_swing"
+
+[[attack]]
+id = "sw_hammerfall"
+like = "wh_hammerfall"
+display = "Storm Hammerfall"
+desc = "Raised high and brought down with everything; a crown of lightning falls round where it lands. Hold to charge; heavy again: Storm Earthshaker."
+ground_effects = [
+  { id = "storm_bolt", count = 3, per_pip = 1, spread = 10, pattern = "ring" },
+]
+next_heavy = "sw_earthshaker"
+
+[[attack]]
+id = "sw_earthshaker"
+like = "wh_quake"
+display = "Storm Earthshaker"
+desc = "The hammer into the ground: the shockwave, then lightning walking out along spokes behind it. Light: Thunder Swing."
+ground_effects = [
+  { id = "earthshaker" },
+  { id = "storm_bolt", where = "round", count = 4, per_pip = 1, steps = 3, spread = 10, spacing = 9, stagger = 0.15, pattern = "spokes" },
+]
+next_light = "sw_thunder_swing"
+
+[[attack]]
+id = "sw_air"
+like = "wh_air"
+display = "Air Swing"
+desc = "In the air: a heavy swing. Light again: the Backswing; heavy: Thunder Meteor."
+next_light = "sw_air2"
+next_heavy = "sw_meteor"
+
+[[attack]]
+id = "sw_air2"
+like = "wh_air2"
+display = "Backswing"
+desc = "The second swing in the air, back the other way. Heavy: Thunder Meteor."
+next_heavy = "sw_meteor"
+
+[[attack]]
+id = "sw_meteor"
+like = "wh_meteor"
+display = "Thunder Meteor"
+desc = "Fall hammer first: the ground breaks all round, and lightning winds out from where you land in a spiral. Light: Thunder Swing."
+ground_effects = [
+  { id = "storm_bolt", where = "round", count = 6, per_pip = 2, spread = 34, stagger = 0.07, pattern = "spiral" },
+]
+next_light = "sw_thunder_swing"
 
 [[attack]]
 id = "sw_thunder_swing"

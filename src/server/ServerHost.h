@@ -8,6 +8,7 @@
 #include "../game/FishRequest.h"
 #include "../game/Dialogue.h"
 #include "../game/PlanRequest.h"
+#include "../game/Commands.h"
 #include "../net/Protocol.h"
 #include "../net/Transport.h"
 #include <algorithm>
@@ -90,6 +91,7 @@ public:
         EntityId    talking = 0;                     // the NPC it's talking to (Msg::Talk), 0 none
         std::string plansSent;                       // the plans as it last had them (Msg::Plans)
         uint32_t    lastCommandTick = 0, lastDevEditTick = 0;
+        std::unique_ptr<DevTools> dev;               // an admin's dev tools for the game's console commands (its selection, clipboard)
         uint32_t    lastTalkTick = 0, talkRng = 0x9e3779b9u;
     };
 
@@ -133,6 +135,7 @@ public:
     ServerHost(GameSession& s, net::IListener& l) : ServerHost(s, &l) {}
     ServerHost(GameSession& s, net::IListener* l) : session(s), listener(l) {
         playerFolder = s.folder();
+        session.sim.showFeed = true;                // spells and projectiles, for the clients to draw (Msg::Spell)
         // every changed voxel: remembered, and sent on
         session.editor->onVoxel = [this](glm::ivec3 p, uint16_t id) {
             int cx = ChunkManager::chunkCoord(p.x), cz = ChunkManager::chunkCoord(p.z);
@@ -260,6 +263,10 @@ public:
     void tell(const std::string& s) {
         for (auto& c : list) if (c->joined) c->conn->send(proto::text(proto::Msg::Notice, s), net::Channel::Reliable);
     }
+    // … for one of them
+    void tellPlayer(const Player* p, const std::string& s) {
+        for (auto& c : list) if (c->joined && c->player == p && !s.empty()) c->conn->send(proto::text(proto::Msg::Notice, s), net::Channel::Reliable);
+    }
     // Is this body one of this host's players (joined or on its way)?
     bool hasPlayer(const Player* p) const {
         for (auto& c : list) if (c->player == p) return true;
@@ -318,8 +325,34 @@ public:
     }
 
     // ── Outgoing ──────────────────────────────────────────
+    // to the joined whose view is near a spot (as far as ground is sent)
+    void sendNear(const std::vector<uint8_t>& bytes, glm::vec3 at, net::Channel ch = net::Channel::Reliable) {
+        const float reach = (float)(chunkRadius + 1) * (float)VOXEL_DIM;
+        for (auto& c : list) {
+            if (!c->joined) continue;
+            const glm::vec3 v = viewOf(*c);
+            if (std::max(std::fabs(v.x - at.x), std::fabs(v.z - at.z)) <= reach) c->conn->send(bytes, ch);
+        }
+    }
+
     void afterStep() {
         serverTick++;
+        // spells delivered and gone, projectiles loosed and gone: by name, for the clients' copies
+        for (const Simulation::Shown& s : session.sim.takeShown()) {
+            proto::SpellMsg m;
+            m.owner = s.owner; m.num = s.id; m.from = s.from; m.dir = s.dir; m.at = s.at; m.power = s.power; m.child = s.child;
+            if (s.what == Simulation::Shown::Cast || s.what == Simulation::Shown::Gone) {
+                const spell::Def* d = gSpells.at(s.spell);
+                if (!d) continue;
+                m.what = s.what == Simulation::Shown::Cast ? proto::SpellMsg::Cast : proto::SpellMsg::Gone;
+                m.id = d->id;
+            } else {
+                m.what = s.what == Simulation::Shown::Shot ? proto::SpellMsg::Shot : proto::SpellMsg::ShotGone;
+                m.id = s.kind; m.gravity = s.gravity; m.range = s.range;
+                if (s.drop) m.drop = gItems.get(s.drop).name;
+            }
+            sendNear(proto::spell(m), s.what == Simulation::Shown::Shot ? s.from : s.what == Simulation::Shown::Cast ? s.from : s.at);
+        }
         // events, to everyone joined
         for (const SimEvent& e : session.sim.takeEvents()) {
             proto::EventMsg m;
@@ -330,6 +363,24 @@ public:
             events.push_back(e);
             auto bytes = proto::event(m);
             for (auto& c : list) if (c->joined) c->conn->send(bytes, net::Channel::Reliable);
+            // a ground effect left or gone off: to those who have its ground, by name (clients draw them)
+            if ((e.kind == SimEvent::Kind::Quake || e.kind == SimEvent::Kind::GroundActed) && e.ground >= 0)
+                if (const ground::Def* gd = gGroundEffects.at(e.ground)) {
+                    proto::GroundMsg g;
+                    g.what = e.kind == SimEvent::Kind::Quake ? 0 : 1;
+                    g.id = gd->id; g.owner = e.a; g.at = e.at; g.dir = e.dir;
+                    g.delay = e.delay; g.power = e.kind == SimEvent::Kind::Quake ? e.charge : 1.0f;
+                    g.amount = e.amount; g.pips = (uint8_t)std::clamp(e.count, 0, 255);
+                    g.count = (uint16_t)std::clamp(e.count, 0, 65535);
+                    sendNear(proto::ground(g), e.at);
+                }
+            // a spell's flash (its cast, a hit, a tick, an aura on or off): by name, to those near
+            if (e.kind == SimEvent::Kind::Spell)
+                if (const spell::Def* d = gSpells.at(e.spell)) {
+                    proto::SpellMsg m;
+                    m.what = proto::SpellMsg::Fx; m.id = d->id; m.stage = e.stage; m.at = e.at; m.dir = e.dir; m.owner = e.a; m.b = e.b;
+                    sendNear(proto::spell(m), e.at);
+                }
         }
         // voxel edits, to those who have the column (others get it whole when near)
         if (!pendingEdits.empty()) {
@@ -848,6 +899,12 @@ private:
         b.focus = h.focus; b.mana = h.mana;
         if (h.isPlayer())                           // the axe swing, for others to see
             if (const Player& p = static_cast<const Player&>(h); p.swing.active()) { b.flags |= proto::BodyState::F_SWING; b.swingT = p.swing.t; }
+        if (h.attack.active() && h.attack.kind == AttackKind::Cast) b.flags |= proto::BodyState::F_CAST;   // (its cast clip)
+        if (!h.isPlayer()) {                        // a monster's swing (its clip) and a hopper's lunge
+            const Npc& n = static_cast<const Npc&>(h);
+            if (n.swing >= 0 && n.swing < 256) { b.flags |= proto::BodyState::F_MON_SWING; b.monSwing = (uint8_t)n.swing; b.monSwingT = n.swingT; }
+            if (n.hop.lunging) b.flags |= proto::BodyState::F_LUNGE;
+        }
         return b;
     }
 
@@ -925,7 +982,7 @@ private:
         auto num = [&](size_t i, float d) { return i < a.size() ? (float)std::atof(a[i].c_str()) : d; };
         const std::string& w = a[0];
         if (log) log(c.name + ": " + line);
-        if (w == "help") return tell(c, "on this server: give <item> [n], tp <x y z>, heal, mode <survival|test>, time <hour>, spawn <npc> [n], killall [radius], roaming [on|off], portal ..., players");
+        if (w == "help" && a.size() == 1) return tell(c, "on this server: give <item> [n], tp <x y z>, heal, mode <survival|test>, time <hour>, spawn <npc> [n], ground <effect> [distance] [pips], killall [radius], roaming [on|off], portal ..., players; and the game's console commands (fill, village, blueprint, flatten ...: help <command>)");
         if (w == "give") {
             const uint16_t id = a.size() > 1 ? gItems.find(a[1]) : 0;
             if (!id) return tell(c, "give <item> [n]: no item '" + (a.size() > 1 ? a[1] : std::string()) + "'");
@@ -958,6 +1015,13 @@ private:
             for (int i = 0; i < k; i++) session.sim.npcs().spawn(a[1], p.position + f * (12.0f + 4.0f * i), -f);
             return tell(c, "spawned " + std::to_string(k) + " " + a[1]);
         }
+        if (w == "ground") {                // the same as the game's console command (game/Commands.cpp)
+            if (a.size() < 2) return tell(c, "ground <effect> [distance] [pips]");
+            glm::vec3 f(p.facing.x, 0.0f, p.facing.z);
+            f = glm::length(f) > 1e-3f ? glm::normalize(f) : glm::vec3(0, 0, -1);
+            const glm::vec3 at = session.sim.groundUnder(p.position + f * num(2, 12.0f) + glm::vec3(0, 2, 0));
+            return tell(c, session.sim.leaveGround(a[1], p.uuid, at, f, 1.0f, 0.0f, (int)num(3, 0.0f)) ? "left " + a[1] : "no ground effect '" + a[1] + "'");
+        }
         if (w == "killall") {
             const float rad = num(1, 64.0f);
             int k = 0;
@@ -978,7 +1042,37 @@ private:
             for (auto& o : list) if (o->joined) s += (s.empty() ? "" : ", ") + o->name + (isAdmin(*o) ? " (admin)" : "");
             return tell(c, s.empty() ? "nobody" : s);
         }
+        if (gameCommands().all().count(w) || w == "help") return gameCommand(c, line);
         tell(c, "the server doesn't know '" + w + "' (help)");
+    }
+    // The game's console commands (game/Commands.cpp), run here on the server's world for an admin: the
+    // same registry as single player's, with the admin's own dev tools; world edits reach everyone as
+    // edits do (onVoxel), the rest as the server's state does
+    static CommandRegistry& gameCommands() {
+        static CommandRegistry r;
+        static const bool made = (registerDefaultCommands(r), true);
+        (void)made;
+        return r;
+    }
+    void gameCommand(Client& c, const std::string& line) {
+        Player& p = *c.player;
+        if (!c.dev) c.dev = std::make_unique<DevTools>();
+        c.dev->attach(session.editor.get());
+        static const RaycastResult nothing;               // (no crosshair here: a command takes coordinates)
+        CommandContext ctx{ p, *c.dev, nothing, session.structs.get(),
+            [&](GameMode m) { p.setMode(m); },
+            [&]() { tell(c, "the server saves on its own (its console: save)"); },
+            [&](const std::string& s) { tell(c, s); },
+            &session.sim.npcs(), &session.sim, &session.chests };
+        ctx.gen = session.gen.get();
+        ctx.info = &session.info;
+        ctx.plans = session.plans.get();
+        ctx.farms = session.farms.get();
+        ctx.economy = &session.economy;
+        ctx.portal = [&](const std::vector<std::string>& a) { tell(c, onPortalCommand ? onPortalCommand(a) : std::string("no portals on this server")); };
+        ctx.portalGun = [&](const std::vector<std::string>&) { tell(c, "the portal gun is single player's"); };
+        if (!gameCommands().run(line, ctx)) tell(c, "the server doesn't know '" + line + "' (help)");
+        c.invSent.clear();                                // (a kit, a give: its pack goes again)
     }
 
     // ── Plans (the hammer's Build tab: game/PlanRequest.h) ─
@@ -1168,6 +1262,7 @@ private:
             if (kn == c.known.end() || kn->second != gear) {       // new in view, or dressed differently
                 proto::SpawnMsg sp;
                 sp.id = h.uuid; sp.kind = kind; sp.name = name; sp.type = type; sp.gear = gear;
+                if (kind == 1) sp.summoner = static_cast<const Npc&>(h).summoner;      // (whose side it's on)
                 sp.look = proto::kvText([&](std::ostream& o) { look.write(o); });
                 c.conn->send(proto::spawn(sp), net::Channel::Reliable);
                 c.known[h.uuid] = gear;

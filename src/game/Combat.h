@@ -102,6 +102,15 @@ struct AttackDef {
         float offset = 4.0f;
         int   count = 1, perPip = 0;
         float spread = 0.0f, stagger = 0.0f;
+        // pattern: how a set is laid out round the spot (its look as lightning walks out):
+        //   ring    count on a circle `spread` out (the default)
+        //   line    count in a row straight ahead, `spacing` apart, from `spread` out
+        //   spokes  count lines out from the spot, `steps` each, `spacing` apart, from `spread` out
+        //   spiral  count along a spiral out from the spot to `spread`, a turn and a half
+        // stagger is per point (ring, line, spiral) or per step out (spokes: every spoke at once)
+        enum class Pattern : uint8_t { Ring, Line, Spokes, Spiral } pattern = Pattern::Ring;
+        int   steps = 3;
+        float spacing = 10.0f;
     };
     std::vector<GroundLeave> grounds;
     // cast_spell: a spell (spells.toml) the swing also casts at its strike, from the swinger

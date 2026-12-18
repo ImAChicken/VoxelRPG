@@ -1,5 +1,6 @@
 #pragma once
 #include "../render/DebugDraw.h"
+#include "DebugLayers.h"
 #include "../sim/Simulation.h"
 #include "../world/Woodcutting.h"
 #include "Combat.h"
@@ -85,21 +86,7 @@
 //
 // Colours of a capsule: cyan player, white NPC, orange
 // attacking, blue guarding, green invulnerable, grey dead.
-struct DebugLayers {
-    bool on = false;
-    bool bodies = true, ragdoll = true, combat = true, labels = true,
-         props = true, sight = true, world = true, ai = true, steering = true, pad = true, spawns = true, fight = true, tiles = true,
-         dungeonMap = true;
-
-    bool* find(const std::string& n);
-    std::string list() const {
-        auto f = [](const char* n, bool b) { return std::string(n) + (b ? " on" : " off"); };
-        return f("bodies", bodies) + ", " + f("ragdoll", ragdoll) + ", " + f("combat", combat) + ", " +
-               f("labels", labels) + ", " + f("props", props) + ", " + f("sight", sight) + ", " + f("world", world) + ", " +
-               f("ai", ai) + ", " + f("steering", steering) + ", " + f("pad", pad) + ", " + f("spawns", spawns) + ", " + f("fight", fight) + ", " + f("tiles", tiles) + ", " + f("dungeon", dungeonMap);
-    }
-};
-inline DebugLayers gDebug;
+// (the switches, gDebug: game/DebugLayers.h)
 
 namespace debugview {
 

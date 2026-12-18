@@ -66,7 +66,14 @@ struct State {
 
     bool save(const std::string& folder) const;
     bool load(const std::string& folder);
+    // the same as text (corruption.dat's lines; a server sends them to its clients: RealmServer realmTextFor)
+    std::string text() const;
+    void read(const std::string& text);
 };
+
+// Dying in a pocket: back in the world it came from, just outside the veil on the side 'from' is on, on dry
+// ground (dry: the ground's height at x, z, false in water). false: nowhere found
+bool wayOut(const State& pocket, glm::vec3 from, const std::function<bool(int, int, int&)>& dry, glm::vec3& out);
 
 // The chunks to copy: every one touching the circle of 'reach' round
 // 'centre', nearest ring first, round each ring by angle (the red you

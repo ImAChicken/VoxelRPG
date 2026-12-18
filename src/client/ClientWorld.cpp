@@ -177,6 +177,8 @@ auto ClientWorld::handle(const net::Packet& pk) -> void {
             break;
         }
         case proto::Msg::Event: events.push_back(proto::readEvent(r)); break;
+        case proto::Msg::Ground: grounds.push_back(proto::readGround(r)); break;
+        case proto::Msg::Spell: spells.push_back(proto::readSpell(r)); break;
         default: break;
         }
     }

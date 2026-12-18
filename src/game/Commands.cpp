@@ -1289,6 +1289,16 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
             c.player.focusIdle = 0.0f;
             c.log("focus " + std::to_string((int)c.player.focus) + " of " + std::to_string((int)combat::FOCUS_MAX));
         });
+    reg.add("ground", "ground <effect> [distance] [pips]", "leave a ground effect (ground_effects.toml) that far ahead of you (0: at your feet), as yours",
+        [](C& c, const Args& a) {
+            if (a.empty() || !c.sim) { c.log("ground <effect> [distance] [pips]: " + std::to_string(gGroundEffects.size()) + " in ground_effects.toml"); return; }
+            glm::vec3 f(c.player.facing.x, 0.0f, c.player.facing.z);
+            f = glm::length(f) > 1e-3f ? glm::normalize(f) : glm::vec3(0, 0, -1);
+            const float dist = a.size() > 1 ? (float)std::atof(a[1].c_str()) : 12.0f;
+            const int pips = a.size() > 2 ? std::atoi(a[2].c_str()) : 0;
+            const glm::vec3 at = c.sim->groundUnder(c.player.position + f * dist + glm::vec3(0, 2, 0));
+            c.log(c.sim->leaveGround(a[0], c.player.uuid, at, f, 1.0f, 0.0f, pips) ? "left " + a[0] : "no ground effect '" + a[0] + "' (or not built yet)");
+        });
     reg.add("mass", "mass", "how heavy your body and gear are",
         [](C& c, const Args&) {
             const BodyMass& m = c.player.body;

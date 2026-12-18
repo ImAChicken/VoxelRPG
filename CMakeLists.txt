@@ -119,6 +119,7 @@ set(CORE_SOURCES
     src/game/CombatHits.cpp
     src/game/CombatKit.cpp
     src/game/CombatMoves.cpp
+    src/game/Commands.cpp
     src/game/DevTools.cpp
     src/game/Fishing.cpp
     src/game/HomeGen.cpp

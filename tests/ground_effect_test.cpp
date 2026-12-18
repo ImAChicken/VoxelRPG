@@ -341,6 +341,57 @@ int main() {
         const int w0 = thunderSlam(0.0f, nullptr, nullptr, nullptr, nullptr);
         const int w3 = thunderSlam(3.0f, nullptr, nullptr, nullptr, nullptr);
         check(w0 == 0 && w3 == 3, "  none with no focus, 3 with 3 pips (" + std::to_string(w0) + ", " + std::to_string(w3) + ")");
+
+        // the storm hammer's own swings: like the iron ones, linked into the lightning, each heavy its own pattern
+        {
+            const AttackDef* r = gMovesets.attack("sw_rising"); const AttackDef* wr = gMovesets.attack("wh_rising");
+            check(r && wr && r->pose == "wh_rising" && r->damage == wr->damage && r->duration == wr->duration && r->react == wr->react,
+                  "  the storm swings are the iron ones (like): Rising Thunder has Rising Smash's pose and numbers");
+            auto link = [&](const char* a, bool light, const char* to) {
+                const AttackDef* d = gMovesets.attack(a);
+                const AttackDef* n = d ? (light ? d->nextLight : d->nextHeavy) : nullptr;
+                return n && n->id == to;
+            };
+            const Moveset* sm = gMovesets.find("storm_warhammer");
+            check(sm && sm->heavy && sm->heavy->id == "sw_hammerfall" && sm->airHeavy && sm->airHeavy->id == "sw_meteor" &&
+                  link("sw_swing", false, "sw_rising") && link("sw_rising", true, "sw_thunder_swing") &&
+                  link("sw_overhead", false, "sw_earthshaker") && link("sw_hammerfall", false, "sw_earthshaker") &&
+                  link("sw_earthshaker", true, "sw_thunder_swing") && link("sw_meteor", true, "sw_thunder_swing"),
+                  "  links: Rising Thunder, Storm Earthshaker and Thunder Meteor chain into Thunder Swing");
+            // what each heavy lays down: the bolts' spots, from the one who swung
+            auto pattern = [&](const char* id, AttackKind k, float pips, bool air) {
+                w.run(3.0f);
+                w.sim.takeEvents();
+                p.attack = AttackState();
+                p.facing = glm::vec3(0, 0, 1);
+                if (air) { p.position.y += 14.0f; p.velocity = glm::vec3(0); p.grounded = false; }
+                p.focus = pips; p.focusIdle = 0.0f;
+                combat::beginAttack(p, k, 0, gMovesets.attack(id));
+                const glm::vec3 from0 = p.position;
+                std::vector<glm::vec2> at;
+                glm::vec3 from = from0;
+                for (float tt = 0.0f; tt < 3.0f; tt += DT) {
+                    w.sim.setIntent(p.uuid, HumanIntent());
+                    w.sim.step(DT);
+                    for (const SimEvent& e : w.sim.takeEvents())
+                        if (e.kind == SimEvent::Kind::Quake && e.ground == BOLT) { if (at.empty()) from = p.position; at.push_back(glm::vec2(e.at.x - from.x, e.at.z - from.z)); }
+                }
+                return at;
+            };
+            auto lineUp = pattern("sw_rising", AttackKind::Heavy, 2.0f, false);
+            bool ahead = lineUp.size() == 5;
+            for (size_t i = 0; i < lineUp.size(); i++) ahead = ahead && std::fabs(lineUp[i].x) < 3.0f && lineUp[i].y > 0.0f && (i == 0 || lineUp[i].y > lineUp[i - 1].y + 5.0f);
+            check(ahead, "  Rising Thunder: a line racing out ahead, 3 + 1 a pip (" + std::to_string(lineUp.size()) + " with 2)");
+            auto crown = pattern("sw_hammerfall", AttackKind::Heavy, 1.0f, false);
+            check(crown.size() == 4, "  Storm Hammerfall: a crown round the impact, 3 + 1 a pip (" + std::to_string(crown.size()) + " with 1)");
+            auto spokes = pattern("sw_earthshaker", AttackKind::Heavy, 2.0f, false);
+            float far = 0.0f; for (auto v : spokes) far = std::max(far, glm::length(v));
+            check(spokes.size() == 18 && far > 25.0f, "  Storm Earthshaker: spokes walking out, (4 + 1 a pip) x 3 (" + std::to_string(spokes.size()) + " with 2, out to " + std::to_string((int)far) + ")");
+            auto spiral = pattern("sw_meteor", AttackKind::AirHeavy, 3.0f, true);
+            bool outward = spiral.size() == 12;
+            for (size_t i = 1; i < spiral.size(); i++) outward = outward && glm::length(spiral[i]) >= glm::length(spiral[i - 1]) - 1.0f;
+            check(outward && !spiral.empty() && glm::length(spiral.back()) > 28.0f, "  Thunder Meteor: a spiral winding out from the landing, 6 + 2 a pip (" + std::to_string(spiral.size()) + " with 3)");
+        }
     }
 
     std::printf("\n%s\n", failures ? "FAILED" : "all passed");

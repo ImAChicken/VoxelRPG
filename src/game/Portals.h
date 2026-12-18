@@ -160,6 +160,16 @@ public:
     // An option picked: what happened, for the player
     std::string choose(int i);
 
+    // The instance a world is ("" the main one)
+    std::string instanceOfWorld(const std::string& name) const {
+        for (const realm::Instance& i : realm.instances) if (realm.worldName(i) == name) return i.id;
+        return "";
+    }
+    // ── The golden pole (world/Corruption.h) ──────────────
+    // Touched in world s (single player's main.cpp and RealmServer alike): a pocket instance made, the
+    // spread begun in s. What to tell the player
+    std::string touchPole(GameSession& s, glm::ivec3 origin);
+
     // An instance goes: its world closed (if open), its folder deleted
     void removeInstance(const std::string& id) {
         if (realm::Instance* i = realm.find(id); i && beforeRemove) beforeRemove(realm.worldName(*i));

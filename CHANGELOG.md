@@ -5,6 +5,42 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- The rest of the server work (2026-12-18, Claude; Eddie: "Okay fix the rest of what's missing on the server").
+  Protocol 18. **Spells and projectiles:** others' spells, arrows, ice spikes and thrown cans are now drawn in your
+  game: the server sends `Msg::Spell` (by name) when a spell is delivered, when its bolt or rune is gone, when a
+  projectile is loosed and gone, and every spell's flash. The game draws copies that reach nobody
+  (`SpellSystem::show`, `Simulation::mirrorShot`) and plays the flashes. **Monsters' swings:** a monster's swing,
+  a hopper's lunge and a cast go in the snapshot, so a joined player sees wolves bite and leap, not stand idle.
+  **The golden pole:** works on a server. Touch it, the server makes the pocket and runs the spread, the clients
+  get its state with the realm's text, and `RealmServer::tickCorruptions` moves everyone inside across (seamless
+  near the circle: the game watches the pocket). It also handles the fall off the island, the way out when you
+  die, and the way home when the boss falls (`PortalDirector::touchPole` and `corruption::wayOut` are now shared
+  with single player). **The console:** an admin's game can run every console command on the server (`fill`,
+  `village`, `blueprint`, `flatten` …): game/Commands.cpp is in voxelrpg_core now (the debug overlay's switches
+  moved to game/DebugLayers.h), run by `ServerHost::gameCommand` with the admin's own dev tools. tests/net_test.cpp
+  "spells and projectiles", "a monster's swing", "the golden pole on a server" and the admin's fill. Seen on
+  VoxelRPG-Server with the game joined: a storm rune wolf's spark fan flying and hitting, its bites and leaps
+  playing. docs/engine/multiplayer.md "Spells and projectiles", "The golden pole".
+- Ground effects over a server (2026-12-18, Claude; Eddie: "Do the server work"). The shockwaves, the lightning and
+  the wolves now show for everyone on a server, not only where they were left. The server sends `Msg::Ground`
+  (protocol 17: by name, whose, where, delay, pips) when one is left and when it goes off; the game's copy of a
+  server's world is a mirror (`Simulation::mirror`) that copies them in to draw and never leaves, hits or summons
+  on its own (before, a caster's own Thunder Slam would have called up wolves only in their game). A summons
+  comes with its summoner (`SpawnMsg::summoner`), so your wolves are on your side in your game. New console
+  command `ground <effect> [distance] [pips]` (the game's, and the server's for admins). tests/net_test.cpp
+  "ground effects" (both clients told, by name, when left and when it falls; a mirror makes, hits and summons
+  nothing; a wolf's summoner arrives); seen on VoxelRPG-Server with the game joined: the mark, the bolt, the
+  Earthshaker ring and two wolves, one each. docs/engine/multiplayer.md "Ground effects".
+- The Storm Warhammer's lightning links and patterns (2026-12-18, Claude; Eddie: "yeah lets do that. we may want a
+  few more dynamic lightning patterns for each additional spell"). The hammer's moves are now its own copies of the
+  iron warhammer's, each with its own shape of lightning (more bolts a focus pip): Rising Thunder (a line racing
+  out ahead, then RB into Thunder Swing), Storm Hammerfall (a crown round the impact), Storm Earthshaker (the
+  shockwave, then spokes walking out behind it; RB into Thunder Swing) and Thunder Meteor (a spiral winding out
+  from the landing; RB into Thunder Swing). New in movesets.toml: `like = "<attack>"` (an attack copies another's
+  table, its own keys over it; name and description are its own) and `pattern = "ring" | "line" | "spokes" |
+  "spiral"` on ground effects entries (`steps`, `spacing`). Plunges now leave ground effects as they land (their
+  clock jumps past the strike time). tests/ground_effect_test.cpp checks the copies, the links and each pattern's
+  shape and count.
 - Avatar wardrobe (2026-12-17, Codex). Added hairline height and recession,
   independent root, tip and highlight colours, shirt hem motion and pose
   corrections. Fitted equipped gear to avatars and added a Dusk Guard
