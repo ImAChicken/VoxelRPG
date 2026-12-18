@@ -3,10 +3,10 @@
 
 // Transient speech and creator poses. Rest uses the avatar's saved mood.
 namespace faceCue {
-enum Pose { Rest, Happy, Angry, Worried, Surprised, Smug, Skeptical, Flinch, Focus, Tired, Count };
+enum Pose { Rest, Happy, Angry, Worried, Surprised, Smug, Skeptical, Flinch, Focus, Tired, Grit, Relief, Count };
 
 // A short event can outlive one animation frame without changing the saved mood.
-enum class Beat { None, Spotted, Parry, Dodge, Broken, Block };
+enum class Beat { None, Spotted, Parry, Dodge, Broken, Block, Landing, Critical, Recover };
 struct Response {
     Beat beat=Beat::None;
     float elapsed=0;
@@ -21,6 +21,9 @@ struct Response {
         case Beat::Parry: return elapsed<.16f ? Focus : elapsed<.64f ? Smug : Rest;
         case Beat::Dodge: return elapsed<.36f ? Focus : Rest;
         case Beat::Broken: return elapsed<.85f ? Worried : Rest;
+        case Beat::Landing: return elapsed<.18f ? Grit : elapsed<.47f ? Focus : Rest;
+        case Beat::Critical: return elapsed<.47f ? Grit : elapsed<.85f ? Worried : Rest;
+        case Beat::Recover: return elapsed<.65f ? Relief : Rest;
         case Beat::Block: return elapsed<.24f ? Focus : Rest;
         default: return Rest;
         }
@@ -31,7 +34,17 @@ struct Response {
 // and absorbed hits, so watch actual health loss instead.
 struct Reactions {
     float previous=-1, age=1;
-    bool tired=false;
+    bool tired=false, critical=false;
+    float fallWindow=0;
+    Response condition;
+    void motion(bool falling,bool grounded,bool flying) {
+        if (previous<=0 || flying) { fallWindow=0; return; }
+        if (grounded) {
+            if (fallWindow>0 && age>=.19f && !critical && !response.pose())
+                condition.begin(Beat::Landing);
+            fallWindow=0;
+        } else if (falling) fallWindow=.18f;
+    }
     Response response;
     float unseen=3.f;
     // All enemies share one alert. Brief occlusion or a second enemy joining
@@ -49,6 +62,23 @@ struct Reactions {
         response.tick(dt);
         if (health<=0) { response={}; unseen=3.f; }
         if (age==0 && response.beat!=Beat::Broken) response={};
+        condition.tick(dt);
+        fallWindow=std::max(0.f,fallWindow-std::max(0.f,dt));
+        if (health<=0 || previous<=0 || maxHealth<=0) {
+            condition={};
+            fallWindow=0;
+            critical=health>0 && health<=.20f*maxHealth;
+        } else {
+            if (age==0) condition={};
+            if (!critical && health<=.20f*maxHealth) {
+                critical=true;
+                if (health<previous) condition.begin(Beat::Critical);
+            } else if (critical && health>=.35f*maxHealth) {
+                critical=false;
+                condition={};
+                if (health>previous) condition.begin(Beat::Recover);
+            }
+        }
         previous=health;
         tired=health>0 && maximum>0 && stamina<maximum*(tired?.30f:.16f);
     }
@@ -68,7 +98,10 @@ struct Reactions {
         if (response.pose()) return response.pose();
         if (speech) return speech;
         if (burning) return Worried;
-        if (poisoned || tired) return Tired;
+        if (poisoned) return Tired;
+        if (condition.pose()) return condition.pose();
+        if (critical) return Worried;
+        if (tired) return Tired;
         return Rest;
     }
 };

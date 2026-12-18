@@ -99,14 +99,17 @@ public:
     // (scripts: a tab, the look being edited)
     void setTab(int t) { tab = t; }
     void setFacePage(int p) { facePage=std::clamp(p,0,4); }
-    void setReaction(int p) { previewPose=std::clamp(p,0,9); }
+    void setReaction(int p) { previewPose=std::clamp(p,0,int(faceCue::Count)-1); }
     float previewHitAge=1;
+    bool listenDemo=false;
+    bool listening() const { return listenDemo && tab==1 && facePage==4; }
     faceCue::Response previewResponse;
     void testReaction(int action) {
         using faceCue::Beat;
-        previewHitAge=action==1?0.f:1.f;
+        previewHitAge=(action==1 || action==8)?0.f:1.f;
         previewResponse.begin(action==2?Beat::Spotted:action==3?Beat::Parry:
-                              action==4?Beat::Dodge:action==5?Beat::Broken:Beat::None);
+                              action==4?Beat::Dodge:action==5?Beat::Broken:action==6?Beat::Block:
+                              action==7?Beat::Landing:action==8?Beat::Critical:action==9?Beat::Recover:Beat::None);
     }
     int previewReaction() const { return tab==1 && facePage==4 ? previewPose : 0; }
     void setAnim(int cat, int sel) { animCat = cat; animSel = sel; animPage = 0; animTime = 0.0f; }   // (scripts: the Moves tab's choice)

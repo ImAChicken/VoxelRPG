@@ -78,13 +78,23 @@ public:
         return v;
     }
 
-    const Pose& animate(const AnimInput& in, float dt, float gazeYaw=0) {
-        if (isAvatar() && !in.stopped) expression.step(dt,gazeYaw,in.lookPitchDeg,talkOpen);
-        blinkClock += dt;
+    const Pose& animate(const AnimInput& in, float dt, float gazeYaw=0,bool listening=false) {
+        if (!in.stopped) blinkClock += dt;
         travelVelocity=in.velocity;
         hairDt += dt;                       // (the hair steps when it's next drawn: it needs the world pose)
         animatedOnce = true;
-        return animator.update(model, in, dt);
+        animator.update(model,in,dt);
+        if (isAvatar() && !in.stopped) {
+            bool idle=in.grounded && !in.flying && !in.lying && !in.dead && !in.frozen &&
+                in.move==AnimInput::Move::None && in.swing<0 && !in.attack && !in.guard &&
+                in.react==React::None && in.down<0 && in.getUp<0 && in.rise<0 &&
+                in.previewClip<0 && in.activityClip<0 && glm::dot(in.velocity,in.velocity)<1.f &&
+                (!in.combat || listening) && reaction!=faceCue::Flinch && reaction!=faceCue::Focus;
+            expression.perform(dt,gazeYaw,in.lookPitchDeg,talkOpen,listening,idle,effects.tired);
+            if (idle) animator.addExpression(expression.head,expression.inhale,
+                heldKind.empty() && offKind.empty() && !in.combat ? expression.elbow : 0.f);
+        }
+        return animator.current();
     }
     bool posed() const { return animatedOnce; }
     // the feet on the drawn ground (CharacterAnimator::plantFeet)

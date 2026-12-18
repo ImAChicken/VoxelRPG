@@ -383,6 +383,54 @@ void HairFit::include(const AvatarShape& shape,const AvatarVertex& v) {
     }
 }
 
+void HairFit::includeGear(const AvatarShape& shape,const CharacterModel& model) {
+    const float k=model.avatarK;
+    if (k<=0 || high<=low) return;
+    // Rigid gear has long triangle edges. Sample the edges at each crossed
+    // height so a flat pack back cannot disappear between its end rings.
+    const auto& torso=model.parts[B_SPINE];
+    auto point=[&](const PartVertex& v) {
+        return shape.rest[AJ_SPINE1]+glm::vec3(v.x,v.y,v.z)/k;
+    };
+    auto sample=[&](glm::vec3 p) {
+        AvatarVertex q{};
+        q.x=p.x; q.y=p.y; q.z=p.z; q.bone[0]=AJ_SPINE2;
+        include(shape,q);
+    };
+    for (size_t i=0;i+2<torso.size();i+=3) {
+        for (int edge=0;edge<3;edge++) {
+            auto a=point(torso[i+edge]), b=point(torso[i+(edge+1)%3]);
+            sample(a);
+            if (a.y>b.y) std::swap(a,b);
+            for (int r=0;r<rows;r++) {
+                float y=glm::mix(low,high,float(r)/(rows-1));
+                if (a.y<y && y<b.y) sample(glm::mix(a,b,(y-a.y)/(b.y-a.y)));
+            }
+        }
+    }
+    // Round the approach to a pack or rolled blanket. Only grow clearance,
+    // never average a measured contact back into the gear.
+    const float step=(high-low)/(rows-1);
+    auto ramp=[&](int dst,int src) {
+        auto& rear=planes[2*dst].w;
+        rear=std::max(rear,planes[2*src].w-.76f*step);
+        auto& diagonal=planes[2*dst+1];
+        const auto& next=planes[2*src+1];
+        diagonal.y=std::max(diagonal.y,next.y-.76f*step);
+        diagonal.z=std::max(diagonal.z,next.z-.76f*step);
+    };
+    for (int i=1;i<rows;i++) ramp(i,i-1);
+    for (int i=rows-2;i>=0;i--) ramp(i,i+1);
+    // Shoulder gear is authored down local -Y. Use the radial extent
+    // around that axis so each side follows its own posed upper arm.
+    for (int side=0;side<2;side++) {
+        for (const auto& v:model.parts[side?B_SHOULDER_R:B_SHOULDER_L]) {
+            float extent=glm::length(glm::vec2(v.x,v.z))/k;
+            radius[side]=std::max(radius[side],extent);
+        }
+    }
+}
+
 bool AvatarPieces::bindFringe(int bone) {
     if (bone>=AV_SKIN || fringeScale<=0) return false;
     bool any=false;

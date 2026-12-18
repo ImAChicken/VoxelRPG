@@ -111,6 +111,14 @@ public:
     // Advance one frame and return the pose to draw
     const Pose& update(const CharacterModel& model, const AnimInput& in, float dt);
 
+    // Applied after update, before foot planting. Keep the animation
+    // blend source untouched so offsets cannot accumulate across frames.
+    void addExpression(glm::vec3 head,float breath,float elbow) {
+        shown.rot[B_HEAD]+=head;
+        shown.rot[B_SPINE].x+=breath;
+        shown.rot[B_HEAD].x-=breath*.65f;
+        shown.rot[B_ELBOW_L].x+=elbow;
+    }
     const Pose& current() const { return plantedValid ? planted : shown; }
 
     // ── Feet on the drawn ground (Settings > Ground: Smooth) ──

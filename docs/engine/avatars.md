@@ -30,7 +30,15 @@ Random respects the sections marked Keep under Design > Tools. Reset style clear
   use the resolved SimEvent and leave damage flashes and outlines alone.
   In Face > Expressions, test an event to return to the selected pose
   afterwards. Script charface 4 0 N with N=1 hit, 2 spotted, 3 parry,
-  4 dodge, 5 guard break. The previews do not apply damage or stun.
+  4 dodge, 5 guard break, 6 block, 7 landing, 8 low health, 9 recovery.
+  The previews do not apply damage or stun.
+- **Grit and Relief**. A fast fall followed by ground contact within 180 ms
+  produces Grit then Focus. Flying cancels the landing. A hit at or below
+  20% health flinches, clenches, then holds Worried until at least 35%.
+  Healing across that threshold gives 650 ms of Relief. Speech, combat
+  and injury override these quieter cues. Only actual damage flashes white.
+  The low health preview shows the onset and returns to the selected face.
+  Use charface 4 10 or charface 4 11 for the new held expressions.
 - **Combat and environment**. Player and humanoid NPC models flash white
   on nonlethal health loss. The mix peaks at 62% for 40 ms, then fades
   by 150 ms before fog. Held items keep their color. The status outlines
@@ -43,7 +51,7 @@ Random respects the sections marked Keep under Design > Tools. Reset style clear
   Fatigue starts below 16% stamina and releases at 30%. No save fields.
   Test hit previews the flash and flinch. Script charface 4 0 1 to trigger
   it, or charface 4 N with N=7/8/9 for Flinch, Focus or Tired.
-- **Face > Expressions** previews nine expressions. Auto follows the current
+- **Face > Expressions** previews eleven expressions. Auto follows the current
   voice. Select a pose to hold it on this page while using Speak. The three
   example buttons switch to Auto and play a line without editing the Voice
   tab text. Resting face shares Design > Details > Mood and is saved.
@@ -81,6 +89,16 @@ Random respects the sections marked Keep under Design > Tools. Reset style clear
   The suit takes precedence when enabled.
 - **Presets > Built-in** includes editable Asmongold, Hasan and Jack Black examples made from
   the supplied photos. Use Load All for their complete outfits and bases.
+- **Conversation and idle motion**. Face > Expressions > Preview listening
+  sweeps an imaginary speaker across the preview. Try Speak at the same
+  time. Script charscreen 1, charface 4 0 and charlisten 1 on separate
+  lines. Use charlisten 0 to stop. No changes to saved faces.
+  During a conversation, avatar participants use eye height and bearing.
+  Eye motion leads a turn of up to 29 degrees. Attention releases between
+  65 and 100 degrees off axis. Quiet idle glances alternate sides. Low
+  stamina increases breathing. A phrase after 300 ms of silence can nod
+  once per 750 ms, with a small elbow accent when unarmed. Active attacks,
+  defensive poses and authored clips suppress the additive gestures.
 - **Facial motion** follows camera direction in the creator and local view.
   A speaking avatar within eight world units glances toward the player when
   in front. FaceMotion.h smooths yaw and pitch to two horizontal pixels and
@@ -133,7 +151,7 @@ Random respects the sections marked Keep under Design > Tools. Reset style clear
   Set a layer back to None to restore the underlying selection.
   Other Outerwear options include an open cropped jacket, a sun plate and a bomber. Arms adds a left sleeve, paired pauldrons or puff sleeves.
   Lower adds a pleated overskirt or cargo shorts. Boot tops adds laced cuffs or greaves
-  above your selected shoes. Boot tops hide the Gear shin bands until you select None.
+  above your selected shoes. Boot tops hide the Trim shin bands until you select None.
   Fabric, Trim and Metal share the Dyes palette. To borrow these pieces without
   changing your face or body, choose Presets, set Load to Outfit and select a preset.
   Try Ember for the asymmetric jacket, Solstice for plate, Volt for the bomber and
@@ -238,7 +256,7 @@ a break at the front. The upper seams follow the skeleton. Sleeve ends, cargo
 shorts and soft boot tops use shorter travel. The split mantle still uses the
 two linked hair chains, with material travel mapped to a bend limit.
 Bolero and puff sleeves use a continuous mesh with a gradual elbow bend.
-Long sleeves hide Gear wrist and arm pieces on that side without clearing the selection.
+Long sleeves hide Trim wrist and arm pieces on that side without clearing the selection.
 Cargo shorts share a waistband and a centre seam between the legs.
 The cuff is pinned at the wrist, with a loose fold above it. The skirt transfers
 some weight from pelvis to thigh toward the hem. The centre stays more mobile
@@ -361,6 +379,35 @@ collar, takes weights from the skin near each point and smooths them over the sh
 as one panel), lays out its texture (torso round the body, seam at the back; the sleeves; the collar), paints the
 pattern in metres (same size on every base) as colour keys, and marks what it covers. The settings per top are at
 the top of `add_shirts.py` (`SHIRTS`, `PRESETS`). A new top: add an entry there and to `avlook::TOPS`.
+
+## Gear preview
+
+Open Gear on an avatar. Use the arrows for Head, Torso, Hands, Legs,
+Feet and Back. Each list comes from items.toml via the item's worn slot
+and gear shape. Choose None to clear a slot or Remove all gear to reset.
+Wind is shared with Hair. Switch to Moves to check a pose, or zoom to
+Face to check the helmet. Preview gear stays on across tabs in this
+session. It does not grant items, equip inventory or change saved looks.
+Design > Trim holds the cosmetic accessories.
+
+For a repeatable check, use charscreen 8, then chargear plate_cuirass
+iron_gauntlets travel_pack. Check the wrist taper and centre ridge,
+then add iron_helmet and check eye clearance on each base.
+
+## Equipment clearance
+
+Fitted avatar armour follows the ribs, belt and brow. The original
+body keeps its own geometry. HairFit limits the change in rear depth
+between rows without shrinking measured contacts. Overlapping spheres
+guide moving chains over the back before the shader resolves strand edges.
+This is a conservative envelope. Sparse strands can still kink on abrupt turns.
+
+HairFit samples rigid torso triangle edges at each crossed height when
+gear changes. Each upper arm uses the larger of its clothing radius and
+its own fitted shoulder gear radius. These bounds follow posed joints in
+the hair simulation and vertex shader. A wide plate can also increase
+clearance farther down that arm. Check long hair in profile with a pack,
+then unequip it and check that the hair settles back against the shirt.
 
 ## Wardrobe fit and creator presets
 

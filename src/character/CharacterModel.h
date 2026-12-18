@@ -97,7 +97,7 @@ struct CharacterModel {
 
     // Worn gear built to fit a body: one mesh per bone, in each
     // bone's frame like the body's parts (GearLook.h for shapes)
-    static std::array<std::vector<PartVertex>, BONE_COUNT> gearParts(const Fit& f, const std::vector<GearLook>& gear);
+    static std::array<std::vector<PartVertex>, BONE_COUNT> gearParts(const Fit& f, const std::vector<GearLook>& gear, bool avatar=false);
 
     // A voxel grid filled from a shape and meshed the way the hair
     // is (voxels or shards, per the hair mesh setting). Used for

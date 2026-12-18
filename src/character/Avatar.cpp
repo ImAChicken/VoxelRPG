@@ -200,7 +200,8 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
         const AvatarStyle& st = a.style;
         // Expression overrides leave the underlying face intact. Speech and blinks win.
         const int mood = reaction>0 && reaction<faceCue::Count ? reaction : std::clamp(st.mood,0,5);
-        static constexpr int brows[] = {0,0,2,3,6,1,1,2,2,3}, mouths[] = {0,1,8,2,3,9,2,8,0,3};
+        static constexpr int brows[] = {0,0,2,3,6,1,1,2,2,3,2,0}, mouths[] = {0,1,8,2,3,9,2,8,0,3,8,1};
+        static_assert(std::size(brows)==faceCue::Count && std::size(mouths)==faceCue::Count);
         static constexpr int lifts[] = {0,-3,-1,1,3};
         auto resizeSprite=[](AvatarSprite src,int size,int tilt) {
             if (!size && !tilt) return src;
@@ -267,6 +268,8 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
                 brow=std::move(shaped);
             }
             int lift=0;
+            if (reaction==faceCue::Grit) lift=flip?-2:-3;
+            if (reaction==faceCue::Relief) lift=2;
             if (reaction==faceCue::Flinch) lift=-3;
             if (reaction==faceCue::Focus) lift=-1;
             if (reaction==faceCue::Tired) lift=-2;
@@ -288,6 +291,8 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
                 float height=1.f;
                 if (reaction==faceCue::Focus) height=flip?.59f:.83f;
                 if (reaction==faceCue::Tired) height=.56f;
+                if (reaction==faceCue::Grit) height=flip?.48f:.66f;
+                if (reaction==faceCue::Relief) height=.65f;
                 if (reaction==faceCue::Happy) height=.82f;
                 if (reaction==faceCue::Angry) height=.72f;
                 if (reaction==faceCue::Surprised) height=1.22f;
@@ -383,9 +388,12 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
                 "..........LL/........LLL./LLLLLLLLLL../.LLLLLLL....",
                 "LLLLLL....../..LLLLLLLL../......LLLLLL",
                 ".LLLLLLLLLL./LLWWLWWLWWLL/LWWLWWLWWWLL/LLLLLLLLLL..",
-                "LLLLLLLLLL", "LLLLLL/LLDDDDLL/LLRRRRLL/LLLLLL"
+                "LLLLLLLLLL", "LLLLLL/LLDDDDLL/LLRRRRLL/LLLLLL",
+                "..LLLLLLLLLL../.LWWWWWWWWWWL./LWWWWLLWWWWWWL/LLLLLLLLLLLLLL",
+                "LL........LL/.LLLLLLLLLL./...LLLLLL..."
             };
-            static constexpr int designs[]={0,14,8,13,3,9,11,8,0,3};
+            static constexpr int designs[]={0,14,8,13,3,9,11,8,0,3,8,14};
+            static_assert(std::size(rests)==faceCue::Count && std::size(designs)==faceCue::Count);
             auto design=avatarFace::mouths[designs[reaction]];
             design.rest=rests[reaction];
             mouth=avatarFace::pose(design,mouthShape);
@@ -772,12 +780,15 @@ void avatarEquip(const AvatarBase& base,const AvatarShape& shape,CharacterModel&
     f.hw=headX*k*2.f;
     f.hd=(headFront-headBack)*k;
     f.hh=headY*k;
-    m.parts=CharacterModel::gearParts(f,gear);
+    m.parts=CharacterModel::gearParts(f,gear,true);
     float eyeY=base.eyes.empty()?0:(base.eyes.front().y-base.rest[AJ_HEAD].y)*shape.kHead*k;
-    float raise=std::max(.17f*f.hh,eyeY+.14f*f.hh-.5f*f.hh);
+    // Keep the band clear of the brow without lifting the entire crown.
+    bool helmet=std::any_of(gear.begin(),gear.end(),[](const GearLook& g){return g.shape=="helmet";});
+    float band=helmet?.5f:.62f;
+    float raise=std::max((.715f-band)*f.hh,eyeY+.14f*f.hh+.5f*f.s-band*f.hh);
     for (auto& v:m.parts[B_HEAD]) {
         v.z+=.5f*(headFront+headBack)*k;
-        v.y+=raise;
+        v.y+=raise*(1.f-glm::smoothstep(band*f.hh,1.18f*f.hh,v.y));
     }
 }
 

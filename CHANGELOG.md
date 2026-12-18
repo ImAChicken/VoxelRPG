@@ -5,6 +5,19 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- Avatar conversation motion (Codex, 2026-12-18). Eyes lead head turns,
+  speech can nod, and stamina changes breathing. Face > Expressions adds
+  Preview listening. See FaceMotion.h and hair_test.
+- Avatar expressions (Codex, 2026-12-18). Added Grit and Relief, landing,
+  critical health and recovery cues, plus four event buttons under Face >
+  Expressions. hair_test covers speech, blinks, damage and recovery.
+- Avatar Gear tab (2026-12-18, Codex). Preview six worn slots, clear gear
+  and try wind or Moves without affecting inventory or presets. Refined
+  chest plates, tapered gauntlets and fitted headgear. Smoothed long hair
+  over packs. See docs/engine/avatars.md and hair_test.
+- Avatar hair clearance (2026-12-18, Codex). HairFit samples equipment edges
+  across torso heights and measures both pauldrons independently. Covered
+  by hair_test on all bases.
 - The rest of the server work (2026-12-18, Claude; Eddie: "Okay fix the rest of what's missing on the server").
   Protocol 18. **Spells and projectiles:** others' spells, arrows, ice spikes and thrown cans are now drawn in your
   game: the server sends `Msg::Spell` (by name) when a spell is delivered, when its bolt or rune is gone, when a

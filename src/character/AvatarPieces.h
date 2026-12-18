@@ -54,6 +54,7 @@ struct HairFit {
     float radius[2]={};
     void reset(const AvatarShape& shape);
     void include(const AvatarShape& shape,const AvatarVertex& vertex);
+    void includeGear(const AvatarShape& shape,const CharacterModel& model);
 };
 
 struct AvatarPieces {

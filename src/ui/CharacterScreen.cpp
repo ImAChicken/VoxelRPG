@@ -1,6 +1,8 @@
 // CharacterScreen.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "CharacterScreen.h"
+#include "../game/ItemRegistry.h"
+#include "../entity/BodyMass.h"
 
 auto CharacterScreen::begin(const Appearance& current) -> void {
         original = edit = current;
@@ -24,7 +26,7 @@ auto CharacterScreen::begin(const Appearance& current) -> void {
                 gAvatars.faceTexture(*b,a,false,0,sampleFaces.back());
         }
         undoLooks.clear(); redoLooks.clear(); beforeClick=current;
-        previewGear.clear(); testReaction(0); hairPage=hairChannel=facePage=previewPose=0; zoom=0; spinningPreview=true; linked=false; loadPart=0;
+        previewGear.clear(); listenDemo=false; testReaction(0); hairPage=hairChannel=facePage=previewPose=0; zoom=0; spinningPreview=true; linked=false; loadPart=0;
         lockHair=lockFace=lockOutfit=false;
     }
 
@@ -83,13 +85,13 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         if (button(ui,views[zoom],px+170+3*cell,py+5,cell,28)) zoom=(zoom+1)%4;
 
         // Tabs
-        static const char* TABS[] = { "Body", "Face", "Hair", "Outfit", "Presets", "Moves", "Voice", "Design" };
+        static const char* TABS[] = { "Body", "Face", "Hair", "Outfit", "Presets", "Moves", "Voice", "Design", "Gear" };
         {
-            const int NT = edit.isAvatar() && avBase() ? 8 : 7;
+            const int NT = edit.isAvatar() && avBase() ? 9 : 7;
             if (tab>=NT) tab=0;
             float tx = px + 16, tw = (pw - 32 - 4 * (NT - 1)) / (float)NT, ty = py + 40, th = 30;
             for (int index = 0; index < NT; index++) {
-                int i=NT==8 && index==4 ? 7 : NT==8 && index==7 ? 4 : index;
+                int i=NT==9 ? std::array<int,9>{0,1,2,3,7,8,5,6,4}[index] : index;
                 float bx = tx + index * (tw + 4);
                 bool sel = tab == i, hov = hovered(bx, ty, tw, th);
                 ui.drawRect(bx, ty, tw, th, sel ? theme.buttonBgHover : (hov ? theme.bgHover : theme.buttonBg));
@@ -115,6 +117,36 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         case 5: animationsTab(ui, px, pw, py + ph - (float)theme.buttonH - 24, dt); break;
         case 6: voiceTab(ui, px, pw); break;
         case 7: styleTab(ui); break;
+        case 8: {
+            // Keep scripted previews and the picker on the same transient list.
+            std::array<std::vector<const ItemDef*>,WORN_SLOTS> slots;
+            for (const auto& item:gItems.all())
+                if (item.worn>=0 && item.worn<WORN_SLOTS && !item.gear.shape.empty())
+                    slots[item.worn].push_back(&item);
+            ui.drawText("Preview only. Your inventory and presets stay unchanged.",left,y+4,theme.textDim,1);
+            y+=28;
+            for (int slot=0;slot<WORN_SLOTS;slot++) {
+                std::vector<std::string> names{"None"};
+                const auto& items=slots[slot];
+                int choice=0;
+                for (auto* item:items) {
+                    names.push_back(item->displayName.empty()?pretty(item->name):item->displayName);
+                    if (std::find(previewGear.begin(),previewGear.end(),item->gear)!=previewGear.end())
+                        choice=int(names.size())-1;
+                }
+                int before=choice;
+                avStep(ui,pretty(wornSlotKey(WornSlot(slot))).c_str(),names,choice);
+                if (choice==before) continue;
+                for (auto* item:items)
+                    previewGear.erase(std::remove(previewGear.begin(),previewGear.end(),item->gear),previewGear.end());
+                if (choice) previewGear.push_back(items[choice-1]->gear);
+            }
+            if (button(ui,"Remove all gear",cx,y,cw,30)) previewGear.clear();
+            y+=40;
+            avStep(ui,"Preview wind",{"Still","Breeze","Gusts"},previewWind);
+            ui.drawText("Open Moves to test this gear in motion.",left,y+4,theme.textDim,1);
+            break;
+        }
         }
 
         // Buttons
@@ -293,7 +325,7 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
 
 auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
         auto& s=edit.style;
-        static const char* pages[]={"Details","Hair","Gear","Dyes","Tools","Shape","Layers","Suit"};
+        static const char* pages[]={"Details","Hair","Trim","Dyes","Tools","Shape","Layers","Suit"};
         label(ui,"Design"); pickGrid(ui,pages,8,stylePage,8);
         y+=8;
         if (stylePage==0) {
@@ -430,15 +462,15 @@ auto CharacterScreen::avFaceTab(UIRenderer& ui) -> void {
         pickGrid(ui,pages,5,facePage,5);
         auto& s=edit.style;
         if (facePage==4) {
-            static const char* poses[]={"Auto","Happy","Angry","Worried","Surprised","Smug","Skeptical","Flinch","Focus","Tired"};
+            static const char* poses[]={"Auto","Happy","Angry","Worried","Surprised","Smug","Skeptical","Flinch","Focus","Tired","Grit","Relief"};
             label(ui,"Preview");
-            pickGrid(ui,poses,10,previewPose,3);
+            pickGrid(ui,poses,faceCue::Count,previewPose,3);
             label(ui,"Test event");
-            const char* events[]={"Test hit","Spotted","Parry","Dodge","Guard break"};
-            for (int i=0;i<5;i++) {
-                float width=i<3?(cw-8)/3:(cw-4)/2;
+            const char* events[]={"Test hit","Spotted","Parry","Dodge","Guard break","Block","Landing","Low health","Recovery"};
+            for (int i=0;i<9;i++) {
+                float width=(cw-8)/3;
                 if (button(ui,events[i],cx+(i%3)*(width+4),y,width,30)) testReaction(i+1);
-                if (i==2 || i==4) y+=34;
+                if (i%3==2) y+=34;
             }
             y+=10;
             avStep(ui,"Resting face",{"Natural","Happy","Angry","Worried","Surprised","Smug"},s.mood);
@@ -451,7 +483,7 @@ auto CharacterScreen::avFaceTab(UIRenderer& ui) -> void {
                 }
                 y+=38;
             }
-            ui.drawText("Auto follows speech. Other poses are preview only.",cx,y+6,gResourcePacks.getTheme().textDim,1);
+            if (button(ui,listenDemo?"Stop listening demo":"Preview listening",cx,y,cw,30)) listenDemo=!listenDemo;
             return;
         }
         if (facePage==3) {

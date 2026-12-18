@@ -239,11 +239,23 @@ void keyCallback(GLFWwindow* window, int key,
 static constexpr float EDGE_RANGE = 240.0f;
 static int portalSectionDraws = 0, portalSectionDrawsShown = 0, lastFrameDraws = 0, lastFrameVerts = 0, lastFrameSkipped = 0, lastFrameHidden = 0;
 
+static float conversationGaze(AnimInput& in,const Human& self,const Human& other) {
+    auto d=other.position-self.position;
+    d.y+=other.eyeHeight-self.eyeHeight;
+    float range=std::hypot(d.x,d.z);
+    if (range<.1f) return 0;
+    float yaw=std::remainder(in.facingYawDeg-glm::degrees(std::atan2(d.z,d.x)),360.f);
+    in.lookPitchDeg=std::clamp(glm::degrees(std::atan2(d.y,range)),-24.f,24.f)
+                    *std::clamp((100.f-std::abs(yaw))/35.f,0.f,1.f);
+    return yaw;
+}
+
 static void reactToWorld(Character& model,const Human& h,float dt) {
     auto voice=sound::gAudio.faceOf(h.uuid);
     model.effects.step(dt,h.health,h.stamina,h.maxStamina,h.maxHealth);
     bool aiming=h.attack.active() && (h.attack.def().effect=="arrow" || h.attack.charging() || h.attack.charge()>0);
     bool falling=!h.grounded && !h.flying && !h.attack.active() && h.velocity.y < -38.f;
+    model.effects.motion(falling,h.grounded,h.flying);
     int pose=model.effects.pose(voice.pose,h.stunned(),h.has(spell::Status::Freeze),
         falling,aiming || h.guarding,h.has(spell::Status::Burn),h.has(spell::Status::Poison),h.attack.active());
     model.setTalk(voice.mouth,pose);
@@ -2280,7 +2292,9 @@ int main() {
             playerBody->effects.observe(spotted,frameDt);
             avatarAir(*playerBody,player);
             reactToWorld(*playerBody,player,frameDt);
-            playerBody->animate(in, frameDt, in.facingYawDeg-camera.yaw);
+            auto* partner=talkingTo && playerBody->isAvatar() ? here->sim.npcs().find(talkingTo) : nullptr;
+            float gaze=partner?conversationGaze(in,player,*partner):in.facingYawDeg-camera.yaw;
+            playerBody->animate(in,frameDt,gaze,partner!=nullptr);
             if (plantable(in) && !player.riding) playerBody->plantFeet(controller.renderPosition, drawnGround, frameDt);
 
             // Ragdoll: follows this pose (at the physics position);
@@ -2402,12 +2416,14 @@ int main() {
                         }
                         const float stepDt = owed;
                         float glance=0;
-                        if (ch->isAvatar() && ch->expression.speech>.04f) {
+                        bool listening=ch->isAvatar() && talkingTo && n.uuid==talkingTo;
+                        if (listening) glance=conversationGaze(nin,n,player);
+                        else if (ch->isAvatar() && ch->expression.speech>.04f) {
                             auto delta=player.position-n.position;
                             if (glm::dot(delta,delta)<64.f && delta.x*delta.x+delta.z*delta.z>.01f)
                                 glance=nin.facingYawDeg-glm::degrees(std::atan2(delta.z,delta.x));
                         }
-                        ch->animate(nin, owed, glance);
+                        ch->animate(nin,owed,glance,listening);
                         owed = 0.0f;
                         if (plantable(nin) && dist < 100.0f) {
                             const auto tf = std::chrono::steady_clock::now();
@@ -4275,6 +4291,8 @@ int main() {
             characterScreen.hairChannel=std::clamp(channel,0,3);
         } else if (w == "charwind") {
             int level=0; ls >> level; characterScreen.previewWind=std::clamp(level,0,2);
+        } else if (w == "charlisten") {
+            int enable=0; ls>>enable; characterScreen.listenDemo=enable!=0;
         } else if (w == "charface") {
             int page=0,pose=0; ls >> page >> pose; characterScreen.setFacePage(page); characterScreen.setReaction(pose);
             int action=0;
@@ -6588,7 +6606,15 @@ int main() {
                 float strength=characterScreen.previewWind==2 ? 12.f+6.f*std::sin(4.f*gust) :
                                characterScreen.previewWind==1 ? 4.f+1.5f*std::sin(2.f*gust) : 0.f;
                 previewBody->breeze=glm::vec3(strength,0,.2f*strength);
-                previewBody->animate(idle, dt, characterScreen.previewTurn());
+                bool demo=characterScreen.listening();
+                float lookAt=characterScreen.previewTurn();
+                if (demo) {
+                    float t=previewBody->expression.clock;
+                    lookAt=32.f*std::sin(t*1.3f);
+                    idle.lookPitchDeg=10.f*std::sin(t*1.9f);
+                }
+                bool speaking=sample.mouth>.04f || previewBody->expression.speech>.04f;
+                previewBody->animate(idle,dt,lookAt,!av.active && (demo || speaking));
                 charRenderer.drawPreview(*previewBody, pr.x, pr.y, pr.w, pr.h,
                                          gRenderer->getScreenWidth(), gRenderer->getScreenHeight(),
                                          characterScreen.previewTurn(), edgeStyle(),

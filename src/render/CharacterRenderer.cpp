@@ -112,12 +112,7 @@ auto Character::uploadAvatar() -> void {
         const AvatarBase& B = *avBase;
         const float k = model.avatarK;
         hairFit.reset(avShape);
-        if (!wearing.empty()) for (const auto& v:model.parts[B_SPINE]) {
-            AvatarVertex q{};
-            q.x=v.x/k; q.y=v.y/k+avShape.rest[AJ_SPINE1].y; q.z=v.z/k+avShape.rest[AJ_SPINE1].z;
-            q.bone[0]=AJ_SPINE2;
-            hairFit.include(avShape,q);
-        }
+        if (!wearing.empty()) hairFit.includeGear(avShape,model);
         const float unit=avShape.faceUnit;
         glm::vec3 hairOrigin=avShape.mouthAnchor;
         if (!B.eyes.empty()) hairOrigin.y+=(B.eyes.front().y-B.mouth.y)*avShape.kHead;
@@ -641,7 +636,7 @@ vec3 clearGarment(vec3 p) {
             p+=(dist>1e-5 ? delta/dist : vec3(0,0,-1))*(uArmAxis[i].w-dist);
     }
     float row=9.*(p.y-uHairHeight.x)/max(.01,uHairHeight.y-uHairHeight.x);
-    float fade=smoothstep(-1.,0.,row)*(1.-smoothstep(9.,9.65,row));
+    float fade=smoothstep(-1.,0.,row)*(1.-smoothstep(8.55,9.8,row));
     if (fade<=0.) return p;
     row=clamp(row,0.,9.);
     int k=2*min(8,int(row));
@@ -653,7 +648,22 @@ vec3 clearGarment(vec3 p) {
     if (dot(d,d)<1e-8) d=vec2(0,-.001);
     float m=support(vec4(d.x,-d.x,d.y,-d.y)/a);
     m=max(m,support(vec4(d.x+d.y,-d.x-d.y,d.x-d.y,d.y-d.x)*.70710678/b));
-    if (m<1.) p.xz=mix(p.xz,center+d/max(.0001,m),fade);
+    // Ease into contact over the last few millimetres outside the shell.
+    float gap=max(.08-abs(1.-m),0.);
+    float push=max(1.-m,0.)+gap*gap/.32;
+    if (push>0.) {
+        vec2 correction=d*(push/max(.0001,m));
+        // Keep locks behind the pack travelling backwards instead of
+        // spreading sideways when an animated point is deep in the shell.
+        float rear=smoothstep(.14,.22,a.w)*smoothstep(.25,.70,-d.y/max(.001,length(d)));
+        // Use the nearer bevel at this X. Projecting every point to the
+        // deepest plane makes a strand snap at the diagonal boundary.
+        float depth=min(a.w,min(1.41421356*b.y+d.x,1.41421356*b.z-d.x));
+        float edge=max(d.x/a.x,-d.x/a.y);
+        rear*=1.-smoothstep(.74,1.,edge);
+        vec2 back=vec2(0.,min(0.,-depth-d.y));
+        p.xz+=fade*mix(correction,back,rear);
+    }
     return p;
 }
 uniform mat4 uSkin[64];          // per bone: rest (metres) → posed, in the world (the 23 joints, then the hair's: AV_SKIN)
@@ -1157,7 +1167,19 @@ auto CharacterRenderer::drawAvatar(GLuint prog, const Character& ch, const std::
             ch.mantleSim.step(joints[AJ_SPINE3],{},ch.hairDt,air*ch.mantleDrag);
             if (ch.hairSim.bones() || ch.lockSim.bones()) {
                 std::vector<glm::vec4> sph;
-                sph.reserve(8+ch.hairSph.size());
+                sph.reserve(20+ch.hairSph.size());
+                // Give chain joints time to turn over the fitted back before
+                // the shader resolves individual strand edges.
+                if (ch.hasGear()) for (int row=2;row<=6;row++) {
+                    float depth=fit.planes[2*row].w;
+                    if (depth<.16f) continue;
+                    float y=glm::mix(fit.low,fit.high,float(row)/(HairFit::rows-1));
+                    float r=std::min(.084f,depth*.43f);
+                    for (float x:{-.052f,.052f}) {
+                        glm::vec3 p=joints[AJ_SPINE3]*glm::vec4(centers[row].x+x,y,centers[row].y-depth+r,1);
+                        sph.emplace_back(p,r*scale);
+                    }
+                }
                 // Overlap shoulder and upper-arm spheres along each posed humerus.
                 for (int arm:{AJ_UARM_L,AJ_UARM_R}) {
                     auto a=ch.avShape.rest[arm], b=ch.avShape.rest[arm+1];

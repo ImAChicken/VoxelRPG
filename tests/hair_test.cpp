@@ -248,6 +248,36 @@ int main() {
         check(finite,b.id+": equipped mesh follows the fitted skeleton");
         HairFit bounds;
         bounds.reset(shape);
+        const auto& cuff=dressedModel.parts[B_ELBOW_L];
+        float opening=0, wrist=0;
+        for (const auto& v:cuff) {
+            auto& width=v.y<-.8f*glm::length(shape.rest[AJ_HAND_L]-shape.rest[AJ_LARM_L])*dressedModel.avatarK?wrist:opening;
+            width=std::max(width,std::abs(v.x));
+        }
+        check(wrist>0 && wrist<opening,b.id+": fitted gauntlet tapers at wrist");
+        float bareRadius=bounds.radius[0];
+        bounds.includeGear(shape,dressedModel);
+        check(bounds.radius[0]>bareRadius && bounds.radius[1]>bareRadius,b.id+": pauldrons expand hair clearance");
+        bool gradual=true;
+        for (int row=1;row<HairFit::rows;row++)
+            gradual &= std::abs(bounds.planes[2*row].w-bounds.planes[2*row-2].w)
+                       <=.76f*(bounds.high-bounds.low)/(HairFit::rows-1)+1e-5f;
+        check(gradual,b.id+": pack clearance ramps across neighbouring heights");
+        dressedModel.parts[B_SHOULDER_R].clear();
+        auto& panel=dressedModel.parts[B_SPINE];
+        panel.clear();
+        for (float y:{bounds.low,bounds.high,bounds.low}) {
+            PartVertex v{};
+            v.y=(y-shape.rest[AJ_SPINE1].y)*dressedModel.avatarK;
+            v.z=(-.22f-shape.rest[AJ_SPINE1].z)*dressedModel.avatarK;
+            v.x=panel.empty()?1.f:-1.f;
+            panel.push_back(v);
+        }
+        bounds.reset(shape);
+        bounds.includeGear(shape,dressedModel);
+        check(bounds.radius[0]>bareRadius && bounds.radius[1]==bareRadius && bounds.planes[8].w>.23f,
+              b.id+": one shoulder and the middle of a long pack edge");
+        bounds.reset(shape);
         AvatarVertex jacket{};
         jacket.y=glm::mix(bounds.low,bounds.high,.5f);
         jacket.bone[0]=AJ_SPINE2; jacket.z=-.195f;
@@ -688,6 +718,56 @@ int main() {
         fx.step(.4f,80,100,100,90);
         check(braced && !pose(),"defense returns to rest");
     }
+    fx.motion(true,false,false);
+    fx.step(.04f,80,100,100,90);
+    fx.motion(false,true,false);
+    check(pose()==faceCue::Grit && !fx.white(),"fast fall lands braced without a damage flash");
+    fx.step(.20f,80,100,100,90);
+    fx.motion(false,true,false);
+    check(pose()==faceCue::Focus && pose(faceCue::Happy)==faceCue::Happy,"landing settles and yields to speech");
+    fx.step(.3f,80,100,100,90);
+    fx.motion(true,false,false);
+    fx.motion(false,false,true);
+    fx.motion(false,true,false);
+    check(!pose(),"flight cancels a pending landing");
+    fx.step(.01f,18,100,100,90);
+    check(pose()==faceCue::Flinch && fx.white()>.6f,"critical hit keeps its flash and flinch");
+    fx.step(.21f,18,100,100,90);
+    check(pose()==faceCue::Grit && !fx.white(),"critical hit clenches after impact");
+    fx.step(1.f,24,100,100,90);
+    check(pose()==faceCue::Worried && pose(faceCue::Happy)==faceCue::Happy,"critical health holds through small heals and yields to speech");
+    fx.step(.02f,32,100,100,90);
+    check(pose()==faceCue::Relief && !fx.white(),"substantial recovery shows relief");
+    fx.step(.7f,32,100,100,90);
+    check(!pose(),"recovery releases to saved face");
+    fx.step(.01f,0,0,100,90);
+    fx.step(.01f,90,100,100,90);
+    check(!pose() && !fx.white(),"revival skips recovery and damage cues");
+    FaceMotion listener;
+    listener.perform(.016f,42,0,0,true,true,false);
+    bool leads=listener.smooth.x>0 && listener.head.y<5;
+    for (int i=0;i<60;i++) listener.perform(1.f/60,42,0,0,true,true,false);
+    check(leads && listener.head.y>25 && listener.head.y<29,"eyes lead a bounded listening turn");
+    for (int i=0;i<60;i++) listener.perform(1.f/60,175,0,0,true,true,false);
+    check(std::abs(listener.head.y)<.1f && !listener.pixels.x,"listener releases a target behind the body");
+    for (int i=0;i<10;i++) listener.perform(1.f/60,0,0,1,true,true,false);
+    check(listener.head.x>1 && listener.elbow<-1,"phrase onset nods with a restrained arm accent");
+    for (int i=0;i<60;i++) listener.perform(1.f/60,0,0,1,true,true,false);
+    check(std::abs(listener.head.x)<.1f && std::abs(listener.elbow)<.1f,"sustained speech does not pump the arms");
+    FaceMotion resting;
+    bool glanced=false;
+    for (int i=0;i<330;i++) {
+        resting.perform(1.f/60,0,0,0,false,true,false);
+        glanced |= resting.pixels.x!=0 && resting.pixels.z>0;
+    }
+    check(glanced && !resting.pixels.x && !resting.pixels.z,"idle glance relaxes back to centre");
+    FaceMotion tiredBreath;
+    float peak=0;
+    for (int i=0;i<120;i++) {
+        tiredBreath.perform(1.f/60,0,0,0,false,true,true);
+        peak=std::max(peak,std::abs(tiredBreath.inhale));
+    }
+    check(peak>1.5f && peak<=2.1f,"winded breathing is stronger but bounded");
     FaceMotion motion;
     for (int i=0;i<20;i++) motion.step(1.f/60,40,30,1);
     bool tracking=motion.pixels==glm::ivec3(2,-1,2);

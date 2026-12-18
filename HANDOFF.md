@@ -41,6 +41,15 @@ notes are in docs/project/handoff-history.md.
 
 ## In progress (more than one agent may be working; mark what you take)
 
+- **Conversation motion (Codex, 2026-12-18)**. FaceMotion and the
+  Character::animate overlay. See docs/engine/avatars.md for charlisten.
+  Avatar visuals only. Existing body types and dialogue logic unchanged.
+- **Expressions (Codex, 2026-12-18)**. FaceCue.h handles low health and
+  landing. See docs/engine/avatars.md for charface actions 6 through 9.
+  No new save or network fields. Leave armour styling for later.
+- **Gear preview (Codex, 2026-12-18)**. Avatar Gear tab is session-only.
+  Design > Trim holds cosmetics. See docs/engine/avatars.md for armour,
+  hair clearance and charscreen 8. No NPC or save schema changes.
 - **Avatar fit (Codex, 2026-12-17)**. See docs/engine/avatars.md for
   hairline and dyes, pose corrections, gear preview and the opt-in dusk_guard.
   Check helmet and shoulder clearance at extreme proportions.

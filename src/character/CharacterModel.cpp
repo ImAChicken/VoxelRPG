@@ -272,9 +272,15 @@ auto CharacterModel::build(const Appearance& c, HairMesh hairMode,
         return m;
     }
 
-auto CharacterModel::gearParts(const Fit& f, const std::vector<GearLook>& gear) -> std::array<std::vector<PartVertex>, BONE_COUNT> {
+auto CharacterModel::gearParts(const Fit& f, const std::vector<GearLook>& gear, bool avatar) -> std::array<std::vector<PartVertex>, BONE_COUNT> {
         std::array<std::vector<PartVertex>, BONE_COUNT> P;
         const float s = f.s;
+        const GearLook* pack=nullptr;
+        bool armoured=false;
+        if (avatar) for (const auto& item:gear) {
+            if (item.shape=="pack") pack=&item;
+            if (item.shape=="cuirass" || item.shape=="mail" || item.shape=="jerkin") armoured=true;
+        }
         for (const GearLook& g : gear) {
             const V3 C = g.color, T = g.trim, D = shade(g.color, 0.8f);
             const std::string& k = g.shape;
@@ -313,12 +319,42 @@ auto CharacterModel::gearParts(const Fit& f, const std::vector<GearLook>& gear) 
                 auto& R = P[B_ROOT];
                 bool plate = k == "cuirass", mail = k == "mail";
                 float grow = plate ? 1.16f : mail ? 1.09f : 1.1f;
-                loft(S, shell(grow, -0.4f * s), 10, C);
+                auto rings=shell(grow, -0.4f * s);
+                if (avatar) {
+                    // Follow the narrower waist and spread depth over the ribs.
+                    // Overlap the belt at the spine joint when leaning.
+                    rings[0].y=-1.1f*s;
+                    rings[1].rx*=.95f;
+                    rings[2].rz*=.94f;
+                    rings[3].rz*=.89f;
+                    rings[3].z*=.72f;
+                    rings[4].rx*=1.04f;
+                }
+                loft(S,rings,10,C);
+                if (pack) {
+                    // Follow the actual decagon faces, independent of equip order.
+                    for (float sign:{-1.f,1.f}) {
+                        std::vector<Ring> strap;
+                        float x=sign*.195f*f.shoulderW;
+                        for (size_t i=0;i+1<rings.size();i++) {
+                            const auto& r=rings[i];
+                            float u=std::abs(x)/r.rx;
+                            float front=.951057f-.726543f*std::max(0.f,u-.309017f);
+                            strap.emplace_back(i?r.y:.65f*s,.66f*s,.29f*s,x,r.z+front*r.rz+.1f*s);
+                        }
+                        loft(S,strap,4,pack->trim);
+                        box(S,{.96f*s,.45f*s,2.f*strap.back().z},{x,strap.back().y,0},pack->trim);
+                    }
+                }
+                if (avatar && plate) {
+                    const auto& rim=rings.back();
+                    loft(S,{{rim.y-.48f*s,3.45f*s,3.05f*s},{rim.y+.16f*s,2.45f*s,2.35f*s}},10,T);
+                }
                 // belt
                 loft(S, {{-0.6f * s, f.waistW * 0.58f * grow, f.torsoD * 0.55f * grow}, {0.9f * s, f.waistW * 0.58f * grow, f.torsoD * 0.55f * grow}}, 10, T);
                 // skirt (mail to mid thigh; leather and plate shorter)
                 float hem = mail ? -f.thighL * 0.5f : plate ? -f.thighL * 0.22f : -f.thighL * 0.3f;
-                loft(R, {{f.pelvH + 0.3f, f.waistW * 0.58f * grow, f.torsoD * 0.56f * grow}, {hem, f.hipW * 0.66f, f.pelvD * 0.74f}},
+                loft(R, {{f.pelvH + (avatar?.68f*s:.3f), f.waistW * 0.58f * grow, f.torsoD * 0.56f * grow}, {hem, f.hipW * (avatar?.71f:.66f), f.pelvD * (avatar?.81f:.74f)}},
                      plate ? 8 : 12, plate ? D : C, mail ? 0.06f : plate ? 0.0f : 0.04f);
                 for (int sx : { -1, 1 }) {
                     bool L = sx > 0;
@@ -332,7 +368,15 @@ auto CharacterModel::gearParts(const Fit& f, const std::vector<GearLook>& gear) 
                         loft(sh, {{0.8f * s, f.uArmT * 0.8f, f.uArmT * 0.8f}, {end, f.uArmT * 0.72f, f.uArmT * 0.72f}}, 8, C, mail ? 0.05f : 0.0f);
                     }
                 }
-                if (plate)   // a ridge down the breastplate
+                if (plate && avatar) {
+                    // Follow each ring rather than running a straight bar through the chest.
+                    std::vector<Ring> ridge;
+                    for (size_t i=0;i+1<rings.size();i++) {
+                        const auto& r=rings[i];
+                        ridge.emplace_back(r.y,.18f*s,.24f*s,0.f,r.z+r.rz*.951057f+.08f*s);
+                    }
+                    loft(S,ridge,4,T);
+                } else if (plate)   // a ridge down the breastplate
                     box(S, {0.5f * s, f.torsoH * 0.62f, 0.5f * s}, {0, f.torsoH * 0.5f, (f.torsoD * 0.52f + f.chestR * 0.45f) * grow + 0.15f * s}, T);
                 if (k == "jerkin")   // laces at the neck
                     for (int i = 0; i < 3; i++)
@@ -342,9 +386,17 @@ auto CharacterModel::gearParts(const Fit& f, const std::vector<GearLook>& gear) 
                     bool L = sx > 0;
                     auto& el = P[L ? B_ELBOW_L : B_ELBOW_R];
                     auto& wr = P[L ? B_WRIST_L : B_WRIST_R];
-                    loft(el, {{-f.fArmL * 0.42f, f.fArmT * 0.66f, f.fArmT * 0.66f}, {-f.fArmL + 0.2f, f.fArmT * 0.76f, f.fArmT * 0.76f},
-                              {-f.fArmL - 0.6f * s, f.fArmT * 0.9f, f.fArmT * 0.9f}}, 8, C);
-                    loft(el, {{-f.fArmL * 0.46f, f.fArmT * 0.7f, f.fArmT * 0.7f}, {-f.fArmL * 0.36f, f.fArmT * 0.7f, f.fArmT * 0.7f}}, 8, T);
+                    if (avatar) {
+                        const float w=f.fArmT, l=f.fArmL;
+                        loft(el,{{-.36f*l,.60f*w,.61f*w},{-.61f*l,.55f*w,.57f*w},
+                                 {-.94f*l,.43f*w,.46f*w},{-l-.32f*s,.46f*w,.49f*w}},8,C);
+                        loft(el,{{-.34f*l,.63f*w,.64f*w},{-.43f*l,.62f*w,.63f*w}},8,T);
+                        loft(el,{{-.91f*l,.47f*w,.50f*w},{-l-.33f*s,.49f*w,.52f*w}},8,T);
+                    } else {
+                        loft(el, {{-f.fArmL * 0.42f, f.fArmT * 0.66f, f.fArmT * 0.66f}, {-f.fArmL + 0.2f, f.fArmT * 0.76f, f.fArmT * 0.76f},
+                                  {-f.fArmL - 0.6f * s, f.fArmT * 0.9f, f.fArmT * 0.9f}}, 8, C);
+                        loft(el, {{-f.fArmL * 0.46f, f.fArmT * 0.7f, f.fArmT * 0.7f}, {-f.fArmL * 0.36f, f.fArmT * 0.7f, f.fArmT * 0.7f}}, 8, T);
+                    }
                     loft(wr, {{0.2f, 1.45f * s, 0.88f * s}, {-f.handL * 0.7f, 1.6f * s, 0.82f * s}, {-f.handL - 0.2f, 1.0f * s, 0.6f * s}}, 6, C);
                     loft(wr, {{-0.6f * s, 0.5f * s, 0.5f * s, sx * -0.5f * s, 0.9f * s}, {-2.5f * s, 0.4f * s, 0.4f * s, sx * -0.4f * s, 1.4f * s}}, 5, C);
                 }
@@ -381,6 +433,7 @@ auto CharacterModel::gearParts(const Fit& f, const std::vector<GearLook>& gear) 
                 box(S, {pw, ph, pd}, {0, f.torsoH * 0.5f, back - pd * 0.5f}, C);                         // the pack
                 box(S, {pw * 0.92f, ph * 0.32f, 0.6f * s}, {0, f.torsoH * 0.6f, back - pd - 0.25f * s}, D);  // flap
                 box(S, {pw * 1.15f, 2.6f * s, 2.6f * s}, {0, f.torsoH * 0.5f + ph * 0.5f + 1.3f * s, back - pd * 0.5f}, T);   // bedroll
+                if (armoured) continue; // straps were fitted to the torso rings
                 for (int sx : { -1, 1 }) {   // straps over the shoulders and down the front
                     float x = sx * f.shoulderW * 0.2f;
                     box(S, {1.0f * s, 0.5f * s, f.torsoD * 1.05f}, {x, f.torsoH * 0.97f, 0}, T);
