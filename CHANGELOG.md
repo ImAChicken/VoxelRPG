@@ -5,6 +5,13 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-18 (Codex) — Settings > Trees > Vegetation shader adds Anime
+  alongside Classic. Leaf cards turn toward the camera and share crown
+  lighting with distant trees. Grass shading follows the wind. Both modes
+  ease blade and clump density changes and overlap grass grids. See
+  shaders/vegetation.glsl and docs/rendering/lod.md. Compare vegshader 0
+  and 1 in the seed 7 valley, then move through the grass at both densities.
+
 - Vertical Slice 2 (Codex). Added the seed 7 beach start to the shared
   gate menu, including the starter fishing island. See portal_test.
 - Phase two (Codex, 2026-12-18). Storm Summoner holds still and shields,

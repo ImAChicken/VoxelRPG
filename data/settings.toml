@@ -56,6 +56,7 @@ grass_biomes = 1   # grass colours: 0 one palette everywhere, 1 each biome's own
 ground_detail = 1   # the painted ground's patterns (a dirt path's pebbles and wear): 0 plain colour, 1 patterns
 draw_order = 1   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)
 crown_detail = 1   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)
+vegetation_shader = 1   # 0 classic, 1 anime foliage
 water_look = 1   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)
 water_falls = 1   # a waterfall's face with the toon look: 0 plain, 1 falling (streaks, spray)
 plant_slope = 1   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope

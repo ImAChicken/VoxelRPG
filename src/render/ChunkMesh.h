@@ -288,6 +288,8 @@ private:
         glVertexAttribIPointer(2, 4, GL_UNSIGNED_BYTE, st, (void*)offsetof(leafcards::Vertex, corner));   // corner, tileX, tileY, depth
         glEnableVertexAttribArray(2);
         glVertexAttribIPointer(3, 1, GL_UNSIGNED_BYTE, st, (void*)offsetof(leafcards::Vertex, phase));
+        glVertexAttribIPointer(4, 1, GL_UNSIGNED_SHORT, st, (void*)offsetof(leafcards::Vertex, toCenter));
+        glEnableVertexAttribArray(4);
         glEnableVertexAttribArray(3);
         glBindVertexArray(0);
     }

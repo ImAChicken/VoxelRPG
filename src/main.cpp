@@ -4145,6 +4145,8 @@ int main() {
             int g = 1; ls >> g; g = std::clamp(g, 0, 1);
             gSettings.shadowFar = g; gSettings.shadowTrees = g; gSettings.nearLeafCubes = g; gSettings.cardDensity = g;
             gSettings.cardReach = 3; gSettings.farTrees = 1; gSettings.crownDetail = g; gSettings.drawOrder = g;
+        } else if (w == "vegshader") {          // 0 Classic, 1 Anime (trees and grass)
+            int g = 0; ls >> g; gSettings.vegetationShader = std::clamp(g, 0, 1);
         } else if (w == "waterlook") {             // waterlook 0|1|2: Settings > Water look (plain, toon, toon with the older blots)
             int g = 1; ls >> g; gSettings.waterLook = std::clamp(g, 0, 2);
         } else if (w == "mouse") {                 // mouse <x> <y>: the pointer there (a menu's hover: the item card, ui/ItemCard.h)

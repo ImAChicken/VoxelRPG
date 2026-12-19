@@ -9,6 +9,9 @@ layout(location = 1) in vec3  aNormal;   // out of the crown
 layout(location = 2) in uvec4 aInfo;     // corner | variant << 2, tileX, tileY, depth
 layout(location = 3) in uint  aPhase;
 
+layout(location = 4) in uint aToCenter;
+uniform int uVegetationShader;
+uniform int uShadowPass;
 uniform mat4 uView;
 uniform mat4 uProjection;
 uniform vec3 uChunkOrigin;
@@ -35,6 +38,15 @@ void main() {
     vVariant = float((aInfo.x >> 2) & 7u);
     vNormal = normalize(aNormal);
     vDepth = float(aInfo.w) / 255.0;
+    // Face the brush toward the viewer, retaining the crown's normal for
+    // lighting. The original positions still cast camera-independent shadows.
+    if (uVegetationShader == 1 && uShadowPass == 0) {
+        vec3 offset = (vec3(uvec3(aToCenter, aToCenter >> 5u, aToCenter >> 10u) & 31u) - 16.0) / 3.0;
+        float angle = float(aPhase) * 0.02454;
+        vec2 axis = vec2(cos(angle), sin(angle));
+        vec2 brush = mat2(axis, vec2(-axis.y, axis.x)) * ((vUV - 0.5) * vec2(1.23, 0.96));
+        local += offset + transpose(mat3(uView)) * vec3(brush * length(offset), 0.0);
+    }
     // the tree's colour: its leaf tile's average
     float layer = float(aInfo.z) * float(uAtlasCols) + float(aInfo.y);
     vTint = textureLod(uTiles, vec3(0.5, 0.5, layer), 12.0).rgb;

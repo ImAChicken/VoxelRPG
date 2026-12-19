@@ -148,6 +148,8 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
     addChoice("Plants on slopes", &gSettings.plantSlope, { "Upright light", "Slope light" },
               "Plants on the smooth ground lit like the slope under them, or as if upright.");
     heading("Trees");
+    addChoice("Vegetation shader", &gSettings.vegetationShader, { "Classic", "Anime" },
+              "Cel shading for trees and grass. Use Leaves > Cards for camera-facing brush shapes.");
     addChoice("Leaves", &gSettings.leafStyle, { "Plain", "Soft", "Cards" },
               "Plain cubes, soft swaying leaves, or cards: a cloud of leaf clusters.");
     addChoice("Trunks", &gSettings.trunkStyle, { "Cubes", "Round" },

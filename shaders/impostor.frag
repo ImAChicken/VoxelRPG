@@ -26,6 +26,7 @@ uniform float uFogDensity, uSeamStart, uSeamEnd, uSeamHaze, uNight;
 uniform vec3  uLightDir;
 uniform int   uGroundPaint;
 #include "terrainlight.glsl"
+#include "vegetation.glsl"
 #include "paint.glsl"
 
 vec2 domeEncode(vec3 d) {
@@ -81,7 +82,10 @@ bool viewSample(ivec2 view, out vec3 rgb) {
     float sunVis = sunLight(vCenter);
     float facing = 0.55 + 0.45 * wrap * sunVis;
     rgb = base * (uSkyLight * facing + uAmbient);
-    if (uGroundPaint == 1) rgb = paintShade(rgb, wrap * sunVis);
+    if (leaf && uVegetationShader == 1) {
+        vec3 tint = base / (0.55 + 0.75 * tone);
+        rgb = tint * (0.88 + 0.24 * tone) * (uSkyLight * canopyLight(n, uLightDir, sunVis, 0.0, tone) + uAmbient);
+    } else if (uGroundPaint == 1) rgb = paintShade(rgb, wrap * sunVis);
     return true;
 }
 

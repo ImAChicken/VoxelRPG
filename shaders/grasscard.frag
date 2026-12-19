@@ -25,8 +25,10 @@ uniform vec3  uFogHorizon, uFogSunGlow, uSunDir;
 uniform float uFogDensity, uSeamStart, uSeamEnd, uSeamHaze, uNight;
 #include "fog.glsl"
 #include "terrainlight.glsl"
+#include "vegetation.glsl"
 #include "paint.glsl"
 
+in float vPush;
 void main() {
     vec4 tex = texture(uCardTex, vec3(vUV, vLayer));
     if (tex.a < 0.45) discard;
@@ -40,6 +42,9 @@ void main() {
     float wrap = clamp((dot(n, uLightDir) + 0.6) / 1.6, 0.0, 1.0);
     vec3 lit = uSkyLight * vShade * (0.5 + 0.5 * wrap * sunVis) + uAmbient;
     vec3 rgb = col * lit;
-    if (uGroundPaint == 1) rgb = paintShade(rgb, wrap * sunVis * vShade);
+    if (uVegetationShader == 1) {
+        vec3 ramp = meadowLight(wrap * sunVis * vShade, t, vPush);
+        rgb = col * (uSkyLight * vShade * ramp + uAmbient);
+    } else if (uGroundPaint == 1) rgb = paintShade(rgb, wrap * sunVis * vShade);
     outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fogAmount(vDist))), 1.0);
 }

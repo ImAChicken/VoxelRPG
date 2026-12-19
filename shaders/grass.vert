@@ -70,8 +70,10 @@ void main() {
     vec2 cellMid = (vec2(w) + 0.5) * st;
     // which side of the circle: the mid cell's middle decides, for both maps
     ivec2 mc = uRingKind == 0 ? ivec2(floor(vec2(w) / float(uMidStep))) : w;
-    bool inside = length(vec2(length((vec2(mc) + 0.5) * float(uMidStep) - uCamPos.xz), uGrassLift)) < uNearR;
-    if (inside != (uRingKind == 0)) { nothing(); return; }
+    float mapDistance = length(vec2(length((vec2(mc) + 0.5) * float(uMidStep) - uCamPos.xz), uGrassLift));
+    float mid = smoothstep(uNearR - 8.0, uNearR, mapDistance);
+    float mapWeight = uRingKind == 0 ? 1.0 - mid : mid;
+    if (mapWeight <= 0.0) { nothing(); return; }
     float d = length(vec2(length(cellMid - uCamPos.xz), uGrassLift));   // (the eye's height over the ground counted: OpenGLRenderer grassLift)
     // how many here: all of them near, then fewer as the square of the distance
     // (each wider: the same cover on screen), a floor, thinning out at the reach;
@@ -97,7 +99,10 @@ void main() {
     if (sparse) keep *= 0.3;
     if (plant == 1 || plant == 2 || flower) keep = float(uGrassPer);       // (every blade a placed tuft has)
     vec2 wk = vec2(w) * st + vec2(float(k) * 1.618, float(k) * 2.414);
-    if (float(k) >= floor(keep) + step(hash12(vec2(w) + 91.7), fract(keep))) { nothing(); return; }
+    // Ease the last blade through its stable density threshold.
+    float rank = float(k) + 0.1 + 0.8 * hash12(vec2(w) + 91.7);
+    float growth = smoothstep(-0.10, 0.10, keep - rank) * sqrt(mapWeight);
+    if (growth <= 0.0) { nothing(); return; }
     // where in the cell, and the ground there: the cells' tops round it,
     // blended (the drawn ground's skin runs smooth between them), a
     // neighbour that's a ledge away not counted
@@ -127,6 +132,7 @@ void main() {
         float tuftH = max(plantH, plant == 2 ? 3.0 : 1.5) * mix(0.55, 1.05, r1) * (1.0 - 0.35 * length(p - (vec2(w) + 0.5) * st));
         H = mix(H, max(tuftH, H), pf);
     }
+    H *= growth;
     float yaw = r2 * 6.2832;
     vec2 across = vec2(cos(yaw), sin(yaw));
     vec2 lean = vec2(cos(yaw + 1.5708), sin(yaw + 1.5708)) * (r3 - 0.5) * 0.5;
@@ -162,7 +168,7 @@ void main() {
     int v = gl_VertexID;
     float t = v < 2 ? 0.0 : v < 4 ? 0.55 : 1.0;
     float s = v == 4 ? 0.0 : ((v & 1) == 0 ? -1.0 : 1.0);
-    float width = 0.17 * widen * (plant == 1 || plant == 2 ? 1.0 + 0.12 * min(plantH, 5.0) * pf : 1.0) * (1.0 - t * 0.85);   // (a tall tuft's blades broader)
+    float width = growth * 0.17 * widen * (plant == 1 || plant == 2 ? 1.0 + 0.12 * min(plantH, 5.0) * pf : 1.0) * (1.0 - t * 0.85);   // (a tall tuft's blades broader)
     // bent as an arc, its length kept: the lean and the wind tip it over by
     // an angle (at most about 60 degrees), more toward the tip
     vec2 tilt = lean + (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push;

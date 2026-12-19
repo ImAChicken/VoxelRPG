@@ -24,6 +24,7 @@ uniform int   uShadowPass;
 uniform float uCardRange;
 #include "fog.glsl"
 #include "terrainlight.glsl"
+#include "vegetation.glsl"
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
 
 // the baked light from the open cells round a point only (as shaders/smooth.frag)
@@ -61,5 +62,9 @@ void main() {
     float grad = mix(0.42, 0.82, smoothstep(0.0, 1.0, up)) * mix(0.8, 1.0, n.y * 0.5 + 0.5);
     vec3 lit = uSkyLight * sky * facing * grad + blockCurve(L.rgb) * 0.8 + uAmbient;
     vec3 rgb = vTint * 0.85 * lit;
+    if (uVegetationShader == 1) {
+        vec3 ramp = canopyLight(n, uLightDir, sunVis, 0.52 * (1.0 - up), 0.4);
+        rgb = vTint * (uSkyLight * sky * ramp * mix(0.68, 0.96, up) + blockCurve(L.rgb) * 0.8 + uAmbient);
+    }
     outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fogAmount(vDist))), 1.0);
 }

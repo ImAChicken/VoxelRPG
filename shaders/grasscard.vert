@@ -35,6 +35,7 @@ flat out float vLayer;
 out float vShade;
 out float vDist;
 out float vTone;
+out float vPush;
 flat out vec3 vRoot;
 flat out vec3 vTip;
 #include "paint.glsl"
@@ -54,6 +55,7 @@ vec4 cellAt(ivec2 w) {
     return (c.z == float(w.x) && c.w == float(w.y)) ? c : vec4(0.0);
 }
 void nothing() {
+    vPush = 0.0;
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vWorld = vec3(0.0); vNormal = vec3(0, 1, 0); vUV = vec2(0.0); vLayer = 0.0; vShade = 0.0; vDist = 0.0; vTone = 0.0;
     vRoot = vec3(0.0); vTip = vec3(0.0);
@@ -75,7 +77,8 @@ void main() {
     // thinning in past the blades and out at the far edge: a card kept if its own number is under the fade
     float fade = smoothstep(uCardInner.x, uCardInner.y, d) * (1.0 - smoothstep(uCardOuter.x, uCardOuter.y, d));
     float r1 = hash12(ck + 3.7), r2 = hash12(ck + 11.9), r3 = hash12(ck + 5.3);
-    if (r1 * 0.9 + 0.05 >= fade * (sparse ? 0.35 : 1.0)) { nothing(); return; }
+    float growth = smoothstep(0.0, 0.16, fade * (sparse ? 0.35 : 1.0) - r1 * 0.84);
+    if (growth <= 0.0) { nothing(); return; }
     // the ground: the cells round it blended (a neighbour a step away not counted)
     vec2 q = p / st - 0.5;
     ivec2 b = ivec2(floor(q));
@@ -88,8 +91,8 @@ void main() {
     float ground = mix(mix(hs[0], hs[1], f.x), mix(hs[2], hs[3], f.x), f.y);
     // the card: a little taller than the blades, wider than a cell, shorter as it fades
     float massHere = uGroundPaint == 1 ? paintMass(p) : 0.6;
-    float H = uGrassHeight * mix(0.7, 1.45, r2 * r2) * mix(0.85, 1.15, massHere) * mix(0.55, 1.0, fade);
-    float W = st * mix(0.8, 1.1, r3) * mix(0.7, 1.0, fade);
+    float H = growth * uGrassHeight * mix(0.7, 1.45, r2 * r2) * mix(0.85, 1.15, massHere) * mix(0.55, 1.0, fade);
+    float W = growth * st * mix(0.8, 1.1, r3) * mix(0.7, 1.0, fade);
     int v = gl_VertexID;                                        // a strip: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right
     vec2 uv = vec2(float(v & 1), float(v >> 1));
     vec2 toCam = uCamPos.xz - p;
@@ -103,6 +106,7 @@ void main() {
     float gust = 0.5 + 0.5 * sin(along * 0.045 - uTime * 1.6) * (0.6 + 0.4 * sin(along * 0.013 + p.x * 0.007 - uTime * 0.4));
     float flutter = 0.7 + 0.3 * sin(uTime * (2.4 + uWind.z * 2.0) + r1 * 6.2832);
     float push = clamp(uWind.z * (0.3 + 0.7 * gust) * flutter * 0.3, 0.0, 0.7);
+    vPush = push;
     vec2 sway = (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push * H * 0.5 * uv.y;
     // looking down on it: tipped back away from the eye, so it isn't edge-on from above
     float steep = smoothstep(0.45, 0.92, normalize(uCamPos - vec3(p.x, ground, p.y)).y);

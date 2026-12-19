@@ -223,6 +223,7 @@ auto OpenGLRenderer::frameUniforms(GLuint p) -> void {
             glUniform1i(uniformLoc(p, "uGrassCardLayers"), grassCardLayers);
             if (grassCardTex) { glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_2D_ARRAY, grassCardTex); glActiveTexture(GL_TEXTURE0); }
             glUniform1i(uniformLoc(p, "uAO"), gSettings.aoStyle);
+            glUniform1i(uniformLoc(p, "uVegetationShader"), gSettings.vegetationShader);
             glUniform1i(uniformLoc(p, "uLeafStyle"), gSettings.leafStyle);
             glUniform1f(uniformLoc(p, "uCardRange"), cardRange());
             glUniform1i(uniformLoc(p, "uTexFilter"), atlas.arrayId ? gSettings.texFilter : 0);
@@ -671,7 +672,7 @@ auto OpenGLRenderer::drawGrass(GrassField& nearF, GrassField& midF, int style, g
         for (int m = 0; m < 2; m++) {
             GrassField& f = m == 0 ? nearF : midF;
             const int st = f.step;
-            const float lo = m == 0 ? 0.0f : nearR - 2.0f, hi = m == 0 ? nearR + 2.0f : reach + 2.0f;   // voxels
+            const float lo = m == 0 ? 0.0f : nearR - 10.0f, hi = m == 0 ? nearR + 2.0f : reach + 2.0f;   // voxels
             const int half = std::min((int)std::ceil(hi / (float)st) + 1, f.size / 2 - 1);            // cells
             const float yLo = (float)(f.scanY - f.scanDown - 2), yHi = (float)(f.scanY + f.scanUp + 4);   // (read round the player's height)
             std::vector<std::vector<int32_t>> byPer(25);
@@ -764,13 +765,14 @@ auto OpenGLRenderer::drawGrassDistant(int style, glm::vec3 tint, int pass, const
         glBindVertexArray(grassVao);
         float rIn = r0, st = step0;
         while (rIn < reach) {
-            // a ring's own band of distance (each card drawn by the one ring whose band it's in), and
+            // Overlap the last tenth of each band with the next coarser grid.
             // the square of cells that holds it (from the square inside its inner circle to its outer)
             const float rOut = std::min(rIn * 2.0f, reach);
             // (the band is in distance with the lift: across the ground its inside is nearer)
-            const float rInH = std::sqrt(std::max(rIn * rIn - grassLift * grassLift, 0.0f));
+            const float start = rIn == r0 ? rIn : rIn * 0.9f;
+            const float rInH = std::sqrt(std::max(start * start - grassLift * grassLift, 0.0f));
             const int in = std::max(0, (int)std::floor(rInH / 1.4143f / st) - 1), out = (int)std::ceil(rOut / st) + 1;
-            glUniform2f(uniformLoc(p, "uRingD"), rIn, rOut);
+            glUniform3f(uniformLoc(p, "uRingD"), start, rIn, rOut);
             glUniform1f(uniformLoc(p, "uFarStep"), st);
             glUniform1i(uniformLoc(p, "uRingIn"), in);
             glUniform1i(uniformLoc(p, "uRingOut"), out);

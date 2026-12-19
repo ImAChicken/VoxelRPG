@@ -28,6 +28,7 @@ uniform int   uShadowPass;
 uniform float uCardRange;
 #include "fog.glsl"
 #include "terrainlight.glsl"
+#include "vegetation.glsl"
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
 
 // the baked light from the open cells round a point only (as shaders/smooth.frag)
@@ -59,6 +60,7 @@ void main() {
         vec3 pn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
         float face = abs(dot(pn, vd));
         float fade = max(smoothstep(0.78, 0.97, face) * 0.8, 1.0 - smoothstep(0.08, 0.24, face));
+        if (uVegetationShader == 1) fade = 0.0;
         fade = max(fade, smoothstep(uCardRange * 0.8, uCardRange, vDist));   // (the cards' reach: past it the leaf blocks)
         thr = mix(0.5, 1.02, fade);
         // far off (Card reach: All, where fewer cards are drawn) each card's leaves fuller,
@@ -85,5 +87,10 @@ void main() {
     vec3 base = vTint * (0.55 + 0.75 * tex.r);
     vec3 lit = uSkyLight * sky * (facing * inside + through) + blockCurve(L.rgb) + uAmbient;
     vec3 rgb = base * lit;
+    if (uVegetationShader == 1) {
+        vec3 ramp = canopyLight(n, uLightDir, sunVis, vDepth, tex.r);
+        rgb = vTint * (0.88 + 0.24 * tex.r) *
+              (uSkyLight * sky * (ramp + through * 0.25) + blockCurve(L.rgb) + uAmbient);
+    }
     outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fogAmount(vDist))), 1.0);
 }

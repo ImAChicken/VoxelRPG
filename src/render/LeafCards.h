@@ -49,8 +49,14 @@ struct Vertex {
     uint8_t  tileX = 0, tileY = 0;     // the leaf block's atlas tile (its colour: the tile's average)
     uint8_t  depth = 0;                // how deep in the crown (0 outside .. 255 deep): darker
     uint8_t  phase = 0;                // its own moment in the wind
-    uint8_t  pad[2] = {};              // (a 4-byte stride)
+    uint16_t toCenter = 0;             // signed offset for camera-facing leaves (leaves.vert)
 };
+// Three biased five-bit coordinates fit the former padding. Maximum
+// corner radius is 7/sqrt(2), so thirds of a voxel cover every card.
+inline uint16_t packCenter(glm::vec3 d) {
+    auto q = [](float x) { return std::clamp((int)std::lround(x * 3.f) + 16, 0, 31); };
+    return (uint16_t)(q(d.x) | (q(d.y) << 5) | (q(d.z) << 10));
+}
 static_assert(sizeof(Vertex) == 16, "leaf card vertex is 16 bytes");
 
 inline glm::vec3 position(const Vertex& v) { return glm::vec3(v.x, v.y, v.z) / POS_SCALE - POS_BIAS; }
@@ -155,6 +161,7 @@ void build(int D, int wx0, int wy0, int wz0, const LeafFn& leafAt, const TileFn&
             v.tileX = tx; v.tileY = ty;
             v.depth = (uint8_t)std::lround(depth * 255.0f);
             v.phase = phase;
+            v.toCenter = packCenter(c + POS_BIAS - p / POS_SCALE);
             return v;
         };
         const Vertex a = vert(0, 0), bq = vert(1, 0), cq = vert(1, 1), d = vert(0, 1);
@@ -225,6 +232,7 @@ void buildPlain(int D, int wx0, int wy0, int wz0, const LeafFn& leafAt, const Ti
             v.tileX = tx; v.tileY = ty;
             v.depth = (uint8_t)std::lround(depth * 255.0f);
             v.phase = phase;
+            v.toCenter = packCenter(c + POS_BIAS - p / POS_SCALE);
             return v;
         };
         const Vertex a = vert(0, 0), bq = vert(1, 0), cq = vert(1, 1), d = vert(0, 1);

@@ -145,6 +145,7 @@ uniform vec3 uWind;
 // before the light's reach), 1 gentle (carries out to its full reach)
 uniform int uLightCurve;
 #include "terrainlight.glsl"
+#include "vegetation.glsl"
 #include "paint.glsl"
 
 // A placed grass or flower sprite as the grass shader draws its plants
@@ -400,6 +401,8 @@ void main() {
     // side (only a backdrop for the cards, Eddie: "all the voxels should just
     // be a single color"): no face shading, no sun direction
     if (leafCore) lit = uSkyLight * skyTint * sky * 0.72 + block + uAmbient;
+    if (uVegetationShader == 1 && vLeaf > 0.5 && !leafCore)
+        lit = uSkyLight * skyTint * sky * canopyLight(nrm, uLightDir, sunVis, 1.0 - vShade, 0.5) + block + uAmbient;
     if (vGlow > 0.5) lit = vec3(1.15);           // glowing blocks show at full brightness
 
     vec3 rgb = color.rgb * lit * reliefShade;

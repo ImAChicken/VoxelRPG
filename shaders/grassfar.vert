@@ -31,7 +31,7 @@ uniform sampler2D uTerrainH;      // (terrainlight.glsl) r: the ground per cell;
 uniform vec4  uTerrainMap;        // 1 / world width, 1 / world depth, cell size, 1 when the map is ready
 uniform float uFarStep;           // this ring's grid (voxels)
 uniform int   uRingIn, uRingOut;  // this ring: cells from the camera's, a square annulus
-uniform vec2  uRingD;             // this ring's own band of distance (voxels): a card outside it is another ring's
+uniform vec3  uRingD;             // overlap start, full coverage, outer edge
 uniform int   uCardsPer;          // cards a cell
 uniform vec2  uFarSpacing;        // the wanted spacing at uFarSpacing.y voxels off is uFarSpacing.x (it grows with distance)
 uniform vec4  uFarFade;           // fading in from .x to .y; out from .z to .w (voxels)
@@ -50,6 +50,7 @@ flat out float vLayer;
 out float vShade;
 out float vDist;
 out float vTone;
+out float vPush;
 flat out vec3 vRoot;
 flat out vec3 vTip;
 #include "paint.glsl"
@@ -60,6 +61,7 @@ float hash12(vec2 p) {
     return fract((p3.x + p3.y) * p3.z);
 }
 void nothing() {
+    vPush = 0.0;
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vWorld = vec3(0.0); vNormal = vec3(0, 1, 0); vUV = vec2(0.0); vLayer = 0.0; vShade = 0.0; vDist = 0.0; vTone = 0.0;
     vRoot = vec3(0.0); vTip = vec3(0.0);
@@ -79,7 +81,7 @@ void main() {
     vec2 ck = vec2(w) + vec2(float(k) * 1.618, float(k) * 2.414);
     vec2 p = (vec2(w) + 0.08 + 0.84 * vec2(hash12(ck), hash12(ck + 7.31))) * uFarStep;
     float d = length(vec2(length(p - uCamPos.xz), uGrassLift));   // (the eye's height over the ground counted: OpenGLRenderer grassLift)
-    if (d < uRingD.x || d >= uRingD.y) { nothing(); return; }
+    if (d < uRingD.x || d >= uRingD.z) { nothing(); return; }
     if (uPass != 0) {
         ivec2 c = ivec2(floor(p / 128.0));
         bool near = c.x >= 0 && c.y >= 0 && c.x < uWorldChunks.x && c.y < uWorldChunks.y && texelFetch(uNearMask, c, 0).r != 0u;
@@ -92,11 +94,14 @@ void main() {
     vec2 hg = texture(uTerrainH, p * uTerrainMap.xy).rg;
     float grass = smoothstep(0.35, 0.75, hg.y);
     float r1 = hash12(ck + 3.7), r2 = hash12(ck + 11.9), r3 = hash12(ck + 5.3);
-    if (r1 >= share * fade * grass) { nothing(); return; }
+    float band = uRingD.x < uRingD.y ? smoothstep(uRingD.x, uRingD.y, d) : 1.0;
+    if (uRingD.z < uFarFade.w) band *= 1.0 - smoothstep(0.9 * uRingD.z, uRingD.z, d);
+    float growth = sqrt(band) * smoothstep(0.0, 0.10, share * fade * grass - r1 * 0.90);
+    if (growth <= 0.0) { nothing(); return; }
     // the card: as wide as the spacing it stands for, as tall as the grass (a touch more far off)
     float massHere = uGroundPaint == 1 ? paintMass(p) : 0.6;
-    float H = uGrassHeight * mix(0.85, 1.3, r2) * mix(0.85, 1.15, massHere) * (1.0 + 0.6 * smoothstep(uFarFade.y, uFarFade.w, d));
-    float W = want * mix(0.9, 1.25, r3);
+    float H = growth * uGrassHeight * mix(0.85, 1.3, r2) * mix(0.85, 1.15, massHere) * (1.0 + 0.6 * smoothstep(uFarFade.y, uFarFade.w, d));
+    float W = growth * want * mix(0.9, 1.25, r3);
     float ground = hg.x - 1.0 - want * 0.06;                   // (sunk a little: the map is a cell's middle, the land between may rise)
     int v = gl_VertexID;                                        // a strip: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right
     vec2 uv = vec2(float(v & 1), float(v >> 1));
@@ -110,6 +115,7 @@ void main() {
     float along = dot(p, wd);
     float gust = 0.5 + 0.5 * sin(along * 0.045 - uTime * 1.6);
     float push = clamp(uWind.z * (0.3 + 0.7 * gust) * 0.25, 0.0, 0.6);
+    vPush = push;
     vec2 sway = (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push * H * 0.5 * uv.y;
     float steep = smoothstep(0.45, 0.92, normalize(uCamPos - vec3(p.x, ground, p.y)).y);
     sway -= toCam * H * 0.75 * steep * uv.y;

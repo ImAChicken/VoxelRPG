@@ -20,6 +20,7 @@ uniform vec3  uSkyLight, uAmbient, uFogHorizon, uFogSunGlow, uSunDir;
 uniform float uFogDensity, uSeamStart, uSeamEnd, uSeamHaze, uNight;
 uniform vec3  uLightDir;
 #include "terrainlight.glsl"
+#include "vegetation.glsl"
 #include "paint.glsl"
 
 // The painted ground far off (Settings > Ground look: Painted). The far land
@@ -80,6 +81,12 @@ void main() {
     if (uGroundPaint == 1 && vWater < 0.5 && vGlow < 0.5 && vCrown < 0.5) base = farPaint(vColor, vWorld);
     vec3 lit = base * (uSkyLight * facing * (1.0 + vGust * 0.12) + uAmbient);   // (a gust shows the leaves' paler undersides)
     if (uGroundPaint == 1 && vWater < 0.5 && vGlow < 0.5) lit = paintShade(lit, facing * sunVis);   // (a crown too: the same light and shade)
+    if (uVegetationShader == 1 && vCrown > 0.5) {
+        // The cheapest crown mesh has no stored normals. Its vertex colours
+        // already describe volume, so use a midtone instead of terrain slope.
+        lit = vColor * (uSkyLight * canopyLight(vec3(0, 1, 0), uLightDir, sunVis, 0.25, 0.5)
+                      * (0.88 + vGust * 0.12) + uAmbient);
+    }
     if (vGlow > 0.5) { lit = vColor * 1.1; fog *= 0.3; }
     // water far off in the colour the near water's toon look comes to at a distance
     // (shaders/chunk.frag: its deep blue, a little sky by Fresnel, its web a pale
