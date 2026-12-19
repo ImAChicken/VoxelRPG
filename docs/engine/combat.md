@@ -1,5 +1,44 @@
 # Combat
 
+## Melee movement and impact
+
+Grounded player light swings carry 38% of walking velocity capped at
+walk speed before scaling. Sprint carry stays separate. After contact
+and the lunge, movement input blends back in immediately on lights and
+after 38% of recovery on heavies. The animation fades into locomotion
+over up to 120–230 ms depending on speed. Dodge clips blend into gait
+from 72% on sidesteps and 84% on rolls. Script command `dodge N`
+takes 1 forward, -1 back, 2 right or -2 left relative to the camera.
+
+Impact.h scales default melee hit-stop, hurt pose and clean-hit shake
+from 85% to 130% around a neutral 1.5 kg. Explicit hit-stop values
+keep their authored timing. Damage, poise and dodge immunity are unchanged.
+
+## Combat testing
+
+Open the console with the grave key. The leading slash is optional.
+
+| Command | Adds to the player inventory |
+| --- | --- |
+| `kit food` | Six of each of the four strongest distinct meals |
+| `kit potions` | Six of each recovery drink (Beer, Soda and Energy Drink) |
+| `kit combat` | Both packs in one command |
+
+Meals rank by combined bonus health and stamina, then regeneration,
+duration and ascending item ID. The commands use the loaded item definitions.
+If the complete request cannot fit, the inventory stays unchanged. Eat one
+of each meal for all four buffs. Drinks still use the regular gulp action.
+No equipment or quick slots are reassigned.
+
+The gold bar tracks current poise and turns red below 30% on the player.
+Enemy and boss poise appear below their health. Status labels show remaining
+seconds, with green marks for beneficial effects and red marks for harmful
+ones. Ward has its own timer. Meal timers remain above the bars.
+
+Rolls travel 20 voxels over half a second without directional input after
+launch. Hold a movement direction to steer out during the last 28%. The
+invulnerability and perfect dodge windows and stamina costs are unchanged.
+
 Every body (the player, an enemy) fights the same way: a controller asks
 through `HumanIntent`, physics runs the attack (`game/CombatMoves.h`) and the
 hits are found for every body against every other (`game/CombatHits.h`).
@@ -21,7 +60,7 @@ Same with the charged weapon growing"). Tuning: `game/Combat.h` `FOCUS_*`.
 | Building it | a light (or air light) that lands: a third of a pip. A heavy that lands without spending any: a little. A perfect dodge: a whole pip. Blocked or parried hits build nothing |
 | Spending it | any weapon's heavy (the running heavies and every `next_heavy` too) spends every whole pip as it starts. Not a bow's draw, not NPCs (they don't build it) |
 | What a pip does | +45% damage, +50% poise damage, +20% knock, longer hit-stop, and hyper armour from the heavy's start |
-| The weapon grows | each pip spent grows the weapon along its length by half (three pips: 2.5×), and a full charge by 40% more. It grows through the wind-up, holds through the hit and draws back in the recovery (`AttackState::grow`). Its hit boxes grow with it (`hitshape::weaponBoxes`), so its reach does; fists and other no-model hits reach further by the same |
+| The weapon grows | Player melee adds 15% length on lights and 25% on heavies, including air swings. Each focus pip adds 50% of base length (three pips on heavy give 2.75×) and full charge adds another 40%. It grows through the wind-up, holds through the hit and draws back in the recovery (`AttackState::grow`). Its hit boxes grow with it (`hitshape::weaponBoxes`), so its reach does; fists and other no-model hits reach further by the same |
 | Unspent | it holds 12 s after it last grew, then drains |
 | Network | the server judges hits, so focus is built there; the snapshot carries it to its player (their HUD) and carries the pips a swing spent to everyone (their weapon grows on every screen) |
 

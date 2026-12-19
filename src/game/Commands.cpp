@@ -507,8 +507,8 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
         });
 
     // ── The combat layout (game/CombatKit.h) ─────────────
-    reg.add("kit", "kit [show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2> <item> | quick <1-8> <item> | reset]",
-        "the two loadouts (off hand, X / Y / B, charms) and the 8 quick options; - clears. The inventory screen does the same by dragging",
+    reg.add("kit", "kit [food | potions | combat | show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2> <item> | quick <1-8> <item> | reset]",
+        "food/potions/combat give six of each to your pack; show or edit loadouts and quick slots",
         [](C& c, const Args& a) {
             CombatKit& k = c.player.kit;
             Inventory& inv = c.player.inventory;
@@ -521,6 +521,34 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
             };
             auto num = [](const std::string& s, int hi) { int v = std::atoi(s.c_str()) - 1; return v >= 0 && v < hi ? v : -1; };
             std::string sub = a.empty() ? "show" : a[0];
+            if (sub == "food" || sub == "potions" || sub == "combat") {
+                if (a.size() != 1) { c.log("usage: kit food | potions | combat"); return; }
+                std::vector<const ItemDef*> pack;
+                if (sub != "potions") {
+                    for (const auto& d : gItems.all())
+                        if (d.valid() && d.meal()) pack.push_back(&d);
+                    std::sort(pack.begin(), pack.end(), [](const ItemDef* x, const ItemDef* y) {
+                        float aStat = x->foodHealth + x->foodStamina, bStat = y->foodHealth + y->foodStamina;
+                        if (aStat != bStat) return aStat > bStat;
+                        if (x->foodRegen != y->foodRegen) return x->foodRegen > y->foodRegen;
+                        if (x->foodDuration != y->foodDuration) return x->foodDuration > y->foodDuration;
+                        return x->id < y->id;
+                    });
+                    if (pack.size() > Human::FOOD_SLOTS) pack.resize(Human::FOOD_SLOTS);
+                }
+                if (sub != "food")
+                    for (const auto& d : gItems.all())
+                        if (d.valid() && d.drink()) pack.push_back(&d);
+                if (pack.empty()) { c.log("No matching consumables loaded."); return; }
+                // All or nothing, so retrying after making space never duplicates a partial kit.
+                Inventory next = inv;
+                for (auto* d : pack) {
+                    if (next.add(d->id, 6)) { c.log("Not enough room in your player inventory. Nothing added."); return; }
+                }
+                inv = std::move(next);
+                for (auto* d : pack) c.log("Gave 6 " + d->displayName);
+                return;
+            }
             if (sub == "reset") { k = CombatKit(); }
             else if (sub == "off" && a.size() >= 3) { int s = num(a[1], 2); if (s >= 0) k.sets[s].off = item(a[2]); }
             else if (sub == "slot" && a.size() >= 5) {
@@ -530,7 +558,7 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
                 int s = num(a[1], 2), i = num(a[2], 2);
                 if (s >= 0 && i >= 0) k.sets[s].charms[i] = item(a[3]);
             } else if (sub == "quick" && a.size() >= 3) { int i = num(a[1], 8); if (i >= 0) k.quick[i] = item(a[2]); }
-            else if (sub != "show") { c.log("usage: kit [show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2> <item> | quick <1-8> <item> | reset]"); return; }
+            else if (sub != "show") { c.log("usage: kit [food | potions | combat | show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2> <item> | quick <1-8> <item> | reset]"); return; }
             k.tidy(inv);
             auto nm = [](uint16_t id) { return id ? gItems.get(id).name : std::string("-"); };
             for (int i = 0; i < CombatKit::SETS; i++) {

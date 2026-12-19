@@ -196,13 +196,19 @@ auto combat::MovesetRegistry::load(const char* path) -> bool {
         return true;
     }
 
-auto AttackState::grow() const -> float {
+auto AttackState::grow(bool playerSwing) const -> float {
         if (!d) return 1.0f;
         const float g = combat::FOCUS_GROW * (float)focus + combat::CHARGE_GROW * charge();
-        if (g <= 0.0f) return 1.0f;
+        const bool melee = playerSwing && d->blade && d->effect != "arrow";
+        const float extra = !melee ? 0.0f :
+            (kind == AttackKind::Light || kind == AttackKind::AirLight) ? 0.15f :
+            (kind == AttackKind::Heavy || kind == AttackKind::AirHeavy) ? 0.25f : 0.0f;
+        if (g <= 0.0f && extra == 0.0f) return 1.0f;
         auto ss = [](float a, float b, float x) { const float v = std::clamp((x - a) / std::max(b - a, 1e-4f), 0.0f, 1.0f); return v * v * (3.0f - 2.0f * v); };
         const float in = focus > 0 ? ss(0.0f, std::max(d->activeStart * 0.8f, 0.05f), t) : 1.0f;   // (a charge's grows as it charges)
-        return 1.0f + g * in * (1.0f - ss(d->activeEnd, d->activeEnd + 0.3f, t));
+        const float strike = ss(d->activeStart * 0.35f, d->activeStart, t)
+                           * (1.0f - ss(d->activeEnd, std::min(d->duration, d->activeEnd + 0.14f), t));
+        return 1.0f + extra * strike + g * in * (1.0f - ss(d->activeEnd, d->activeEnd + 0.3f, t));
     }
 
 auto combatanim::keys(const std::string& pose) -> const std::vector<Key>& {

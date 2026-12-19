@@ -5,6 +5,17 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-19 (Codex) — Smoother swing recovery and roll landings,
+  walking momentum on lights and weight-sensitive hit feedback.
+  See CharacterAnimator.cpp, CombatMoves.cpp, VoxelPhysics.cpp and
+  Impact.h. Check combat_test and third-person dodge scripts.
+- 2026-12-19 (Codex) — Combat testing packs (kit food, kit potions,
+  kit combat), timed status labels and poise bars. Player melee extends
+  through contact, and held movement steers the roll exit. See
+  docs/engine/combat.md, game/Commands.cpp, game/Combat.cpp,
+  physics/VoxelPhysics.cpp and ui/HudScreen.cpp. Check combat_test,
+  hit_test and a third-person kit combat + cast bark_skin run.
+
 - 2026-12-18 (Codex) — The golden pole summons a fixed red moon with a
   crimson horizon and cool fill. The clock keeps running. Reuse day, night
   or red moon lighting from data/registry/encounter_skies.toml (F6).

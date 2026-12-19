@@ -38,13 +38,13 @@ public:
 
     // Enemy health bars, placed over their heads by the game
     // each frame (screen pixels, origin top-left)
-    struct EnemyBar { float x, y, fill, alpha; bool hurt; };
+    struct EnemyBar { float x, y, fill, alpha; bool hurt; float poise = 1; };
     std::vector<EnemyBar> enemyBars;
     // A boss's health, across the top of the screen while you fight
     // it (npcs.toml boss = true); 'phase' marks where its second
     // phase starts, 'lag' the health it had a moment ago (the bit just
     // lost shows pale)
-    struct BossBar { bool on = false; std::string name; float fill = 1, lag = 1, phase = 0, third = 0; };
+    struct BossBar { bool on = false; std::string name; float fill = 1, lag = 1, phase = 0, third = 0, poise = 1; };
     BossBar boss;
     // In an instance (game/Portals.h): its name and clock, top right
     std::string instanceClock;

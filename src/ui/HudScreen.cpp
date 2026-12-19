@@ -153,6 +153,9 @@ auto Hud::draw(UIRenderer& ui, const Player& player,
             ui.drawRect(x, y, w * std::clamp(boss.fill, 0.0f, 1.0f), h, red);
             if (boss.third>0 && boss.third<1) ui.drawRect(x+w*boss.third-1,y-3,2,h+6,mark);
             if (boss.phase > 0.0f && boss.phase < 1.0f) ui.drawRect(x + w * boss.phase - 1, y - 3, 2, h + 6, mark);
+            const float poiseGold[4] = {239, 183, 85, 255};
+            ui.drawRect(x - 2, y + h + 4, w + 4, 7, edge);
+            ui.drawRect(x, y + h + 5, w * std::clamp(boss.poise, 0.0f, 1.0f), 5, poiseGold);
             ui.drawText(boss.name, x + 1, y - 25, sh, 2);
             ui.drawText(boss.name, x, y - 26, name, 2);
         }
@@ -172,6 +175,9 @@ auto Hud::draw(UIRenderer& ui, const Player& player,
             float red[4] = {210, 60, 50, 255 * b.alpha};
             ui.drawRect(b.x - w * 0.5f, b.y, w, h, sh0);
             ui.drawRect(b.x - w * 0.5f + 1, b.y + 1, (w - 2) * std::clamp(b.fill, 0.0f, 1.0f), h - 2, red);
+            const float poiseGold[4] = {239, 183, 85, 255 * b.alpha};
+            ui.drawRect(b.x - w * 0.5f, b.y + h, w, 4, sh0);
+            ui.drawRect(b.x - w * 0.5f + 1, b.y + h, (w - 2) * std::clamp(b.poise, 0.0f, 1.0f), 3, poiseGold);
         }
 
         // ── Damage numbers ────────────────────────────────
@@ -217,7 +223,39 @@ auto Hud::draw(UIRenderer& ui, const Player& player,
         if (rules.tracksHealth) drawMana(ui, player, 10.0f, barsBottom - 74.0f);
         if (player.weaponDamage > 0.0f && (combat || player.focus > 0.0f))
             drawFocus(ui, player, 10.0f + 226.0f, barsBottom - (rules.tracksHealth ? 58.0f : 26.0f) - 1.0f);
-        if (rules.tracksHealth) drawFoods(ui, player, 10.0f, barsBottom - 108.0f);       // the meals on, over the bars
+        if (rules.tracksHealth && !player.dead()) {
+            const float gold[4] = {239, 183, 85, 255}, low[4] = {255, 105, 78, 255};
+            const float good[4] = {116, 236, 192, 255};
+            const float fill = std::clamp(player.poise / std::max(player.maxPoise, 1.0f), 0.0f, 1.0f);
+            const float py = barsBottom - 92.0f;
+            ui.drawRect(10, py, 220, 15, SHADOW);
+            ui.drawRect(114, py + 2, 114 * fill, 11, fill < 0.3f ? low : gold);
+            char label[64];
+            std::snprintf(label, sizeof(label), "POISE %.0f / %.0f", player.poise, player.maxPoise);
+            const float ink[4] = {18, 15, 22, 240};
+            ui.drawRect(11, py + 1, 101, 13, ink);
+            ui.drawTextCentered(label, 10, py, 103, 15, WHITE, 1);
+            drawFoods(ui, player, 10, py - 34);
+            float sx = 10, sy = py - (player.foods.empty() ? 22 : 55);
+            auto chip = [&](const char* name, float left, bool positive) {
+                if (left <= 0.0f) return;
+                char text[64];
+                std::snprintf(text, sizeof(text), "%s %ds", name, (int)std::ceil(left));
+                float width = (float)ui.textWidth(text, 1) + 14;
+                if (sx > 10 && sx + width > 248) { sx = 10; sy -= 20; }
+                ui.drawRect(sx, sy, width, 17, SHADOW);
+                ui.drawRect(sx, sy, 3, 17, positive ? good : low);
+                ui.drawText(text, sx + 8, sy + 4, WHITE, 1);
+                sx += width + 4;
+            };
+            for (const auto& effect : player.statuses) {
+                using S = spell::Status;
+                if (effect.kind != S::None)
+                    chip(spell::statusName(effect.kind), effect.left,
+                         effect.kind == S::Haste || effect.kind == S::Regen || effect.kind == S::Vigor);
+            }
+            if (player.ward > 0.0f) chip("ward", player.wardLeft, true);
+        }
         if (rules.tracksHealth && player.dead()) {
             std::string died = "YOU DIED";
             float w = (float)ui.textWidth(died, 4);

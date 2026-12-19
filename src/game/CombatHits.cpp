@@ -1,6 +1,7 @@
 // CombatHits.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "CombatHits.h"
+#include "Impact.h"
 
 auto combat::invulnerable(const Human& h) -> bool {
     if (h.getUpGrace > 0.0f) return true;                // just got up
@@ -37,7 +38,7 @@ auto combat::sweeps(const Human& a, const Human& b, float t0, float t1) -> bool 
     if (hi < lo || t1 < d.activeStart) return false;
     glm::vec3 off = b.position - a.position;
     float dist = std::sqrt(off.x * off.x + off.z * off.z);
-    if (dist > d.reach * a.attack.grow() + b.hitRadius) return false;   // (a grown weapon reaches further)
+    if (dist > d.reach * a.attack.grow(a.isPlayer()) + b.hitRadius) return false;   // (a grown weapon reaches further)
     // height: the band against the target's body
     float bandLo = a.position.y + d.yLo, bandHi = a.position.y + d.yHi;
     if (b.position.y > bandHi || b.position.y + std::max(b.height, b.hitHeight) < bandLo) return false;
@@ -191,6 +192,8 @@ auto combat::land(Human& a, Human& b, const Contact* contact) -> HitEvent {
     // the hit-stop both bodies take (the attack's own, or by its kind)
     float stopFor = d.hitstop >= 0.0f ? d.hitstop
                   : (a.attack.kind == AttackKind::Heavy || a.attack.kind == AttackKind::AirHeavy) ? HITSTOP_HEAVY : HITSTOP_LIGHT;
+    const float impact = d.blade && d.effect != "arrow" ? impactScale(ev.kind, a.weaponWeight) : 1.0f;
+    if (d.hitstop < 0.0f) stopFor *= impact;
     stopFor *= (1.0f + 0.5f * charge) * (1.0f + FOCUS_STOP * pips);
     ev.focus = a.attack.focus;
     glm::vec3 off = b.position - a.position; off.y = 0.0f;
@@ -296,7 +299,7 @@ auto combat::land(Human& a, Human& b, const Contact* contact) -> HitEvent {
     knockBody(b, ev.point - push * 1.0f, push, d.lift, ev.react == React::Launch && !ev.blocked ? knock * LAUNCH_SHOVE : knock);
     // the lean spring: how big a hit it looks (a fall is the ragdoll's)
     if (!ev.knockedDown && !ev.killed)
-        b.hurt(ev.point, push, ev.blocked && !ev.guardBroken ? HURT_BLOCKED : HURT_SIZE[(int)ev.react]);
+        b.hurt(ev.point, push, ev.blocked && !ev.guardBroken ? HURT_BLOCKED : HURT_SIZE[(int)ev.react] * impact);
     // a bigger reaction holds a little longer
     if (ev.react == React::Launch || ev.react == React::Slam) stopFor *= 1.3f;
     // both bodies hold for a moment (the attacker's swing too); then

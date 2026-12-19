@@ -83,14 +83,25 @@ auto CharacterAnimator::update(const CharacterModel& model, const AnimInput& in,
 
         if (in.move == AnimInput::Move::Roll) {
             // ── Roll: tuck and somersault ────────────────
-            spin = -360.0f * std::clamp(in.moveProgress, 0.0f, 1.0f);
+            float phase = std::clamp(in.moveProgress, 0.0f, 1.0f);
+            spin = -360.0f * glm::smoothstep(0.0f, 0.94f, phase);
             both(B_HIP_L, B_HIP_R, {-100, 0, 4});
             both(B_KNEE_L, B_KNEE_R, {130, 0, 0});
             both(B_SHOULDER_L, B_SHOULDER_R, {-70, 0, 10});
             both(B_ELBOW_L, B_ELBOW_R, {-100, 0, 0});
             t[B_SPINE] = {40, 0, 0};
             t[B_HEAD]  = {30, 0, 0};
-            rootOff.y = -model.rootHeight * 0.45f;
+            rootOff.y = -model.rootHeight * 0.45f * std::sin(phase * 3.14159f);
+            if (in.dodgeSide != 0) {
+                // Procedural fallback: stay upright on a lateral dodge.
+                spin = 0.0f;
+                float hop = std::sin(phase * 3.14159f);
+                rootOff.y = model.rootHeight * 0.10f * hop;
+                t[B_SPINE] = {12, 0, -16.0f * in.dodgeSide * hop};
+                t[B_HEAD] = {-5, 0, 8.0f * in.dodgeSide * hop};
+                both(B_HIP_L, B_HIP_R, {-32 * hop, 0, 18 * hop});
+                both(B_KNEE_L, B_KNEE_R, {55 * hop, 0, 0});
+            }
         } else if (in.move == AnimInput::Move::Backstep) {
             float k = std::sin(std::clamp(in.moveProgress, 0.0f, 1.0f) * 3.14159f);
             t[B_SPINE] = {-12.0f * k, 0, 0};
@@ -193,7 +204,22 @@ auto CharacterAnimator::update(const CharacterModel& model, const AnimInput& in,
         // clip keeps the procedural pose above)
         bool clipRoll = false;
         if ((*map_).useClips && gAnims.count() > 0) clipTargets(model, in, dt, speed, t, rootOff, clipRoll);
-        if (clipRoll) spin = 0.0f;                       // the clip somersaults by itself
+        if (clipRoll) {
+            spin = 0.0f;
+            // Let the existing directional gait take the landing. A side
+            // hop can plant earlier than a full forward/backward rotation.
+            float exit = glm::smoothstep(in.dodgeSide ? 0.72f : 0.84f, 1.0f, in.moveProgress);
+            if (exit > 0.0f && in.grounded) {
+                AnimInput gait = in;
+                gait.move = AnimInput::Move::None;
+                auto legs = t;
+                glm::vec3 base(0.0f);
+                bool ignored = false;
+                clipTargets(model, gait, dt, speed, legs, base, ignored);
+                for (int b = 0; b < BONE_COUNT; b++) t[b] = blendRot(t[b], legs[b], exit);
+                rootOff = glm::mix(rootOff, base, exit);
+            }
+        }
         // Lying down: the body tipped onto its back about the hips,
         // head toward where it faces from (Routine sets the feet)
         // (about +x, model +z forward: -90 tips the head back, face up)
@@ -288,7 +314,12 @@ auto CharacterAnimator::update(const CharacterModel& model, const AnimInput& in,
             std::array<glm::vec3, BONE_COUNT> a = shown.rot; glm::vec3 ro(0.0f);
             gAnims.sample(useClip, u * gAnims.info(useClip).duration, model, a, ro);
             auto ss = [](float a0, float b0, float x) { float v = std::clamp((x - a0) / (b0 - a0), 0.0f, 1.0f); return v * v * (3 - 2 * v); };
-            float w = ss(0.0f, 0.06f, in.attackT) * (1.0f - ss(d - 0.12f, d, in.attackT));
+            // Keep the contact pose through activeEnd. Let longer recoveries
+            // ease back to locomotion earlier while the feet start moving.
+            float recover = d - 0.12f;
+            if (in.attack->blade && in.attack->effect != "arrow" && in.grounded)
+                recover = std::max(in.attack->activeEnd, d - glm::mix(0.12f, 0.23f, glm::smoothstep(0.0f, 12.0f, speed)));
+            float w = ss(0.0f, 0.06f, in.attackT) * (1.0f - ss(std::min(recover, d - 0.001f), d, in.attackT));
             for (int b = 0; b < BONE_COUNT; b++) if (gAnims.drives(b)) shown.rot[b] = blendRot(shown.rot[b], a[b], w);
         } else if (in.attack) {
             float drop = 0.0f;

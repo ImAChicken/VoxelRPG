@@ -77,6 +77,21 @@ int main() {
     }
     const glm::vec3 F(0, 0, -1);   // everyone attacks toward −z
 
+    {
+        float stop = 0, recoil = 0;
+        for (float kg : {0.5f, 1.5f, 5.0f}) {
+            Human a, b;
+            stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F);
+            a.weaponWeight = kg;
+            for (int i = 0; i < 180 && !b.hurtCount; ++i)
+                tick({&a, &b}, {press(i == 0)});
+            check(a.hitStop > stop && b.hurtSize > recoil, "heavier blades increase hit-stop and flinch");
+            check(std::fabs(b.health - 88.0f) < 0.01f, "impact scaling preserves damage");
+            stop = a.hitStop;
+            recoil = b.hurtSize;
+        }
+    }
+
     std::printf("light attack\n");
     {
         Human a, b;
@@ -578,6 +593,21 @@ int main() {
               "three pips: " + std::to_string(d3 / d0) + "x the damage");
         // the weapon grows through the wind-up, stays through the hit, comes back after
         {
+            for (auto kind : {AttackKind::Light, AttackKind::Heavy}) {
+                AttackState swing;
+                swing.kind = kind;
+                swing.d = &atk(kind);
+                check(swing.grow(true) == 1.0f, "weapon starts at resting length");
+                swing.t = swing.d->activeStart;
+                float expected = kind == AttackKind::Light ? 1.15f : 1.25f;
+                check(std::fabs(swing.grow(true) - expected) < 0.001f && swing.grow(false) == 1.0f,
+                      "only the player's melee strike gains reach");
+                swing.t = swing.d->duration;
+                check(swing.grow(true) == 1.0f, "base extension ends in recovery");
+                swing.t = swing.d->activeStart;
+                swing.kind = AttackKind::Cast;
+                check(swing.grow(true) == 1.0f, "casting does not extend the weapon");
+            }
             AttackState st; st.d = &atk(AttackKind::Heavy); st.focus = 3;
             st.t = 0.0f; const float g0 = st.grow();
             st.t = st.d->activeStart; const float g1 = st.grow();

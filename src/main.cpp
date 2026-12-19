@@ -120,6 +120,7 @@
 #include "render/BoxRenderer.h"
 #include "worldgen/WorldType.h"
 #include "render/Sky.h"
+#include "game/Impact.h"
 #include "render/EncounterSky.h"
 #include "world/WorldMemory.h"
 #include "world/LightBake.h"
@@ -2289,7 +2290,7 @@ int main() {
                 std::string held; bool fighting = false;
                 Simulation::handsOf(player, held, fighting);
                 playerBody->setHeldModel(held);
-                playerBody->heldGrow = player.attack.grow();        // (a focused or charged heavy grows it)
+                playerBody->heldGrow = player.attack.grow(true);
             }
             // the left hand: the active off-hand slot
             // (in combat: the loadout's off hand, a shield …)
@@ -2854,6 +2855,7 @@ int main() {
                     hud.boss.on = bossShown = true;
                     hud.boss.name = np->name;
                     hud.boss.fill = f;
+                    hud.boss.poise = np->poise / std::max(1.0f, np->maxPoise);
                     hud.boss.lag = std::max(f, hud.boss.lag - frameDt * 0.25f);
                     hud.boss.third=np->type->phaseThree;
                     hud.boss.phase = np->phaseTwo && !hud.boss.third ? 0.0f : np->type->phase;
@@ -2864,7 +2866,7 @@ int main() {
                         float sx = (c.x / c.w * 0.5f + 0.5f) * gRenderer->getScreenWidth();
                         float sy = (1.0f - (c.y / c.w * 0.5f + 0.5f)) * gRenderer->getScreenHeight();
                         float a = std::clamp(1.0f - (dist - 80.0f) / 40.0f, 0.0f, 1.0f);
-                        hud.enemyBars.push_back({ sx, sy, np->health / np->maxHealth, a, np->sinceHurt < 0.3f });
+                        hud.enemyBars.push_back({ sx, sy, np->health / np->maxHealth, a, np->sinceHurt < 0.3f, np->poise / std::max(1.0f, np->maxPoise) });
                     }
                 }
                 if (np->uuid == lockOn.target && !np->dead()) {     // the lock-on marker, on its chest
@@ -4089,6 +4091,7 @@ int main() {
     int scriptWait = 0;
     std::string pendingShot;
     int scriptAttack = 0;                     // attack light|heavy: one press next frame (1 light, 2 heavy)
+    int scriptDodge = 0;                  // dodge 1 forward, -1 back, 2 right, -2 left
     int scriptWalk = 0;                       // frames left walking (walk <frames>: the way the camera faces)
     bool scriptGrapple = false;               // grapple <frames>: throw it, held that many frames
     int scriptGrappleHold = 0;
@@ -4210,6 +4213,8 @@ int main() {
         } else if (w == "attack") {               // attack light|heavy: one attack press, as a click would
             std::string k; ls >> k;
             scriptAttack = k == "heavy" ? 2 : 1;
+        } else if (w == "dodge") {
+            ls >> scriptDodge;
         } else if (w == "walk") {
             ls >> scriptWalk;
             scriptWait = scriptWalk;
@@ -5474,7 +5479,16 @@ int main() {
                     if (scriptAttack == 2) controller.intent.attackHeavy = true; else controller.intent.attackLight = true;
                     scriptAttack = 0;
                 }
-                if (scriptWalk > 0) {                  // a test script walking (VOXELRPG_SCRIPT walk)
+                if (scriptDodge) {
+                    glm::vec2 f(camera.front.x, camera.front.z);
+                    if (glm::length(f) > 1e-3f) {
+                        f = glm::normalize(f);
+                        if (std::abs(scriptDodge) == 2) f = glm::vec2(-f.y, f.x);
+                        controller.intent.move = scriptDodge < 0 ? -f : f;
+                        controller.intent.dodge = true;
+                    }
+                    scriptDodge = 0;
+                } else if (scriptWalk > 0) {                  // a test script walking (VOXELRPG_SCRIPT walk)
                     scriptWalk--;
                     glm::vec2 f(camera.front.x, camera.front.z);
                     if (glm::length(f) > 1e-3f) controller.intent.move = glm::normalize(f);
@@ -5699,6 +5713,10 @@ int main() {
                                 : e.react == React::Knockdown || e.knockedDown ? 0.45f
                                 : e.react == React::Stumble ? 0.24f : 0.13f;
                         if (e.b == player.uuid && !e.blocked) k += 0.15f;
+                        if (!e.parried && !e.blocked) {
+                            if (const Human* source = here->sim.find(e.a))
+                                k *= combat::impactScale(e.attack, source->weaponWeight);
+                        }
                         gCamShake.add(k + 0.15f * e.charge);
                     }
                     if (e.kind == SimEvent::Kind::WallHit && glm::length(e.at - player.position) < 60.0f) gCamShake.add(0.25f);

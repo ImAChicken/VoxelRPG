@@ -73,7 +73,7 @@ public:
         p.turnPrev = p.turnNow;
         p.turnNow = pose.heldTurn;
         p.growPrev = p.growNow;
-        p.growNow = h.attack.grow();
+        p.growNow = h.attack.grow(h.isPlayer());
         worldBoneMatrices(*p.model, pose, h.position, p.now);
         h.ragdoll.setModel(*p.model);
         h.ragdoll.setTarget(p.now);

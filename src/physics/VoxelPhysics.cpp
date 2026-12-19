@@ -299,17 +299,38 @@ auto VoxelPhysics::moveHuman(Human& h, const HumanIntent& intent,
                 }
                 vh = dir2 * v + a.carry;                                                // a sprint's speed carries on
                 a.carry *= std::exp(-dt * combat::CARRY_DECAY);
+                // Give movement back through recovery without overriding the strike.
+                const bool light = a.kind == AttackKind::Light;
+                if (h.isPlayer() && d.blade && (light || a.kind == AttackKind::Heavy)) {
+                    float start = std::max(d.activeEnd, d.lungeTo);
+                    float spanLeft = d.duration - start;
+                    if (spanLeft > 0.001f && a.t > start) {
+                        float u = (a.t - start) / spanLeft;
+                        float regain = glm::smoothstep(light ? 0.0f : 0.38f, 1.0f, u);
+                        vh = glm::mix(vh, wish * speed, regain);
+                    }
+                }
             }
         } else if (h.move == Human::Move::Roll ||
             h.move == Human::Move::Backstep) {
-            // Committed: fixed direction and distance. A roll bursts
+            // Committed direction until roll recovery. A roll bursts
             // off and eases out (the same distance on average)
             float moveSpeed = Human::BACKSTEP_DISTANCE / Human::BACKSTEP_TIME;
             if (h.move == Human::Move::Roll) {
                 const float u = std::clamp(1.0f - h.moveTimer / Human::ROLL_TIME, 0.0f, 1.0f);
-                moveSpeed = Human::ROLL_DISTANCE / Human::ROLL_TIME * (Human::ROLL_EASE + 1.0f) * std::pow(1.0f - u, Human::ROLL_EASE);
+                // Integrate the speed curve over this tick, including a partial last tick.
+                const float end = std::min(1.0f, u + dt / Human::ROLL_TIME);
+                const float exponent = Human::ROLL_EASE + 1.0f;
+                moveSpeed = Human::ROLL_DISTANCE * (std::pow(1.0f - u, exponent) -
+                            std::pow(1.0f - end, exponent)) / std::max(dt, 1e-6f);
             }
             vh = glm::vec2(h.moveDir.x, h.moveDir.z) * moveSpeed;
+            if (h.isPlayer() && h.move == Human::Move::Roll && moving) {
+                // Commit through the invulnerable part, then blend into the held direction.
+                float u = 1.0f - h.moveTimer / Human::ROLL_TIME;
+                float blend = glm::smoothstep(combat::ROLL_IFRAME_TO, 1.0f, u);
+                vh = glm::mix(vh, wish * speed, blend);
+            }
 
         } else if (h.grounded) {
             // On the ground: head for the wanted velocity,

@@ -423,9 +423,9 @@ struct AttackState {
     const char* name() const { return d ? d->id.c_str() : "none"; }
     bool inWindow(float a, float b) const { return t >= a && t <= b; }
     bool armored() const { return d && (d->armorFrom >= 0.0f || focus > 0) && t >= (focus > 0 ? 0.0f : d->armorFrom) && t <= d->activeEnd; }   // (a focused heavy: from its start)
-    // How long the weapon is now (× its own length): a focused or charged heavy grows it through
+    // Player melee adds a short extension to existing focus and charge growth through
     // the wind-up, holds it through the hit, and draws it back in the recovery
-    float grow() const;
+    float grow(bool playerSwing = false) const;
 };
 
 // ── The pose of each attack ───────────────────────────────

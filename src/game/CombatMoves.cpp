@@ -13,6 +13,12 @@ auto combat::beginAttack(Human& h, AttackKind k, int chain, const AttackDef* use
     const bool runHeavy = d == h.moveset->runHeavy || d == h.moveset->runHeavyCharged;    // (it stops the run)
     if (h.sprinting && h.grounded && !runHeavy && (k == AttackKind::Light || k == AttackKind::Heavy))
         carry = glm::vec2(h.velocity.x, h.velocity.z) * CARRY_KEEP;
+    // A walking light carries a fraction of entry velocity. Cap the speed
+    // so chaining out of another lunge cannot compound its root motion.
+    else if (h.isPlayer() && h.grounded && k == AttackKind::Light && d->blade && d->effect != "arrow") {
+        glm::vec2 incoming(h.velocity.x, h.velocity.z);
+        carry = incoming * (0.38f * std::min(1.0f, Human::WALK_SPEED / std::max(glm::length(incoming), 0.01f)));
+    }
     // the combo so far: a new chain starts it again, unless the last
     // attack ended only a moment ago (a juggle carried on)
     if (chain == 0 && h.comboIdle > Human::COMBO_DROP) { h.comboInputs.clear(); h.comboHits = 0; h.comboLaunched = false; }
