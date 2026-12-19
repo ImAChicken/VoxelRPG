@@ -501,6 +501,7 @@ public:
     glm::vec3 groundUnder(glm::vec3 p) const;
     void leaveAttackGrounds(Human& c, const AttackDef& d);
     bool placeGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power, float delay, int pips);
+    void stormTransition(Npc& n,float dt);
     void runGroundEffects(float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits);
     static constexpr float LEAD = 1.0f;                // share of the target's movement led (1: all)
     // Where an arrow hits the world: stuck there a while

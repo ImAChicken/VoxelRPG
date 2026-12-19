@@ -140,6 +140,18 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                     d->sidearm = t["sidearm"].value_or(std::string());
                     d->boss = t["boss"].value_or(false);
                     d->phase = (float)t["phase"].value_or(0.5);
+                    d->phaseThree=(float)t["phase_three"].value_or(0.0);
+                    d->phaseThreeSpeed=(float)t["phase_three_speed"].value_or(1.0);
+                    d->stamina=(float)t["stamina"].value_or(100.0);
+                    d->openingRoar=(float)t["opening_roar"].value_or(0.0);
+                    d->openingHeavy=t["opening_heavy"].value_or(false);
+                    if (auto storm=t["storm_transition"].as_table()) {
+                        d->stormStrike=(*storm)["strike"].value_or("");
+                        d->stormRain=(*storm)["rain"].value_or("");
+                        d->stormWindup=std::max(0.f,(float)(*storm)["windup"].value_or(1.0));
+                        d->stormInterval=std::max(.1f,(float)(*storm)["interval"].value_or(.5));
+                        d->stormCount=std::clamp((*storm)["count"].value_or(8),1,32);
+                    }
                     d->phaseSpeed = (float)t["phase_speed"].value_or(1.25);
                     if (d->style == "boss") { d->attackers = 1; d->gapMin = 0.0f; d->gapMax = 0.0f; }
                     d->attackers = std::max(1, (int)t["attackers"].value_or((int64_t)d->attackers));

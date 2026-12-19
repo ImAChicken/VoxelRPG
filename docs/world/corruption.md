@@ -6,9 +6,33 @@ the world, one chunk at a time, into a *corrupted pocket world*: the same land,
 blood red, floating in a red sky. Its boss waits there. Beat the boss and you're
 put back where you stand, and the land is itself again.
 
-Eddie's design (2026-12-17), built by Claude. The boss is a placeholder for now
-(the crypt lord); the slice's own boss comes later (Eddie: an electric summoner
-with a modified warhammer).
+Eddie's design (2026-12-17), built by Claude. New pockets use the Storm Summoner.
+Existing pockets retain their saved boss ID.
+
+## Storm Summoner prototype
+
+The storm_summoner NPC uses the shared Hasan preset at 1.6 times normal
+scale and the player's Storm Warhammer. Stats are 900 HP, 300 stamina,
+180 base poise (540 after combat scaling) and 2 armour. Test in a spare
+world with spawn storm_summoner 1 40 followed by mode survival.
+
+- Above 600 HP the boss faces its target and roars for 1.6 seconds on
+  first engagement. It closes to melee range for Storm Hammerfall, then
+  mixes swings, follow-ups and the hammer's lightning heavies.
+- At 600 HP the boss cancels its swing, refills poise and stands immune.
+  After one second a gold ring warns of a 44-voxel radius strike. Leave
+  the ring within ten seconds. Smaller blue circles throughout the pocket
+  give 1.25 seconds to move. Each half-second wave rolls eight positions,
+  including one near the current target when possible. Rain avoids the
+  centre warning and stops early enough to finish before the main bolt.
+- The main bolt drops immunity immediately. The boss roars for 1.6 seconds
+  while vulnerable and then attacks 25% faster. At 300 HP it retains that
+  speed and uses the existing phase-three recovery without a second storm.
+  Tune storm_transition in npcs.toml and storm_eye / storm_rain in
+  ground_effects.toml. Outside a pocket, tests use a 120-voxel home radius.
+- opening_roar is an opt-in duration for NPC combat. The local animation
+  lifts the weapon and opens the mouth. Its timer isn't sent over the network.
+  No new rewards or summon mechanics. See boss_test and corruption_test.
 
 ## What the player sees
 
@@ -164,7 +188,7 @@ All in data/registry/portals.toml, `[[dungeon]] id = "corrupted_pocket"`:
 | `rim` | 96 | the floating rim past it |
 | `spread_seconds` | 8 | touching the pole to the switch (Eddie: 5-10 s, by feel) |
 | `underside` | 150 | the disc's depth under its middle |
-| `boss` | crypt_lord | the NPC fought there (npcs.toml) |
+| `boss` | storm_summoner | the NPC fought there (npcs.toml) |
 | `after_boss` | 0.25 | minutes from the boss's fall to going back |
 | `respawn_portal` | false | crossing in and out doesn't set your portal respawn |
 
@@ -180,7 +204,7 @@ boss.
 
 ## Not yet
 
-- **The boss.** A placeholder; the electric summoner with a warhammer is next.
+- **The boss.** Replace the temporary appearance and develop the later phases.
 - **Whether the other landmarks gate the pole**, and what winning gives.
 - The mist is a flat colour; a little drift in it would read better as mist.
 

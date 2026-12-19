@@ -113,8 +113,8 @@ Slice world")
   an archer, a brute and the captain, his stash on the roof. Check: a play through it (too hard / too easy: the crew
   list in GameSession::towerPlan, their health in npcs.toml); the stash's loot (bandit_stash) as the slice's reward.
 - **part** The golden pole and the corrupted pocket world (Eddie, 2026-12-17; the plan below agreed with Claude).
-  Built for single player (CHANGELOG 2026-12-17, docs/world/corruption.md) with a placeholder boss (crypt_lord).
-  To do: the boss (Eddie: an electric summoner that uses a modified version of the warhammer); tune the spread's
+  Built for single player (CHANGELOG 2026-12-17, docs/world/corruption.md) with the Storm Summoner prototype now in new pockets.
+  To do: replace the temporary Hasan preset, design the later phases and summons, tune the spread's
   time and the reds by feel. On servers since 2026-12-18 (CHANGELOG).
   Still to decide: whether the other landmarks gate the pole, what winning gives (the end of the demo: a screen,
   credits, a trophy back home).

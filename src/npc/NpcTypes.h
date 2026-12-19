@@ -121,6 +121,11 @@ struct NpcType {
     // phase-two coffins open: dungeon/Run.h)
     bool  boss = false;
     float phase = 0.5f, phaseSpeed = 1.25f;
+    float phaseThree=0, phaseThreeSpeed=1, stamina=100, openingRoar=0;
+    bool openingHeavy=false;
+    std::string stormStrike,stormRain;
+    float stormWindup=1.f,stormInterval=.5f;
+    int stormCount=8;
     float drawMin = 0.8f, drawMax = 1.5f;
     float shotGapMin = 0.8f, shotGapMax = 1.8f;
     int   attackers = 1;                     // how many of its style attack one target at once

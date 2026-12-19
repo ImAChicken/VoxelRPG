@@ -337,7 +337,22 @@ auto Simulation::step(float dt) -> void {
                     shown.push_back(s);
                 }
         flyProjectiles(dt, all, hits);
+        if (!mirror) for (auto& np:npcList.all())
+            if (np->stormAge>=0 && !np->dead()) stormTransition(*np,dt);
         runGroundEffects(dt, all, hits);
+        // A one-shot marker is consumed on its impact tick. Release even if
+        // a chunk unload or a missing effect removed it, never leave a shield stuck.
+        if (!mirror) for (auto& np:npcList.all()) {
+            Npc& n=*np;
+            if (n.stormAge<0 || !n.type) continue;
+            if (!n.dead() && n.stormAge<n.type->stormWindup) continue;
+            if (!n.dead() && n.stormMarker && std::any_of(grounds.begin(),grounds.end(),
+                    [&](const GroundEffect& g){return g.id==n.stormMarker;})) continue;
+            n.stormAge=-1;
+            n.stormMarker=0;
+            n.untouchable=false;
+            if (!n.dead()) n.roarLeft=n.type->openingRoar;
+        }
         combat::resolveHits(all, [&](glm::vec3 a, glm::vec3 b) {
             bool c = clearLine(a, b);
             if (sight.size() < 64) sight.push_back({ a, b, c, 0.0f });   // for the debug overlay
@@ -936,6 +951,48 @@ auto Simulation::leaveAttackGrounds(Human& c, const AttackDef& d) -> void {
                 }
         }
     }
+
+auto Simulation::stormTransition(Npc& n,float dt) -> void {
+    const auto& ty=*n.type;
+    n.stormAge+=dt;
+    if (n.stormAge<ty.stormWindup) return;
+    const auto* eye=gGroundEffects.at(gGroundEffects.indexOf(ty.stormStrike));
+    if (!eye) return;
+    if (!n.stormMarker) {
+        if (!leaveGround(ty.stormStrike,n.uuid,n.position,n.facing)) return;
+        n.stormMarker=grounds.back().id;
+    }
+    float elapsed=n.stormAge-ty.stormWindup;
+    if (elapsed<n.nextRain) return;
+    const auto* bolt=gGroundEffects.at(gGroundEffects.indexOf(ty.stormRain));
+    if (!bolt || elapsed+bolt->telegraph+dt>=eye->telegraph) return;
+    n.nextRain+=ty.stormInterval;
+    // Area-uniform sampling covers the whole pocket. One closer roll
+    // per wave keeps the fight relevant even in a very large arena.
+    glm::vec3 centre=n.arenaRadius>0?n.arenaCentre:n.home;
+    float radius=n.arenaRadius>0?n.arenaRadius:120.f;
+    for (int i=0;i<ty.stormCount;i++) {
+        for (int attempt=0;attempt<6;attempt++) {
+            float phi=n.rand01()*6.2831853f;
+            glm::vec3 base=centre;
+            float range=std::max(0.f,radius-bolt->radius);
+            if (i==0 && attempt==0) {
+                if (auto* target=find(n.target)) { base=target->position; range=36.f; }
+            }
+            glm::vec3 p=base+range*std::sqrt(n.rand01())*glm::vec3(std::cos(phi),0,std::sin(phi));
+            if (glm::length(glm::vec2(p.x-centre.x,p.z-centre.z))+bolt->radius>radius) continue;
+            if (glm::length(glm::vec2(p.x-n.position.x,p.z-n.position.z))<eye->radius+bolt->radius) continue;
+            int x=int(std::floor(p.x)),z=int(std::floor(p.z));
+            if (!physics || !physics->columnLoaded(x,z)) continue;
+            int y=std::min(WORLD_HEIGHT-1,int(centre.y)+64);
+            while (y>1 && !physics->solidAt(x,y-1,z)) --y;
+            if (y<=1 || physics->solidAt(x,y,z)) continue;
+            p.y=float(y);
+            leaveGround(ty.stormRain,n.uuid,p,n.facing);
+            break;
+        }
+    }
+}
 
 auto Simulation::runGroundEffects(float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits) -> void {
         for (size_t i = 0; i < grounds.size();) {

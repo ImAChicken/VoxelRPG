@@ -92,6 +92,10 @@ work across worlds. What a biome affects:
 
 ## Vertical Slice 2
 
+The starter fishing island's gate lists Vertical Slice 2 alongside Vertical Slice.
+The shared portal registry uses vertical_slice_2 for a four-hour instance
+of slice2 on seed 7, starting at the beach. The gate there leads home.
+
 Eddie, 2026-12-13: an island in the sea, built in the browser preview first
 (`tools/vertical_slice2_map.html`, the "Vertical Slice 2 map" artifact: its
 sliders and rules list are the design), then the same code in C++.

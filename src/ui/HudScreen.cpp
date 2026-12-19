@@ -151,6 +151,7 @@ auto Hud::draw(UIRenderer& ui, const Player& player,
             ui.drawRect(x, y, w, h, back);
             ui.drawRect(x, y, w * std::clamp(boss.lag, 0.0f, 1.0f), h, lag);
             ui.drawRect(x, y, w * std::clamp(boss.fill, 0.0f, 1.0f), h, red);
+            if (boss.third>0 && boss.third<1) ui.drawRect(x+w*boss.third-1,y-3,2,h+6,mark);
             if (boss.phase > 0.0f && boss.phase < 1.0f) ui.drawRect(x + w * boss.phase - 1, y - 3, 2, h + 6, mark);
             ui.drawText(boss.name, x + 1, y - 25, sh, 2);
             ui.drawText(boss.name, x, y - 26, name, 2);

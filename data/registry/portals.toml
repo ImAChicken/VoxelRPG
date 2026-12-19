@@ -44,6 +44,15 @@ seed = 7
 minutes = 240
 close_warn = 30
 
+# Standard beach start, on the same fixed seed as the original trip.
+[[dungeon]]
+id = "vertical_slice_2"
+name = "Vertical Slice 2"
+type = "slice2"
+seed = 7
+minutes = 240
+close_warn = 30
+
 [[dungeon]]
 id = "crypt"
 name = "Undead Crypt"
@@ -71,4 +80,4 @@ radius = 320         # the corrupted circle round the pole (2.5 chunks)
 rim = 96             # the floating rim past it
 spread_seconds = 8   # touching the pole to the switch (Eddie: 5-10 s, by feel)
 underside = 150      # the floating disc's depth under its middle
-boss = "crypt_lord"  # a placeholder (Eddie: an electric summoner with a modified warhammer, later)
+boss = "storm_summoner"  # temporary Hasan appearance

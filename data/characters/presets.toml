@@ -37,6 +37,12 @@ bottomc_choices = ["96 84 62", "70 66 58"]
 
 # Optional public creator sample. Saved personal favorites are never read by NPCs.
 [[preset]]
+id = "storm_summoner"
+creator = "Hasan"
+random = false
+look_scale = "1.6"
+
+[[preset]]
 id = "dusk_guard"
 creator = "Flint - dusk guard"
 random = false

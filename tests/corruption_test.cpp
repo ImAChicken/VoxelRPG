@@ -144,7 +144,7 @@ int main() {
             CHECK(k->type == WorldType::Pocket, "corrupted_pocket is a pocket world");
             CHECK(!k->menu, "it isn't on a gate's menu");
             CHECK(!k->respawnPortal, "crossing into it doesn't set your portal respawn (respawn_portal = false)");
-            CHECK(k->radius > 100.0f && k->rim > 0.0f && k->spreadSeconds >= 1.0f && !k->boss.empty(), "its numbers are read");
+            CHECK(k->radius > 100.0f && k->rim > 0.0f && k->spreadSeconds >= 1.0f && k->boss=="storm_summoner", "new pockets select the storm summoner");
             std::printf("corrupted_pocket: radius %.0f, rim %.0f, %.0f s, boss %s\n", k->radius, k->rim, k->spreadSeconds, k->boss.c_str());
         }
     }

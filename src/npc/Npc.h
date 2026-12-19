@@ -125,6 +125,12 @@ public:
     int         faction = -1;          // FactionRegistry index
     std::string weaponItem;
     std::string mainWeapon;
+    bool phaseThree=false, openedCombat=false, openingHeavy=false;
+    float roarLeft=0;
+    // Active only while the phase-two strike is winding up or marked.
+    float stormAge=-1, nextRain=0, arenaRadius=0;
+    glm::vec3 arenaCentre{0};
+    uint64_t stormMarker=0;
     bool        phaseTwo = false;      // a boss past its 'phase' of health (npc/States.h bossFight)            // its type's weapon (weaponItem may be its sidearm for now)
     std::string offhandItem;           // its type's offhand (a shield: it guards with it)
     std::string offModel;              // puppets: the left hand's model, as the server says

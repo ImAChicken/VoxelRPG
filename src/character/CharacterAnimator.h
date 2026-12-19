@@ -43,6 +43,7 @@ struct AnimInput {
     float moveProgress = 0.0f;         // 0 → 1 through the move
     int   dodgeSide = 0;               // a roll: 0 a somersault, -1 / +1 a hop left / right
     float moveYawDeg = 0.0f;           // a somersault's direction (the body turns into it)
+    float roar = -1.f;                 // normalized opening taunt, negative when inactive
     float swing = -1.0f;               // axe swing: seconds into it, < 0 = none (game/AxeSwing.h)
     bool  carryAxe = false;            // an axe in the right hand: carried head-down beside the leg
     const AttackDef* attack = nullptr;  // game/Combat.h: the attack playing (its pose)

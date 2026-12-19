@@ -330,6 +330,22 @@ auto CharacterAnimator::update(const CharacterModel& model, const AnimInput& in,
             haveLast = true;
         }
 
+        if (in.roar>=0 && in.roar<1 && !in.dead && !in.attack && in.react==React::None) {
+            // Plant the feet, pull in for a breath, then throw the hammer arm up.
+            float u=in.roar;
+            float pull=glm::smoothstep(0.f,.16f,u)*(1-glm::smoothstep(.16f,.32f,u));
+            float shout=glm::smoothstep(.15f,.33f,u)*(1-glm::smoothstep(.72f,1.f,u));
+            shown.rot[B_SPINE].x+=14*pull-10*shout;
+            shown.rot[B_HEAD].x+=15*pull-24*shout;
+            auto spread=[&](int bone,glm::vec3 goal) {
+                shown.rot[bone]=glm::mix(shown.rot[bone],goal,shout);
+            };
+            spread(B_SHOULDER_R,{-125,0,-48});
+            spread(B_ELBOW_R,{-22,0,0});
+            spread(B_SHOULDER_L,{-34,0,60});
+            spread(B_ELBOW_L,{-25,0,0});
+        }
+
         // ── Keep the feet on the ground ──────────────────
         // Lower the body until the lower foot touches down,
         // so bent knees (crouch, stride, a swing's step) never

@@ -44,7 +44,7 @@ public:
     // it (npcs.toml boss = true); 'phase' marks where its second
     // phase starts, 'lag' the health it had a moment ago (the bit just
     // lost shows pale)
-    struct BossBar { bool on = false; std::string name; float fill = 1, lag = 1, phase = 0; };
+    struct BossBar { bool on = false; std::string name; float fill = 1, lag = 1, phase = 0, third = 0; };
     BossBar boss;
     // In an instance (game/Portals.h): its name and clock, top right
     std::string instanceClock;

@@ -78,6 +78,33 @@ effects = { damage = 16, poise = 40, knock = 20, react = "stumble" }
 ends = { grown = true }
 look = { particles = "spell_shock_tick", shake = 0.5, shake_reach = 90 }
 
+# Storm Summoner, second health bar segment. The large ring lasts until impact.
+[[effect]]
+id = "storm_eye"
+shape = "circle"
+radius = 44
+telegraph = 10.0
+trigger = "once"
+touches = "enemies"
+ground_only = false
+reach_height = 64
+unavoidable = true
+effects = { damage = 65, poise = 140, knock = 48, react = "knockdown" }
+look = { color = [1.0, 0.76, 0.20], mark = true, bolt = true, particles = "spell_shock_tick", act = "spell_shock_hit", shake = 0.8, shake_reach = 180 }
+
+[[effect]]
+id = "storm_rain"
+shape = "circle"
+radius = 10
+telegraph = 1.25
+trigger = "once"
+touches = "enemies"
+ground_only = false
+reach_height = 48
+unavoidable = true
+effects = { damage = 18, poise = 25, knock = 8, react = "flinch" }
+look = { color = [0.52, 0.82, 1.0], mark = true, bolt = true, particles = "spell_shock_tick", act = "spell_shock_hit", shake = 0.12, shake_reach = 45 }
+
 [[effect]]
 id = "storm_bolt"            # Stormfall's second phase of lightning: bolts round the slam, more for every focus pip
 shape = "circle"             #   (movesets.toml sw_stormfall: count + per_pip, falling one after another)

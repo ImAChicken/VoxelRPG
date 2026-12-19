@@ -2423,6 +2423,18 @@ int main() {
                             if (glm::dot(delta,delta)<64.f && delta.x*delta.x+delta.z*delta.z>.01f)
                                 glance=nin.facingYawDeg-glm::degrees(std::atan2(delta.z,delta.x));
                         }
+                        if (n.stormAge>=0) {
+                            // Hold a planted combat stance instead of freezing a mid-swing pose.
+                            nin=AnimInput{};
+                            nin.facingYawDeg=glm::degrees(std::atan2(n.facing.z,n.facing.x));
+                            nin.combat=true;
+                            nin.stopped=n.stormAge>.35f;
+                            ch->setTalk(0,faceCue::Focus);
+                        }
+                        if (n.roarLeft>0 && n.type && n.type->openingRoar>0 && !n.dead() && !n.stunned()) {
+                            nin.roar=1.f-n.roarLeft/n.type->openingRoar;
+                            ch->setTalk(nin.roar>.18f && nin.roar<.8f ? 1.f:0.f,faceCue::Angry);
+                        }
                         ch->animate(nin,owed,glance,listening);
                         owed = 0.0f;
                         if (plantable(nin) && dist < 100.0f) {
@@ -2830,7 +2842,8 @@ int main() {
                     hud.boss.name = np->name;
                     hud.boss.fill = f;
                     hud.boss.lag = std::max(f, hud.boss.lag - frameDt * 0.25f);
-                    hud.boss.phase = np->phaseTwo ? 0.0f : np->type->phase;
+                    hud.boss.third=np->type->phaseThree;
+                    hud.boss.phase = np->phaseTwo && !hud.boss.third ? 0.0f : np->type->phase;
                 }
                 if (!isBoss && !np->dead() && (np->sinceHurt < 8.0f || dist < 40.0f) && dist < 120.0f) {
                     glm::vec4 c = proj * view * glm::vec4(at + head + glm::vec3(0.0f, top + 2.5f, 0.0f), 1.0f);

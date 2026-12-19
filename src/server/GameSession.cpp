@@ -815,7 +815,11 @@ auto GameSession::tickCorruption(float dt) -> void {
             }
             if (c.bossSpawned) {
                 bool alive = false;
-                for (auto& n : sim.npcs().all()) if (n->typeId == c.boss && !n->dead()) alive = true;
+                for (auto& n : sim.npcs().all()) if (n->typeId == c.boss && !n->dead()) {
+                    alive=true;
+                    n->arenaCentre=c.centre;
+                    n->arenaRadius=c.radius;
+                }
                 if (!alive) {
                     finishInstance("The corruption breaks. ");
                     c.phase = corruption::Phase::Done;

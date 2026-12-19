@@ -86,11 +86,13 @@ notes are in docs/project/handoff-history.md.
   (Eddie): crossing into a pocket on a server. docs/engine/multiplayer.md. docs/engine/ground-effects.md, docs/engine/combat.md. Files: game/GroundEffects.*,
   data/registry/ground_effects.toml, sim/Simulation (`leaveGround`, `runGroundEffects`), game/Combat (`grounds`),
   game/Spells (`ground`, follow-ups), game/CombatKit (`two_handed`).
+- **Storm Summoner (Codex, 2026-12-18)**. New pockets use storm_summoner,
+  a giant Hasan placeholder. See docs/world/corruption.md and boss_test.
+  Phase 2 storm at 600 HP. See boss_test. Remote taunt sync still pending.
 - **The golden pole and the corrupted pocket world (Claude, 2026-12-17)**: built for single player with a
-  placeholder boss (crypt_lord); docs/world/corruption.md. Files: world/Corruption.*, worldgen/PocketGenerator.h,
+  then-placeholder boss (crypt_lord); docs/world/corruption.md. Files: world/Corruption.*, worldgen/PocketGenerator.h,
   shaders/corrupt.glsl (+ fog.glsl and the far / impostor / prop / roof shaders), GameSession, main.cpp
-  ("The corruption" lambdas, the frame's light), Portals (`closeHere`, `menu`), Realm (pocket fields). Since: the sky goes red at once, a ring of mist rises to hide the crossing; falling off the pocket kills; dying there respawns outside it (`pocketWayOut`). Next: the
-  slice's real boss (Eddie: an electric summoner with a modified warhammer), then servers.
+  ("The corruption" lambdas, the frame's light), Portals (`closeHere`, `menu`), Realm (pocket fields). Since: the sky goes red at once, a ring of mist rises to hide the crossing; falling off the pocket kills; dying there respawns outside it (`pocketWayOut`). See the Storm Summoner entry for current boss work.
 - **Facial hair (Codex, 2026-12-17)**. Mustache and beard finish fields
   append to look_style. Zero keeps the painted versions. AvatarPieces
   generates the sculpted versions. The seventh preset uses cut 13, Waves.

@@ -66,6 +66,17 @@ auto npcstates::Combat::tick(Npc& n, NpcWorld& w, float dt) -> void {
             glm::length(glm::vec2(n.position.x - n.home.x, n.position.z - n.home.z)) > n.type->leash) {
             n.target = 0; brain::change(n, w, "return"); return;
         }
+        if (!n.openedCombat && n.type && n.type->openingRoar>0) {
+            n.openedCombat=true;
+            n.roarLeft=n.type->openingRoar;
+        }
+        if (n.roarLeft>0) {
+            n.intent=HumanIntent{};
+            auto d=t->position-n.position;
+            d.y=0;
+            if (glm::dot(d,d)>.001f) n.facing=glm::normalize(d);
+            return;
+        }
         fight(n, w, *t, dt);
     }
 
@@ -82,7 +93,7 @@ auto npcstates::Combat::onEvent(Npc& n, NpcWorld& w, const NpcEvent& e) -> bool 
 auto npcstates::Combat::debug(const Npc& n) const -> std::string {
         static const char* S[] = { "approach", "circle", "attack", "guard", "recover" };
         if (n.type && n.type->style == "boss")
-            return std::string("combat: boss") + (n.phaseTwo ? " phase 2" : " phase 1") + (sub == Sub::Recover && subTime > 0.0f ? " (waiting)" : "") +
+            return std::string("combat: boss") + (n.phaseThree ? " phase 3" : n.phaseTwo ? " phase 2" : " phase 1") + (sub == Sub::Recover && subTime > 0.0f ? " (waiting)" : "") +
                    (chargeWait > 0.0f ? " charge in " + std::to_string((int)std::ceil(chargeWait)) + "s" : " charge ready");
         if (n.type && n.type->style == "ranged" && !onSidearm)
             return std::string("combat: ranged ") + (drawFor > 0.0f ? "drawing" : backing > 0.0f ? "backing off" : "shooting");
@@ -181,12 +192,29 @@ auto npcstates::Combat::bossFight(Npc& n, NpcWorld& w, const Human& t, float dis
         const NpcType& ty = *n.type;
         in.guard = false; in.dodge = false; in.sprint = false;
         chargeWait -= dt;
-        if (!n.phaseTwo && n.health < n.maxHealth * ty.phase) {
+        bool finalPhase=ty.phaseThree>0 && n.health<=n.maxHealth*ty.phaseThree;
+        if ((!n.phaseTwo && (ty.phaseThree>0 ? n.health<=n.maxHealth*ty.phase : n.health<n.maxHealth*ty.phase))
+            || (!n.phaseThree && finalPhase)) {
+            bool storm=!n.phaseTwo && !ty.stormStrike.empty();
+            if (storm) {
+                finalPhase=false;
+                n.stormAge=0;
+                n.stormMarker=0;
+                n.nextRain=0;
+                n.untouchable=true;
+                n.velocity=glm::vec3(0);
+                n.intent=HumanIntent{};
+                n.hitstun=0;
+                n.react=React::None;
+                n.pendingLift=n.pendingSlide=0;
+            }
             n.phaseTwo = true;
-            n.attackSpeed = ty.phaseSpeed;
+            n.phaseThree=finalPhase;
+            n.attackSpeed=finalPhase ? ty.phaseThreeSpeed : ty.phaseSpeed;
+            comboLeft=0;
             n.poise = n.maxPoise;
             n.attack = AttackState();
-            to(Sub::Recover, ROAR);
+            to(Sub::Recover, storm ? 0.f : ROAR);
             in.move = glm::vec2(0.0f);
             return;
         }
@@ -214,14 +242,18 @@ auto npcstates::Combat::bossFight(Npc& n, NpcWorld& w, const Human& t, float dis
         bool went = false;
         if (!targetDown && line) {
             if (dist <= reach) {
-                if (r < 0.62f) { in.attackLight = true; comboLeft = (p2 || n.rand01() < 0.45f) ? 1 : 0; }
+                if (n.openingHeavy) {
+                    in.attackHeavy=true;
+                    n.openingHeavy=false;
+                    comboLeft=0;
+                } else if (r < 0.62f) { in.attackLight = true; comboLeft = (p2 || n.rand01() < 0.45f) ? 1 : 0; }
                 else in.attackHeavy = true;
                 went = true;
             } else if (dist >= CHARGE_FROM && chargeWait <= 0.0f && n.moveset && n.moveset->special("gs_charge")) {
                 in.special = n.moveset->special("gs_charge");
                 chargeWait = CHARGE_EVERY * (p2 ? 0.7f : 1.0f);
                 went = true;
-            } else if (dist <= SLAM_UPTO && r < (p2 ? 0.035f : 0.02f)) {        // now and then from out there
+            } else if (!n.openingHeavy && dist <= SLAM_UPTO && r < (p2 ? 0.035f : 0.02f)) {        // now and then from out there
                 in.attackHeavy = true;
                 went = true;
             }

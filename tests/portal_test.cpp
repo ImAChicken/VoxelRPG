@@ -30,6 +30,9 @@ int main() {
           std::fabs(realm::gDungeonKinds.find("crypt")->minutes - 60.0f) < 0.01f, "portals.toml: the Undead Crypt, an hour");
     check(gRegistry.getIDByName("portal_veil") && !gRegistry.get(gRegistry.getIDByName("portal_veil")).isSolid(), "the veil: a block you walk through");
 
+    const auto* beach=realm::gDungeonKinds.find("vertical_slice_2");
+    check(beach && beach->menu && beach->type==WorldType::Slice2 && beach->seed==7 &&
+          beach->minutes==240 && beach->closeWarn==30,"Vertical Slice 2 is a four-hour beach trip at the gate");
     PortalDirector P;
     std::vector<std::string> said;
     auto say = [&](const std::string& s) { said.push_back(s); };

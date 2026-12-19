@@ -441,6 +441,36 @@ aggression = 0.95
 voice = { pitch = 0.04, range = 0.15, size = 1.0, speed = 0.25, breath = 0.7, rough = 0.95, nasal = 0.0, style = "grunty", volume = 1.0 }
 barks = { spot = ["You... will join them..."], hurt = ["Hrrkh!"], die = ["No... rest..."], phase = ["ENOUGH! Rise, my dead!"] }
 
+# Golden pole encounter. Later thirds currently reuse the opening kit.
+[[npc]]
+id = "storm_summoner"
+name = "Storm Summoner"
+faction = "undead"
+look = "storm_summoner"
+weapon = "storm_warhammer"
+health = 900
+stamina = 300
+poise = 180
+armor = 2
+boss = true
+states = ["idle", "alert", "combat", "search", "dead"]
+idle = "stand"
+sight = { range = 160, fov = 240 }
+hearing = 2.0
+alert_time = [0.15, 0.3]
+style = "boss"
+opening_roar = 1.6
+opening_heavy = true
+phase = 0.66666667
+phase_speed = 1.25
+storm_transition = { strike = "storm_eye", rain = "storm_rain", windup = 1.0, interval = 0.5, count = 8 }
+phase_three = 0.33333333
+phase_three_speed = 1.25
+turn_speed = 190
+aggression = 0.95
+voice = { pitch = 0.10, range = 0.20, size = 1.0, speed = 0.32, breath = 0.72, rough = 0.95, nasal = 0.0, style = "grunty", volume = 1.0 }
+barks = { spot = ["RAAAAAAGH!"], hurt = ["Hrrkh!"], die = ["No..."], phase = ["The storm rises!"] }
+
 [[npc]]
 id = "dummy"
 name = "Training Dummy"

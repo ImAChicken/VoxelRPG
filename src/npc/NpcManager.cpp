@@ -75,6 +75,8 @@ auto NpcManager::spawn(const std::string& typeId, glm::vec3 at, glm::vec3 facing
             n->mass = n->body.total();
         }
         n->maxHealth = n->health = t->health;
+        n->maxStamina=n->stamina=t->stamina;
+        n->openingHeavy=t->openingHeavy;
         n->offhandItem = t->offhand;
         if (uint16_t sid = t->offhand.empty() ? 0 : gItems.find(t->offhand)) {
             const ItemDef& s = gItems.get(sid);
@@ -120,6 +122,11 @@ auto NpcManager::tick(float dt, IPhysics& physics, NpcWorld& world, const std::v
               const std::vector<glm::vec3>& players) -> void {
         for (auto& np : list) {
             Npc& n = *np;
+            if (n.stormAge>=0 && !n.dead()) {
+                n.prevPosition=n.position;
+                n.velocity=glm::vec3(0);
+                continue;
+            }
             if (n.puppet) continue;                // driven from outside (a client's copy of a server's body)
             float near = 1e9f;
             for (const glm::vec3& p : players) near = std::min(near, glm::length(glm::vec2(p.x - n.position.x, p.z - n.position.z)));
@@ -151,7 +158,9 @@ auto NpcManager::tick(float dt, IPhysics& physics, NpcWorld& world, const std::v
             // think, then move like any body
             std::string before = n.stateName;
             if (n.flier) n.intent.flyMove = glm::vec3(0.0f);
+            n.roarLeft=std::max(0.f,n.roarLeft-dt);
             brain::think(n, world, dt);
+            if (n.stormAge>=0 && !n.dead()) continue;
             if (n.flier && !n.dead()) flySteer(n, physics, world.now());
             if (before == "unavailable" && n.stateName != "unavailable") closedMenus.push_back(n.uuid);
             if (n.lying) { n.velocity = glm::vec3(0.0f); n.grounded = true; }   // in bed: held where it lies
