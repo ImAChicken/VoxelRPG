@@ -93,20 +93,40 @@ void main() {
     int plant = int(floor(mod(c.y, 128.0) / 4.0 + 0.01));
     bool sparse = mod(c.y, 256.0) >= 128.0;                   // (leaf litter: a few poking through)
     float plantH = floor(c.y / 256.0 + 0.01);                 // the placed plant's height (voxels: its sprite's stack)
+    // Enlarge placed plants only, inside even the shortest sprite transition.
+    float closePlant = 1.0 - smoothstep(8.0, 48.0, d);
     float pf = uPlantReach > 0.0 ? 1.0 - smoothstep(uPlantReach * 0.8, uPlantReach, d) : 0.0;
     if ((plant == 1 || plant == 2) && pf <= 0.0) { nothing(); return; }   // (its sprite draws it: no blades under placed grass)
     bool flower = plant >= 3 && pf > 0.0 && k < (uGrassStep == 1 ? 3 : 2);
     if (sparse) keep *= 0.3;
     if (plant == 1 || plant == 2 || flower) keep = float(uGrassPer);       // (every blade a placed tuft has)
-    vec2 wk = vec2(w) * st + vec2(float(k) * 1.618, float(k) * 2.414);
+    // A coarse cell enumerates the same four one-voxel patches as the
+    // detailed map. Rotate the order per patch to avoid a visible lattice.
+    bool field = plant == 0;
+    int rotation = int(4.0 * hash12(vec2(mc) + 41.0));
+    int slot = uRingKind == 0 ? ((w.x & 1) + 2 * (w.y & 1)) : ((k + rotation) & 3);
+    ivec2 anchor = mc * 2 + ivec2(slot & 1, slot >> 1);
+    int blade = uRingKind == 0 ? k : k / 4;
+    vec2 seed = field ? vec2(anchor) : vec2(w) * st;
+    vec2 wk = seed + float(field ? blade : k) * vec2(1.618, 2.414);
     // Ease the last blade through its stable density threshold.
     float rank = float(k) + 0.1 + 0.8 * hash12(vec2(w) + 91.7);
-    float growth = smoothstep(-0.10, 0.10, keep - rank) * sqrt(mapWeight);
+    if (field) {
+        // Both maps compare the same ordered rank with blades per four voxels.
+        rank = float(4 * blade + ((slot - rotation + 4) & 3)) + 0.2 + 0.6 * hash12(vec2(mc) + 91.7);
+        keep *= 4.0 / (st * st);
+    }
+    float growth = smoothstep(-0.2, 0.2, keep - rank);
+    // Preserve tip height while the two maps exchange coverage.
+    growth *= field ? 1.0 : sqrt(mapWeight);
+    // Tufts used to start at full width the instant they entered plant reach.
+    if (plant == 1 || plant == 2) growth *= sqrt(pf);
     if (growth <= 0.0) { nothing(); return; }
     // where in the cell, and the ground there: the cells' tops round it,
     // blended (the drawn ground's skin runs smooth between them), a
     // neighbour that's a ledge away not counted
     vec2 p = (vec2(w) + 0.06 + 0.88 * vec2(hash12(wk), hash12(wk + 7.31))) * st;
+    if (field) p = seed + 0.06 + 0.88 * vec2(hash12(wk), hash12(wk + 7.31));
     // placed grass: a tight clump round the voxel's middle (the far sprite's tuft), not spread over it
     // (the sprites are 3 voxels wide: a clump about that wide, thicker in the middle)
     if ((plant == 1 || plant == 2) && uGrassStep == 1) {
@@ -130,11 +150,17 @@ void main() {
     // placed grass as tall as its sprite (its stack of voxels), the middle blades the tallest
     if (plant == 1 || plant == 2) {
         float tuftH = max(plantH, plant == 2 ? 3.0 : 1.5) * mix(0.55, 1.05, r1) * (1.0 - 0.35 * length(p - (vec2(w) + 0.5) * st));
-        H = mix(H, max(tuftH, H), pf);
+        H = mix(H, max(tuftH, H) * (1.0 + 0.25 * closePlant), pf);
     }
     H *= growth;
     float yaw = r2 * 6.2832;
     vec2 across = vec2(cos(yaw), sin(yaw));
+    // Keep the short blades readable when walking parallel to their plane.
+    vec2 eyeXZ = uCamPos.xz - p;
+    if (field && dot(eyeXZ, eyeXZ) > 0.001) {
+        vec2 right = normalize(vec2(-eyeXZ.y, eyeXZ.x));
+        across = normalize(right + across * 0.65);
+    }
     vec2 lean = vec2(cos(yaw + 1.5708), sin(yaw + 1.5708)) * (r3 - 0.5) * 0.5;
     // the wind: gusts rolling across the land downwind, each blade its own flutter
     vec2 wd = uWind.xy;
@@ -148,12 +174,13 @@ void main() {
         int v = gl_VertexID;
         vec2 cq = v == 0 ? vec2(-1, -1) : v == 1 ? vec2(1, -1) : v == 2 ? vec2(-1, 1) : vec2(1, 1);
         float hgt = max(uGrassHeight * mix(1.0, 1.35, r1), plantH * mix(0.8, 1.0, r1)) * (k == 0 ? 1.0 : 0.85);
+        hgt *= 1.0 + 0.20 * closePlant;
         vec3 head = vec3(p.x, ground - 0.04 + hgt, p.y);
         head.xz += (lean + (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push) * hgt * 0.35;
         vec3 toCam = normalize(uCamPos - head);
         vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));
         vec3 up = normalize(cross(toCam, right));
-        float size = 0.42 * pf * mix(0.85, 1.15, r3);
+        float size = 0.42 * (1.0 + 0.30 * closePlant) * sqrt(mapWeight) * pf * mix(0.85, 1.15, r3);
         vec3 pos = head + (right * cq.x + up * cq.y) * size;
         vDot = 1.0; vUV = cq;
         vec3 fc = PAINT_FLOWER[min(plant - 3, 7)];
@@ -168,7 +195,8 @@ void main() {
     int v = gl_VertexID;
     float t = v < 2 ? 0.0 : v < 4 ? 0.55 : 1.0;
     float s = v == 4 ? 0.0 : ((v & 1) == 0 ? -1.0 : 1.0);
-    float width = growth * 0.17 * widen * (plant == 1 || plant == 2 ? 1.0 + 0.12 * min(plantH, 5.0) * pf : 1.0) * (1.0 - t * 0.85);   // (a tall tuft's blades broader)
+    float width = growth * 0.17 * widen * (plant == 1 || plant == 2 ? 1.0 + 0.12 * min(plantH, 5.0) * pf + 0.18 * closePlant : 1.0) * (1.0 - t * 0.85);   // (a tall tuft's blades broader)
+    if (field) width *= sqrt(mapWeight);
     // bent as an arc, its length kept: the lean and the wind tip it over by
     // an angle (at most about 60 degrees), more toward the tip
     vec2 tilt = lean + (length(wd) > 1e-3 ? normalize(wd) : vec2(0.0)) * push;

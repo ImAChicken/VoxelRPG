@@ -1,0 +1,10 @@
+# Visual only. Select world, day, night or red_moon. Reload with F6.
+# Priority: active trigger, then active enemies in your fight, then instance.
+[triggers]
+golden_pole = "red_moon"
+
+[npcs]
+# Key by npcs.toml id, e.g. storm_summoner = "night"
+
+[instances]
+# Key by portals.toml dungeon id, e.g. vertical_slice = "day"

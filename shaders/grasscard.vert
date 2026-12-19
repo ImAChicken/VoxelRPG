@@ -74,10 +74,13 @@ void main() {
     vec2 ck = vec2(cc) + vec2(float(k) * 1.618, float(k) * 2.414);
     vec2 p = (vec2(cc) + 0.08 + 0.84 * vec2(hash12(ck), hash12(ck + 7.31))) * st;
     float d = length(vec2(length(p - uCamPos.xz), uGrassLift));   // (the eye's height over the ground counted: OpenGLRenderer grassLift)
-    // thinning in past the blades and out at the far edge: a card kept if its own number is under the fade
-    float fade = smoothstep(uCardInner.x, uCardInner.y, d) * (1.0 - smoothstep(uCardOuter.x, uCardOuter.y, d));
+    // Each clump uses the whole transition. Short starts earlier so the
+    // blades are still dense while the cards are small.
+    float start = min(uCardInner.x, uCardInner.y - 36.0);
+    float fade = smoothstep(start, uCardInner.y, d) * (1.0 - smoothstep(uCardOuter.x, uCardOuter.y, d));
     float r1 = hash12(ck + 3.7), r2 = hash12(ck + 11.9), r3 = hash12(ck + 5.3);
-    float growth = smoothstep(0.0, 0.16, fade * (sparse ? 0.35 : 1.0) - r1 * 0.84);
+    // Sparse placement depends only on the cell, never on camera distance.
+    float growth = sparse && r1 >= 0.35 ? 0.0 : sqrt(fade);
     if (growth <= 0.0) { nothing(); return; }
     // the ground: the cells round it blended (a neighbour a step away not counted)
     vec2 q = p / st - 0.5;
@@ -89,10 +92,10 @@ void main() {
         hs[i] = (n.z == 0.0 && n.w == 0.0) || abs(n.x - own) > 4.5 ? own : n.x;   // (cells are 3 apart: a slope steps a few between them)
     }
     float ground = mix(mix(hs[0], hs[1], f.x), mix(hs[2], hs[3], f.x), f.y);
-    // the card: a little taller than the blades, wider than a cell, shorter as it fades
+    // Match the outer blades (0.45..1.0 times 0.75), keeping clumps wide.
     float massHere = uGroundPaint == 1 ? paintMass(p) : 0.6;
-    float H = growth * uGrassHeight * mix(0.7, 1.45, r2 * r2) * mix(0.85, 1.15, massHere) * mix(0.55, 1.0, fade);
-    float W = growth * st * mix(0.8, 1.1, r3) * mix(0.7, 1.0, fade);
+    float H = growth * uGrassHeight * mix(0.48, 0.76, r2 * r2) * mix(0.85, 1.15, massHere);
+    float W = growth * st * mix(0.8, 1.1, r3);
     int v = gl_VertexID;                                        // a strip: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right
     vec2 uv = vec2(float(v & 1), float(v >> 1));
     vec2 toCam = uCamPos.xz - p;

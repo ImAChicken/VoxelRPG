@@ -1,5 +1,30 @@
 # The golden pole and the corruption
 
+## Encounter skies
+
+The world clock keeps running. The golden pole selects a fixed red moon
+during the spread, in the pocket and until the return wall sinks. Regular
+nights still have their blue moon. This is a client lighting override.
+SkyState supplies light direction, terrain shadows, fog and ambient colour.
+Sky.h paints the moon. The ring, mist and surface tint belong to corruption.
+
+Edit data/registry/encounter_skies.toml and reload with F6. Values are
+`day`, `night`, `red_moon` and `world` (use the current clock).
+The first matching source wins, checked each frame.
+
+1. The golden_pole trigger in [triggers].
+2. In [npcs], the first matching living enemy in the local player's active
+   encounter list, keyed by NPC type. Combat and search count.
+3. In [instances], the current dungeon type from portals.toml.
+
+For example, setting storm_summoner = "night" under [npcs] gives a
+standalone fight a moonlit sky. With the pole active its rule takes priority.
+Other triggers can use Registry::lookup on the triggers table. No clock
+or save changes are required. These rules depend on local encounter and
+realm state. No additional network messages are sent.
+
+## Golden pole sequence
+
 The Vertical Slice's last fight. A golden pole stands on a stone pedestal at
 landmark 5, by the big lake (the chart's `ring` landmark: SliceGenerator `isPole`). Touch it and the ground round it is taken out of
 the world, one chunk at a time, into a *corrupted pocket world*: the same land,

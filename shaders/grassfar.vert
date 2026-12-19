@@ -96,11 +96,12 @@ void main() {
     float r1 = hash12(ck + 3.7), r2 = hash12(ck + 11.9), r3 = hash12(ck + 5.3);
     float band = uRingD.x < uRingD.y ? smoothstep(uRingD.x, uRingD.y, d) : 1.0;
     if (uRingD.z < uFarFade.w) band *= 1.0 - smoothstep(0.9 * uRingD.z, uRingD.z, d);
-    float growth = sqrt(band) * smoothstep(0.0, 0.10, share * fade * grass - r1 * 0.90);
+    // Distance fades scale every surviving card, independent of density.
+    float growth = sqrt(band * fade) * smoothstep(0.0, 0.20, share * grass - r1 * 0.80);
     if (growth <= 0.0) { nothing(); return; }
-    // the card: as wide as the spacing it stands for, as tall as the grass (a touch more far off)
+    // the card: as wide as the spacing it stands for, the same height distribution as the nearer cards
     float massHere = uGroundPaint == 1 ? paintMass(p) : 0.6;
-    float H = growth * uGrassHeight * mix(0.85, 1.3, r2) * mix(0.85, 1.15, massHere) * (1.0 + 0.6 * smoothstep(uFarFade.y, uFarFade.w, d));
+    float H = growth * uGrassHeight * mix(0.48, 0.76, r2 * r2) * mix(0.85, 1.15, massHere);
     float W = growth * want * mix(0.9, 1.25, r3);
     float ground = hg.x - 1.0 - want * 0.06;                   // (sunk a little: the map is a cell's middle, the land between may rise)
     int v = gl_VertexID;                                        // a strip: 0 bottom-left, 1 bottom-right, 2 top-left, 3 top-right

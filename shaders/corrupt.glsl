@@ -21,7 +21,7 @@ const float CORRUPT_FADE = 40.0;        // the wall's top fades over this many v
 // blood red, keeping how light it was
 vec3 corruptColor(vec3 c) {
     float l = dot(c, vec3(0.35, 0.5, 0.15));
-    return vec3(0.50, 0.035, 0.05) * (0.22 + 2.0 * l);
+    return mix(vec3(0.075, 0.032, 0.12), vec3(1.0, 0.19, 0.10), smoothstep(0.0, 0.60, l));
 }
 // The surface: red inside the circle copied so far (all of a pocket), and the ring's glow
 vec3 corruptSurface(vec3 rgb) {
@@ -29,7 +29,7 @@ vec3 corruptSurface(vec3 rgb) {
     if (m == 0) return rgb;
     float dist = length(vWorld.xz - uCorruptA.xy);
     float k = m == 3 ? 1.0 : 1.0 - smoothstep(uCorruptA.z - 12.0, uCorruptA.z + 4.0, dist);
-    rgb = mix(rgb, corruptColor(rgb), 0.9 * k);
+    rgb = mix(rgb, corruptColor(rgb), 0.52 * k);
     float g = uCorruptB.z;
     if (g > 0.001) {
         float w = 1.5 + 9.0 * g;                                   // (a thin line, widening as it grows)

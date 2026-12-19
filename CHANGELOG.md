@@ -5,7 +5,24 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
-- 2026-12-18 (Codex) — Settings > Trees > Vegetation shader adds Anime
+- 2026-12-18 (Codex) — The golden pole summons a fixed red moon with a
+  crimson horizon and cool fill. The clock keeps running. Reuse day, night
+  or red moon lighting from data/registry/encounter_skies.toml (F6).
+  See docs/world/corruption.md and src/render/EncounterSky.h. Compare
+  normal night with pole activation at noon and return from the pocket.
+  Grass now shares blade seeds and ranks across resolutions. Short cards
+  grow through a full 36 voxels and fade out over 57.6. Check a
+  forward run at Short and Full in the seed 7 valley.
+  Placed grass and flower sprites use a fixed stem seed and fade by texture
+  coverage as tufts grow. Test Short in third person after terrain and mesh
+  jobs finish and the grass maps have refreshed (at least 192 more frames).
+
+- 2026-12-18 (Codex) — Matched grass card heights to short blades across
+  both distant ranges. Placed plants look larger near the camera in both
+  modes. Compare the seed 7 valley at ground level and above the grass
+  (grass.vert, grasscard.vert, grassfar.vert and chunk.vert).
+
+- 2026-12-18 (Codex) — Settings > Nature > Trees > Vegetation shader adds Anime
   alongside Classic. Leaf cards turn toward the camera and share crown
   lighting with distant trees. Grass shading follows the wind. Both modes
   ease blade and clump density changes and overlap grass grids. See

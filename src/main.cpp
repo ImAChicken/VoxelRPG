@@ -120,6 +120,7 @@
 #include "render/BoxRenderer.h"
 #include "worldgen/WorldType.h"
 #include "render/Sky.h"
+#include "render/EncounterSky.h"
 #include "world/WorldMemory.h"
 #include "world/LightBake.h"
 #include "world/WorldSaveManager.h"
@@ -376,6 +377,7 @@ int main() {
     gKits.load("data/registry/kits.toml");
     gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml"); gVillagers.load(); dialogue::gDialogue.load();
     realm::gDungeonKinds.load();
+    encounterSky::rules.load();
     gAnims.load("data/animations", "data/animations/retarget.toml");
     gAnimMap.load("data/animations/anim_map.toml"); gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
     std::cout << "Monster models: " << gMonsters.load("data/models/monsters") << " from data/models/monsters\n";
@@ -1985,7 +1987,6 @@ int main() {
             fl.seamHaze  = 0.45f;
             // the land's sun and shade (render/TerrainLight.h): this world's, kept turning with the light
             fl.terrain = nullptr;
-            if (farView) { farView->lightMap().update(fl.sky.lightDir()); fl.terrain = &farView->lightMap(); }
             // the corruption (world/Corruption.h; shaders/fog.glsl): the red ground, the veil, a red sky and light
             const corruption::State& cs = here->corruption;
             // The sky turns red the moment the pole is touched, all over the world (Eddie: "an abrupt transition
@@ -2024,19 +2025,31 @@ int main() {
                 fl.corruptA = glm::vec4(cs.centre.x, cs.centre.z, redR, mode);
                 fl.corruptB = glm::vec4(cs.radius, top, glow, amt);
             }
-            if (red > 0.0f) {
-                auto redden = [&](glm::vec3& v, glm::vec3 hue, float k) {
-                    const float l = glm::dot(v, glm::vec3(0.35f, 0.5f, 0.15f));
-                    v = glm::mix(v, hue * (0.35f + 1.0f * l), k * red);
-                };
-                redden(fl.sky.zenith, glm::vec3(0.30f, 0.025f, 0.035f), 0.95f);     // (a deep blood red overhead,
-                redden(fl.sky.horizon, glm::vec3(0.56f, 0.12f, 0.10f), 0.9f);       //  a dull ember round the edge)
-                redden(fl.sky.sunGlow, glm::vec3(1.0f, 0.30f, 0.15f), 0.8f);
-                fl.sky.skyLight = glm::mix(fl.sky.skyLight, fl.sky.skyLight * glm::vec3(1.05f, 0.55f, 0.5f), red * 0.8f);
-                fl.sky.ambient = glm::mix(fl.sky.ambient, fl.sky.ambient * glm::vec3(1.3f, 0.6f, 0.6f), red * 0.8f);
+            const auto look = [&]() {
+                using namespace encounterSky;
+                if (red > 0.0f) return Registry::lookup(rules.triggers, "golden_pole");
+                if (!rules.npcs.empty()) {
+                    for (const auto& fight : here->sim.encounters().all()) {
+                        if (fight.ended >= 0.0f || !fight.has(fight.players, player.uuid)) continue;
+                        for (auto id : fight.active) {
+                            const auto* npc = here->sim.npcs().find(id);
+                            if (!npc || npc->dead()) continue;
+                            auto it = rules.npcs.find(npc->typeId);
+                            if (it != rules.npcs.end()) return it->second;
+                        }
+                    }
+                }
+                if (const auto* instance = portals.realm.find(portals.realm.here))
+                    return Registry::lookup(rules.instances, instance->kind);
+                return Look::World;
+            }();
+            if (look == encounterSky::Look::RedMoon) encounterSky::redMoon(fl.sky);
+            if (look == encounterSky::Look::Day || look == encounterSky::Look::Night) {
+                fl.sky = SkyState::at(look == encounterSky::Look::Day ? 0.5f : 0.0f);
                 skyRenderer.tint(fl.sky);
             }
-            skyRenderer.red = red;
+            if (farView) { farView->lightMap().update(fl.sky.lightDir()); fl.terrain = &farView->lightMap(); }
+            skyRenderer.red = look == encounterSky::Look::RedMoon ? 1.0f : 0.0f;
             skyRenderer.camPos = camera.position;
             skyRenderer.corruptA = fl.corruptA; skyRenderer.corruptB = fl.corruptB;
         }
@@ -2962,7 +2975,7 @@ int main() {
                     {
                         glm::mat4 skyProj = glm::perspective(glm::radians(Camera::FOV_DEG), aspect, 0.5f, 10.0f);
                         glm::mat4 v = vView; v[3] = glm::vec4(0, 0, 0, 1);
-                        skyRenderer.draw(skyProj * v, gFrameLight.sky);
+                        skyRenderer.draw(skyProj * v, gFrameLight.sky, fw == here);
                     }
                     const int shadowsKept = gShadows.cascades;
                     gShadows.cascades = 0;                 // (the sun's shadow maps are of round the camera here: none through a portal)
@@ -4895,6 +4908,7 @@ int main() {
                 gKits.load("data/registry/kits.toml");
                 gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml"); gVillagers.load(); dialogue::gDialogue.load(); gRoaming.load();
                 realm::gDungeonKinds.load();
+                encounterSky::rules.load();
                 gAnims.load("data/animations", "data/animations/retarget.toml");
                 gAnimMap.load("data/animations/anim_map.toml"); gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
                 gOutlineFx.load("data/registry/outline.toml");

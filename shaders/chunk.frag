@@ -332,7 +332,14 @@ void main() {
         int pc = ti >= 0 && ti < 256 ? (uPaintClass[ti] & 255) : 0;
         if (pc == 6 || pc >= 7) {
             float back = smoothstep(uPlantReach * 0.8, uPlantReach, length(vec2(length(vWorld.xz - uCamPos.xz), uGrassLift)));   // (as the grass shader counts it: across the ground, with the lift)
-            if (color.a < mix(1.01, 0.1, back)) discard;
+            // A moving alpha cutoff drops every opaque texel together. Anchor
+            // the coverage pattern in sprite UVs so it travels with the plant.
+            if (back <= 0.0) discard;
+            if (back < 1.0) {
+                vec2 cell = floor(vSpriteUV * 16.0);
+                float rank = fract(52.982 * fract(dot(cell, vec2(0.06711, 0.00584)) + vSpriteInfo.z));
+                if (rank >= back) discard;
+            }
         }
     }
     // Cut-out pixels (gaps between leaves)

@@ -8,7 +8,18 @@ Units: distances are in voxels unless noted. A voxel is 4 inches, so 3 voxels
 is about a foot. A chunk is 128 voxels (about 43 ft). "Short" and "Full" are
 Settings > Grass. Short is the default and what every graphics preset uses.
 
-**Vegetation shader** (Settings > Trees) selects Classic (default) or Anime.
+Natural blades use the same per-voxel seed in both blade maps. Each 2x2
+cell distributes its ranks across four subcells. During the 8-voxel overlap
+blade width hands off between maps while tips keep their height. A partial
+turn toward the camera keeps the blade plane visible on approach.
+
+Both vegetation modes keep natural blades short. Clumps in both card ranges
+use 48–76% of the blade height setting before wind, terrain variation and fades.
+Placed plant sprites gain 20% height and 18% width, placed tufts gain 25%
+height and flower heads gain 30% size. The boost fades from 8 to 48 voxels.
+Only rendering changes. The planted blocks keep their original bounds.
+
+**Vegetation shader** (Settings > Nature > Trees) selects Classic (default) or Anime.
 Both use the distances below. Blades scale through their density threshold,
 clumps grow into view and the map and ring overlaps use complementary area
 weights. No new height maps or forest bakes are required.
@@ -59,9 +70,9 @@ Checked against the code on 2026-12-07 (origin efd9a70, plus the distant grass).
 | Blades, full density | every blade (7 / 12 a voxel) to 24 / 32 | fewer as distance^1.5, each wider (at most 3x), never under 0.45 / 0.6 a voxel | thinning out over the last 20% of the reach: 96 / 176 | OpenGLRenderer `drawGrass` (`dens`, `d0`, `densMin`), `grassReach`; grass.vert |
 | Blade maps (draw calls) | near map, a cell a voxel: inside a circle of 83 / 115 (twice the area of the old 104 / 144 square) | mid map, a cell every 2 voxels: from 8 voxels inside that circle to the reach (the two maps share coverage across those 8 voxels) | tiles of 8 x 8 cells out of view (the frustum) or on the far side of the circle not drawn; one draw per blades-a-cell count | `nearBladeRadius`, `GRASS_TILE`; render/GrassField.h (`gGrass` 240 wide, `gGrassMid` 192) |
 | Height over the ground (all the grass) | an eye up to 24 over the ground under it: distances across the ground | past that, every grass distance (blades, cards, distant) is measured with the extra height as its vertical side: rising hands the near blades to the mid, those to the cards, the cards to the distant grass | the near map read 140 below, the mid and card maps 200 | OpenGLRenderer `grassLift`, `GRASS_EYE`, `setGrassEye` (main.cpp: the ground from the near map, the mid map or the height map); `uGrassLift` in grass/grasscard/grassfar.vert, and chunk.frag / chunk.vert (placed plants) and smooth.frag (the grass-far colour); GrassField `SCAN_DOWN` |
-| Placed grass and flowers drawn by the grass shader | to 64 / 128 (half a chunk / a chunk); sprites hidden there, fading back over the last 20% | past it the sprites, in the grass shader's look (Settings > Plants up close: Painted); past 80% of it (or 48 with Sprites) one picture facing you, not the cross (Settings > Plant pictures: Facing) | | `plantReach`; chunk.frag `paintedPlant` |
-| Grass cards (Kenney clumps) | fading in over 70-95% of the blade reach | full | to 192 / 352 (2x the blade reach), thinning out over the last 30% | `grassCardReach`; grasscard.vert; `gGrassFar` (a cell every 4 voxels, 192 wide) |
-| Distant grass (Settings > Grass distant) | fading in over 70-95% of the card reach, as the cards fade out | low cards (the grass cards' pictures) over every cell whose top is grass, as many on screen near or far: 2 per 4 x 4 voxels at the start, spacing growing with distance; rings on a world grid, each double the last, overlapping the outer 10% of the finer ring | to 8x the card reach: 1536 / 2816 voxels (12 / 22 chunks), thinning out over the last 35%; a little taller far off | `drawGrassDistant`, `grassDistantReach`; shaders/grassfar.vert; render/TerrainLight.h (height map: r the ground, g grass). Past the voxel chunks drawn in the far view's pass (its depth: far trees and hills hide it), over them with the world |
+| Placed grass and flowers drawn by the grass shader | to 64 / 128 (half a chunk / a chunk); sprites hidden there, fading back over the last 20% with a stem-stable texture and UV coverage as tuft blades shrink | past it the sprites, in the grass shader's look (Settings > Plants up close: Painted); past 80% of it (or 48 with Sprites) one picture facing you, not the cross (Settings > Plant pictures: Facing) | | `plantReach`; chunk.frag `paintedPlant` |
+| Grass cards (Kenney clumps) | each clump scales continuously from 55.2 to 91.2 (Short) or 123.2 to 167.2 (Full) | full | to 192 / 352 (2x the blade reach), shrinking continuously over the last 30% | `grassCardReach`; grasscard.vert; `gGrassFar` (a cell every 4 voxels, 192 wide) |
+| Distant grass (Settings > Grass distant) | fading in over 70-95% of the card reach, as the cards fade out | low cards (the grass cards' pictures) over every cell whose top is grass, as many on screen near or far: 2 per 4 x 4 voxels at the start, spacing growing with distance; rings on a world grid, each double the last, overlapping the outer 10% of the finer ring | to 8x the card reach: 1536 / 2816 voxels (12 / 22 chunks), thinning out over the last 35%; same short height range as the nearer cards | `drawGrassDistant`, `grassDistantReach`; shaders/grassfar.vert; render/TerrainLight.h (height map: r the ground, g grass). Past the voxel chunks drawn in the far view's pass (its depth: far trees and hills hide it), over them with the world |
 | Ground colour past the grass | the ground's paint | blends to the grass's far colour from 70% of the card reach to its end (Settings > Grass far off) | the far terrain uses the same colour | OpenGLRenderer `uGrassFar`; smooth.frag; paint.glsl `paintGrassFar` |
 | Grass maps refresh | near: 2 rows a frame; mid / far: 1 row; new cells 12000 / 6000 a frame, nearest rows first | | | GrassField `refreshRows`, `budget` |
 

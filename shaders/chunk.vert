@@ -182,7 +182,15 @@ void main() {
         if ((aTile.z & 2u) != 0u) cu = 1.0 - cu;
         vSpriteUV = vec2(mix(0.01, tw - 0.01, cu), mix(0.01, th - 0.01, 1.0 - cv));   // never touch the next tile
         vSprite   = 1.0;
-        vSpriteInfo = vec3(tw, th, fract(sin(dot(floor(local.xz + uChunkOrigin.xz), vec2(12.9898, 78.233))) * 43758.5453));
+        // Use the fixed stem centre for every corner, including camera-facing and swaying sprites.
+        vSpriteInfo = vec3(tw, th, fract(sin(dot(floor(mid + uChunkOrigin.xz), vec2(12.9898, 78.233))) * 43758.5453));
+        // Scale crossed plants around the stem after computing their tint seed.
+        // All stacked pieces share one centre and height above the same root.
+        float plantDist = length(vec2(length(mid + uChunkOrigin.xz - uCamPos.xz), uGrassLift));
+        float closePlant = 1.0 - smoothstep(8.0, 48.0, plantDist);
+        float stemHeight = onSkin && cv == 0.0 ? 0.0 : float((aTile.z >> 4) & 15u);
+        local.y += stemHeight * 0.20 * closePlant;
+        local.xz -= sgn * halfW * 0.18 * closePlant;
         vFacePos  = vec2(0.0);
         vTile     = vec2(aTile.xy);
         vShade    = 0.9;
