@@ -265,6 +265,7 @@ public:
     // { health, stamina, regen, duration }). The base maxes are kept
     // while any food is on, and come back when it's all gone
     struct FoodOn { uint16_t item = 0; float health = 0, stamina = 0, regen = 0, total = 1, left = 0; };
+    static constexpr float FOOD_REGEN_SECONDS = 15.0f;
     static constexpr int FOOD_SLOTS = 4;
     static constexpr float FOOD_FADE = 0.3f;     // the last part of its time it fades over
     std::vector<FoodOn> foods;
@@ -293,8 +294,12 @@ public:
     void tickFood(float dt) {
         if (foods.empty()) return;
         for (FoodOn& f : foods) {
+            // Use the saved meal age so loading cannot restart healing.
+            const float cutoff = std::max(0.0f, f.total - FOOD_REGEN_SECONDS);
+            const float healingTime = std::min(dt, f.left - cutoff);
+            if (!dead() && healingTime > 0.0f)
+                health = std::min(maxHealth, health + f.regen * foodFade(f) * healingTime);
             f.left -= dt;
-            if (!dead() && f.left > 0.0f) health = std::min(maxHealth, health + f.regen * foodFade(f) * dt);
         }
         foods.erase(std::remove_if(foods.begin(), foods.end(), [](const FoodOn& f) { return f.left <= 0.0f; }), foods.end());
         applyFood();

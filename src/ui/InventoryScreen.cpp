@@ -343,7 +343,7 @@ auto InventoryScreen::refFits(RefKind k, uint16_t id) -> bool {
 auto InventoryScreen::refHint(RefKind k) -> const char* {
         switch (k) {
         case RefOff:    return "Off hand: shield, weapon, spellbook";
-        case RefCharm:  return "Charm slot: none yet";
+        case RefCharm:  return "Charm slot: equip a charm";
         case RefQuick:  return "Quick slot: spellbooks";
         default:        return "Ability slot: spellbooks";
         }

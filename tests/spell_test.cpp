@@ -69,6 +69,29 @@ int main() {
     p.inventory.add(WIND, 1);
     tick(30);
 
+    {
+        const auto charm = gItems.find("renewal_charm");
+        check(charm && CombatKit::fitsCharm(charm), "Renewal fits a charm slot");
+        const auto inventory = p.inventory;
+        auto& slots = p.kit.sets[p.inventory.activeWeapon].charms;
+        slots = {charm, charm};
+        p.health = 50;
+        sim.spells().tick(1);
+        check(p.health == 50, "unowned charm cannot heal");
+        p.inventory.add(charm, 1);
+        sim.spells().tick(0.5f);
+        check(p.health == 51.5f, "renewal heals 3 HP/s even with duplicate references");
+        p.inventory.activeWeapon = 1 - p.inventory.activeWeapon;
+        sim.spells().tick(1);
+        check(p.health == 51.5f, "switching away stops renewal");
+        p.inventory.activeWeapon = inventory.activeWeapon;
+        p.health = p.maxHealth - 1;
+        sim.spells().tick(1);
+        check(p.health == p.maxHealth, "renewal respects max health");
+        slots = {};
+        p.inventory = inventory;
+    }
+
     std::printf("casting\n");
     p.facing = glm::vec3(1, 0, 0);
     {

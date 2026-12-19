@@ -881,7 +881,9 @@ auto CharacterModel::meshShards(const Grid& g, const V3* colours, int relax, std
             verts.swap(next);
         }
         auto world = [&](V3 v) { return g.min + (v - 0.5f) * g.v; };
-        for (int z = 1; z < nz - 1; z++) for (int y = 1; y < ny - 1; y++) for (int x = 1; x < nx - 1; x++) {
+        // Include crossings from the empty low padding into the first
+        // solid layer. Otherwise flush faces on -X, -Y and -Z are open.
+        for (int z = 0; z < nz - 1; z++) for (int y = 0; y < ny - 1; y++) for (int x = 0; x < nx - 1; x++) {
             int here = g.get(x, y, z);
             for (int a = 0; a < 3; a++) {
                 int p[3] = { x, y, z }; p[a]++;
@@ -889,6 +891,7 @@ auto CharacterModel::meshShards(const Grid& g, const V3* colours, int relax, std
                 if ((here != 0) == (there != 0)) continue;
                 int role = here ? here : there;
                 int u = (a + 1) % 3, w = (a + 2) % 3;
+                if (!p[u] || !p[w]) continue; // adjacent cell indices subtract one
                 int ids[4];
                 const int DU[4] = {0, 1, 1, 0}, DW[4] = {0, 0, 1, 1};
                 bool ok = true;

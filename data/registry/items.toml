@@ -1971,6 +1971,15 @@ food = { health = 20, stamina = 12, regen = 1.0, duration = 600 }
 color = [0.52, 0.32, 0.22]
 
 [[item]]
+id = 1974
+name = "renewal_charm"
+display = "Renewal Charm"
+description = "Restores 3 HP per second while carried and equipped in the active loadout. Does not stack."
+categories = ["charm"]
+max_stack = 1
+color = [0.23, 0.90, 0.61]
+
+[[item]]
 id = 1973
 name = "bone"
 display = "Bone"

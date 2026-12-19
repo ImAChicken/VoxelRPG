@@ -332,11 +332,15 @@ def storm_warhammer():
         for k in range(-4, 8):
             m.put(head_lo - 1, j, k, BRASS)
             m.put(head_hi + 1, j, k, BRASS)
-    for k in (-5, 8):                             # the lightning stripe on each flat side
-        for j in range(int(CJ) - 8, int(CJ) + 10):
-            t = (j - (CJ - 8)) / 18.0
-            zig = 103 + int(round(4 * math.sin(t * math.pi * 3)))
-            for i in (zig, zig + 1):
+    # Flush inlay: a raised one-cell ridge picks up black edge lines.
+    # Inclusive column spans form a continuous, tapered lightning bolt.
+    spans = [(109,109), (107,109), (105,108), (103,107), (101,106),
+             (99,105), (98,104), (100,103), (102,105), (103,107),
+             (102,108), (101,106), (100,104), (99,102), (98,100),
+             (97,98), (96,96)]
+    for k in (-4, 7):
+        for j, (lo, hi) in enumerate(spans, int(CJ) - 8):
+            for i in range(lo, hi + 1):
                 m.put(i, j, k, STORM)
     for d in range(1, 7):                         # a crown of points on top
         r = 3.5 * (1 - d / 7.0)

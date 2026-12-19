@@ -16,6 +16,9 @@ keep their authored timing. Damage, poise and dodge immunity are unchanged.
 
 ## Combat testing
 
+`kit weapons` gives one of every player weapon including the iron axe.
+It skips NPC-only attacks and leaves inventory untouched if space runs out.
+
 Open the console with the grave key. The leading slash is optional.
 
 | Command | Adds to the player inventory |
@@ -23,6 +26,13 @@ Open the console with the grave key. The leading slash is optional.
 | `kit food` | Six of each of the four strongest distinct meals |
 | `kit potions` | Six of each recovery drink (Beer, Soda and Energy Drink) |
 | `kit combat` | Both packs in one command |
+
+Use `give renewal_charm 1 player` and `kit charm 1 1 renewal_charm` to
+equip Renewal in loadout 1. While carried, it heals 3 HP/s on the active
+loadout, even outside combat. Duplicate slots give no extra healing.
+
+Each meal heals for its first 15 seconds. Eating another meal starts only
+that meal’s timer. Max health and stamina last for the full buff duration.
 
 Meals rank by combined bonus health and stamina, then regeneration,
 duration and ascending item ID. The commands use the loaded item definitions.

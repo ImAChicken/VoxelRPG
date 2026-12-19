@@ -1,8 +1,8 @@
-Starting VoxelRPG... (2026-12-19 13:18:47, network version 18)
+Starting VoxelRPG... (2026-12-19 14:17:32, network version 18)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 197 block types from data/registry/blocks.toml
-Item registry: 319 items (blocks + data/registry/items.toml)
+Item registry: 320 items (blocks + data/registry/items.toml)
 Movesets: 13 (93 attacks) from data/registry/movesets.toml
 Spells: 21 from data/registry/spells.toml
 Ground effects: 9 from data/registry/ground_effects.toml
@@ -47,118 +47,17 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Creating world: fsh4 seed=42
-Starter Island world, 8 x 8 chunks
+Creating world: dogfood seed=42
+Valley world, 24 x 24 chunks
 VoxelPhysics initialized
-Shaders loaded OK
-Game mode: Survival
-World streaming on 6 worker thread(s)
-Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-Starter island: the home built (1 furnishings)
-Starter island: the cooking pot at 458 540
-You'll come back by this portal.
-The gate opens onto the Vertical Slice 2. Walk through. (240:00)
-VoxelPhysics initialized
-opened fsh4/instances/vertical_slice_2-000007
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 40 kinds' pictures (6 x 6 views)
-through to fsh4/instances/vertical_slice_2-000007
-Vertical Slice: the bonfire 0 at 3888 161 12518
-stream: 60 vox/s, 6 workers, a column's mesh 54 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 67 vox/s, 6 workers, a column's mesh 120 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 58 vox/s, 6 workers, a column's mesh 194 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 58 vox/s, 6 workers, a column's mesh 234 ms, 8 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-stream: 53 vox/s, 6 workers, a column's mesh 382 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 49 vox/s, 6 workers, a column's mesh 406 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 74 vox/s, 6 workers, a column's mesh 361 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 61 vox/s, 6 workers, a column's mesh 365 ms, 14 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-Gave 6 Hearty Stew
-Gave 6 Roasted Tuna
-Gave 6 Roasted Moonfish
-Gave 6 Roasted Golden Trout
-to the golden pole's site (it rises as you come; portal corrupt again to touch it)
-Vertical Slice: the golden_pole 5 at 12496 376 4496
-The corruption begins at 12496 376 4496: 51 chunks into saves/fsh4/instances/corrupted_pocket-000000
-The pole burns your hand. The ground round it bleeds red...
-The corruption is complete: 51 chunks copied
-The circle is complete. The mist rises.
-VoxelPhysics initialized
-opened fsh4/instances/corrupted_pocket-000000
-The pocket's storm_summoner rises at 12496 376 4536
-through to fsh4/instances/corrupted_pocket-000000
-corruption: crossed from fsh4/instances/vertical_slice_2-000007 to fsh4/instances/corrupted_pocket-000000
-Save committed: saves/fsh4/instances/corrupted_pocket-000000
-Saved 4 chunks
-Save committed: saves/fsh4
-Saved 3 chunks
-Save committed: saves/fsh4/instances/vertical_slice_2-000007
-world saved
-perfect dodge
-Save committed: saves/fsh4/instances/corrupted_pocket-000000
-Save committed: saves/fsh4
-Save committed: saves/fsh4/instances/vertical_slice_2-000007
-world saved
-perfect dodge
-enemy killed
-The corruption breaks. Corrupted Pocket closes in 0:15.
-through to fsh4/instances/vertical_slice_2-000007
-corruption: crossed from fsh4/instances/corrupted_pocket-000000 to fsh4/instances/vertical_slice_2-000007
-Corrupted Pocket has closed.
-stream: 44 vox/s, 6 workers, a column's mesh 233 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.3; chunk distance 6)
-stream: 40 vox/s, 6 workers, a column's mesh 249 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-Save committed: saves/fsh4/instances/vertical_slice_2-000007
-Save committed: saves/fsh4
-world saved
-stream: 59 vox/s, 6 workers, a column's mesh 219 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 60 vox/s, 6 workers, a column's mesh 247 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 60 vox/s, 6 workers, a column's mesh 244 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 49 vox/s, 6 workers, a column's mesh 262 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.3; chunk distance 6)
-stream: 54 vox/s, 6 workers, a column's mesh 253 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 61 vox/s, 6 workers, a column's mesh 218 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-stream: 59 vox/s, 6 workers, a column's mesh 240 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-The pole is cold. Its power is spent.
-Save committed: saves/fsh4/instances/vertical_slice_2-000007
-Save committed: saves/fsh4
-world saved
-map: made in 16 ms
-stream: 67 vox/s, 6 workers, a column's mesh 185 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-stream: 57 vox/s, 6 workers, a column's mesh 89 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 60 vox/s, 6 workers, a column's mesh 241 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 59 vox/s, 6 workers, a column's mesh 198 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 60 vox/s, 6 workers, a column's mesh 199 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 43 vox/s, 6 workers, a column's mesh 249 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 106 vox/s, 6 workers, a column's mesh 286 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-Save committed: saves/fsh4/instances/vertical_slice_2-000007
-Save committed: saves/fsh4
-world saved
-stream: 58 vox/s, 6 workers, a column's mesh 252 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 48 vox/s, 6 workers, a column's mesh 254 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-spawned 1 wolf
-spawned 1 wolf
-spawned 1 wolf
-spawned 1 wolf
-spawned 1 wolf_blade
-spawned 1 wolf_blade
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-spawned 1 wolf_blade
-spawned 1 wolf_blade
-spawned 1 wolf_blade
-spawned 1 wolf_blade
-spawned 1 wolf_blade
-spawned 1 wolf_blade
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-debug overlay on (console: debug)
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
+River Valley: the bonfire (the Foothills) stands at 1218 192 1991
+River Valley: the slime_den (the Foothills) stands at 1232 203 1905
 Gave 6 Hearty Stew
 Gave 6 Roasted Tuna
 Gave 6 Roasted Moonfish
@@ -166,74 +65,53 @@ Gave 6 Roasted Golden Trout
 Gave 6 Beer
 Gave 6 Soda
 Gave 6 Energy Drink
-Save committed: saves/fsh4/instances/vertical_slice_2-000007
-Save committed: saves/fsh4
+Not enough room in your player inventory. Nothing added.
+River Valley: the bonfire (the Woods) stands at 1359 210 1813
+enemy killed
+enemy killed
+enemy killed
+River Valley: the bandit_camp (the Woods) stands at 1486 208 1722
+River Valley: the slime_den (the Woods) stands at 1539 210 1704
+enemy killed
+enemy killed
+River Valley: the bonfire (the Highlands) stands at 1699 203 1695
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+enemy killed
+Saved 1 chunks
+Save committed: saves/dogfood
 world saved
-> 1: iron_sword + -  X beer,soda,energy_drink  Y book_mending,book_rekindle,book_firebolt  B grappling_hook,-,-  charms -,-
-  2: flaming_fist + -  X beer,soda,energy_drink  Y book_mending,book_rekindle,book_firebolt  B grappling_hook,-,-  charms -,-
-  quick: - - - - - - - -
-debug overlay off
-debug overlay on (console: debug)
-debug overlay off
-Game mode: Spectator
-Game mode: Test Play
-debug overlay on (console: debug)
-debug overlay off
-Game mode: Survival
-spawned 10 wolf_blade
+River Valley: the highland_camp (the Highlands) stands at 1799 199 1736
+River Valley: the grave (the Highlands) stands at 1892 198 1803
+River Valley: the highland_camp (the Highlands) stands at 1935 207 1711
+stream: 60 vox/s, 6 workers, a column's mesh 428 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+River Valley: the lake_lookout (the Headwaters) stands at 1950 258 1506
+enemy killed
+River Valley: the bonfire (the Headwaters) stands at 2072 224 1666
+you were parried
 enemy killed
 enemy killed
 enemy killed
+River Valley: the grave (the Headwaters) stands at 2096 239 1566
 enemy killed
 enemy killed
 enemy killed
+River Valley: the headwaters_camp (the Headwaters) stands at 2103 246 1482
 enemy killed
+River Valley: the grave (the Headwaters) stands at 2161 253 1397
+stream: 86 vox/s, 6 workers, a column's mesh 302 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.3 chunks (worst 6.0; chunk distance 6)
+stream: 61 vox/s, 6 workers, a column's mesh 538 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
 enemy killed
-enemy killed
-enemy killed
-Save committed: saves/fsh4/instances/vertical_slice_2-000007
-Save committed: saves/fsh4
+stream: 72 vox/s, 6 workers, a column's mesh 444 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 56 vox/s, 6 workers, a column's mesh 359 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+Save committed: saves/dogfood
 world saved
-spawned 10 wolf_blade
+stream: 34 vox/s, 6 workers, a column's mesh 339 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 7.0; chunk distance 6)
 enemy killed
 enemy killed
 enemy killed
 enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-debug overlay on (console: debug)
-stream: 33 vox/s, 6 workers, a column's mesh 187 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-spawned 10 wolf_blade
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-loadout 2: Flaming Fist
-spawned 10 wolf_blade
-Save committed: saves/fsh4/instances/vertical_slice_2-000007
-Save committed: saves/fsh4
-world saved
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-stream: 45 vox/s, 6 workers, a column's mesh 179 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-Save committed: saves/fsh4/instances/vertical_slice_2-000007
-Save committed: saves/fsh4
+Save committed: saves/dogfood
 world saved

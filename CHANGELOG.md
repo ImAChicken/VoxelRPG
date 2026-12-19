@@ -5,6 +5,15 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-19 (Codex) — Closed missing shard mesh faces at grid boundaries
+  (CharacterModel.cpp, icon_test). Inset the Storm Warhammer bolt on both faces
+  in gen_held_models.py. Added kit weapons for player weapons and combat tools.
+  See Commands.cpp and completion_test.
+- 2026-12-19 (Codex) — Renewal Charm restores 3 HP/s in the active loadout.
+  See items.toml, SpellSystem::statusTick and spell_test.
+- 2026-12-19 (Codex) — Meal healing ends 15 seconds after eating. Max
+  health and stamina retain their duration. See Human::tickFood, cooking
+  and inventory tooltips, and fishing_test for staggered meals and saves.
 - 2026-12-19 (Codex) — Smoother swing recovery and roll landings,
   walking momentum on lights and weight-sensitive hit feedback.
   See CharacterAnimator.cpp, CombatMoves.cpp, VoxelPhysics.cpp and

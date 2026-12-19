@@ -1,6 +1,7 @@
 // SpellSystem.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "SpellSystem.h"
+#include "../entity/Player.h"
 
 auto SpellSystem::castFrom(Human& c, const spell::Def& d, float power, int depth) -> void {
         if (depth == 0 && d.cooldown > 0.0f) setCooldown(c, d);
@@ -577,6 +578,17 @@ auto SpellSystem::addStatus(Human& t, spell::Status s, float time, float amount,
 auto SpellSystem::statusTick(Human& h, float dt) -> void {
         if (h.wardLeft > 0.0f) { h.wardLeft -= dt; if (h.wardLeft <= 0.0f) { h.wardLeft = 0.0f; h.ward = 0.0f; } }
         h.tickFood(dt);                                          // meals (Human::FoodOn)
+        if (h.isPlayer() && !h.dead() && h.health < h.maxHealth) {
+            const Player& player = static_cast<const Player&>(h);
+            const auto& inv = player.inventory;
+            const int set = std::clamp(inv.activeWeapon, 0, CombatKit::SETS - 1);
+            for (uint16_t id : player.kit.sets[set].charms) {
+                if (id && gItems.get(id).name == "renewal_charm" && inv.find(id) >= 0) {
+                    h.health = std::min(h.maxHealth, h.health + 3.0f * dt);
+                    break; // both slots can reference the same inventory item
+                }
+            }
+        }
         if (h.statuses.empty()) return;
         for (Human::StatusOn& x : h.statuses) {
             x.left -= dt;

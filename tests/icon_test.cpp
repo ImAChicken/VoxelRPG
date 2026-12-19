@@ -18,6 +18,14 @@ using namespace testworld;
 int main() {
     if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
     gHeldModels.loadDir("data/models/held");
+    const auto* hammer = gHeldModels.find("storm_warhammer");
+    check(hammer != nullptr, "Storm Warhammer loads");
+    if (hammer) {
+        const auto count = hammer->meshLocal(HairMesh::Voxels).size();
+        for (auto mode : {HairMesh::Shards, HairMesh::SoftShards})
+            check(count > 0 && hammer->meshLocal(mode).size() == count,
+                  "Storm Warhammer shards cover every exposed voxel face");
+    }
     CharacterModel ref = CharacterModel::build(Appearance());
 
     std::printf("icons\n");

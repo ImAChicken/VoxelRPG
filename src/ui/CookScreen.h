@@ -31,8 +31,8 @@ public:
     static std::string mealLine(const ItemDef& d) {
         if (!d.meal()) return std::string();
         char b[96];
-        std::snprintf(b, sizeof(b), "+%d health  +%d stamina  %.1f/s regen  %d min", (int)std::lround(d.foodHealth),
-                      (int)std::lround(d.foodStamina), d.foodRegen, (int)std::lround(d.foodDuration / 60.0f));
+        std::snprintf(b, sizeof(b), "+%d health  +%d stamina  %d min  %.1f HP/s x 15s", (int)std::lround(d.foodHealth),
+                      (int)std::lround(d.foodStamina), (int)std::lround(d.foodDuration / 60.0f), d.foodRegen);
         return b;
     }
 

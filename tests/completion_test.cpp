@@ -17,7 +17,7 @@ static const std::map<std::string, std::string> USAGE = {
     { "time",      "time [day|noon|dusk|night|midnight|0-24|freeze|run|length <min>]" },
     { "blueprint", "blueprint [list | place <name> [turns] [palette] | save <name> | reload]" },
     { "wear",      "wear <item> | wear off <slot|all>" },
-    { "kit",       "kit [show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2>]" },
+    { "kit",       "kit [weapons | show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2>]" },
     { "smooth",    "smooth [radius 8-256] [most change 1-16] [blur 2-32]" },
     { "paste",     "paste [x y z] [air]" },
     { "replace",   "replace <from> <to>" },
@@ -77,7 +77,7 @@ int main() {
     expect("blueprint place ", "");                  // a name: typed
     expect("wear ", "berry_pie,bread,off,stone,wolf_pelt,wooden_sword");
     expect("wear off ", "all");
-    expect("kit ", "charm,off,show,slot");
+    expect("kit ", "charm,off,show,slot,weapons");
     expect("kit off ", "1,2");
     expect("kit off 1 w", "wolf_pelt,wooden_sword");
     expect("kit slot 2 ", "b,x,y");

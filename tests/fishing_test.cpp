@@ -390,6 +390,21 @@ int main() {
         std::istringstream in(out.str());
         for (std::string line; std::getline(in, line);) { auto eq = line.find('='); if (eq != std::string::npos) q.read(line.substr(0, eq), line.substr(eq + 1)); }
         check(q.foods.size() == p.foods.size() && std::fabs(q.maxHealth - p.maxHealth) < 0.5f, "meals keep through a save (" + std::to_string(q.foods.size()) + ", max " + std::to_string((int)q.maxHealth) + ")");
+        q.health = 10;
+        float rate = 0;
+        for (const auto& f : q.foods) rate += f.regen;
+        q.tickFood(8);
+        check(std::fabs(q.health - (10 + 5 * rate)) < 0.01f, "saved meals heal only for the remaining five seconds");
+        q.health = 10;
+        q.tickFood(1);
+        check(q.health == 10 && q.maxHealth > base && q.maxStamina > baseSt, "healing ends before meal bonuses");
+        Player staggered;
+        staggered.eatFood(roasted, 10, 10, 1, 600);
+        staggered.tickFood(10);
+        staggered.eatFood(roasted + 1, 10, 10, 2, 600);
+        staggered.health = 10;
+        staggered.tickFood(20);
+        check(staggered.health == 45, "each food heals in its own 15 second window");
         // near its end it fades; gone, the maxes come back
         Player r;
         r.eatFood(roasted, 20, 10, 0, 100);
