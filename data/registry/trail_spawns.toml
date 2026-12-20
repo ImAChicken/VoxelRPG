@@ -1,0 +1,372 @@
+# ══════════════════════════════════════════════════════════
+# Trail spawns: who waits along the Vertical Slices' trails
+# (world/TrailSpawns.h, docs/world/trail-spawns.md)
+# ══════════════════════════════════════════════════════════
+# Each [[spawn]] is one group at one place on one trail. Change
+# anything here, then F6 in game (or `trail reload`): the groups
+# you changed are swapped for the new ones, in a world already
+# begun too. Or stand on a trail and use the console:
+#   trail                       which trail this is, how far along, what's on it
+#   trail list                  every trail here and its spawns
+#   trail add wolf 2 wolf_blade 1     a group where you stand (written in here)
+#   trail remove                the nearest one on this trail
+#   trail tp lake1-big 0.4      go there
+#   trail reset                 every group back now, beaten or not
+#
+# worlds   ["slice"], ["slice2"]; left out: any
+# trail    its name: the places it joins, the one nearer the start
+#          first ("lake2-big"); "big-ring": the road round a lake;
+#          "*": every trail that has no [[spawn]] of its own here
+# at       how far along it, 0 (the end nearer the start) to 1
+#          (the landmarks are all about halfway: 0.5)
+# side     voxels off its middle (+: right, going out from the start)
+# npcs     npcs.toml types and how many of each ({}: keeps the trail quiet)
+# spread   how far apart they stand (9)
+# respawn  seconds after the last one falls before they're back,
+#          never while you're near (600; 0: never)
+
+# ── The first slice (seed 7, its portal). Out from the starter lake: alone, then in twos ──
+
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-lake1"
+at = 0.22
+npcs = { wolf = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-lake1"
+at = 0.42
+npcs = { wolf = 2 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-lake1"
+at = 0.62
+npcs = { wolf = 2 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-lake1"
+at = 0.82
+npcs = { wolf = 2, wolf_rune_nature = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-lake2"
+at = 0.25
+npcs = { wolf = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-lake2"
+at = 0.40
+npcs = { wolf = 2 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-lake2"
+at = 0.66
+npcs = { wolf = 2, wolf_rune_fire = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-lake2"
+at = 0.85
+npcs = { wolf = 3 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake1-lake2"
+at = 0.20
+npcs = { wolf = 2 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake1-lake2"
+at = 0.38
+npcs = { wolf = 2, wolf_rune_frost = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake1-lake2"
+at = 0.68
+npcs = { wolf = 3 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake1-lake2"
+at = 0.86
+npcs = { wolf = 2, wolf_rune_nature = 1, wolf_rune_frost = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake1-lake3"
+at = 0.25
+npcs = { wolf = 3 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake1-lake3"
+at = 0.50
+npcs = { wolf = 2, wolf_blade = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake1-lake3"
+at = 0.78
+npcs = { wolf = 2, wolf_rune_storm = 1 }
+
+# ── … and on to the big lake and the mystery lake: whole packs ──
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-big"
+at = 0.18
+npcs = { wolf = 3 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-big"
+at = 0.32
+npcs = { wolf = 2, wolf_blade = 1, wolf_rune_fire = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-big"
+at = 0.62
+npcs = { wolf = 3, wolf_rune_frost = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-big"
+at = 0.82
+npcs = { wolf = 3, wolf_blade = 1, wolf_rune_storm = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-mystery"
+at = 0.25
+npcs = { wolf = 2, wolf_rune_nature = 2 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-mystery"
+at = 0.50
+npcs = { wolf = 2, wolf_blade = 1, wolf_rune_frost = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-mystery"
+at = 0.78
+npcs = { wolf = 3, wolf_blade = 1, wolf_rune_nature = 1 }
+
+# ── … the roads round the lakes: quiet at the start ──
+
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-ring"
+at = 0.50
+npcs = {}
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake1-ring"
+at = 0.85
+npcs = { wolf = 2 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-ring"
+at = 0.75
+npcs = { wolf = 2, wolf_rune_fire = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake3-ring"
+at = 0.90
+npcs = { wolf = 3 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "big-ring"
+at = 0.12
+npcs = { wolf = 3, wolf_blade = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "big-ring"
+at = 0.64
+npcs = { wolf = 3, wolf_rune_fire = 1, wolf_rune_frost = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "mystery-ring"
+at = 0.50
+npcs = { wolf = 2, wolf_blade = 1, wolf_rune_nature = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "spur"
+at = 0.50
+npcs = {}
+
+# ── Vertical Slice 2 (seed 4, its portal). Shorter trails, up from the beach ──
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "start-lake1"
+at = 0.40
+npcs = { wolf = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "start-lake1"
+at = 0.72
+npcs = { wolf = 2 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "start-lake2"
+at = 0.22
+npcs = { wolf = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "start-lake2"
+at = 0.40
+npcs = { wolf = 2 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "start-lake2"
+at = 0.68
+npcs = { wolf = 2, wolf_rune_fire = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "start-lake2"
+at = 0.86
+npcs = { wolf = 3 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake1-lake2"
+at = 0.25
+npcs = { wolf = 2, wolf_rune_nature = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake1-lake2"
+at = 0.72
+npcs = { wolf = 3 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake2-lake3"
+at = 0.50
+npcs = { wolf = 2, wolf_blade = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake1-mystery"
+at = 0.35
+npcs = { wolf = 2, wolf_rune_nature = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake1-mystery"
+at = 0.72
+npcs = { wolf = 2, wolf_blade = 1, wolf_rune_frost = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake2-big"
+at = 0.25
+npcs = { wolf = 3, wolf_rune_fire = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake2-big"
+at = 0.72
+npcs = { wolf = 3, wolf_blade = 1, wolf_rune_storm = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "mystery-big"
+at = 0.22
+npcs = { wolf = 3, wolf_rune_frost = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "mystery-big"
+at = 0.78
+npcs = { wolf = 3, wolf_blade = 1, wolf_rune_fire = 1 }
+
+# ── … the roads round its lakes ──
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake1-ring"
+at = 0.35
+npcs = { wolf = 2 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake2-ring"
+at = 0.25
+npcs = { wolf = 2, wolf_rune_storm = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake3-ring"
+at = 0.80
+npcs = { wolf = 3 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "big-ring"
+at = 0.10
+npcs = { wolf = 3, wolf_blade = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "big-ring"
+at = 0.52
+npcs = { wolf = 3, wolf_rune_fire = 1, wolf_rune_frost = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "big-ring"
+at = 0.88
+npcs = { wolf = 3, wolf_rune_storm = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "mystery-ring"
+at = 0.35
+npcs = { wolf = 2, wolf_blade = 1, wolf_rune_nature = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "spur"
+at = 0.50
+npcs = {}
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "spur-2"
+at = 0.50
+npcs = {}
+
+# ── Any other trail (another seed's) ──
+
+[[spawn]]
+trail = "*"
+at = 0.30
+npcs = { wolf = 2 }
+
+[[spawn]]
+trail = "*"
+at = 0.72
+npcs = { wolf = 3, wolf_rune_frost = 1 }

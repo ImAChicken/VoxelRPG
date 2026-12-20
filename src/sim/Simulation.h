@@ -499,6 +499,7 @@ public:
         return placeGround(id, owner, origin, dir, power, delay, pips);
     }
     // the ground under a point: the first open voxel over solid (down up to 30, up out of solid up to 8)
+    void prizes();                     // what the fallen leave floating where they fell (NpcType::prize)
     glm::vec3 groundUnder(glm::vec3 p) const;
     void leaveAttackGrounds(Human& c, const AttackDef& d);
     bool placeGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power, float delay, int pips);

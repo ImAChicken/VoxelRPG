@@ -77,7 +77,16 @@ public:
     // The shrine's fountain (Eddie, 2026-12-20: "one of our remaining landmarks be a fountain"), with a pocket island
     static constexpr int FOUNTAIN_LANDMARK = 3;
     static bool isFountain(const Site& s) { return s.kind == Site::Landmark && !s.ring && !s.rare && s.index == FOUNTAIN_LANDMARK; }
+    // The Mushroom King's clearing (Eddie, 2026-12-20: "yeah build the clearing with the mushroom king"): a round
+    // of open ground this big, levelled, ringed by GameSession::placeClearing. Beside the road, not on it: its middle
+    // is the best ground near the landmark (kingSpot)
+    static constexpr int KING_LANDMARK = 4, KING_R = 62;
+    static bool isKing(const Site& s) { return s.kind == Site::Landmark && !s.ring && !s.rare && s.index == KING_LANDMARK; }
+    glm::vec2 kingSpot(glm::vec2 landmark) const;
+    // the way into it from the middle: to the nearest road
+    glm::vec2 kingGate(const Site& s) const;
     static const char* siteStructure(const Site& s) {
+        if (isKing(s)) return "king_clearing";              // (GameSession::placeClearing)
         if (isPole(s)) return "golden_pole";
         if (isPole2(s)) return "golden_pole_ember";
         if (isFountain(s)) return "shrine_fountain";
@@ -156,6 +165,7 @@ private:
     glm::vec2 driveA{ 0.0f }, driveB{ 0.0f };
     float driveYa = 0, driveYb = 0;
     uint16_t parkGround = BLOCK_DIRT, parkMud = BLOCK_MUD;
+    uint16_t kingMat = [] { const uint16_t i = gRegistry.getIDByName("mycelium"); return i ? i : BLOCK_DIRT; }();     // the King's clearing's
     uint16_t pathBlock = [] { const uint16_t i = gRegistry.getIDByName("dirt_path"); return i ? i : BLOCK_DIRT; }();   // the roads' and pads' top
     struct Prop { int wx, wz, up; uint16_t id; };
     std::vector<Prop> parkProps;

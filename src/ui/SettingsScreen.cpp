@@ -190,6 +190,8 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
               "How hair is drawn.");
     addChoice("Rune glow", &gSettings.runeGlow, { "Plain", "Glowing" },
               "Runes on monsters glow, and their eyes light up as they cast.");
+    addChoice("Monster motion", &gSettings.monsterMotion, { "Plain", "Weighty" },
+              "Big monsters lean, sway and rock when hit, or play their animations as they are.");
 
     // ── Sound ─────────────────────────────────────────────
     page("Sound");

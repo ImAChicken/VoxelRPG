@@ -142,6 +142,10 @@ struct NpcType {
     bool  tracks = false;              // follows a trail of breadcrumbs past where it lost you
     float xp = -1.0f;                  // XP for killing it (< 0: health / 4)
     int   pack = 0;                    // slots it carries (0: none; game/Container.h)
+    // prize = [{ item, count }]: what it leaves where it falls, floating (data/registry/drops.toml
+    // treasure): a boss's reward, once, whoever killed it (Simulation::prizes)
+    struct Prize { std::string item; int count = 1; };
+    std::vector<Prize> prize;
     std::string loot;                  // loot table its pack is rolled from when first searched
     std::string trader;                // traders.toml id: talking to it opens that trade menu (a shopkeeper: the fisherman)
     std::vector<std::string> wear;     // worn items shown on it (items.toml: gear)
@@ -152,6 +156,7 @@ struct NpcType {
     float bodyWidth = 0.0f;            // vox across, for hits and drawing (0: a person's)
     float hitHeight = 0.0f;            // vox: how tall its hit box is (0: its height)
     float bodyKg = 0.0f;               // its weight (0: from its look)
+    float accel = 0.0f;               // body.accel: vox/s² along the ground (0: a person's, at once)
     glm::vec3 color{ 0.4f, 0.8f, 0.4f };
     // drawn as a model with its own skeleton and clips instead of the
     // shape (data/models/monsters/<model>.vmon; character/MonsterModel.h)
@@ -207,6 +212,19 @@ struct NpcType {
         float leapAt = -1.0f, leapSpeed = 0.0f, leapLift = 0.0f;
         bool  leapAim = true;
         bool  hits = true;                         // hit_at < 0: a move with no blow (a hop back)
+        // leap.slam: vox/s it's driven down at the top of its leap; land = true: the
+        // blow falls as it lands (its clock waits at hit_at until then)
+        float leapSlam = 0.0f;
+        bool  land = false;
+        float track = 99.0f;                       // s it keeps turning to its target; then its way is set
+        std::string ground;                        // a ground effect left at the blow (ground_effects.toml), ground_at vox ahead
+        float groundAt = 0.0f;
+        std::string id, next;                      // next: the swing it may go on into at next_at s, with next_chance
+        float nextAt = -1.0f, nextChance = 0.5f;
+        float below = 1.0f;                        // only once its health is under this share
+        float every = 0.0f;                        // s before it may be picked again
+        bool  opening = false;                     // what it does first in a fight (a roar); never picked after
+        std::vector<MonsterKey> poses;             // posed by hand (character/MonsterAnim.h); else 'clip' runs
         float maxRange() const { return rangeMax >= 0.0f ? rangeMax : reach; }
     };
     std::vector<Swing> swings;

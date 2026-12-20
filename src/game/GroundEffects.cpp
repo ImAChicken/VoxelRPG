@@ -35,7 +35,7 @@ bool Registry::load(const char* path) {
                 const std::string tr = v["trigger"].value_or(std::string("front"));
                 d.trigger = tr == "enter" ? Trigger::Enter : tr == "every" ? Trigger::Every : tr == "once" ? Trigger::Once : Trigger::Front;
                 const std::string to = v["touches"].value_or(std::string("enemies"));
-                d.touches = to == "allies" ? Touches::Allies : to == "all" ? Touches::All : Touches::Enemies;
+                d.touches = to == "allies" ? Touches::Allies : to == "all" ? Touches::All : to == "none" ? Touches::None : Touches::Enemies;
                 d.groundOnly = v["ground_only"].value_or(true);
                 d.frontWidth = (float)v["front_width"].value_or((double)d.frontWidth);
                 d.radius = (float)v["radius"].value_or((double)d.radius);

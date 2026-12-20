@@ -176,6 +176,9 @@ private:
     static constexpr float STUCK_AFTER = 0.6f;  // s backing off without moving: cornered
     bool rangedFight(Npc& n, NpcWorld& w, const Human& t, float dist, glm::vec2 dir, glm::vec2 left, float dt);
 
+    // a hunter in its ring, when it isn't its turn (fight)
+    enum class Quirk : uint8_t { None, Stare, Feint } quirk = Quirk::None;
+    float quirkFor = 1.5f;
     void to(Sub s, float time) { sub = s; subTime = time; }
 
     void fight(Npc& n, NpcWorld& w, const Human& t, float dt);

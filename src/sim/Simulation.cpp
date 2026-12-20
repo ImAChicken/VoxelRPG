@@ -385,6 +385,7 @@ auto Simulation::step(float dt) -> void {
         landPending(dt, all, hits);
         contactDamage(all);
         swingTick(all, dt);
+        prizes();
         // knocked into walls (physics marks them)
         for (Human* h : all)
             if (h->wallHit) {
@@ -679,6 +680,8 @@ auto Simulation::swingTick(const std::vector<Human*>& all, float dt) -> void {
                     // no further than lands it a bite short of the target
                     float dist = glm::length(glm::vec2(tgt->position.x - n.position.x, tgt->position.z - n.position.z));
                     float flight = sw.leapLift > 0.0f ? 2.0f * sw.leapLift / Human::GRAVITY : 0.35f;
+                    if (sw.leapSlam > 0.0f)            // (up as any leap, down at once)
+                        flight = sw.leapLift / Human::GRAVITY + sw.leapLift * sw.leapLift / (2.0f * Human::GRAVITY * sw.leapSlam);
                     speed = std::clamp((dist - sw.reach * 0.5f) / std::max(flight, 0.1f), 0.0f, speed);
                 }
                 n.pendingShove = glm::vec3(face.x, 0.0f, face.y) * speed;
@@ -686,6 +689,13 @@ auto Simulation::swingTick(const std::vector<Human*>& all, float dt) -> void {
                 n.pendingSlide = 0.3f;
                 if (n.pendingLift > 0.0f) n.grounded = false;
             }
+            // in the air: driven down from the top of it; a blow as it lands waits for the ground
+            else if (n.swingLeapt && sw.leapLift > 0.0f && !n.swingLanded && n.pendingLift == 0.0f) {
+                if (sw.leapSlam > 0.0f && !n.swingSlammed && !n.grounded && n.velocity.y <= 0.0f) { n.velocity.y = -sw.leapSlam; n.swingSlammed = true; }
+                if (n.grounded) { n.swingLanded = true; if (sw.land) n.swingT = std::max(n.swingT, sw.hitAt); }
+                n.swingAir += dt;
+            }
+            if (sw.land && sw.leapAt >= 0.0f && !n.swingLanded && n.swingAir < 4.0f) n.swingT = std::min(n.swingT, sw.hitAt - 1e-3f);   // (never for good)
             if (!sw.hits) n.swingDone = true;                         // (a move with no blow: a hop back)
             if (!n.swingDone && n.swingT >= sw.hitAt && !sw.spell.empty()) {
                 n.swingDone = true;                                   // a spell instead of a blow
@@ -695,8 +705,11 @@ auto Simulation::swingTick(const std::vector<Human*>& all, float dt) -> void {
                 n.swingDone = true;
                 glm::vec2 face(n.facing.x, n.facing.z);
                 face = glm::length(face) > 1e-3f ? glm::normalize(face) : glm::vec2(1, 0);
+                if (!sw.ground.empty())                                  // what it leaves on the ground (a shockwave)
+                    leaveGround(sw.ground, n.uuid, groundUnder(n.position + glm::vec3(face.x, 0.0f, face.y) * sw.groundAt + glm::vec3(0, 2, 0)),
+                                glm::vec3(face.x, 0.0f, face.y));
                 const float cosArc = std::cos(glm::radians(std::clamp(sw.arc, 0.0f, 180.0f)));
-                for (Human* b : all) {
+                if (sw.damage > 0.0f) for (Human* b : all) {
                     if (b == &n || b->dead() || friendly(n, *b) || b->flying) continue;
                     if (b->isPlayer() && !static_cast<Player*>(b)->rules().hasBody) continue;
                     if (!b->isPlayer() && static_cast<Npc*>(b)->type == n.type) continue;   // its own kind
@@ -722,6 +735,16 @@ auto Simulation::swingTick(const std::vector<Human*>& all, float dt) -> void {
                     if (sw.knock > 0.0f && !b->dead())
                         b->hit(point, (dir + glm::vec3(0.0f, 0.3f, 0.0f)) * sw.knock * b->mass);
                 }
+            }
+            // on into the next, if it has one and somebody's still there for it (rolled once)
+            if (!sw.next.empty() && !n.swingTriedNext && n.swingT >= sw.nextAt) {
+                n.swingTriedNext = true;
+                int k = -1;
+                for (int i = 0; i < (int)n.type->swings.size(); i++) if (n.type->swings[i].id == sw.next) k = i;
+                const Human* tgt = find(n.target);
+                const float far = tgt ? glm::length(glm::vec2(tgt->position.x - n.position.x, tgt->position.z - n.position.z)) : 1e9f;
+                if (k >= 0 && tgt && !tgt->dead() && !tgt->ragdoll.controlsLocked() && n.swingMay(k, clock) &&
+                    far <= n.type->swings[k].maxRange() + 8.0f && n.rand01() < sw.nextChance) { n.startSwing(k, clock); continue; }
             }
             if (n.swingT >= sw.length) n.swing = -1;
         }
@@ -876,6 +899,23 @@ auto Simulation::shoot(Human& c, const AttackDef& d, const std::vector<Human*>& 
         events.push_back(e);
     }
 
+auto Simulation::prizes() -> void {
+        if (mirror || !wood) return;           // (a server's copy: the server leaves it)
+        for (auto& np : npcList.all()) {
+            Npc& n = *np;
+            if (n.prizeLeft || !n.dead() || !n.type || n.type->prize.empty() || n.summoner || n.puppet) continue;
+            n.prizeLeft = true;
+            const int m = (int)n.type->prize.size();
+            for (int i = 0; i < m; i++) {
+                const uint16_t item = gItems.find(n.type->prize[i].item);
+                if (!item) { std::cerr << "npcs.toml " << n.typeId << ": no item '" << n.type->prize[i].item << "' for its prize\n"; continue; }
+                // the one where it fell; more round it
+                const float a = 6.2831853f * (float)i / (float)m, r = m > 1 ? 6.0f : 0.0f;
+                wood->drop(item, n.type->prize[i].count, groundUnder(n.position + glm::vec3(std::cos(a) * r, 3.0f, std::sin(a) * r)), glm::vec3(0.0f), "treasure");
+            }
+        }
+    }
+
 auto Simulation::groundUnder(glm::vec3 p) const -> glm::vec3 {
         if (!physics) return p;
         int x = (int)std::floor(p.x), z = (int)std::floor(p.z), y = (int)std::floor(p.y);
@@ -1009,6 +1049,7 @@ auto Simulation::runGroundEffects(float dt, const std::vector<Human*>& all, std:
             // who it may touch: not its owner, not the dead, the owner's side decides (no owner: players)
             auto touchable = [&](const Human& b) {
                 if (mirror) return false;          // (a server's copy: the server's hits)
+                if (d->touches == ground::Touches::None) return false;   // (a look: a roar's dust)
                 if (b.uuid == w.owner || b.dead()) return false;
                 if (d->groundOnly && !b.grounded) return false;
                 if (owner && !mayHit(*owner, b)) return false;

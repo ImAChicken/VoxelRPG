@@ -20,9 +20,11 @@ glowing and spinning to indicate an item waiting to be picked up.")
 2. If it doesn't, the item can: `drop_as = "treasure"` in `items.toml`.
 3. Otherwise it's `ground`.
 
-Today only the prize at the end of the
-[fountain's course](../world/corruption.md#the-far-island-and-its-course) is a
-treasure. To try either kind, use the console:
+Two things are treasures today: the prize at the end of the
+[fountain's course](../world/corruption.md#the-far-island-and-its-course), and
+what a boss leaves. Give any NPC `prize = [ { item = "...", count = 1 } ]` in
+`npcs.toml` and those float where it falls, once, whoever beat it
+(`Simulation::prizes`). The Mushroom King has one. To try either kind, use the console:
 `drop <item> [count] [ground|treasure]`.
 
 ## A new kind
@@ -46,4 +48,4 @@ light and sparks, how long it lasts, and how near you must be to take it.
 
 Players can't drop things from their own pack yet.
 
-Tests: `woodcut_test` (both kinds, saving), `net_test` (seen and taken on a server).
+Tests: `woodcut_test` (both kinds, saving), `king_test` (a boss's prize), `net_test` (seen and taken on a server).

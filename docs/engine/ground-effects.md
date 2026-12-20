@@ -138,7 +138,7 @@ shape = "ring"                  # circle | ring | strip | arc
 grow = { from = 0, to = 40, speed = 60 }   # vox and vox/s: the ring runs out
 arc = 180                       # degrees either side of its facing (180: all round)
 trigger = "front"               # front | enter | every | once
-touches = "enemies"             # enemies | allies | all
+touches = "enemies"             # enemies | allies | all | none (only its look and shake)
 ground_only = true              # a body in the air isn't touched: jump it
 effects = { damage = 18, poise = 30, react = "knockdown" }
 ends = { grown = true }         # when the ring reaches its full size

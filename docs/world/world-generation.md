@@ -126,9 +126,20 @@ sliders and rules list are the design), then the same code in C++.
 
 The lakes are kept in the first slice's order (Lake 1, the big lake, the
 mystery lake, then Lakes 2 and 3), so the first slice's places carry over:
-the bonfires, the ATV park at landmark 1, the bandit tower at landmark 2,
-posts at the others, the second golden pole at the rare landmark ([corruption](corruption.md)), and the fishing shack, which
+the bonfires, the ATV park at landmark 1, the bandit tower at landmark 2, the
+fountain at 3, the Mushroom King's clearing at 4, the second golden pole at the rare landmark ([corruption](corruption.md)), and the fishing shack, which
 here faces the sea with its pier out over it.
+
+Who waits along the roads between them: [trail spawns](trail-spawns.md).
+
+**The Mushroom King's clearing** (landmark 4, both slices) needs 124 voxels of
+open ground, so it isn't put right on the landmark: `SliceGenerator::kingSpot`
+tries spots round it for one that's dry, level and clear of the roads, rivers
+and other places. That ground is levelled and covered in mycelium. When you
+come near, `GameSession::placeClearing` builds the ring of giant mushrooms, open
+where the road is nearest, and `tickKing` puts him in the middle. Once beaten he
+stays dead there (`king_down` in sky.dat). `portal corrupt tp 4` takes you to the
+way in.
 
 `SliceGenerator` (version 2) turns the chart into columns: the chart's eroded
 heights with fine noise on top, the sea at y 160, sheer rock where the cliffs

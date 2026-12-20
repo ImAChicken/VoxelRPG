@@ -98,6 +98,11 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                             if (auto* a = v.as_array())
                                 for (auto& x : *a) if (auto line = x.value<std::string>()) d->barks[std::string(k.str())].push_back(*line);
                     d->loot = t["loot"].value_or(std::string());
+                    if (auto* pr = t["prize"].as_array())
+                        for (auto& e : *pr)
+                            if (auto* pt = e.as_table())
+                                if (auto item = (*pt)["item"].value<std::string>())
+                                    d->prize.push_back({ *item, std::max(1, (int)(*pt)["count"].value_or((int64_t)1)) });
                     d->trader = t["trader"].value_or(std::string());
                     if (auto* w = t["wear"].as_array())
                         for (auto& x : *w) if (auto v = x.value<std::string>()) d->wear.push_back(*v);
@@ -168,6 +173,7 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                         d->bodyHeight = (float)(*b)["height"].value_or(0.0);
                         d->bodyWidth = (float)(*b)["width"].value_or(0.0);
                         d->hitHeight = (float)(*b)["hit_height"].value_or(0.0);
+                        d->accel = (float)(*b)["accel"].value_or(0.0);
                         d->bodyKg = (float)(*b)["mass"].value_or(0.0);
                         if (auto* c = (*b)["color"].as_array(); c && c->size() == 3)
                             d->color = { (float)c->get(0)->value_or(0.4), (float)c->get(1)->value_or(0.8), (float)c->get(2)->value_or(0.4) };
@@ -177,8 +183,24 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                             auto get = [&](const char* k, std::string& into) { if (auto v = (*cl)[k].value<std::string>()) into = *v; };
                             get("idle", n.idle); get("walk", n.walk); get("run", n.run); get("jump", n.jump);
                             get("attack", n.attack); get("attack2", n.attack2); get("hit", n.hit); get("death", n.death); get("cast", n.cast);
+                            get("wary", n.wary);
+                            if (auto* ca = (*cl)["calm"].as_array()) for (auto& x : *ca) if (auto v = x.value<std::string>()) n.calm.push_back(*v);
                             n.walkSpeed = (float)(*cl)["walk_speed"].value_or((double)n.walkSpeed);
                             n.runSpeed = (float)(*cl)["run_speed"].value_or((double)n.runSpeed);
+                        }
+                        if (auto* mo = (*b)["motion"].as_table()) {      // weight over its clips (character/MonsterMotion.h)
+                            MonsterMotionDef& m = d->clips.motion;
+                            m.on = true;
+                            m.turn   = std::clamp((float)(*mo)["turn"].value_or((double)m.turn), 1.0f, 30.0f);
+                            m.lean   = (float)(*mo)["lean"].value_or(1.0);
+                            m.loose  = (float)(*mo)["loose"].value_or(1.0);
+                            m.squash = (float)(*mo)["squash"].value_or(1.0);
+                            m.flinch = (float)(*mo)["flinch"].value_or(1.0);
+                            auto names = [&](const char* k, std::vector<std::string>& into) {
+                                if (auto* a = (*mo)[k].as_array()) for (auto& x : *a) if (auto v = x.value<std::string>()) into.push_back(*v);
+                            };
+                            names("spine", m.spine); names("swing", m.swing); names("back", m.back);
+                            m.four = (*mo)["four"].value_or(false);
                         }
                         if (auto r = (*b)["rune"].value<std::string>()) d->rune = runeIndex(*r);
                         if (auto* c = (*b)["rune_color"].as_array(); c && c->size() == 3)
@@ -266,7 +288,24 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                                     s.leapSpeed = (float)(*l)["speed"].value_or(30.0);
                                     s.leapLift = std::max(0.0f, (float)(*l)["lift"].value_or(0.0));
                                     s.leapAim = (*l)["aim"].value_or(s.leapSpeed > 0.0f);
+                                    s.leapSlam = std::max(0.0f, (float)(*l)["slam"].value_or(0.0));
                                 }
+                                s.land = (*st)["land"].value_or(false);
+                                s.track = (float)(*st)["track"].value_or((double)s.track);
+                                s.ground = (*st)["ground"].value_or(std::string());
+                                s.groundAt = (float)(*st)["ground_at"].value_or(0.0);
+                                s.id = (*st)["id"].value_or(std::string());
+                                s.next = (*st)["next"].value_or(std::string());
+                                s.nextAt = (float)(*st)["next_at"].value_or((double)s.length);
+                                s.nextChance = (float)(*st)["next_chance"].value_or(0.5);
+                                s.below = (float)(*st)["below"].value_or(1.0);
+                                s.every = (float)(*st)["every"].value_or(0.0);
+                                s.opening = (*st)["opening"].value_or(false);
+                                if (auto* ps = (*st)["poses"].as_array())
+                                    for (auto& k : *ps)
+                                        if (auto* ka = k.as_array(); ka && ka->size() >= 3)
+                                            s.poses.push_back({ (float)(*ka)[0].value_or(0.0), (*ka)[1].value_or(std::string()), (float)(*ka)[2].value_or(0.0),
+                                                                ka->size() > 3 ? (int)(*ka)[3].value_or((int64_t)0) : 0 });
                                 d->swings.push_back(s);
                             }
                     if (auto* c = t["contact"].as_table()) {

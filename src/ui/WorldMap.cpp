@@ -52,7 +52,8 @@ auto worldmap::slice2Map(const SliceGenerator& g) -> Map {
         mark(C.landmarks[i].k, 0xffd23f, i == 0 && C.park.on ? std::string("ATV park")
                                          : C.landmarks[i].ring ? std::string("Golden pole")
                                          : (int)i + 1 == SliceGenerator::TOWER_LANDMARK ? std::string("Bandit tower") :
-                                         (int)i + 1 == SliceGenerator::FOUNTAIN_LANDMARK ? std::string("Fountain") : "Landmark " + std::to_string(i + 1), 4.5f);
+                                         (int)i + 1 == SliceGenerator::FOUNTAIN_LANDMARK ? std::string("Fountain") :
+                                         (int)i + 1 == SliceGenerator::KING_LANDMARK ? std::string("Mushroom clearing") : "Landmark " + std::to_string(i + 1), 4.5f);
     mark(C.rare, 0xff5cf0, "Golden pole", 4.5f);          // (the rare landmark, in the Glimmer meadow)
     mark(C.shack, 0xffffff, "Fishing shack");
     if (g.glimmerStart()) { mark(C.glimmer, 0x7cf2e0, "Gate home", 5.0f); mark(C.portal, 0x7cf2e0, "Portal pad", 3.5f); }
@@ -99,7 +100,8 @@ auto worldmap::slice(const SliceGenerator& g) -> Map {
         mark(C.landmarks[i].k, 0xffd23f, i == 0 && C.park.on ? std::string("ATV park")
                                          : C.landmarks[i].ring ? std::string("Golden pole")
                                          : (int)i + 1 == SliceGenerator::TOWER_LANDMARK ? std::string("Bandit tower") :
-                                         (int)i + 1 == SliceGenerator::FOUNTAIN_LANDMARK ? std::string("Fountain") : "Landmark " + std::to_string(i + 1), 4.5f);
+                                         (int)i + 1 == SliceGenerator::FOUNTAIN_LANDMARK ? std::string("Fountain") :
+                                         (int)i + 1 == SliceGenerator::KING_LANDMARK ? std::string("Mushroom clearing") : "Landmark " + std::to_string(i + 1), 4.5f);
     mark(C.shack, 0xffffff, "Fishing shack");
     mark(C.portal, 0x7cf2e0, "Gate home", 5.0f);
     for (const slice::Lake& L : C.lakes) m.labels.push_back({ slice::Chart::world(glm::vec2(L.cx, L.cy)), L.name });

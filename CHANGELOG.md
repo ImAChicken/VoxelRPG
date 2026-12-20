@@ -5,6 +5,46 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-20 (Claude) — Enemies along the slices' trails (Eddie: "Instead of
+  roaming enemies, I want to place spawns along the trail. We should be able
+  to tweak spawns per trail as we go forward"). Every trail has a name
+  (starter-lake1, big-ring) and its own groups in
+  data/registry/trail_spawns.toml: lone wolves near the start, packs with a
+  Bladefang out by the big and mystery lakes. Beaten, they're back in ten
+  minutes once you've gone. Console trail add, remove, list, tp, reload,
+  reset: stand somewhere and place a group. A change shows in a world already
+  begun. See world/TrailSpawns.h, docs/world/trail-spawns.md, trail_test.
+- 2026-12-20 (Claude) — Wolves move (Eddie: "Wolves are stiff too right
+  now"). The body points the way it runs while the head stays on you; it
+  banks into turns, bends along its back, lies along slopes, and its tail and
+  ears trail. It takes a moment to get going and to stop. Its paws go as fast
+  as the ground does. Bites, the pounce and the Bladefang's cuts coil before
+  they spring. In the ring round you a wolf now stops to snarl or darts in
+  and breaks off; the Bladefang howls as a fight starts; out of one they
+  sniff about, no two in step. Settings > Characters > Monster motion: Plain
+  for the body part of it. See character/MonsterMotion.h (four),
+  docs/engine/combat.md "Monster moves", wolf_test. Protocol unchanged.
+- 2026-12-20 (Claude) — The Mushroom King's clearing, the slices' miniboss
+  (Eddie: "yeah build the clearing with the mushroom king"). At landmark 4
+  of both slices: levelled ground beside the road, ringed by giant glowing
+  mushrooms, two standing stones at the way in. He wakes as you walk in,
+  and once beaten stays dead in that slice. He leaves Call the Mushnubs
+  floating where he fell: any NPC can have a prize now (npcs.toml prize).
+  Console portal corrupt tp 4. Servers and clients need the same build
+  (protocol 21). See SliceGenerator::kingSpot, GameSession::placeClearing,
+  Simulation::prizes, king_test.
+- 2026-12-20 (Claude) — The Mushroom King moves (Eddie: "the mushroom king
+  does not have a good enough movement for now. Way too stiff"). Ten moves
+  posed by hand from his own clips, slow to wind up and fast to strike:
+  punches and club swings that run on into each other, an overhead slam, a
+  stamp, a rush, a hop back, a roar as the fight opens, and a leap that
+  comes down with a shockwave (twice running under half his health). Over
+  them he has weight: he swings round chest first, leans, sidesteps on his
+  feet, his cap and arms lag, he squashes as he lands, and a hit rocks him
+  instead of freezing him. His walk no longer slides. The sky world's King
+  has it all too. Settings > Characters > Monster motion. See
+  character/MonsterMotion.h, docs/engine/combat.md "Monster moves",
+  mushroom_test.
 - 2026-12-20 (Claude) — Dropped items come in kinds (Eddie: "One would just
   be falling on the ground. Another should be a floating glowing and spinning
   to indicate an item waiting to be picked up"). data/registry/drops.toml:

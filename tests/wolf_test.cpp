@@ -137,6 +137,50 @@ int main() {
         check(alone.size() == 1, "a kind with no spawn_pack: one alone");
     }
 
+    std::printf("how it moves (character/MonsterMotion.h, on four legs)\n");
+    {
+        bool all4 = true, poses = true;
+        for (const NpcType* t : all) {
+            all4 = all4 && t->clips.motion.on && t->clips.motion.four && t->accel > 0.0f && !t->clips.wary.empty();
+            const MonsterModel* m = gMonsters.find(t->model);
+            for (const auto& sw : t->swings) {
+                poses = poses && m && !sw.poses.empty() && sw.poses.back().at <= sw.length + 1e-3f;
+                for (const MonsterKey& k : sw.poses) poses = poses && m && m->clip(k.clip) >= 0;
+            }
+            for (const std::string& b : t->clips.motion.swing) {
+                bool is = false; if (m) for (const auto& x : m->bones) is = is || x.name == b;
+                poses = poses && is;
+            }
+        }
+        check(all4, "every wolf has weight, a stance for a fight, and takes a moment to get going");
+        check(poses, "  its moves posed from clips its model has");
+        const MonsterModel* m = gMonsters.find("wolf");
+        const MonsterMotionDef& d = wolf->clips.motion;
+        MonsterMotion mo; MonsterMotionInput in; in.scale = 11.0f / m->height();
+        MonsterPose rest, p; m->sample(m->clip("Idle"), 0.0f, true, rest);
+        auto tick = [&](int n) { for (int i = 0; i < n; i++) { in.pos += in.vel * DT; mo.update(d, in, DT); p = rest; mo.apply(*m, d, p); } };
+        int head = -1; for (size_t i = 0; i < m->bones.size(); i++) if (m->bones[i].name == "Head") head = (int)i;
+        auto nose = [&] {                                   // which way its head is from its body, in the world
+            std::vector<glm::mat4> g; m->globals(p, g);
+            const glm::vec3 h = glm::vec3(mo.root(glm::vec3(0), in.scale) * g[(size_t)head][3]);
+            return std::atan2(h.x, h.z);
+        };
+        tick(60);
+        // round its prey: facing it (+z), running to +x: the body goes where it runs, the head stays toward the prey
+        in.vel = glm::vec3(30, 0, 0); tick(60);
+        check(std::fabs(mo.angle() - 1.5708f) < 0.1f && nose() < 1.45f, "running round you its body points the way it runs, its head kept toward you");
+        // a turn: banked into it
+        float bank = 0; for (int i = 0; i < 40; i++) { const float a = 1.5708f - i * 0.06f; in.vel = glm::vec3(std::sin(a), 0, std::cos(a)) * 35.0f; in.facing = glm::normalize(in.vel); tick(1); bank = std::min(bank, mo.tilting().y); }
+        check(bank < -0.06f, "  it banks into a turn (" + std::to_string(bank) + ")");
+        in.vel = glm::vec3(0); in.facing = glm::vec3(0, 0, 1); tick(240);
+        check(glm::length(mo.tilting()) < 0.01f && std::fabs(mo.angle()) < 0.02f, "  and stands level again");
+        in.slope = glm::vec2(0.5f, 0.0f); tick(120);
+        check(mo.tilting().x < -0.4f && mo.tilting().x > -0.55f, "  on a hill it lies along the slope");
+        in.airborne = true; in.slope = glm::vec2(0.0f); in.vel = glm::vec3(0, 15, 40); tick(10); const float up = mo.tilting().x;
+        in.vel = glm::vec3(0, -15, 40); tick(25);
+        check(up < 0.0f && mo.tilting().x > 0.05f, "  nose up as it springs, down as it lands");
+    }
+
     std::printf("the hunt\n");
     {
         // four wolves round her: they ring her, go round together, and dart

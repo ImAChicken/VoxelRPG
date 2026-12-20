@@ -153,6 +153,7 @@ set(CORE_SOURCES
     src/sim/SpellSystem.cpp
     src/ui/WorldMap.cpp
     src/world/Corruption.cpp
+    src/world/TrailSpawns.cpp
     src/world/Decorations.cpp
     src/world/Farms.cpp
     src/world/LightBake.cpp
@@ -272,7 +273,7 @@ endif()
 # ── Tests ─────────────────────────────────────────────────
 # Headless test programs (no window, no OpenGL). Off by default:
 #   cmake -B build -DVOXELRPG_TESTS=ON
-#   cmake --build build --config Release --target atv_test smooth_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test shack_test slice2_test portal_test worlds_test seamless_test server_test net_test sound_test tile_test dungeon_test impostor_test tree_impostors biome_colors_test hair_test
+#   cmake --build build --config Release --target atv_test smooth_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test shack_test king_test trail_test slice2_test portal_test worlds_test seamless_test server_test net_test sound_test tile_test dungeon_test impostor_test tree_impostors biome_colors_test hair_test
 #   build/bin/Release/ragdoll_test      (build/bin/ragdoll_test elsewhere)
 #   build/bin/Release/woodcut_test      (from the repo root: it reads data/)
 #   build/bin/Release/combat_test
@@ -364,6 +365,8 @@ if(VOXELRPG_TESTS)
     add_executable(boss_test tests/boss_test.cpp)
     add_executable(ground_effect_test tests/ground_effect_test.cpp)   # ground effects (game/GroundEffects.h)
     add_executable(shack_test tests/shack_test.cpp)
+    add_executable(king_test tests/king_test.cpp)
+    add_executable(trail_test tests/trail_test.cpp)
     add_executable(slice2_test tests/slice2_test.cpp)
     add_executable(portal_test tests/portal_test.cpp)
     add_executable(corruption_test tests/corruption_test.cpp)
@@ -380,7 +383,7 @@ if(VOXELRPG_TESTS)
         target_link_libraries(sound_test PRIVATE ${CMAKE_DL_LIBS} m)
     endif()
     voxelrpg_link_net(sound_test)
-    foreach(t atv_test smooth_test tree_impostors impostor_test biome_colors_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test ground_effect_test shack_test slice2_test portal_test corruption_test worlds_test seamless_test server_test net_test net_bot sound_test hair_test dev_menu_test completion_test respawn_test)
+    foreach(t atv_test smooth_test tree_impostors impostor_test biome_colors_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test ground_effect_test shack_test king_test trail_test slice2_test portal_test corruption_test worlds_test seamless_test server_test net_test net_bot sound_test hair_test dev_menu_test completion_test respawn_test)
         target_link_libraries(${t} PRIVATE voxelrpg_core)
         if(MSVC)
             target_compile_options(${t} PRIVATE /utf-8)

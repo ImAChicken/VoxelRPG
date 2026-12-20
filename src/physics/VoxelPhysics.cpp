@@ -338,7 +338,7 @@ auto VoxelPhysics::moveHuman(Human& h, const HumanIntent& intent,
             glm::vec2 target = wish * speed;
             glm::vec2 diff   = target - vh;
             float len  = glm::length(diff);
-            float step = Human::GROUND_ACCEL * dt;
+            float step = h.groundAccel * dt;
             vh = (len <= step) ? target
                                : vh + diff * (step / len);
 

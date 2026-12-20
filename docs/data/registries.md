@@ -42,9 +42,10 @@ reference for the format. This page says what each file is for.
 
 | File | What it holds | Read by |
 |---|---|---|
-| `npcs.toml` | NPC types: body, look, weapon, style of fighting, faction, voice; a monster's `swings` (with `range` and `leap`: [combat](../engine/combat.md)), `spawn_pack`, `body.rune`, style `"hunt"` (`hunt_orbit`) | `npc/NpcTypes.h` |
+| `npcs.toml` | NPC types: body, look, weapon, style of fighting, faction, voice; a monster's `swings` (`range`, `leap`, `poses`, `next` and more: [combat](../engine/combat.md)), `spawn_pack`, `body.rune`, `body.motion`, style `"hunt"` (`hunt_orbit`), `prize` (what it leaves floating where it falls: [dropped items](../engine/dropped-items.md)) | `npc/NpcTypes.h` |
 | `factions.toml` | who is on whose side | `npc/Factions.h` |
 | `roaming.toml` | groups of enemies that turn up in the world round each player | `sim/Roaming.h` |
+| `trail_spawns.toml` | who waits along each trail of the Vertical Slices ([trail spawns](../world/trail-spawns.md)) | `world/TrailSpawns.h` |
 | `villagers.toml` | who lives in a generated village: names, jobs, haunts | `game/Villagers.h` |
 | `village_economy.toml` | a village's daily work | `world/VillageEconomy.h` |
 | `dialogue.toml` | what villagers and guards say | `game/Dialogue.h` |

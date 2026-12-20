@@ -123,6 +123,7 @@ auto GameSession::attach() -> void {
         }
         // the sky world's bowl: what's been done there (sky.dat)
         sky = SkyState();
+        trailRevision = -1; trailAt = -1.0f; trailPlaces.clear();
         {
             std::ifstream sf(path + "/sky.dat");
             std::string k;
@@ -139,6 +140,12 @@ auto GameSession::attach() -> void {
                 else if (k == "cooking_pot") sky.cookingPot = true;
                 else if (k == "valley") sf >> sky.valleyPlaced;
                 else if (k == "slice") sf >> sky.slicePlaced;
+                else if (k == "trail") {
+                    trails::Live l; size_t n = 0;
+                    sf >> l.key >> l.made >> l.down >> l.wait >> n;
+                    for (size_t i = 0; i < n && i < 256; i++) { uint64_t id = 0; sf >> id; l.ids.push_back(id); }
+                    if (sf) sky.trails.push_back(std::move(l));
+                }
             }
         }
         // a Dungeon world: its markers come alive as players get to them
@@ -420,6 +427,8 @@ auto GameSession::tickValley(const std::vector<glm::vec3>& players) -> void {
 auto GameSession::tickSlice(const std::vector<glm::vec3>& players) -> void {
         const auto* sg = dynamic_cast<const SliceGenerator*>(gen.get());
         if (!sg || !world || !structs) return;
+        tickKing(*sg, players);
+        tickTrails(*sg, players);
         const auto& list = sg->placeSites();
         for (size_t i = 0; i < list.size() && i < 32; i++) {
             if (sky.slicePlaced & (1u << i)) continue;
@@ -430,6 +439,11 @@ auto GameSession::tickSlice(const std::vector<glm::vec3>& players) -> void {
             const int r = 16;
             if (!(world->isColumnLoaded(st.at.x, st.at.z) && world->isColumnLoaded(st.at.x + r, st.at.z) && world->isColumnLoaded(st.at.x - r, st.at.z) &&
                   world->isColumnLoaded(st.at.x, st.at.z + r) && world->isColumnLoaded(st.at.x, st.at.z - r))) continue;
+            if (SliceGenerator::isKing(st)) {                // (a wide one: all of it loaded, corners too)
+                bool all = editor != nullptr;
+                for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) all = all && world->isColumnLoaded(st.at.x + dx * (st.r + 30), st.at.z + dz * (st.r + 30));
+                if (!all) continue;
+            }
             const char* what = SliceGenerator::siteStructure(st);
             bool done = false;
             if (st.kind == SliceGenerator::Site::Shack && gBlueprints.find("fishing_shack")) {
@@ -437,6 +451,9 @@ auto GameSession::tickSlice(const std::vector<glm::vec3>& players) -> void {
                 done = placeShack(*sg, st);
             } else if (std::string(what) == "bandit_tower") {
                 done = placeTower(*sg, st);
+            } else if (SliceGenerator::isKing(st)) {
+                placeClearing(*sg, st);
+                done = true;
             } else if (uint16_t t = gStructures.find(what))
                 for (glm::ivec2 o : { glm::ivec2(0, 0), glm::ivec2(3, 0), glm::ivec2(-3, 0), glm::ivec2(0, 3), glm::ivec2(0, -3) }) {
                     const glm::ivec3 p(st.at.x + o.x, 0, st.at.z + o.y);
@@ -446,6 +463,163 @@ auto GameSession::tickSlice(const std::vector<glm::vec3>& players) -> void {
                       << st.at.x << " " << st.at.y << " " << st.at.z << "\n";
             sky.slicePlaced |= 1u << i;
         }
+    }
+
+auto GameSession::tickKing(const SliceGenerator& sg, const std::vector<glm::vec3>& players) -> void {
+        if (sky.kingDown) return;
+        if (sky.kingSpawned) {                               // beaten: never again here
+            const Npc* k = sim.npcs().find(sky.kingId);
+            if (!k || k->dead()) sky.kingDown = true;
+            return;
+        }
+        for (const SliceGenerator::Site& st : sg.placeSites()) {
+            if (!SliceGenerator::isKing(st)) continue;
+            bool close = false;
+            for (const glm::vec3& q : players) close = close || glm::length(glm::vec2(q.x - st.at.x, q.z - st.at.z)) < 260.0f;
+            if (!close || !world->isColumnLoaded(st.at.x, st.at.z)) continue;
+            const glm::vec2 g = sg.kingGate(st);
+            if (Npc* k = sim.npcs().spawn("mushroom_king", glm::vec3(st.at.x + 0.5f, (float)gen->getSurfaceY(st.at.x, st.at.z), st.at.z + 0.5f), glm::vec3(g.x, 0.0f, g.y))) {
+                sky.kingId = k->uuid;
+                sky.kingSpawned = true;
+            }
+        }
+    }
+
+auto GameSession::tickTrails(const SliceGenerator& sg, const std::vector<glm::vec3>& players) -> void {
+        if (!trails::gTable.loaded) { trails::gTable.load(); trails::gTable.loaded = true; }   // (tried: no file, no groups)
+        const float now = sim.now(), dt = trailAt < 0.0f ? 0.0f : now - trailAt;
+        if (trailAt >= 0.0f && dt >= 0.0f && dt < 0.5f && trailRevision == trails::gTable.revision && trailResets == trails::gTable.resets) return;
+        trailAt = now;
+        if (trailRevision < 0) { trailList = trails::of(sg.map()); trailResets = trails::gTable.resets; }
+        if (trailRevision != trails::gTable.revision) {
+            trailPlaces = trails::resolve(trails::gTable, trailList, worldTypeKey(info.getWorldType()));
+            trailRevision = trails::gTable.revision;
+        }
+        // gone from the table, or changed in it (or all of them asked back): theirs go
+        auto dismiss = [&](const trails::Live& l) {
+            sim.npcs().removeIf([&](const Npc& n) { return !n.dead() && std::find(l.ids.begin(), l.ids.end(), n.uuid) != l.ids.end(); });
+        };
+        const bool reset = trailResets != trails::gTable.resets;
+        trailResets = trails::gTable.resets;
+        for (size_t i = 0; i < sky.trails.size();) {
+            const trails::Live& l = sky.trails[i];
+            bool same = !reset;
+            if (same) { same = false; for (const trails::Placed& p : trailPlaces) same = same || (p.key == l.key && p.made == l.made); }
+            if (same) { i++; continue; }
+            dismiss(l);
+            sky.trails.erase(sky.trails.begin() + (std::ptrdiff_t)i);
+        }
+        const float S = 24.0f;
+        for (const trails::Placed& p : trailPlaces) {
+            float near = 1e9f;
+            for (const glm::vec3& q : players) near = std::min(near, glm::length(glm::vec2(q.x, q.z) - p.pos));
+            auto it = std::find_if(sky.trails.begin(), sky.trails.end(), [&](const trails::Live& l) { return l.key == p.key; });
+            if (it != sky.trails.end()) {
+                if (!it->down) {
+                    bool up = false;
+                    for (uint64_t id : it->ids) if (const Npc* n = sim.npcs().find(id)) up = up || !n->dead();
+                    if (!up) { it->down = true; it->wait = p.spawn->respawn; }
+                } else if (p.spawn->respawn > 0.0f) {
+                    it->wait = std::max(0.0f, it->wait - std::max(dt, 0.0f));
+                    if (it->wait <= 0.0f && near > TRAIL_UNSEEN) sky.trails.erase(it);
+                }
+                continue;
+            }
+            if (near > TRAIL_WAKE) continue;
+            bool loaded = true;
+            for (float dz : { -S, S }) for (float dx : { -S, S }) loaded = loaded && world->isColumnLoaded((int)(p.pos.x + dx), (int)(p.pos.y + dz));
+            if (!loaded) continue;
+            trails::Live l; l.key = p.key; l.made = p.made;
+            uint32_t rng = p.made ^ (uint32_t)info.getSeed() * 2654435761u;
+            auto roll = [&] { rng = rng * 1664525u + 1013904223u; return (float)(rng >> 8) / 16777216.0f; };
+            // a spot each: dry, about level with the group's, clear to stand in
+            const int cy = sg.getSurfaceY((int)p.pos.x, (int)p.pos.y);
+            const glm::vec3 home(p.pos.x, (float)cy, p.pos.y);
+            int count = 0, i = 0;
+            for (auto& [id, n] : p.spawn->npcs) count += n;
+            for (auto& [id, n] : p.spawn->npcs)
+                for (int k = 0; k < n; k++, i++) {
+                    glm::vec3 at = home;
+                    for (int tries = 0; tries < 16; tries++) {
+                        const float a = 6.2831853f * ((float)i / (float)count + roll() * 0.12f + (float)tries * 0.37f);
+                        const float r = count == 1 && tries == 0 ? 0.0f : p.spawn->spread * (0.6f + 0.7f * roll()) * (1.0f + (float)tries * 0.1f);
+                        const int x = (int)std::floor(p.pos.x + std::cos(a) * r), z = (int)std::floor(p.pos.y + std::sin(a) * r);
+                        const TerrainColumn c = sg.column(x, z);
+                        if (c.waterLevel > c.ground || std::abs(c.ground - cy) > 5) continue;
+                        const int y = sg.getSurfaceY(x, z);
+                        bool clear = true;
+                        for (int yy = y + 1; yy < y + 12 && clear; yy += 2) for (int dz = -3; dz <= 3 && clear; dz += 3) for (int dx = -3; dx <= 3 && clear; dx += 3)
+                            clear = !gRegistry.get(world->typeAtVoxel(x + dx, yy, z + dz)).isSolid();
+                        if (!clear) continue;
+                        at = glm::vec3((float)x + 0.5f, (float)y, (float)z + 0.5f);
+                        break;
+                    }
+                    const float f = roll() * 6.2831853f;
+                    if (Npc* m = sim.npcs().spawn(id, at, glm::vec3(std::cos(f), 0.0f, std::sin(f)), rng)) { m->home = home; l.ids.push_back(m->uuid); }
+                    else std::cerr << "trail_spawns.toml: no such npc \"" << id << "\" (" << p.key << ")\n";
+                }
+            sky.trails.push_back(std::move(l));
+        }
+    }
+
+auto GameSession::placeClearing(const SliceGenerator& sg, const SliceGenerator::Site& st) -> void {
+        auto id = [](const char* n) { const int b = gRegistry.getIDByName(n); return (uint16_t)std::max(0, (int)b); };
+        const uint16_t CAP[3] = { id("glowcap_blue"), id("glowcap_blue"), id("glowcap_green") }, STEM = id("shroom_stem"),
+                       STONE = id("moss_stone"), SMALL[2] = { id("glow_mushroom"), id("mushroom_brown") };
+        uint32_t rng = (uint32_t)info.getSeed() * 2654435761u + 40503u;
+        auto next = [&] { rng = rng * 1664525u + 1013904223u; return (float)(rng >> 8) / 16777216.0f; };
+        const glm::vec2 c((float)st.at.x, (float)st.at.z), gate = sg.kingGate(st);
+        const float way = std::atan2(gate.y, gate.x);
+        EditBatch b; b.source = EditSource::Script; b.label = "the king's clearing"; b.undoable = false;
+        auto put = [&](int x, int y, int z, uint16_t v) { if (v && world->typeAtVoxel(x, y, z) == BLOCK_AIR) b.set(x, y, z, v); };
+        auto foot = [&](glm::vec2 p) { return glm::ivec3((int)std::floor(p.x), gen->getSurfaceY((int)std::floor(p.x), (int)std::floor(p.y)), (int)std::floor(p.y)); };
+        // the giant mushrooms: big and small turn about, none across the way in
+        const int N = 20;
+        for (int i = 0; i < N; i++) {
+            const float a = way + 0.42f + (6.2831853f - 0.84f) * ((float)i + 0.5f + (next() - 0.5f) * 0.5f) / (float)N;
+            const bool big = (i & 1) == 0;
+            const glm::ivec3 f = foot(c + glm::vec2(std::cos(a), std::sin(a)) * ((float)st.r + (big ? 10.0f : 3.0f) + next() * 5.0f));
+            const int H = big ? 24 + (int)(next() * 16.0f) : 9 + (int)(next() * 8.0f), sr = big ? 2 : 1;
+            const float R = big ? 10.0f + next() * 4.0f : 5.0f + next() * 2.0f, D = R * 0.62f;
+            const uint16_t cap = CAP[(int)(next() * 2.999f)];
+            const glm::vec2 bend((next() - 0.5f) * 0.16f, (next() - 0.5f) * 0.16f);      // (each leans its own way)
+            auto mid = [&](int y) { return glm::ivec2(f.x + (int)std::lround(bend.x * (float)y), f.z + (int)std::lround(bend.y * (float)y)); };
+            for (int y = -3; y < H; y++)
+                for (int dz = -sr; dz <= sr; dz++) for (int dx = -sr; dx <= sr; dx++)
+                    if (dx * dx + dz * dz <= sr * sr + 1) put(mid(y).x + dx, f.y + y, mid(y).y + dz, STEM);
+            const glm::ivec2 top = mid(H);
+            for (int y = 0; y <= (int)D; y++) {              // the cap: a dome 2 thick, its rim turned down
+                const float r = R * std::sqrt(std::max(0.0f, 1.0f - (float)(y * y) / (D * D))), in = y == 0 ? 0.0f : R * std::sqrt(std::max(0.0f, 1.0f - (float)((y + 2) * (y + 2)) / (D * D))) - 1.0f;
+                const int q = (int)std::ceil(r);
+                for (int dz = -q; dz <= q; dz++) for (int dx = -q; dx <= q; dx++) {
+                    const float l = std::sqrt((float)(dx * dx + dz * dz));
+                    if (l > r) continue;
+                    if (y == 0 && l > R - 2.0f) put(top.x + dx, f.y + H - 1, top.y + dz, cap);
+                    if (l >= in) put(top.x + dx, f.y + H + y, top.y + dz, y == 0 && l < R - 2.0f ? STEM : cap);
+                }
+            }
+        }
+        // two standing stones at the way in
+        for (float side : { -1.0f, 1.0f }) {
+            const float a = way + side * 0.33f;
+            const glm::ivec3 f = foot(c + glm::vec2(std::cos(a), std::sin(a)) * ((float)st.r + 4.0f));
+            const int H = 22 + (int)(next() * 6.0f);
+            for (int y = -3; y < H; y++) {
+                const int w = y > H - 4 ? 1 : 2;
+                for (int dz = -w; dz <= w; dz++) for (int dx = -w; dx <= w; dx++)
+                    if (std::abs(dx) + std::abs(dz) < w * 2 || y < 2) put(f.x + dx, f.y + y, f.z + dz, STONE);
+            }
+        }
+        // a fairy ring of little ones inside, and some strewn about
+        for (int i = 0; i < 70; i++) {
+            const bool ring = i < 44;
+            const float a = ring ? 6.2831853f * (float)i / 44.0f : next() * 6.2831853f;
+            const float r = ring ? (float)st.r - 8.0f + next() * 3.0f : (float)st.r * (0.35f + 0.55f * next());
+            const glm::ivec3 f = foot(c + glm::vec2(std::cos(a), std::sin(a)) * r);
+            put(f.x, f.y, f.z, SMALL[ring ? (i & 1) : 1]);
+        }
+        editor->submit(std::move(b));
+        editor->flush();
     }
 
 auto GameSession::planShack(const SliceGenerator& sg, const SliceGenerator::Site& st, const Blueprint& bp) const -> ShackPlan {
@@ -749,6 +923,11 @@ auto GameSession::save(bool commit, const std::function<void(const std::string& 
             if (sky.cookingPot) sf << "cooking_pot\n";
             if (sky.valleyPlaced) sf << "valley " << sky.valleyPlaced << "\n";
             if (sky.slicePlaced) sf << "slice " << sky.slicePlaced << "\n";
+            for (const trails::Live& l : sky.trails) {
+                sf << "trail " << l.key << " " << l.made << " " << l.down << " " << l.wait << " " << l.ids.size();
+                for (uint64_t id : l.ids) sf << " " << id;
+                sf << "\n";
+            }
         }
         {   // the village sites built so far
             std::ofstream vf(stage + "/villages.dat");

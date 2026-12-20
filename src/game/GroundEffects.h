@@ -19,7 +19,7 @@
 //   arc      degrees either side of its facing (180: all round)
 //   trigger  front (as a growing ring's edge passes a body), enter,
 //            every, once
-//   touches  enemies, allies, all; ground_only: not a body in the air
+//   touches  enemies, allies, all, none (a look and a shake only); ground_only: not a body in the air
 //   effects  damage, poise, knock, react: what it does to a body
 //   radius   a circle's size (vox)
 //   telegraph s it shows before it can act (a `once` acts when it ends)
@@ -48,7 +48,7 @@ namespace ground {
 
 enum class Shape : uint8_t { Circle, Ring, Strip, Arc };
 enum class Trigger : uint8_t { Front, Enter, Every, Once };
-enum class Touches : uint8_t { Enemies, Allies, All };
+enum class Touches : uint8_t { Enemies, Allies, All, None };
 
 struct Def {
     std::string id;

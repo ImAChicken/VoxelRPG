@@ -79,6 +79,7 @@ struct GameSettings {
     int crownDetail   = 1;   // the crowns' blobs: 0 fine (on every voxel), 1 coarse (every other voxel: a quarter of the triangles)
     int farTrees      = 1;   // trees past the cards' reach: 1 the crowns' blobs (solid, cheaper; a thin crown has none), 0 their leaf
                              // blocks (Eddie, 2026-12-04: drawn as voxels only with this set, "but generally not")
+    int monsterMotion = 1;   // monsters with a body.motion (npcs.toml): 0 their clips alone, 1 weight over them (character/MonsterMotion.h)
     int trunkStyle    = 1;   // tree trunks and branches: 0 cubes, 1 round (tubes traced through the logs: render/TubeMesher.h;
                              // Eddie, 2026-12-04: "tube structures to render the tree trunks in a less blocky way")
     int farForest     = 2;   // the far view's forests (render/FarTerrain.h): 0 flat (the canopy's colour), 1 trees (a crown each), 2 pictures (render/TreeImpostors.h; crowns where none are baked)
@@ -194,6 +195,7 @@ struct GameSettings {
         farTrees      = std::clamp(farTrees, 0, 1);
         farForest     = std::clamp(farForest, 0, 2);
         trunkStyle    = std::clamp(trunkStyle, 0, 1);
+        monsterMotion = std::clamp(monsterMotion, 0, 1);
         grassFarLook  = std::clamp(grassFarLook, 0, 1);
         grassBiomes   = std::clamp(grassBiomes, 0, 1);
         groundDetail  = std::clamp(groundDetail, 0, 1);
@@ -300,6 +302,7 @@ struct GameSettings {
             farTrees      = (int)t["world"]["far_tree_look"].value_or((int64_t)farTrees);   // (renamed from far_trees, 2026-12-04: the blobs the default for everyone)
             farForest     = (int)t["world"]["far_forest"].value_or((int64_t)farForest);
             trunkStyle    = (int)t["world"]["trunks"].value_or((int64_t)trunkStyle);
+            monsterMotion = (int)t["world"]["monster_motion"].value_or((int64_t)monsterMotion);
             grassFarLook  = (int)t["world"]["grass_far_look"].value_or((int64_t)grassFarLook);
             grassBiomes   = (int)t["world"]["grass_biomes"].value_or((int64_t)grassBiomes);
             groundDetail  = (int)t["world"]["ground_detail"].value_or((int64_t)groundDetail);
@@ -396,6 +399,7 @@ struct GameSettings {
           << "card_density = " << cardDensity << "   # leaf cards: 0 all, 1 fewer far off (faster)\n"
           << "card_reach = " << cardReach << "   # leaf cards drawn within: 0 150 voxels, 1 220, 2 300, 3 all the voxel chunks (thinning far off)\n"
           << "far_tree_look = " << farTrees << "   # trees past the cards: 1 the crowns' blobs, 0 their leaf blocks (voxels)\n"
+          << "monster_motion = " << monsterMotion << "   # 0 a monster's clips alone, 1 weight over them: lean, a lagging head, squash\n"
           << "trunks = " << trunkStyle << "   # tree trunks and branches: 0 cubes, 1 round\n"
           << "far_forest = " << farForest << "   # the far view's forests: 0 flat (the canopy's colour), 1 trees (a crown each), 2 pictures (each tree's baked pictures: tools tree_impostors)\n"
           << "grass_far_look = " << grassFarLook << "   # grass far off: 0 its ground's paint, 1 the grass's colour (matches the near grass)\n"

@@ -1,5 +1,6 @@
 #pragma once
 #include "../world/ValleyPlan.h"
+#include "../world/TrailSpawns.h"
 #include "SaveStaging.h"
 #include "../chunk/ChunkLoader.h"
 #include "../chunk/ChunkManager.h"
@@ -222,7 +223,8 @@ public:
     struct SkyState { bool bonfire = false, kingSpawned = false, kingDown = false; uint64_t kingId = 0;
                       bool home = false, starterBonfire = false, market = false, bankChest = false, tradeChest = false, radio = false, cookingPot = false; uint32_t homePlan = 0;   // (the starter island's: tickStarter)
                       uint32_t valleyPlaced = 0;                   // (the River Valley's climb: one bit per ValleyGenerator site placed)
-                      uint32_t slicePlaced = 0; };                 // (the Vertical Slice: one bit per SliceGenerator place built)
+                      uint32_t slicePlaced = 0;
+                      std::vector<trails::Live> trails; };                 // (the Vertical Slice: one bit per SliceGenerator place built)
     SkyState sky;
     void tickSky(const std::vector<glm::vec3>& players, const std::function<void(const std::string&)>& say = nullptr);
     // ── The starter island (worldgen/StarterGenerator.h) ──
@@ -243,6 +245,21 @@ public:
     // ring road, a stone post at each landmark (placeholders). Kept in sky.dat.
     // Not on a client: its server does it. (Claude, 2026-12-04)
     void tickSlice(const std::vector<glm::vec3>& players);
+    // ── The Mushroom King's clearing (Claude, 2026-12-20; Eddie: "yeah build the clearing with the
+    // mushroom king") ── On landmark 4's site (SliceGenerator::kingSpot, levelled): giant glowing
+    // mushrooms round the edge, two standing stones either side of the way in from the road, and the
+    // King in the middle, facing it (kept in sky.dat like the sky world's: kingId, kingDown: once
+    // beaten he stays dead). What he leaves is his npcs.toml `prize`.
+    void placeClearing(const SliceGenerator& sg, const SliceGenerator::Site& st);
+    void tickKing(const SliceGenerator& sg, const std::vector<glm::vec3>& players);
+    // ── Who waits along the trails (world/TrailSpawns.h, trail_spawns.toml) ── (Claude, 2026-12-20)
+    // Each group once a player comes within TRAIL_WAKE (past where bodies are drawn) and its ground
+    // has loaded; all fallen: back after its respawn, once nobody is near. Changed in the file: the
+    // old one goes, the new one comes. Kept in sky.dat.
+    static constexpr float TRAIL_WAKE = 300.0f, TRAIL_UNSEEN = 240.0f;
+    void tickTrails(const SliceGenerator& sg, const std::vector<glm::vec3>& players);
+    std::vector<trails::Trail> trailList; std::vector<trails::Placed> trailPlaces;
+    int trailRevision = -1, trailResets = 0; float trailAt = -1.0f;
     // ── The fishing shack, its pier and the fisherman (Claude, 2026-12-08; Eddie: "design a
     // fishing shack and pier to spawn along the starter lake. Put in a fisherman NPC type that
     // opens the trade interface when interacting") ──

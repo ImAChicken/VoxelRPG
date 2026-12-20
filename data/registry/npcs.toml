@@ -595,11 +595,16 @@ xp = 20
 # model and only its own clips (Eddie, 2026-11-22: "use his animation
 # set", "King shouldn't get ragdolled unless he dies": not a person,
 # so hits only push him, and he dies with his own Death clip). He
-# fights with two swings (Simulation::swingTick), each its clip played
-# slower than it came so the wind-up can be read: a punch, and the
-# club, heavier and wider, that can knock you down. No guard, no rolls.
-# His Wave casts a Spore Cloud at you from afar (casts below); Yes and
-# No are kept for spells later.
+# fights with his own swings (Simulation::swingTick). No guard, no rolls.
+# His Wave casts a Spore Cloud at you from afar (casts below).
+#
+# His moves (Claude, 2026-12-20; Eddie: "the mushroom king does not have a
+# good enough movement for now. Way too stiff."): `poses` are his own clips
+# posed by hand, [s into the swing, clip, s into that clip, ease], slow to
+# wind up and fast to strike, and may run a clip backwards. ease 1 gathers
+# speed, -1 slows down. `track`: he turns after you until then, so step
+# aside late. All times in seconds. body.motion is his weight: the lean, the
+# cap and arms that lag, the squash (docs/engine/combat.md "Monster moves").
 [[npc]]
 id = "mushroom_king"
 name = "Mushroom King"
@@ -608,17 +613,16 @@ look = ""
 health = 700
 poise = 999
 boss = true
-body = { shape = "monster", model = "mushroomking", height = 26, width = 11, hit_height = 26, mass = 320, color = [0.30, 0.50, 0.62], clips = { attack = "Punch", hit = "HitReact", cast = "Wave", walk_speed = 9, run_speed = 18 } }
-swings = [
-  { clip = "Punch",  damage = 22, poise = 35, knock = 20, reach = 13, arc = 55, hit_at = 0.33, length = 0.87, speed = 0.6 },
-  { clip = "Weapon", damage = 34, poise = 70, knock = 30, reach = 16, arc = 85, hit_at = 0.35, length = 0.87, speed = 0.5, weight = 0.6, knockdown = true },
-]
+body = { shape = "monster", model = "mushroomking", height = 26, width = 11, hit_height = 26, mass = 320, color = [0.30, 0.50, 0.62], clips = { attack = "Punch", hit = "HitReact", cast = "Wave", walk_speed = 15, run_speed = 40 }, motion = { turn = 9, lean = 1.0, loose = 1.0, squash = 1.0, flinch = 1.0, spine = ["Abdomen", "Torso", "Neck"], swing = ["Head", "UpperArm.L", "UpperArm.R"] } }
+# (his swings: [[npc.swings]] below)
+# what he leaves where he falls, floating (any NPC may have one; drops.toml treasure)
+prize = [ { item = "book_call_mushnubs", count = 1 } ]
 # his Wave: a cloud of spores thrown out at you when you keep your
 # distance (spells.toml spore_cloud; npc/States.h castSpell)
 casts = [ { spell = "spore_cloud", range = [22, 70], every = 7 } ]
 states = ["idle", "alert", "combat", "search", "return", "dead"]
 idle = "stand"
-territory = { radius = 50, leash = 140 }
+territory = { radius = 60, leash = 140 }
 sight = { range = 80, fov = 200 }
 hearing = 1.5
 alert_time = [0.4, 0.8]
@@ -628,6 +632,182 @@ voice = { pitch = 0.12, range = 0.3, size = 0.9, speed = 0.35, breath = 0.5, rou
 voice_vary = 0.0
 barks = { spot = ["WHO TREADS ON MY SPORES?"], hurt = ["Hrrmph!"], die = ["My... spores..."], idle = ["Hrmm."] }
 xp = 160
+
+[[npc.swings]]                  # the punch: a step in; often the club behind it
+id = "punch"
+range = [0, 20]
+clip = "Punch"
+hit_at = 0.62
+length = 1.25
+track = 0.5
+damage = 22
+poise = 35
+knock = 20
+reach = 14
+arc = 55
+leap = { at = 0.5, speed = 26 }
+next = "backswing"
+next_at = 0.85
+next_chance = 0.55
+poses = [[0, "Punch", 0.0], [0.34, "Punch", 0.2, -1], [0.5, "Punch", 0.25], [0.62, "Punch", 0.42, 1], [0.8, "Punch", 0.52, -1], [1.25, "Punch", 0.87]]
+
+[[npc.swings]]                  # the club, round from wide: heavy, and it can put you down
+id = "club"
+range = [0, 22]
+clip = "Weapon"
+hit_at = 0.84
+length = 1.6
+weight = 0.8
+track = 0.68
+damage = 34
+poise = 70
+knock = 30
+reach = 17
+arc = 85
+knockdown = true
+leap = { at = 0.68, speed = 30 }
+next = "backswing"
+next_at = 1.1
+next_chance = 0.35
+poses = [[0, "Weapon", 0.0], [0.42, "Weapon", 0.22, -1], [0.7, "Weapon", 0.26], [0.84, "Weapon", 0.45, 1], [1.0, "Weapon", 0.62, -1], [1.6, "Weapon", 0.87]]
+
+[[npc.swings]]                  # and back the way it came: only ever after another (weight 0)
+id = "backswing"
+clip = "Weapon"
+hit_at = 0.42
+length = 1.05
+weight = 0
+track = 0.3
+damage = 26
+poise = 45
+knock = 26
+reach = 17
+arc = 90
+leap = { at = 0.28, speed = 24 }
+next = "overhead"
+next_at = 0.75
+next_chance = 0.4
+poses = [[0, "Weapon", 0.6], [0.24, "Weapon", 0.68, -1], [0.42, "Weapon", 0.36, 1], [0.56, "Weapon", 0.24, -1], [1.05, "Weapon", 0.1]]
+
+[[npc.swings]]                  # over his head and down: a shockwave runs out ahead. Jump it
+id = "overhead"
+range = [0, 24]
+clip = "Wave"
+hit_at = 0.95
+length = 1.8
+weight = 0.7
+track = 0.74
+damage = 30
+poise = 70
+knock = 22
+reach = 18
+arc = 40
+knockdown = true
+ground = "king_wave"
+poses = [[0, "Wave", 0.2], [0.45, "Wave", 0.62, -1], [0.82, "Wave", 0.85], [0.83, "Weapon", 0.36], [0.95, "Weapon", 0.56, 1], [1.05, "Weapon", 0.62, -1], [1.35, "Weapon", 0.66], [1.8, "Weapon", 0.87]]
+
+[[npc.swings]]                  # a stamp where he stands, for anyone round behind him
+id = "stomp"
+range = [0, 16]
+clip = "Jump"
+hit_at = 0.95
+length = 1.6
+weight = 0.5
+every = 5
+damage = 14
+poise = 40
+knock = 20
+reach = 11
+arc = 180
+land = true
+leap = { at = 0.4, speed = 0, lift = 17, slam = 50 }
+ground = "king_stomp"
+poses = [[0, "Jump", 0.0], [0.3, "Jump", 0.12, -1], [0.4, "Jump", 0.2, 1], [0.55, "Jump_Idle", 0.1], [0.94, "Jump_Idle", 0.4], [0.95, "Duck", 0.25], [1.12, "Duck", 0.45, -1], [1.3, "Duck", 1.2], [1.6, "Duck", 1.6]]
+
+[[npc.swings]]                  # a hop back out of it (and then, often, the spores)
+id = "hop"
+range = [0, 16]
+clip = "Jump"
+hit_at = -1
+length = 0.75
+weight = 0.3
+every = 7
+damage = 0
+leap = { at = 0.18, speed = -34, lift = 9 }
+poses = [[0, "Jump", 0.0], [0.18, "Jump", 0.2], [0.3, "Jump_Idle", 0.1], [0.55, "Jump_Land", 0.12], [0.75, "Jump_Land", 0.36]]
+
+[[npc.swings]]                  # from out of reach: the leap. Up, hangs, and comes down on you, a ring of dirt running out
+id = "leap"
+clip = "Jump"
+range = [26, 78]
+hit_at = 1.3
+length = 2.1
+weight = 1.0
+every = 4
+track = 0.45
+damage = 36
+poise = 80
+knock = 32
+reach = 15
+arc = 180
+knockdown = true
+land = true
+leap = { at = 0.45, speed = 80, lift = 27, slam = 70 }
+ground = "king_slam"
+next = "leap_again"
+next_at = 1.7
+next_chance = 0.8
+poses = [[0, "Duck", 0.0], [0.38, "Duck", 0.3, -1], [0.45, "Jump", 0.2], [0.6, "Wave", 0.55], [1.0, "Wave", 0.8], [1.29, "Wave", 0.9], [1.3, "Weapon", 0.5], [1.36, "Duck", 0.35], [1.6, "Duck", 0.5, -1], [1.8, "Duck", 1.25], [2.1, "Duck", 1.6]]
+
+[[npc.swings]]                  # and under half his health, straight up again
+id = "leap_again"
+clip = "Jump"
+range = [0, 78]
+hit_at = 1.1
+length = 2.0
+weight = 0
+below = 0.5
+track = 0.25
+damage = 36
+poise = 80
+knock = 32
+reach = 15
+arc = 180
+knockdown = true
+land = true
+leap = { at = 0.25, speed = 80, lift = 27, slam = 70 }
+ground = "king_slam"
+poses = [[0, "Duck", 0.5], [0.2, "Duck", 0.4], [0.25, "Jump", 0.2], [0.4, "Wave", 0.55], [0.8, "Wave", 0.8], [1.09, "Wave", 0.9], [1.1, "Weapon", 0.5], [1.16, "Duck", 0.35], [1.45, "Duck", 0.5, -1], [1.7, "Duck", 1.25], [2.0, "Duck", 1.6]]
+
+[[npc.swings]]                  # or the rush: a run in behind a punch
+id = "rush"
+clip = "Run"
+range = [20, 46]
+hit_at = 0.85
+length = 1.5
+weight = 0.9
+every = 3
+track = 0.5
+damage = 26
+poise = 50
+knock = 34
+reach = 14
+arc = 60
+leap = { at = 0.5, speed = 95 }
+next = "club"
+next_at = 1.1
+next_chance = 0.4
+poses = [[0, "Punch", 0.0], [0.36, "Punch", 0.25, -1], [0.5, "Run", 0.1], [0.68, "Run", 0.42], [0.72, "Punch", 0.25], [0.85, "Punch", 0.42, 1], [1.05, "Punch", 0.52, -1], [1.5, "Punch", 0.87]]
+
+[[npc.swings]]                  # what he does first: up out of his crouch with a roar that shakes the ground
+id = "roar"
+clip = "Duck"
+hit_at = 0.8
+length = 2.0
+opening = true
+damage = 0
+ground = "king_roar"
+poses = [[0, "Duck", 0.0], [0.5, "Duck", 0.5, -1], [0.68, "Duck", 0.7], [0.72, "Weapon", 0.2], [0.85, "Weapon", 0.27, -1], [1.5, "Weapon", 0.24], [1.6, "Idle", 0.0], [2.0, "Idle", 0.3]]
 
 # The fish monsters (Claude, 2026-12-08; Eddie: "We should use these quaternius assets to
 # create some fish monsters. Having a small chance of fishing one of these guys up can be
@@ -699,17 +879,12 @@ look = ""
 loot = "wolf"
 health = 60
 poise = 30
-body = { shape = "monster", model = "wolf", height = 11, width = 9, hit_height = 11, mass = 40, color = [0.34, 0.35, 0.31], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
+body = { shape = "monster", model = "wolf", height = 11, width = 9, hit_height = 11, mass = 40, color = [0.34, 0.35, 0.31], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", hit = "Idle_HitReact1", death = "Death", walk_speed = 15, run_speed = 40, calm = ["Idle_2", "Idle_2_HeadLow", "Eating"], wary = "Idle_2_HeadLow" }, accel = 170, motion = { four = true, turn = 11, lean = 1.0, loose = 0.9, squash = 0.7, flinch = 1.0, spine = ["Neck1", "Neck2", "Neck3"], back = ["Torso", "Torso2", "Torso3"], swing = ["Tail1", "Tail3", "Tail5", "Ear1.L", "Ear1.R"] } }
 # Its moves (npc/NpcTypes.h Swing: range, leap): a quick snap; a harder bite lunging a
 # step in; from out of reach the pounce, a leap onto you that can knock you down (aimed to
 # land a bite short of you: step aside as it springs); and a hop back out of reach, no
 # blow, to circle again
-swings = [
-  { clip = "Attack", damage = 9,  poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
-  { clip = "Attack", damage = 13, poise = 20, knock = 16, reach = 14, arc = 40, hit_at = 0.38, length = 1.33, speed = 0.9, weight = 0.5, leap = { at = 0.2, speed = 22 } },
-  { clip = "Gallop_Jump", damage = 14, poise = 35, knock = 20, reach = 10, arc = 70, hit_at = 0.76, length = 0.93, speed = 0.75, range = [18, 34], leap = { at = 0.1, speed = 48, lift = 18 }, knockdown = true },
-  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.35, leap = { at = 0.05, speed = -26, lift = 7 } },
-]
+# (swings: [[npc.swings]] below, posed by hand from its clips: docs/engine/combat.md "Monster moves")
 # It runs in packs (the spawnpack command; roaming.toml's groups make their own): always
 # 3 wolves and a Bladefang leading them, the rest (1 to 3) rune wolves of any kind
 spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
@@ -732,6 +907,64 @@ voice_vary = 0.15
 barks = { spot = ["Grrrr!", "Rrrowf!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf.", "Awooo!"] }
 xp = 16
 
+[[npc.swings]]
+id = "snap"
+clip = "Attack"
+hit_at = 0.46
+length = 1.0
+track = 0.3
+damage = 9
+poise = 12
+knock = 10
+reach = 12
+arc = 45
+next = "lunge_bite"
+next_at = 0.72
+next_chance = 0.3
+poses = [[0, "Attack", 0.0], [0.24, "Attack", 0.17, -1], [0.34, "Attack", 0.21], [0.46, "Attack", 0.42, 1], [0.62, "Attack", 0.62, -1], [1.0, "Attack", 1.15]]
+
+[[npc.swings]]
+id = "lunge_bite"
+clip = "Attack"
+hit_at = 0.64
+length = 1.3
+weight = 0.5
+track = 0.46
+damage = 13
+poise = 20
+knock = 16
+reach = 14
+arc = 40
+range = [0, 19]
+leap = { at = 0.5, speed = 34 }
+poses = [[0, "Attack", 0.0], [0.3, "Gallop_Jump", 0.27, -1], [0.5, "Gallop_Jump", 0.31], [0.52, "Attack", 0.22], [0.64, "Attack", 0.42, 1], [0.84, "Attack", 0.66, -1], [1.3, "Attack", 1.2]]
+
+[[npc.swings]]
+id = "pounce"
+clip = "Gallop_Jump"
+hit_at = 1.08
+length = 1.65
+track = 0.44
+damage = 14
+poise = 35
+knock = 20
+reach = 10
+arc = 70
+range = [18, 34]
+leap = { at = 0.48, speed = 48, lift = 18 }
+knockdown = true
+poses = [[0, "Gallop_Jump", 0.12], [0.26, "Gallop_Jump", 0.27, -1], [0.46, "Gallop_Jump", 0.3], [0.58, "Gallop_Jump", 0.46, 1], [0.9, "Gallop_Jump", 0.66, -1], [1.2, "Gallop_Jump", 0.78], [1.4, "Gallop_Jump", 0.93], [1.42, "Attack", 0.95], [1.65, "Attack", 1.3]]
+
+[[npc.swings]]
+id = "hop"
+clip = "Gallop_Jump"
+hit_at = -1
+length = 0.75
+weight = 0.35
+range = [0, 12]
+leap = { at = 0.12, speed = -26, lift = 8 }
+poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_Jump", 0.46], [0.55, "Gallop_Jump", 0.86, -1], [0.75, "Gallop_Jump", 0.93]]
+
 # The Bladefang: a wolf that carries a sword crosswise in its jaws (wolf_blade.vmon: the
 # wolf with data/models/held/sword.vxm on its Head bone, tools/import_monster.py --hold).
 # Bigger and tougher; its head swings the blade in wide slashes, so it reaches further and
@@ -745,15 +978,10 @@ look = ""
 loot = "wolf_blade"
 health = 110
 poise = 50
-body = { shape = "monster", model = "wolf_blade", height = 13, width = 10, hit_height = 13, mass = 55, color = [0.30, 0.31, 0.28], clips = { idle = "Idle_2", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", hit = "Idle_HitReact2", death = "Death", walk_speed = 7, run_speed = 19 } }
+body = { shape = "monster", model = "wolf_blade", height = 13, width = 10, hit_height = 13, mass = 55, color = [0.30, 0.31, 0.28], clips = { idle = "Idle_2", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", hit = "Idle_HitReact2", death = "Death", walk_speed = 18, run_speed = 47, calm = ["Idle_2", "Idle_2_HeadLow", "Eating"], wary = "Idle_2_HeadLow" }, accel = 150, motion = { four = true, turn = 11, lean = 1.0, loose = 0.9, squash = 0.7, flinch = 1.0, spine = ["Neck1", "Neck2", "Neck3"], back = ["Torso", "Torso2", "Torso3"], swing = ["Tail1", "Tail3", "Tail5", "Ear1.L", "Ear1.R"] } }
 # Its moves: a slash, a heavier wide one, the dash cut (from out of reach a low leap past
 # you, the blade out: it cuts as it goes by, so it can land behind you), and a hop back
-swings = [
-  { clip = "Attack", damage = 15, poise = 20, knock = 14, reach = 17, arc = 85, hit_at = 0.38, length = 1.1, speed = 1.15 },
-  { clip = "Attack", damage = 24, poise = 40, knock = 24, reach = 19, arc = 95, hit_at = 0.38, length = 1.33, speed = 0.75, weight = 0.5 },
-  { clip = "Gallop_Jump", damage = 20, poise = 30, knock = 16, reach = 16, arc = 70, hit_at = 0.5, length = 0.93, speed = 1.0, range = [20, 32], leap = { at = 0.1, speed = 60, lift = 9, aim = false } },
-  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 14], weight = 0.3, leap = { at = 0.05, speed = -24, lift = 7 } },
-]
+# (swings: [[npc.swings]] below, posed by hand from its clips: docs/engine/combat.md "Monster moves")
 # it leads a wolf pack (spawnpack wolf_blade: the same as spawnpack wolf)
 spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
 states = ["idle", "alert", "combat", "search", "return", "dead"]
@@ -775,6 +1003,71 @@ voice_vary = 0.1
 barks = { spot = ["GRRRRR!"], hurt = ["Rrrf!"], die = ["Awooooo..."], idle = ["Hrrrf."] }
 xp = 32
 
+[[npc.swings]]
+id = "slash"
+clip = "Attack"
+hit_at = 0.46
+length = 1.0
+track = 0.3
+damage = 15
+poise = 20
+knock = 14
+reach = 17
+arc = 85
+next = "cleave"
+next_at = 0.72
+next_chance = 0.45
+poses = [[0, "Attack", 0.0], [0.24, "Attack", 0.17, -1], [0.34, "Attack", 0.21], [0.46, "Attack", 0.42, 1], [0.62, "Attack", 0.62, -1], [1.0, "Attack", 1.15]]
+
+[[npc.swings]]
+id = "cleave"
+clip = "Attack"
+hit_at = 0.72
+length = 1.4
+weight = 0.5
+track = 0.54
+damage = 24
+poise = 40
+knock = 24
+reach = 19
+arc = 95
+leap = { at = 0.58, speed = 20 }
+poses = [[0, "Attack", 0.1], [0.4, "Attack", 0.19, -1], [0.58, "Attack", 0.22], [0.72, "Attack", 0.46, 1], [0.95, "Attack", 0.7, -1], [1.4, "Attack", 1.25]]
+
+[[npc.swings]]
+id = "dash"
+clip = "Gallop_Jump"
+hit_at = 0.84
+length = 1.35
+track = 0.4
+damage = 20
+poise = 30
+knock = 16
+reach = 16
+arc = 70
+range = [20, 32]
+leap = { at = 0.44, speed = 60, lift = 9, aim = false }
+poses = [[0, "Gallop_Jump", 0.12], [0.26, "Gallop_Jump", 0.27, -1], [0.42, "Gallop_Jump", 0.3], [0.54, "Gallop_Jump", 0.46, 1], [0.78, "Gallop_Jump", 0.7, -1], [0.95, "Gallop_Jump", 0.93], [0.97, "Attack", 0.95], [1.35, "Attack", 1.3]]
+
+[[npc.swings]]
+id = "hop"
+clip = "Gallop_Jump"
+hit_at = -1
+length = 0.75
+weight = 0.3
+range = [0, 14]
+leap = { at = 0.12, speed = -24, lift = 8 }
+poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_Jump", 0.46], [0.55, "Gallop_Jump", 0.86, -1], [0.75, "Gallop_Jump", 0.93]]
+
+[[npc.swings]]
+id = "howl"
+clip = "Idle_HitReact2"
+hit_at = -1
+length = 1.5
+weight = 0
+opening = true
+poses = [[0, "Idle_2_HeadLow", 1.2], [0.35, "Idle_2_HeadLow", 1.6, -1], [0.4, "Idle_HitReact2", 0.04], [0.75, "Idle_HitReact2", 0.19, -1], [1.2, "Idle_HitReact2", 0.23], [1.5, "Idle_HitReact2", 0.6]]
+
 # The rune wolves: a wolf with a rune on its forehead that casts (wolf_rune.vmon: the wolf
 # with every rune glyph on its Head bone and its eyes tagged, tools/import_monster.py
 # --runes). body.rune picks the glyph shown (fire, frost, storm, nature; the rest are
@@ -792,11 +1085,8 @@ look = ""
 loot = "wolf"
 health = 70
 poise = 30
-body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "fire", rune_color = [1.0, 0.45, 0.12], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
-swings = [
-  { clip = "Attack", damage = 8, poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
-  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.8, leap = { at = 0.05, speed = -28, lift = 8 } },
-]
+body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "fire", rune_color = [1.0, 0.45, 0.12], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 15, run_speed = 40, calm = ["Idle_2", "Idle_2_HeadLow", "Eating"], wary = "Idle_2_HeadLow" }, accel = 170, motion = { four = true, turn = 11, lean = 1.0, loose = 0.9, squash = 0.7, flinch = 1.0, spine = ["Neck1", "Neck2", "Neck3"], back = ["Torso", "Torso2", "Torso3"], swing = ["Tail1", "Tail3", "Tail5", "Ear1.L", "Ear1.R"] } }
+# (swings: [[npc.swings]] below, posed by hand from its clips: docs/engine/combat.md "Monster moves")
 casts = [ { spell = "firebolt", range = [12, 60], every = 3.5 } ]
 spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
 states = ["idle", "alert", "combat", "search", "return", "dead"]
@@ -819,6 +1109,29 @@ voice_vary = 0.15
 barks = { spot = ["Grrrr!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf."] }
 xp = 24
 
+[[npc.swings]]
+id = "snap"
+clip = "Attack"
+hit_at = 0.46
+length = 1.0
+track = 0.3
+damage = 8
+poise = 12
+knock = 10
+reach = 12
+arc = 45
+poses = [[0, "Attack", 0.0], [0.24, "Attack", 0.17, -1], [0.34, "Attack", 0.21], [0.46, "Attack", 0.42, 1], [0.62, "Attack", 0.62, -1], [1.0, "Attack", 1.15]]
+
+[[npc.swings]]
+id = "hop"
+clip = "Gallop_Jump"
+hit_at = -1
+length = 0.75
+weight = 0.8
+range = [0, 12]
+leap = { at = 0.12, speed = -28, lift = 8 }
+poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_Jump", 0.46], [0.55, "Gallop_Jump", 0.86, -1], [0.75, "Gallop_Jump", 0.93]]
+
 # Frostfang: throws ice spikes, and a frost nova when you're close
 [[npc]]
 id = "wolf_rune_frost"
@@ -828,11 +1141,8 @@ look = ""
 loot = "wolf"
 health = 70
 poise = 30
-body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "frost", rune_color = [0.55, 0.88, 1.0], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
-swings = [
-  { clip = "Attack", damage = 8, poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
-  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.8, leap = { at = 0.05, speed = -28, lift = 8 } },
-]
+body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "frost", rune_color = [0.55, 0.88, 1.0], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 15, run_speed = 40, calm = ["Idle_2", "Idle_2_HeadLow", "Eating"], wary = "Idle_2_HeadLow" }, accel = 170, motion = { four = true, turn = 11, lean = 1.0, loose = 0.9, squash = 0.7, flinch = 1.0, spine = ["Neck1", "Neck2", "Neck3"], back = ["Torso", "Torso2", "Torso3"], swing = ["Tail1", "Tail3", "Tail5", "Ear1.L", "Ear1.R"] } }
+# (swings: [[npc.swings]] below, posed by hand from its clips: docs/engine/combat.md "Monster moves")
 casts = [ { spell = "frost_nova", range = [0, 13], every = 8 }, { spell = "ice_spike", range = [14, 60], every = 4 } ]
 spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
 states = ["idle", "alert", "combat", "search", "return", "dead"]
@@ -855,6 +1165,29 @@ voice_vary = 0.15
 barks = { spot = ["Grrrr!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf."] }
 xp = 24
 
+[[npc.swings]]
+id = "snap"
+clip = "Attack"
+hit_at = 0.46
+length = 1.0
+track = 0.3
+damage = 8
+poise = 12
+knock = 10
+reach = 12
+arc = 45
+poses = [[0, "Attack", 0.0], [0.24, "Attack", 0.17, -1], [0.34, "Attack", 0.21], [0.46, "Attack", 0.42, 1], [0.62, "Attack", 0.62, -1], [1.0, "Attack", 1.15]]
+
+[[npc.swings]]
+id = "hop"
+clip = "Gallop_Jump"
+hit_at = -1
+length = 0.75
+weight = 0.8
+range = [0, 12]
+leap = { at = 0.12, speed = -28, lift = 8 }
+poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_Jump", 0.46], [0.55, "Gallop_Jump", 0.86, -1], [0.75, "Gallop_Jump", 0.93]]
+
 # Stormfang: throws fans of sparks
 [[npc]]
 id = "wolf_rune_storm"
@@ -864,11 +1197,8 @@ look = ""
 loot = "wolf"
 health = 70
 poise = 30
-body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "storm", rune_color = [0.78, 0.62, 1.0], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
-swings = [
-  { clip = "Attack", damage = 8, poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
-  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.8, leap = { at = 0.05, speed = -28, lift = 8 } },
-]
+body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "storm", rune_color = [0.78, 0.62, 1.0], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 15, run_speed = 40, calm = ["Idle_2", "Idle_2_HeadLow", "Eating"], wary = "Idle_2_HeadLow" }, accel = 170, motion = { four = true, turn = 11, lean = 1.0, loose = 0.9, squash = 0.7, flinch = 1.0, spine = ["Neck1", "Neck2", "Neck3"], back = ["Torso", "Torso2", "Torso3"], swing = ["Tail1", "Tail3", "Tail5", "Ear1.L", "Ear1.R"] } }
+# (swings: [[npc.swings]] below, posed by hand from its clips: docs/engine/combat.md "Monster moves")
 casts = [ { spell = "spark_fan", range = [10, 45], every = 4.5 } ]
 spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
 states = ["idle", "alert", "combat", "search", "return", "dead"]
@@ -891,6 +1221,29 @@ voice_vary = 0.15
 barks = { spot = ["Grrrr!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf."] }
 xp = 24
 
+[[npc.swings]]
+id = "snap"
+clip = "Attack"
+hit_at = 0.46
+length = 1.0
+track = 0.3
+damage = 8
+poise = 12
+knock = 10
+reach = 12
+arc = 45
+poses = [[0, "Attack", 0.0], [0.24, "Attack", 0.17, -1], [0.34, "Attack", 0.21], [0.46, "Attack", 0.42, 1], [0.62, "Attack", 0.62, -1], [1.0, "Attack", 1.15]]
+
+[[npc.swings]]
+id = "hop"
+clip = "Gallop_Jump"
+hit_at = -1
+length = 0.75
+weight = 0.8
+range = [0, 12]
+leap = { at = 0.12, speed = -28, lift = 8 }
+poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_Jump", 0.46], [0.55, "Gallop_Jump", 0.86, -1], [0.75, "Gallop_Jump", 0.93]]
+
 # Mossfang: throws spore clouds, and grows bark skin
 [[npc]]
 id = "wolf_rune_nature"
@@ -900,11 +1253,8 @@ look = ""
 loot = "wolf"
 health = 70
 poise = 30
-body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "nature", rune_color = [0.55, 0.95, 0.45], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 6, run_speed = 16 } }
-swings = [
-  { clip = "Attack", damage = 8, poise = 12, knock = 10, reach = 12, arc = 45, hit_at = 0.38, length = 1.0, speed = 1.3 },
-  { clip = "Gallop_Jump", hit_at = -1, length = 0.7, speed = 1.3, range = [0, 12], weight = 0.8, leap = { at = 0.05, speed = -28, lift = 8 } },
-]
+body = { shape = "monster", model = "wolf_rune", height = 11, width = 9, hit_height = 11, mass = 42, color = [0.33, 0.33, 0.33], rune = "nature", rune_color = [0.55, 0.95, 0.45], clips = { idle = "Idle", walk = "Walk", run = "Gallop", jump = "Gallop_Jump", attack = "Attack", cast = "Idle_2_HeadLow", hit = "Idle_HitReact1", death = "Death", walk_speed = 15, run_speed = 40, calm = ["Idle_2", "Idle_2_HeadLow", "Eating"], wary = "Idle_2_HeadLow" }, accel = 170, motion = { four = true, turn = 11, lean = 1.0, loose = 0.9, squash = 0.7, flinch = 1.0, spine = ["Neck1", "Neck2", "Neck3"], back = ["Torso", "Torso2", "Torso3"], swing = ["Tail1", "Tail3", "Tail5", "Ear1.L", "Ear1.R"] } }
+# (swings: [[npc.swings]] below, posed by hand from its clips: docs/engine/combat.md "Monster moves")
 casts = [ { spell = "bark_skin", range = [0, 70], every = 14 }, { spell = "spore_cloud", range = [12, 45], every = 6 } ]
 spawn_pack = { size = [5, 7], with = { wolf = 3, wolf_blade = 1 }, rest = { wolf_rune_fire = 1, wolf_rune_frost = 1, wolf_rune_storm = 1, wolf_rune_nature = 1 } }
 states = ["idle", "alert", "combat", "search", "return", "dead"]
@@ -926,6 +1276,29 @@ voice = { pitch = 0.5, range = 0.6, size = 0.45, speed = 0.9, breath = 0.7, roug
 voice_vary = 0.15
 barks = { spot = ["Grrrr!"], hurt = ["Yip!"], die = ["Awoooo..."], idle = ["Hrrf."] }
 xp = 24
+
+[[npc.swings]]
+id = "snap"
+clip = "Attack"
+hit_at = 0.46
+length = 1.0
+track = 0.3
+damage = 8
+poise = 12
+knock = 10
+reach = 12
+arc = 45
+poses = [[0, "Attack", 0.0], [0.24, "Attack", 0.17, -1], [0.34, "Attack", 0.21], [0.46, "Attack", 0.42, 1], [0.62, "Attack", 0.62, -1], [1.0, "Attack", 1.15]]
+
+[[npc.swings]]
+id = "hop"
+clip = "Gallop_Jump"
+hit_at = -1
+length = 0.75
+weight = 0.8
+range = [0, 12]
+leap = { at = 0.12, speed = -28, lift = 8 }
+poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_Jump", 0.46], [0.55, "Gallop_Jump", 0.86, -1], [0.75, "Gallop_Jump", 0.93]]
 
 # The Hywirl: a purple flier from the sky islands (Eddie, 2026-11-25:
 # "this purple guy ... should be the grapple flying monster"). Its own

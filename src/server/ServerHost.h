@@ -929,6 +929,7 @@ private:
         if (!h.isPlayer()) {                        // a monster's swing (its clip) and a hopper's lunge
             const Npc& n = static_cast<const Npc&>(h);
             if (n.swing >= 0 && n.swing < 256) { b.flags |= proto::BodyState::F_MON_SWING; b.monSwing = (uint8_t)n.swing; b.monSwingT = n.swingT; }
+            if (n.stateName == "combat" && !n.type->person()) b.flags |= proto::BodyState::F_COMBAT;   // (a monster stands wary)
             if (n.hop.lunging) b.flags |= proto::BodyState::F_LUNGE;
         }
         return b;

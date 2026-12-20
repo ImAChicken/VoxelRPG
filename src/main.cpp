@@ -678,6 +678,7 @@ int main() {
     // bodies drawn as monster models (npcs.toml body.model): which clip
     // each plays, and its bones' matrices this frame (CharacterRenderer)
     std::unordered_map<uint64_t, MonsterAnimator> monAnims;
+    std::unordered_map<uint64_t, MonsterMotion> monMotions;
     std::unordered_map<uint64_t, std::vector<glm::mat4>> monSkins;
     std::unique_ptr<WorldStreamer>    streamer;
     // other worlds seen through a portal here (world/PortalLinks.h): a
@@ -1089,6 +1090,7 @@ int main() {
             n->swing = (st.flags & B::F_MON_SWING) ? (int)st.monSwing : -1;
             n->swingT = st.monSwingT;
             n->hop.lunging = st.flags & B::F_LUNGE;
+            n->shownFight = st.flags & B::F_COMBAT;
             // knocked down or dead: it falls here too (for looks; the server decides what's hit)
             bool down = st.flags & (B::F_DEAD | B::F_LIMP);
             if (down && !puppetDown[id]) {
@@ -2917,29 +2919,51 @@ int main() {
                     // a monster model: its own clips, the characters' toon light and lines
                     const Npc& n = *np;
                     MonsterAnimInput mi;
-                    mi.dead = n.dead();
+                    mi.dead = n.dead(); mi.seed = (uint32_t)n.uuid;
                     mi.sinceHurt = n.sinceHurt;
                     mi.attacking = n.hop.lunging || n.attack.active() || n.swing >= 0;
                     if (n.swing >= 0 && n.swing < (int)n.type->swings.size()) {
                         mi.attackClip = &n.type->swings[n.swing].clip;
                         mi.attackRate = n.type->swings[n.swing].speed;
+                        if (!n.type->swings[n.swing].poses.empty()) mi.keys = &n.type->swings[n.swing].poses;
+                        mi.attackTime = n.swingT;
                     } else if (n.attack.active() && n.attack.kind == AttackKind::Cast && !n.type->clips.cast.empty()) {
                         mi.attackClip = &n.type->clips.cast;              // a spell (npcs.toml casts): its cast clip
                         mi.attackRate = std::max(0.3f, mm->seconds(mm->clip(n.type->clips.cast)) / std::max(n.attack.def().duration, 0.1f));
                     }
                     mi.airborne = !n.grounded && !n.dead();
                     mi.speed = glm::length(glm::vec2(n.velocity.x, n.velocity.z));
+                    float sc = std::max(n.standHeight, 1.0f) / std::max(mm->height(), 0.01f);
+                    // its weight (character/MonsterMotion.h), if it has any: Settings > Characters > Monster motion
+                    const MonsterMotionDef& md = n.type->clips.motion;
+                    MonsterMotion* mo = md.on && gSettings.monsterMotion == 1 ? &monMotions[n.uuid] : nullptr;
+                    if (mo) {
+                        MonsterMotionInput mv;
+                        mv.pos = at; mv.vel = n.velocity; mv.facing = n.facing; mv.airborne = mi.airborne;
+                        mv.attacking = mi.attacking; mv.dead = mi.dead; mv.sinceHurt = n.sinceHurt; mv.scale = sc;
+                        mi.fighting = n.stateName == "combat" || (n.puppet && n.shownFight);
+                        if (md.four && !mv.airborne) {                   // the slope under its paws
+                            const float a = mo->angle(), L = std::max(2.0f, n.hitRadius * 1.2f), W = L * 0.6f;
+                            const glm::vec2 f2(std::sin(a), std::cos(a)), r2(f2.y, -f2.x);
+                            float f1h, b1h, r1h, l1h;
+                            if (drawnGround(at.x + f2.x * L, at.y, at.z + f2.y * L, f1h) && drawnGround(at.x - f2.x * L, at.y, at.z - f2.y * L, b1h)) mv.slope.x = (f1h - b1h) / (2.0f * L);
+                            if (drawnGround(at.x + r2.x * W, at.y, at.z + r2.y * W, r1h) && drawnGround(at.x - r2.x * W, at.y, at.z - r2.y * W, l1h)) mv.slope.y = (r1h - l1h) / (2.0f * W);
+                        }
+                        mo->update(md, mv, frameDt);
+                        mi.motion = true; mi.backwards = mo->backwards();
+                        mi.speed = std::max(mi.speed, mo->shuffle());
+                    }
                     MonsterAnimator& an = monAnims[n.uuid];
                     an.update(*mm, n.type->clips, mi, frameDt);
                     MonsterPose mp;
                     an.pose(mp);
+                    if (mo) mo->apply(*mm, md, mp);
                     std::vector<glm::mat4>& skin = monSkins[n.uuid];
                     mm->skin(mp, skin);
                     glm::vec3 f(n.facing.x, 0.0f, n.facing.z);
                     f = glm::length(f) > 1e-3f ? glm::normalize(f) : glm::vec3(1, 0, 0);
                     float yaw = glm::degrees(std::atan2(f.z, f.x));
-                    float sc = std::max(n.standHeight, 1.0f) / std::max(mm->height(), 0.01f);
-                    glm::mat4 root = glm::translate(glm::mat4(1.0f), at) * glm::rotate(glm::mat4(1.0f), glm::radians(90.0f - yaw), glm::vec3(0, 1, 0))
+                    glm::mat4 root = mo ? mo->root(at, sc) : glm::translate(glm::mat4(1.0f), at) * glm::rotate(glm::mat4(1.0f), glm::radians(90.0f - yaw), glm::vec3(0, 1, 0))
                                    * glm::scale(glm::mat4(1.0f), glm::vec3(sc));
                     for (glm::mat4& m : skin) m = root * m;
                     lightCharacters(at);
@@ -3024,7 +3048,7 @@ int main() {
             // monsters gone from this world: forget their clips
             if (animFrame % 120 == 0)
                 for (auto mi = monAnims.begin(); mi != monAnims.end();)
-                    if (!here->sim.find(mi->first)) { monSkins.erase(mi->first); mi = monAnims.erase(mi); } else ++mi;
+                    if (!here->sim.find(mi->first)) { monSkins.erase(mi->first); monMotions.erase(mi->first); mi = monAnims.erase(mi); } else ++mi;
         }
         if (!bossShown) hud.boss.on = false;
         // bodies coming out of an opening here (copies of those going in
@@ -4201,10 +4225,10 @@ int main() {
             } else if (a[0] == "corrupt") {
                 // portal corrupt: touch the golden pole here (world/Corruption.h); corrupt tp: stand by it first;
                 // corrupt state: where it's at; corrupt door / far / end: in the fountain's pocket, to its door, the far
-                // island, the course's end. A 2 at the end: the second pole (Slice 2's rare landmark), 1 the big lake's, 3 the fountain (landmark 3);
+                // island, the course's end. A 2 at the end: the second pole (Slice 2's rare landmark), 1 the big lake's, 3 the fountain (landmark 3), 4 (tp only) the Mushroom King's clearing;
                 // without one, tp and an unbuilt pole mean the first, touching the nearest that stands
                 glm::ivec3 pole(0); bool found = false;
-                const int which = a.size() > 1 && (a.back() == "1" || a.back() == "2" || a.back() == "3") ? a.back()[0] - '0' : 0;
+                const int which = a.size() > 1 && (a.back() == "1" || a.back() == "2" || a.back() == "3" || a.back() == "4") ? a.back()[0] - '0' : 0;
                 const bool tp = a.size() > 1 && a[1] == "tp";
                 float nearest = 1e9f;
                 here->structs->forEachInstance([&](const StructureInstance& si) {
@@ -4262,7 +4286,14 @@ int main() {
                 if (!found)                                              // (not built yet, tp or not: to its site, where it rises as you come)
                     if (const auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get()))
                         for (const SliceGenerator::Site& st : sg->placeSites())
-                            if (which == 3 ? SliceGenerator::isFountain(st) : which == 2 ? SliceGenerator::isPole2(st) : SliceGenerator::isPole(st)) {
+                            if (which == 4 && SliceGenerator::isKing(st)) {           // (the Mushroom King's clearing: to the way in, looking at him)
+                                const glm::vec2 g = sg->kingGate(st), p = glm::vec2((float)st.at.x, (float)st.at.z) + g * (float)(st.r + 10);
+                                player.position = glm::vec3(p.x, here->gen->getSurfaceY((int)p.x, (int)p.y) + 2.0f, p.y);
+                                player.velocity = glm::vec3(0.0f);
+                                player.facing = glm::vec3(-g.x, 0.0f, -g.y);
+                                say("to the Mushroom King's clearing, " + std::to_string(st.at.x) + " " + std::to_string(st.at.y) + " " + std::to_string(st.at.z));
+                                return;
+                            } else if (which == 3 ? SliceGenerator::isFountain(st) : which == 2 ? SliceGenerator::isPole2(st) : SliceGenerator::isPole(st)) {
                                 player.position = glm::vec3(st.at.x + 0.5f, here->gen->getSurfaceY(st.at.x, st.at.z - 20) + 2.0f, st.at.z - 19.5f);
                                 player.velocity = glm::vec3(0.0f);
                                 player.facing = glm::vec3(0.0f, 0.0f, 1.0f);
@@ -4270,7 +4301,7 @@ int main() {
                                                                  : "to the golden pole's site (it rises as you come; portal corrupt again to touch it)");
                                 return;
                             }
-                if (!found) { say(which == 3 ? "no fountain in this world (the Vertical Slices', on landmark 3)" : which == 2 ? "no second golden pole in this world (only on Slice 2 maps with the extra trail)" : "no golden pole in this world (the Vertical Slice's, by the big lake)"); return; }
+                if (!found) { say(which == 4 ? "no Mushroom King's clearing in this world (the Vertical Slices', on landmark 4)" : which == 3 ? "no fountain in this world (the Vertical Slices', on landmark 3)" : which == 2 ? "no second golden pole in this world (only on Slice 2 maps with the extra trail)" : "no golden pole in this world (the Vertical Slice's, by the big lake)"); return; }
                 if (a.size() > 1 && a[1] == "tp") {
                     player.position = glm::vec3(pole) + glm::vec3(0.5f, 2.0f, which == 3 ? -20.0f : -14.0f);
                     player.velocity = glm::vec3(0.0f);
@@ -4548,6 +4579,7 @@ int main() {
             if (k == "far_forest") gSettings.farForest = v;
             else if (k == "grass_far_look") gSettings.grassFarLook = v;
             else if (k == "trunks") gSettings.trunkStyle = v;
+            else if (k == "monstermotion") gSettings.monsterMotion = v;
             else if (k == "leaves") gSettings.leafStyle = v;
             else if (k == "grass_cards") gSettings.grassCards = v;
             else if (k == "grass_distant") gSettings.grassDistant = v;
@@ -5186,7 +5218,7 @@ int main() {
                 gFactions.load("data/registry/factions.toml");
                 gLoot.load("data/registry/loot.toml");
                 gKits.load("data/registry/kits.toml");
-                gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml"); gVillagers.load(); dialogue::gDialogue.load(); gRoaming.load();
+                gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml"); gVillagers.load(); dialogue::gDialogue.load(); gRoaming.load(); trails::gTable.load();
                 realm::gDungeonKinds.load();
                 encounterSky::rules.load();
                 gAnims.load("data/animations", "data/animations/retarget.toml");

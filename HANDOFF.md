@@ -93,6 +93,12 @@ notes are in docs/project/handoff-history.md.
 - **Storm Summoner (Codex, 2026-12-18)**. New pockets use storm_summoner,
   a giant Hasan placeholder. See docs/world/corruption.md and boss_test.
   Phase 2 storm at 600 HP. See boss_test. Remote taunt sync still pending.
+- **Wolves and trail spawns (Claude, 2026-12-20)**: done (CHANGELOG, trail_test, wolf_test). Who waits on each trail is
+  trail_spawns.toml (docs/world/trail-spawns.md): Eddie tunes it as he plays. Next agreed: the slice's loot table.
+- **The Mushroom King and his clearing (Claude, 2026-12-20)**: done (CHANGELOG, king_test, mushroom_test). His moves are
+  npcs.toml `[[npc.swings]]`, his weight `body.motion`. For Eddie to judge by feel: the fight's difficulty, his prize.
+  A slice saved before today with landmark 4 already visited has the King and the level ground but no ring of mushrooms
+  (its place counts as built): start a new one to see it whole.
 - **The spell shrine (Claude, 2026-12-20)**: built: the fountain and its green pocket, one door to a far
   island and its stones (docs/world/corruption.md "The fountain"; worldgen/PocketCourse.*, GameSession `tickCourse`).
   Also dropped items in kinds (game/DropKinds.*, render/DropRenderer.h) and grass through portals (main.cpp `grassRound`).

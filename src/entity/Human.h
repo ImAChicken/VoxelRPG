@@ -345,6 +345,7 @@ public:
 
     // ── Slopes ────────────────────────────────────────────
     float climb = 1.0f;               // how much slopes slow this body (NPC types: npcs.toml climb)
+    float groundAccel = GROUND_ACCEL; // vox/s² on the ground: how fast it gets going, stops and comes round (npcs.toml body.accel)
     float grade = 0.0f;               // the recent rise over run while walking (+ up, - down)
     float gradeRise = 0.0f, gradeRun = 0.0f;   // their running averages
     glm::vec3 gradeFrom = { 0.0f, 0.0f, 0.0f };   // where it was last tick

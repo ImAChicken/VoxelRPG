@@ -123,11 +123,12 @@ Slice world")
   - **Next:** what winning really gives (portals.toml `course_prizes` is a placeholder list) and the fountain spent once
     it's won. Then the other doors and their locks; skybox blocks only when a door needs a room hidden from the rest.
   - Check: a play through the jumps (too easy / too hard: portals.toml `course_*`, PocketCourse.cpp `ask`).
-- **to do** Dropped items (docs/engine/dropped-items.md): a key to drop things from your pack; boss drops and chest finds as
-  treasure; a glow colour by how rare an item is.
+- **to do** Dropped items (docs/engine/dropped-items.md): a key to drop things from your pack; chest finds as treasure, prizes
+  for the other bosses (npcs.toml `prize`); a glow colour by how rare an item is.
   - To decide: what each challenge is (proposed: one door waves of mobs, one a duel, one a timed run).
-- **to do** The miniboss clearing. A boss to reuse or make new (npcs.toml has Crypt Lord and Mushroom King from the
-  dungeons; their arenas are dungeon tiles, docs/world/dungeons.md), a clearing to fight in, a drop.
+- **built** The miniboss clearing (CHANGELOG, 2026-12-20): the Mushroom King at landmark 4, his prize floating where
+  he falls. Check: a fight with him (too hard / too easy, how the moves feel: npcs.toml `[[npc.swings]]`); whether
+  Call the Mushnubs is the right prize.
 - **built** The bandit tower (CHANGELOG, 2026-12-08): three 20-ft rooms and a roof on landmark 2, a crew of 11 with
   an archer, a brute and the captain, his stash on the roof. Check: a play through it (too hard / too easy: the crew
   list in GameSession::towerPlan, their health in npcs.toml); the stash's loot (bandit_stash) as the slice's reward.
@@ -135,7 +136,8 @@ Slice world")
   Built for single player (CHANGELOG 2026-12-17, docs/world/corruption.md) with the Storm Summoner prototype now in new pockets.
   To do: replace the temporary Hasan preset, design the later phases and summons, tune the spread's
   time and the reds by feel. On servers since 2026-12-18 (CHANGELOG).
-  Still to decide: whether the other landmarks gate the pole, what winning gives (the end of the demo: a screen,
+  Decided (Eddie, 2026-12-20): nothing gates it, "I want people to be able to go in whatever order they want".
+  Still to decide: what winning gives (the end of the demo: a screen,
   credits, a trophy back home).
   - **The pole:** a golden pole on a pedestal at landmark 5, outside the big lake's ring road (in place of its post).
     Interacting with it starts the corruption.
@@ -156,8 +158,8 @@ Slice world")
     slice's own chunks are never changed; on a server the server runs the spread and sends it.
 
 **Combat and enemies**
-- **part** Mobs: roaming is off in the slice (CHANGELOG). To do: which mobs where (roaming.toml for the slice
-  type), none on the roads near the start, a few around the tower and the Hollow.
+- **built** Enemies (CHANGELOG, 2026-12-20): no roaming; groups placed per trail (trail_spawns.toml, the `trail`
+  command), wolves the main enemy. Check: play each trail and tune it (numbers, where, how often they're back).
 - **built** Field crafting at the bonfire: the Can Lure from an empty can, fitted to the rod, bites twice as often, worn out after 20 bites; Cut Bait from small fish, rarer fish bite more (CHANGELOG 2026-12-12). Later: fish-specific bait.
 - **built** The iron warhammer: two hands, guard-crushing blows, a ground slam; the Bandit Captain fights with it and drops it (CHANGELOG 2026-12-12). Later (Eddie): runes that put an effect on a weapon.
 - **built** The Flaming Fist: punches, knees and kicks in the sword's pattern, burning hits; in the Starter Island kit (CHANGELOG 2026-12-12).
@@ -1226,6 +1228,20 @@ Ordered roughly by when; see the notes under each.
 - Sun shadows (shadow map) for near terrain
 - Light-aware water and glass (tinted light through coloured glass)
 - Flicker for torches and fire
+
+## Cutscenes and video recording (**Tabled** by Eddie, 2026-12-20: "important for scripted cutscenes and commercials in the future")
+
+Order to build it in (Claude):
+
+1. **Recorder.** Frames at a fixed rate however slow the scene is, with the sound mixed in step and the HUD hidden.
+   Start from the F2 screenshot (app/Screenshot.h) and the test scripts (`VOXELRPG_SCRIPT`). An MP4 needs ffmpeg, which
+   isn't on Eddie's PC; without it, frames and a sound file.
+2. **Scene files**, as data: a timeline of camera moves and cuts, actors walking to marks, animations, lines spoken
+   (audio/Voice.h), effects, captions and fades. The same files play in game as cutscenes.
+3. **What a scene needs:** acting clips (the ones we have are mostly fighting), props, costumes.
+
+First use in mind: a short parody commercial, a break-in at a streamer's house, an arrest, then "get your DIY security
+system here" over a security panel placed in first-person build mode. Claude suggests made-up characters, not real people.
 
 ## Chunk rendering optimizations (Partly done; rest tabled)
 Done: per-column low-res summaries (top height + top block every 4 voxels) and remembered lights, kept in `lowres.dat`, drawn by the far terrain. Still tabled: generator far-cache and low-poly tree models.

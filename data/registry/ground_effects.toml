@@ -10,7 +10,7 @@
 #   radius       a circle's size (voxels)
 #   telegraph    seconds it shows before it acts
 #   unavoidable  a guard or a roll doesn't save you: only being out of it (run)
-#   touches      enemies (the side of whoever left it decides)
+#   touches      enemies (the side of whoever left it decides); none: only its look and shake
 #   ground_only  a body in the air isn't touched: jump it
 #   front_width  voxels: how deep the ring's front is
 #   reach_height voxels above or below where it was left that it still meets feet
@@ -53,6 +53,54 @@ ground_only = true
 effects = { damage = 18, poise = 30, knock = 22, react = "stumble" }
 ends = { grown = true }
 look = { particles = "quake_dust", shake = 0.45, shake_reach = 90 }
+
+[[effect]]
+id = "king_slam"             # the Mushroom King down out of his leap (npcs.toml): jump it
+shape = "ring"
+grow = { from = 18, to = 48, speed = 55 }
+arc = 180
+trigger = "front"
+touches = "enemies"
+ground_only = true
+effects = { damage = 16, poise = 35, knock = 22, react = "stumble" }
+ends = { grown = true }
+look = { particles = "quake_dust", shake = 0.7, shake_reach = 130 }
+
+[[effect]]
+id = "king_stomp"            # … his stamp, for whoever's behind him
+shape = "ring"
+grow = { from = 14, to = 28, speed = 50 }
+arc = 180
+trigger = "front"
+touches = "enemies"
+ground_only = true
+effects = { damage = 10, poise = 30, knock = 20, react = "stumble" }
+ends = { grown = true }
+look = { particles = "quake_dust", shake = 0.4, shake_reach = 90 }
+
+[[effect]]
+id = "king_wave"             # … his club down from over his head: a wave ahead of him
+shape = "ring"
+grow = { from = 19, to = 60, speed = 62 }
+arc = 24
+trigger = "front"
+touches = "enemies"
+ground_only = true
+effects = { damage = 18, poise = 35, knock = 22, react = "stumble" }
+ends = { grown = true }
+look = { particles = "quake_dust", shake = 0.45, shake_reach = 100 }
+
+[[effect]]
+id = "king_roar"             # … his roar as a fight opens: a shake and dust, nobody hurt
+shape = "ring"
+grow = { from = 6, to = 30, speed = 40 }
+arc = 180
+trigger = "front"
+touches = "none"
+ground_only = true
+effects = { damage = 0, poise = 0, knock = 0 }
+ends = { grown = true }
+look = { particles = "quake_dust", shake = 0.5, shake_reach = 160 }
 
 [[effect]]
 id = "lightning_strike"      # Call Lightning (spells.toml): a bolt falls on the spot 3 s later. Run.

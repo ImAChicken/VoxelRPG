@@ -68,14 +68,15 @@ auto SliceGenerator::column(int wx, int wz) const -> TerrainColumn {
             }
         }
         // the places' pads and the roads, graded in (dry ground only)
-        bool onRoad = false, onPad = false;
+        bool onRoad = false, onPad = false, inKing = false;
         if (!wet) {
             for (const Site& s : siteList) {
                 const float d = glm::length(glm::vec2((float)(wx - s.at.x), (float)(wz - s.at.z)));
                 if (d > (float)s.r + 24.0f) continue;
                 const float allow = std::max(0.0f, d - (float)s.r);
                 ground = (float)s.at.y + std::clamp(ground - (float)s.at.y, -allow, allow);
-                onPad = onPad || d <= (float)s.r;
+                if (isKing(s)) inKing = inKing || d <= (float)s.r - 3.0f + fine.n2(wx / 8.0f, wz / 8.0f) * 5.0f;   // (a ragged edge into the grass)
+                else onPad = onPad || d <= (float)s.r;
             }
             float ry = 0.0f;
             const float rd = roadAt((float)wx + 0.5f, (float)wz + 0.5f, ry);
@@ -153,6 +154,10 @@ auto SliceGenerator::column(int wx, int wz) const -> TerrainColumn {
             // dirt in blotches
             c.top = pathBlock;
             c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
+            c.eco = decor::ECO_NONE;
+        }
+        if (inKing && !onRoad && !wet) {                 // (the Mushroom King's clearing: fungal mat, nothing growing but his)
+            c.top = kingMat; c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
             c.eco = decor::ECO_NONE;
         }
         if (parkMat >= 0) {                                 // the lot: packed dirt, mud, a pond's water
@@ -476,14 +481,15 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
                 shore = w > 0.22f;
             }
         }
-        bool onRoad = false, onPad = false;
+        bool onRoad = false, onPad = false, inKing = false;
         if (!wet) {
             for (const Site& s : siteList) {
                 const float d = glm::length(glm::vec2((float)(wx - s.at.x), (float)(wz - s.at.z)));
                 if (d > (float)s.r + 24.0f) continue;
                 const float allow = std::max(0.0f, d - (float)s.r);
                 ground = (float)s.at.y + std::clamp(ground - (float)s.at.y, -allow, allow);
-                onPad = onPad || d <= (float)s.r;
+                if (isKing(s)) inKing = inKing || d <= (float)s.r - 3.0f + fine.n2(wx / 8.0f, wz / 8.0f) * 5.0f;   // (a ragged edge into the grass)
+                else onPad = onPad || d <= (float)s.r;
             }
             float ry = 0.0f, rh = slice::ROAD_HALF;
             const float rd = roadAt((float)wx + 0.5f, (float)wz + 0.5f, ry, &rh);
@@ -594,6 +600,10 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
             c.top = pathBlock; c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
             c.eco = decor::ECO_NONE;
         }
+        if (inKing && !onRoad && !wet && !river) {                 // (the Mushroom King's clearing: fungal mat, nothing growing but his)
+            c.top = kingMat; c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
+            c.eco = decor::ECO_NONE;
+        }
         if (parkMat >= 0) {
             c.top = parkMat == atvpark::MUD ? parkMud : parkGround;
             c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
@@ -672,6 +682,43 @@ auto SliceGenerator::riverAt(float wx, float wz, float& y, glm::vec2* dir) const
         return best;
     }
 
+auto SliceGenerator::kingSpot(glm::vec2 lm) const -> glm::vec2 {
+        // dry, clear of the roads, rivers and the park, as level as there is, and near the landmark
+        glm::vec2 best = lm; float least = 1e9f;
+        for (int ring = 0; ring <= 9; ring++)
+            for (int k = 0; k < (ring ? 16 : 1); k++) {
+                const float a = 6.2831853f * (float)k / 16.0f, out = (float)ring * 20.0f;
+                const glm::vec2 p = lm + glm::vec2(std::cos(a), std::sin(a)) * out;
+                float cost = out * 0.25f, y = 0.0f, lo = 1e9f, hi = -1e9f;
+                const float need = slice::ROAD_HALF + (float)KING_R + 14.0f;
+                cost += std::max(0.0f, need - roadAt(p.x, p.y, y)) * 3.0f;
+                if (second()) cost += std::max(0.0f, RIVER_HALF + (float)KING_R + 10.0f - riverAt(p.x, p.y, y)) * 3.0f;
+                if (chart.park.on && chart.park.contains(p, (float)KING_R + 20.0f)) cost += 1000.0f;
+                for (int i = 0; i < 24; i++) {
+                    const float b = 6.2831853f * (float)i / 12.0f, r = i < 12 ? (float)KING_R + 14.0f : (float)KING_R * 0.5f;
+                    const glm::vec2 q = p + glm::vec2(std::cos(b), std::sin(b)) * r;
+                    if (at(waterF, (int)q.x, (int)q.y) > 0.3f) cost += 120.0f;
+                    const float h = bedAt(q.x, q.y);
+                    lo = std::min(lo, h); hi = std::max(hi, h);
+                }
+                cost += std::max(0.0f, hi - lo - 6.0f) * 1.5f;
+                for (const Site& s : siteList) cost += std::max(0.0f, (float)(KING_R + s.r) + 40.0f - glm::length(glm::vec2((float)s.at.x, (float)s.at.z) - p)) * 3.0f;
+                if (cost < least) { least = cost; best = p; }
+            }
+        return best;
+    }
+
+auto SliceGenerator::kingGate(const Site& s) const -> glm::vec2 {
+        glm::vec2 best(0.0f, -1.0f); float near = 1e9f;
+        for (int k = 0; k < 32; k++) {
+            const float a = 6.2831853f * (float)k / 32.0f; float y;
+            const glm::vec2 d(std::cos(a), std::sin(a));
+            const float r = roadAt((float)s.at.x + d.x * (float)s.r, (float)s.at.z + d.y * (float)s.r, y);
+            if (r < near) { near = r; best = d; }
+        }
+        return best;
+    }
+
 auto SliceGenerator::sitesIn() -> void {
         auto padAt = [&](glm::vec2 p, int r) {
             float ry = 0.0f;
@@ -701,7 +748,10 @@ auto SliceGenerator::sitesIn() -> void {
         }
         for (size_t i = 0; i < chart.landmarks.size(); i++) {
             if (i == 0 && chart.park.on) continue;          // (landmark 1 is the ATV park)
-            add(Site::Landmark, (int)i + 1, slice::Chart::world(chart.landmarks[i].k), (int)i + 1 == FOUNTAIN_LANDMARK && !chart.landmarks[i].ring ? 12 : 4);
+            const bool king = (int)i + 1 == KING_LANDMARK && !chart.landmarks[i].ring;
+            const glm::vec2 lm = slice::Chart::world(chart.landmarks[i].k);
+            add(Site::Landmark, (int)i + 1, king ? kingSpot(lm) : lm,
+                king ? KING_R : (int)i + 1 == FOUNTAIN_LANDMARK && !chart.landmarks[i].ring ? 12 : 4);
             siteList.back().ring = chart.landmarks[i].ring;
         }
         if (second() && chart.rare >= 0)                    // (Slice 2: the rare landmark beside the trail: the second golden pole)

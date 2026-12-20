@@ -147,6 +147,7 @@ public:
     uint32_t    roamGroup = 0;         // a roaming spawn's group (sim/Roaming.h; 0 = not one)
     float       roamAway = 0.0f;       // s it has been far from every player (roaming: goes after a while)
     VillageLife life;                  // a villager: its bed, job and haunts (npc/Routine.h)
+    bool        prizeLeft = false;     // dead, and its type's prize left (Simulation::prizes)
     Container   pack;                  // what it carries (unread: just its type's loot table).
                                        // Searched on its body with E once it's dead
 
@@ -185,7 +186,25 @@ public:
     float       castWait = 2.0f;       // s before it may cast one of its type's spells (casts)
     float       swingT = 0.0f;
     bool        swingDone = false;
-    bool        swingLeapt = false;    // … and whether its leap (NpcType::Swing leap) has sprung
+    bool        swingLeapt = false;    // … and whether its leap (NpcType::Swing leap) has sprung,
+    bool        swingLanded = false;   // come down again,
+    bool        swingSlammed = false;  // been driven down from the top of it
+    float       swingAir = 0.0f;       // s it has been up
+    bool        swingTriedNext = false;// … and whether it has rolled for the swing after it
+    std::vector<float> swingReady;     // world time each may be picked again (Swing::every)
+    void startSwing(int k, float nowAt) {
+        swing = k; swingT = swingAir = 0.0f; swingDone = swingLeapt = swingLanded = swingSlammed = swingTriedNext = false;
+        if (!type || k < 0 || k >= (int)type->swings.size()) return;
+        if (swingReady.size() != type->swings.size()) swingReady.assign(type->swings.size(), -1e9f);
+        swingReady[(size_t)k] = nowAt + type->swings[(size_t)k].every;
+    }
+    // May this swing be gone into now (its health, its wait)? Picked: one with a weight, and not an opening
+    bool swingMay(int k, float nowAt) const {
+        const NpcType::Swing& s = type->swings[(size_t)k];
+        return (s.below >= 1.0f || health < maxHealth * s.below) &&
+               (s.every <= 0.0f || swingReady.size() != type->swings.size() || nowAt >= swingReady[(size_t)k]);
+    }
+    bool swingPick(int k, float nowAt) const { const NpcType::Swing& s = type->swings[(size_t)k]; return !s.opening && s.weight > 0.0f && swingMay(k, nowAt); }
     float       eyeGlow = 0.0f;        // 0..1: a rune caster's eyes, lit as it casts (drawn: main.cpp)
 
     // ── Context steering in a fight (npc/ContextSteering.h) ─
@@ -201,6 +220,7 @@ public:
     std::vector<NpcEvent> inbox;       // events since the last tick
 
     std::vector<std::string> wearing;  // puppets of players: the worn items the server says they have on
+    bool     shownFight = false;       // (a puppet) the server says it's in a fight
     bool     puppet = false;           // a body shown from a server's snapshots (client): never thinks or moves itself
     uint8_t  tier = 0;                 // NpcManager::Tier (how much of it is simulated)
     uint32_t lookSeed = 0;             // its look (saved, so it looks the same next time)

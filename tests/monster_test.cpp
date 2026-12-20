@@ -3,7 +3,10 @@
 // skin at rest leaves the mesh where it is, and that its clips move it.
 //   monster_test --png <dir>   also writes a flat-shaded picture of each
 //                              at rest and mid-walk (a quick look, no GL)
+//   monster_test --swings <npc type> <file.png>          only draws: a row a swing, as its poses have it
+//   monster_test --sheet <model> <file.png> <clip> ...   only draws: a row a clip, 8 moments of it
 #include "character/MonsterModel.h"
+#include "npc/NpcTypes.h"
 #include "app/Screenshot.h"
 #include <cstdio>
 #include <string>
@@ -29,15 +32,16 @@ static std::vector<glm::vec3> posed(const MonsterModel& m, const MonsterPose& p)
 }
 
 // a flat-shaded picture from the front-left (painter's order, no GL)
-static void picture(const MonsterModel& m, const std::vector<glm::vec3>& P, const std::string& path) {
-    const int W = 320, H = 320;
+// (frame > 0: that many model units across, standing on one ground line: pictures side by side keep their size)
+static std::vector<uint8_t> render(const MonsterModel& m, const std::vector<glm::vec3>& P, int W, int H, float frame = 0.0f, float yawDeg = -30.0f) {
     std::vector<uint8_t> px((size_t)W * H * 3, 40);
     std::vector<float> zb((size_t)W * H, 1e9f);
     glm::vec3 lo(1e9f), hi(-1e9f);
     for (const glm::vec3& p : P) { lo = glm::min(lo, p); hi = glm::max(hi, p); }
     float size = std::max({ hi.x - lo.x, hi.y - lo.y, hi.z - lo.z }) * 1.15f;
     glm::vec3 mid = (lo + hi) * 0.5f;
-    float yaw = glm::radians(-30.0f);
+    if (frame > 0.0f) { size = frame; mid = glm::vec3(0.0f, frame * 0.42f, 0.0f); }
+    float yaw = glm::radians(yawDeg);
     glm::vec3 L = glm::normalize(glm::vec3(0.33f, 0.74f, 0.58f));
     auto proj = [&](glm::vec3 p) {
         p -= mid;
@@ -70,6 +74,18 @@ static void picture(const MonsterModel& m, const std::vector<glm::vec3>& P, cons
             px[o * 3 + 2] = (uint8_t)std::min(255.0f, v.b * k);
         }
     }
+    return px;
+}
+static void picture(const MonsterModel& m, const std::vector<glm::vec3>& P, const std::string& path) {
+    screenshot::writePng(path, 320, 320, render(m, P, 320, 320));
+}
+// Many pictures as one: cols across
+static void sheet(const std::vector<std::vector<uint8_t>>& cells, int cols, int C, const std::string& path) {
+    const int rows = ((int)cells.size() + cols - 1) / cols, W = cols * C, H = rows * C;
+    std::vector<uint8_t> px((size_t)W * H * 3, 20);
+    for (size_t i = 0; i < cells.size(); i++)
+        for (int y = 0; y < C - 2; y++) for (int x = 0; x < C - 2; x++) for (int k = 0; k < 3; k++)
+            px[((size_t)((int)i / cols * C + y) * W + (int)i % cols * C + x) * 3 + k] = cells[i][((size_t)y * C + x) * 3 + k];
     screenshot::writePng(path, W, H, px);
 }
 
@@ -78,6 +94,36 @@ int main(int argc, char** argv) {
     for (int i = 1; i + 1 < argc; i++) if (std::string(argv[i]) == "--png") pngDir = argv[i + 1];
     int n = gMonsters.load("data/models/monsters");
     std::printf("monster models: %d\n", n);
+    if (argc > 3 && std::string(argv[1]) == "--swings") {
+        gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml");
+        const NpcType* ty = gNpcTypes.find(argv[2]);
+        const MonsterModel* m = ty ? gMonsters.find(ty->model) : nullptr;
+        if (!m) { std::printf("no npc type %s with a model\n", argv[2]); return 1; }
+        std::vector<std::vector<uint8_t>> cells;
+        for (const NpcType::Swing& s : ty->swings)
+            for (int k = 0; k < 12; k++) {
+                const float T = s.length * (float)k / 11.0f;
+                MonsterPose p;
+                if (s.poses.empty()) m->sample(m->clip(s.clip), T, false, p); else MonsterAnimator::keyed(*m, s.poses, T, p);
+                cells.push_back(render(*m, posed(*m, p), 160, 160, m->height() * 1.6f, -55.0f));
+            }
+        sheet(cells, 12, 160, argv[3]);
+        return 0;
+    }
+    if (argc > 4 && std::string(argv[1]) == "--sheet") {
+        const MonsterModel* m = gMonsters.find(argv[2]);
+        if (!m) { std::printf("no model %s\n", argv[2]); return 1; }
+        std::vector<std::vector<uint8_t>> cells;
+        for (int a = 4; a < argc; a++) {
+            const int c = m->clip(argv[a]);
+            for (int k = 0; k < 8; k++) {
+                MonsterPose p; m->sample(c, m->seconds(c) * (float)k / 7.0f, false, p);
+                cells.push_back(render(*m, posed(*m, p), 200, 200, m->height() * 1.7f, -55.0f));
+            }
+        }
+        sheet(cells, 8, 200, argv[3]);
+        return 0;
+    }
     check(n >= 3, "the mushroom files are there");
     for (const char* name : { "mushnub", "mushnub_evolved", "mushroomking", "wolf", "wolf_blade" }) {
         const MonsterModel* m = gMonsters.find(name);

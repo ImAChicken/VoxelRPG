@@ -171,7 +171,7 @@ auto npcstates::Combat::flyerFight(Npc& n, NpcWorld& w, const Human& t, float dt
                 float r = n.rand01() * total;
                 int k = 0;
                 for (; k + 1 < (int)sws.size(); k++) { if (r < sws[k].weight) break; r -= sws[k].weight; }
-                n.swing = k; n.swingT = 0.0f; n.swingDone = false; n.swingLeapt = false;
+                n.startSwing(k, w.now());
                 in.flyMove = glm::vec3(0.0f);
                 n.velocity *= 0.3f;
                 to(Sub::Recover, n.randRange(1.0f, 1.6f));
@@ -352,6 +352,7 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
         // round it gets you a moment at its flank (an attack locks its own way)
         {
             float turn = glm::radians((n.type ? n.type->turnSpeed : 540.0f) * dt);
+            if (n.swing >= 0 && n.type && n.swing < (int)n.type->swings.size() && n.swingT > n.type->swings[n.swing].track) turn = 0.0f;   // (its way is set: step out of it)
             float now = std::atan2(n.facing.z, n.facing.x), want = std::atan2(dir.y, dir.x);
             float diff = std::remainder(want - now, 6.2831853f);
             if (glm::length(glm::vec2(n.facing.x, n.facing.z)) < 1e-3f) { diff = want - now; turn = 10.0f; }
@@ -361,6 +362,12 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
         subTime -= dt;
         if (n.type && n.type->style == "ranged" && rangedFight(n, w, t, dist, dir, left, dt)) return;
         if (n.type && n.type->style == "boss") { bossFight(n, w, t, dist, dir, dt); return; }
+        // a fight opens with its opening move, if it has one (a roar)
+        if (n.type && !n.openedCombat && !n.type->swings.empty() && n.swing < 0 && n.seesTarget) {
+            n.openedCombat = true;
+            for (int i = 0; i < (int)n.type->swings.size(); i++)
+                if (n.type->swings[i].opening) { n.startSwing(i, w.now()); in.move = glm::vec2(0.0f); return; }
+        }
         if (n.type && !n.type->casts.empty() && castSpell(n, t, dist, dt)) return;
         if (n.flier) { flyerFight(n, w, t, dt); return; }
         // a hopper (a slime): no weapon, no guard, no rolls. Its
@@ -438,20 +445,20 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
         auto gapCloser = [&]() -> bool {
             if (!swinger || n.swing >= 0 || !n.seesTarget || targetDown) return false;
             const auto& sws = n.type->swings;
-            auto suits = [&](const NpcType::Swing& sw) { return sw.rangeMin > 0.0f && dist >= sw.rangeMin && dist <= sw.maxRange(); };
+            auto suits = [&](int i) { const NpcType::Swing& sw = sws[i]; return sw.rangeMin > 0.0f && dist >= sw.rangeMin && dist <= sw.maxRange() && n.swingPick(i, w.now()); };
             float total = 0.0f;
-            for (const NpcType::Swing& sw : sws) if (suits(sw)) total += sw.weight;
+            for (int i = 0; i < (int)sws.size(); i++) if (suits(i)) total += sws[i].weight;
             if (total <= 0.0f || !w.requestAttack(n)) return false;
             float r = n.rand01() * total;
             int k = -1;
             for (int i = 0; i < (int)sws.size(); i++) {
-                if (!suits(sws[i])) continue;
+                if (!suits(i)) continue;
                 k = i;
                 if (r < sws[i].weight) break;
                 r -= sws[i].weight;
             }
             n.facing = glm::vec3(dir.x, 0, dir.y);
-            n.swing = k; n.swingT = 0.0f; n.swingDone = false; n.swingLeapt = false;
+            n.startSwing(k, w.now());
             wasAttacking = true;
             gapTry = -1;
             to(Sub::Recover, n.randRange(0.5f, 1.0f));
@@ -495,6 +502,17 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
                 side = huntWay(t.uuid);
                 in.move = w.contextSteer(n, spot, t, engage, reach, side);
                 in.speedScale = std::clamp(0.45f + offSpot * 0.06f, 0.45f, 1.0f);
+                // not its turn: now and then it stops and snarls, or darts at you and breaks off
+                // (never in step with the rest), then runs to catch its place up again
+                quirkFor -= dt;
+                if (quirkFor <= 0.0f) {
+                    const float r = n.rand01();
+                    quirk = quirk != Quirk::None ? Quirk::None : r < 0.45f ? Quirk::Feint : Quirk::Stare;
+                    quirkFor = quirk == Quirk::None ? n.randRange(1.6f, 4.5f) : quirk == Quirk::Feint ? n.randRange(0.35f, 0.5f) : n.randRange(0.6f, 1.3f);
+                }
+                if (engage) quirk = Quirk::None;
+                if (quirk == Quirk::Stare) in.move = glm::vec2(0.0f);
+                else if (quirk == Quirk::Feint && dist > reach + 5.0f) { in.move = glm::normalize(dir + left * side * 0.25f); in.speedScale = 1.0f; }
             } else if (slotted) {
                 // hold its place: steered to its spot, circling a little,
                 // clear of the others and out of the target's swing
@@ -547,15 +565,17 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
                 const bool closing = dist > reach;
                 if (gapTry < 0) gapTry = closing && n.rand01() < GAP_CLOSER_CHANCE ? 1 : 0;   // (decided once a turn)
                 if (closing && gapTry == 0) { n.walkTo(w, tp, 1.0f, false, reach - 2.0f); n.facing = glm::vec3(dir.x, 0, dir.y); break; }
-                auto fits = [&](const NpcType::Swing& sw) {
+                auto fits = [&](int i) {
+                    const NpcType::Swing& sw = sws[i];
+                    if (!n.swingPick(i, w.now())) return false;
                     if (closing && sw.rangeMin <= 0.0f) return false;
                     return dist >= sw.rangeMin && dist <= sw.maxRange();
                 };
                 int pool[16]; int np = 0;
-                for (int i = 0; i < (int)sws.size() && np < 16; i++) if (fits(sws[i])) pool[np++] = i;
+                for (int i = 0; i < (int)sws.size() && np < 16; i++) if (fits(i)) pool[np++] = i;
                 if (np == 0) {
                     if (closing) { n.walkTo(w, tp, 1.0f, false, reach - 2.0f); n.facing = glm::vec3(dir.x, 0, dir.y); break; }
-                    for (int i = 0; i < (int)sws.size() && np < 16; i++) if (sws[i].rangeMin <= 0.0f) pool[np++] = i;   // (none fits: any melee one)
+                    for (int i = 0; i < (int)sws.size() && np < 16; i++) if (sws[i].rangeMin <= 0.0f && n.swingPick(i, w.now())) pool[np++] = i;   // (none fits: any melee one)
                 }
                 if (np == 0) pool[np++] = 0;
                 float total = 0.0f;
@@ -564,7 +584,7 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
                 int k = pool[np - 1];
                 for (int i = 0; i < np; i++) { if (r < sws[pool[i]].weight) { k = pool[i]; break; } r -= sws[pool[i]].weight; }
                 n.facing = glm::vec3(dir.x, 0, dir.y);
-                n.swing = k; n.swingT = 0.0f; n.swingDone = false; n.swingLeapt = false;
+                n.startSwing(k, w.now());
                 wasAttacking = true;
                 gapTry = -1;
                 to(Sub::Recover, hunter ? n.randRange(0.9f, 1.4f) : n.randRange(0.4f, 0.9f));

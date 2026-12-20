@@ -1,6 +1,8 @@
 // Commands.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "Commands.h"
+#include "../world/TrailSpawns.h"
+#include "../worldgen/SliceGenerator.h"
 
 auto CommandRegistry::run(const std::string& line, CommandContext& ctx) -> bool {
         Args words = split(line);
@@ -1274,6 +1276,84 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
                   std::to_string(r.groupsMade) + " groups made (" + std::to_string(r.npcsMade) + " NPCs), " + std::to_string(r.npcsGone) + " gone");
             if (const Roaming::PlayerState* ps = r.stateFor(me.id)) c.log("last try: " + (ps->why.empty() ? std::string("none yet") : ps->why));
             if (!r.lastGroup.empty()) c.log("last group: " + r.lastGroup);
+        });
+    reg.add("trail", "trail [list | add <npc> [count] ... | remove | tp <trail> [0..1] | reload | reset]",
+        "enemies along a Vertical Slice's trails (data/registry/trail_spawns.toml); alone, the trail you're on and who waits on it",
+        [](C& c, const Args& a) {
+            const auto* sg = dynamic_cast<const SliceGenerator*>(c.gen);
+            if (!sg || !c.info) { c.log("only in the Vertical Slices"); return; }
+            trails::Table& T = trails::gTable;
+            const std::string what = a.empty() ? "" : a[0];
+            if (what == "reload") { c.log(T.load() ? "trail_spawns.toml: " + std::to_string(T.spawns.size()) + " spawns" : "trail_spawns.toml didn't load (see the log): as it was"); return; }
+            if (!T.loaded) T.load();
+            if (what == "reset") { T.resets++; c.log("every group back, as you come near"); return; }
+            const std::string world = worldTypeKey(c.info->getWorldType());
+            const std::vector<trails::Trail> list = trails::of(sg->map());
+            const std::vector<trails::Placed> placed = trails::resolve(T, list, world);
+            auto who = [](const trails::Spawn& s) { std::string n; for (auto& [id, k] : s.npcs) n += (n.empty() ? "" : ", ") + std::to_string(k) + " " + id; return n; };
+            auto onTrail = [](const trails::Placed& p, const trails::Trail& t) { return p.key.compare(0, t.id.size() + 1, t.id + "@") == 0; };
+            auto show = [&](const trails::Trail& t, bool full) {
+                char b[96]; std::string line; int n = 0;
+                for (const trails::Placed& p : placed) {
+                    if (!onTrail(p, t)) continue;
+                    n++;
+                    std::snprintf(b, sizeof b, "%.2f ", p.spawn->at);
+                    if (full) c.log("  " + std::string(b) + who(*p.spawn) + (p.spawn->trail == "*" ? "  (from \"*\")" : ""));
+                }
+                return n;
+            };
+            if (what == "list") {
+                for (const trails::Trail& t : list) { c.log(t.id + ", " + std::to_string((int)t.length) + " voxels"); show(t, true); }
+                return;
+            }
+            if (what == "tp") {
+                for (const trails::Trail& t : list) {
+                    if (a.size() < 2 || t.id != a[1]) continue;
+                    const glm::vec2 p = t.at(a.size() > 2 ? (float)std::atof(a[2].c_str()) : 0.0f);
+                    c.player.position = glm::vec3(p.x, (float)sg->getSurfaceY((int)p.x, (int)p.y) + 2.0f, p.y);
+                    c.player.velocity = glm::vec3(0.0f);
+                    c.player.ragdoll.reset();
+                    c.log("on " + t.id);
+                    return;
+                }
+                c.log("trail tp <trail> [0..1]: the names are in trail list");
+                return;
+            }
+            // the trail you're on
+            const glm::vec2 me(c.player.position.x, c.player.position.z);
+            const trails::Trail* on = nullptr; float best = 1e9f, share = 0.0f, side = 0.0f;
+            for (const trails::Trail& t : list) { float s = 0, d = 0; const float o = t.nearest(me, s, d); if (o < best) { best = o; share = s; side = d; on = &t; } }
+            if (!on || best > 250.0f) { c.log("no trail near (trail list names them, trail tp goes to one)"); return; }
+            char b[96];
+            if (what == "add") {
+                trails::Spawn s;
+                for (size_t i = 1; i < a.size(); i++) {
+                    const std::string id = a[i];
+                    if (!gNpcTypes.find(id)) { c.log("no npc \"" + id + "\" (npcs.toml)"); return; }
+                    int n = 1;
+                    if (i + 1 < a.size() && std::atoi(a[i + 1].c_str()) > 0) n = std::min(12, std::atoi(a[++i].c_str()));
+                    s.npcs.push_back({ id, n });
+                }
+                if (s.npcs.empty()) { c.log("trail add <npc> [count] [<npc> [count] ...]"); return; }
+                s.worlds = { world == "slice2_glimmer" ? "slice2" : world };
+                s.trail = on->id; s.at = share; s.side = std::fabs(side) < 4.0f ? 0.0f : side;
+                std::snprintf(b, sizeof b, " at %.2f", share);
+                c.log(T.add(s) ? who(s) + " on " + on->id + b + " (in trail_spawns.toml)" : "couldn't write trail_spawns.toml");
+                return;
+            }
+            if (what == "remove") {
+                const trails::Placed* pick = nullptr; float d = 1e9f;
+                for (const trails::Placed& p : placed) if (onTrail(p, *on) && glm::length(p.pos - me) < d) { d = glm::length(p.pos - me); pick = &p; }
+                if (!pick) { c.log("none on " + on->id); return; }
+                if (pick->spawn->trail == "*") { c.log("the nearest comes from \"*\", every trail without its own: give " + on->id + " its own (trail add) or change the file"); return; }
+                const std::string gone = who(*pick->spawn) + ", " + std::to_string((int)(d / 3.0f)) + " ft away";
+                c.log(T.remove((size_t)(pick->spawn - T.spawns.data())) ? "removed: " + gone : "couldn't (changed since it was read? trail reload)");
+                return;
+            }
+            if (!what.empty()) { c.log("trail [list | add | remove | tp | reload | reset]"); return; }
+            std::snprintf(b, sizeof b, ": %.2f along, %.0f voxels to its %s", share, std::fabs(side), side < 0 ? "left" : "right");
+            c.log(on->id + b);
+            if (!show(*on, true)) c.log("  nobody on it");
         });
     reg.add("villages", "villages", "the world's village sites (built when a player first comes near) and how far each is",
         [](C& c, const Args&) {

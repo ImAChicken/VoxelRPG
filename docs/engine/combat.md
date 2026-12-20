@@ -233,8 +233,51 @@ npcs.toml (`Simulation::swingTick`): a clip, when in it the blow lands
 | `range = [min, max]` | how far the target may be for this swing to be picked (default `[0, reach]`). A swing whose min is over 0 is a **gap closer**: picked from out of reach (npc/States.h `gapCloser`): while running in (decided once an approach, `GAP_CLOSER_CHANCE`) or on its turn |
 | `leap = { at, speed, lift, aim }` | at `at` s into the clip it springs `speed` vox/s along the way it faces (under 0: back) and `lift` up (gravity 40: lift 18 peaks about 4 vox). `aim` (default on for a forward leap): no faster than lands it half its reach short of the target |
 | `hit_at = -1` | no blow at all: a move (the hop back) |
+| `leap.slam`, `land` | driven down at `slam` vox/s from the top of the leap; with `land = true` the blow falls as it touches down, however long that takes |
+| `track` | how long it keeps turning after its target. Past that its way is set: step aside |
+| `ground`, `ground_at` | a [ground effect](ground-effects.md) left as the blow lands, that far ahead (a shockwave) |
+| `id`, `next`, `next_at`, `next_chance` | the swing it may go straight on into, and when: a combo. A swing with `weight = 0` is only ever reached this way |
+| `below`, `every` | only under this share of its health; not again for this many seconds |
+| `opening = true` | what it does first in a fight (a roar) |
+| `poses` | the swing posed by hand instead of one clip running: see below |
 
-The wolves: a snap, a lunging bite (`leap` with no lift), the **pounce**
+**Posing a swing** (`poses = [[at, clip, t, ease], ...]`): at `at` s into the
+swing, the body is as `clip` has it `t` s in. Between two poses of one clip the
+time runs from one to the other, so a wind-up can crawl and the blow snap, and
+it can run backwards (the King's backswing is his club swing in reverse).
+Between two clips it crosses over in 0.14 s. `ease` is 1 to gather speed, -1 to
+slow down. With poses, leave `speed` alone: every time is then in real seconds.
+`monster_test --swings <npc type> <file.png>` draws them all, a row a swing, and
+`monster_test --sheet <model> <file.png> <clip> ...` a model's clips.
+
+**Weight** (`body.motion`, `character/MonsterMotion.h`): a layer over the clips
+for a body that looks stiff. The drawn body swings round after the way it
+faces, chest first, its feet stepping. Its legs point the way it's going while
+its chest stays on you. It leans into starts and out of stops. The bones in
+`swing` (a head, arms) lag on springs. It stretches in the air and squashes as
+it lands. A hit rocks the bones in `spine` in place of the hit clip. `turn`,
+`lean`, `loose`, `squash` and `flinch` say how much. It only changes the
+drawing, never what's hit, so it works the same for a server's monsters. Settings >
+Characters > Monster motion: Plain shows the clips alone. For the feet not to
+slide, `clips.walk_speed` and `run_speed` must be the speeds the clips really
+show.
+
+**On four legs** (`motion.four = true`, the wolves) the layer works on the whole
+body. It points the way it goes, banks into turns, bends along the bones in
+`back`, tips with its speed and lies along the slope under it. The bones in
+`spine` are its neck, which turns to keep its eyes on you. Two more things help:
+`body.accel` (vox/s²) gives it a moment to get going, stop and come round, and
+`clips.calm` / `clips.wary` are ways of standing about, out of a fight and in
+one. A hunter waiting its turn in the ring now and then stops and snarls, or
+darts in and breaks off (npc/States.cpp `Quirk`).
+
+**The Mushroom King** uses all of it: a punch and the club up close, each of
+which may run on into a backswing and an overhead slam (a wave runs out ahead:
+jump it), a stamp for anyone behind him, a hop back. From further off he rushes
+in behind a punch, or leaps and comes down on you with a ring of dirt. Under
+half his health he leaps again at once.
+
+The wolves: a snap (which may run on into the lunge), a lunging bite (`leap` with no lift), the **pounce**
 (Gallop_Jump from 18 to 34 away, aimed to land a bite short of you, knocks
 you down: step aside as it springs), and a **hop back** (up close, back out
 to circle again). The Bladefang adds a **dash cut** (`aim = false`: it

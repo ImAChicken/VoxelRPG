@@ -110,6 +110,7 @@ auto NpcManager::applyBody(Npc& n, const NpcType& t) -> void {
         n.hitHeight = t.hitHeight;
         n.noRagdoll = !t.person();
         if (t.bodyKg > 0.0f) n.setBodyMass(t.bodyKg);
+        n.groundAccel = t.accel > 0.0f ? t.accel : Human::GROUND_ACCEL;
         n.hop.on = t.hops;
         n.hop.every = t.hopEvery; n.hop.speed = t.hopSpeed; n.hop.height = t.hopHeight; n.hop.climb = t.hopClimb;
         n.hop.lungeSpeed = t.lungeSpeed; n.hop.lungeHeight = t.lungeHeight;
