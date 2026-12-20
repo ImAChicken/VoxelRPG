@@ -3,6 +3,7 @@
 #include "../physics/VoxelBall.h"
 #include "../entity/Player.h"
 #include "../game/ItemRegistry.h"
+#include "../game/DropKinds.h"
 #include "../voxel/VoxelRegistry.h"
 #include <glm/glm.hpp>
 #include <algorithm>
@@ -38,6 +39,8 @@
 //      tree's wood per hit, by damage; the last hit breaks it up.
 //   5. Wood on the ground falls, settles, and is picked up by
 //      walking near it (it slides toward you from a few feet).
+//      Any item can be dropped, and lie there or hang glowing
+//      over the ground (game/DropKinds.h, drops.toml).
 //
 // Particles (leaves, wood chips) are only for show.
 // Logs and drops are saved per world (logs.dat, drops.dat).
@@ -51,9 +54,6 @@ public:
     static constexpr float HURT_MAX      = 6000.0f; // kg·vox/s most impulse one blow passes on
     static constexpr float DROP_RADIUS   = 0.6f;
     static constexpr float DROP_GRAVITY  = 80.0f;
-    static constexpr float PICKUP_RANGE  = 3.0f;    // vox from the body (feet to head)
-    static constexpr float MAGNET_RANGE  = 9.0f;    // drops slide toward you from here
-    static constexpr float DROP_LIFE     = 600.0f;  // s before a drop on the ground is gone
     static constexpr int   MAX_LEAVES    = 220;     // leaf particles per tree
 
     struct TreeInfo {
@@ -82,6 +82,10 @@ public:
         int       count = 0;
         float     age = 0.0f;
         bool      resting = false;
+        uint8_t   kind = 0;         // game/DropKinds.h (0: ground)
+        uint32_t  id = 0;
+        float     probe = 0.0f;     // (one that hangs: s until it looks for the ground again)
+        glm::vec3 target{0};        // (mirrored: where the server has it)
     };
     struct Particle {
         glm::vec3 p{0}, v{0};
@@ -139,7 +143,11 @@ public:
     void chips(glm::vec3 at, uint16_t block, int n, glm::vec3 away);
 
     // Something dropped on the ground
-    void drop(uint16_t item, int count, glm::vec3 at, glm::vec3 away);
+    // kind: how it behaves (drops.toml); "": the item's own (items.toml drop_as), else on the ground
+    void drop(uint16_t item, int count, glm::vec3 at, glm::vec3 away, const std::string& kind = "");
+    // A client's copy of a server's world: the drops are the server's (Msg::Drops), only shown here
+    bool mirrored = false;
+    void mirrorDrops(const std::vector<ItemDrop>& now);
 
     // ── For the renderer and the HUD ──────────────────────
     const std::vector<std::unique_ptr<Log>>& allLogs() const { return logs; }
@@ -159,7 +167,7 @@ private:
     std::vector<std::unique_ptr<Log>> logs;
     std::vector<ItemDrop> drops;
     std::vector<Particle> particles;
-    uint32_t nextId = 1;
+    uint32_t nextId = 1, nextDrop = 1;
     uint32_t seed = 12345u;
 
     uint32_t rng() { seed = seed * 1664525u + 1013904223u; return seed >> 8; }
@@ -172,6 +180,7 @@ private:
     void hurt(Log& t, Human& player, float dt);
 
     void tickDrops(float dt, const SolidFn& solid, const std::vector<Player*>& pickers);
+    void hang(ItemDrop& d, const ::drops::Kind& k, float dt, const SolidFn& solid);
 
     void tickParticles(float dt, const SolidFn& solid);
 };

@@ -117,6 +117,7 @@
 #include "sim/Simulation.h"
 #include "game/DebugView.h"
 #include "render/PropRenderer.h"
+#include "render/DropRenderer.h"
 #include "render/AtvModel.h"
 #include "render/RoofRenderer.h"
 #include "render/BoxRenderer.h"
@@ -363,6 +364,7 @@ int main() {
     gMovesets.load("data/registry/movesets.toml");
     gSpells.load();
     gGroundEffects.load();
+    drops::gDropKinds.load();
     fishing::gFish.load();                          // fish.toml (game/Fishing.h)
     trade::gTraders.load();                         // traders.toml (game/Trade.h; needs the items)
     cooking::gRecipes.load();                       // recipes.toml (game/Cooking.h; needs the items)
@@ -510,7 +512,8 @@ int main() {
     DistantLights distantLights;
     distantLights.init();
     uint32_t      memorySeen = 0;
-    auto lightTable = [&]() { return light::LightTable::build(gRegistry); };
+    // (w: the world it's for; under a course's stones, 120 voxels of open air and it's day again)
+    auto lightTable = [&](const GameSession* w) { return light::LightTable::build(gRegistry, w && w->course() ? 60 : 0); };
 
     // ── Screens ───────────────────────────────────────────
     MainMenuScreen  mainMenu(window);
@@ -622,6 +625,16 @@ int main() {
     // Meshes for woodcutting's logs (by log id), drawn like the
     // world (render/PropRenderer.h)
     std::unordered_map<uint32_t, PropRenderer::Mesh> logMeshes;
+    DropRenderer dropRenderer;                // dropped items (render/DropRenderer.h)
+    if (!dropRenderer.init()) std::cerr << "Drop renderer failed to start\n";
+    // the grass seen through each portal (its link and end): maps of its own, round where your eye would be there
+    struct PortalGrass {
+        GrassField blades{ 1, 240 }, mid{ 2, 192 }, cards{ 4, 192 };
+        const void* world = nullptr;
+        uint32_t used = 0;
+        ~PortalGrass() { for (GrassField* f : { &blades, &mid, &cards }) if (f->tex) glDeleteTextures(1, &f->tex); }
+    };
+    std::map<uint64_t, std::unique_ptr<PortalGrass>> portalGrass;
     PropRenderer::Mesh atvBodyMesh, atvWheelMesh;      // the ATV (render/AtvModel.h), shared by every one
     PropRenderer::Mesh ghost;                 // the hammer's piece as it will be (a ghost)
     std::string ghostKey;
@@ -672,6 +685,7 @@ int main() {
     // through swaps one with 'streamer' (seamless: nothing reloads)
     std::map<std::string, std::unique_ptr<WorldStreamer>> farStreamers;
     static constexpr int FAR_MESH_RADIUS = 2;
+    static constexpr float DROP_DRAW = 320.0f;     // dropped items drawn this near (docs/rendering/lod.md)
     // ... and each such world's distant terrain and what's been seen of it
     // (kept, not made again, when you cross back: no horizon popping in)
     // (a sky world's far view is its own too: the starter island's, left on, hung in every world after it)
@@ -1301,6 +1315,11 @@ int main() {
             L.kind = d.isFluid() ? 2 : (d.isPlant() || d.sprite || d.opacity == VoxelOpacity::None) ? 0 : 1;
             L.glow = d.glows() && L.kind == 1;
         }
+        if (here->corruption.pocket)                          // (a pocket's lawn: as paint.glsl grassAt turns its grass)
+            if (const realm::DungeonKind& pk = realm::gDungeonKinds.pocket(here->corruption.kind); pk.lawn)
+                for (const char* g : { "grass", "dry_grass" })
+                    if (const uint16_t id = gRegistry.getIDByName(g); id && id < looks->size())
+                        (*looks)[id].color = glm::u8vec3(glm::mix(pk.lawnBase, pk.lawnTip, 0.45f) * 255.0f);
         skyFar = std::make_unique<SkyFarView>(*here->gen, here->world->sizeX(), here->world->sizeZ(), looks);
         skyFar->load(savedAt);
         skyFar->setMode(gSettings.skyFarView);
@@ -1315,7 +1334,8 @@ int main() {
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) { farView.reset(); makeSkyFar(here->info.getWorldPath() + "/skyfar.dat"); return; }
         // a corrupted pocket (world/Corruption.h) floats too, and all of it is near: no far view (a height map
         // drew its island as a blob with walls hanging to the world's floor)
-        if (dynamic_cast<const PocketGenerator*>(here->gen.get())) { farView.reset(); return; }
+        // ... unless it has a far island (worldgen/PocketCourse.h): then the sky world's far view, which draws what floats
+        if (dynamic_cast<const PocketGenerator*>(here->gen.get())) { farView.reset(); if (here->course()) makeSkyFar(here->info.getWorldPath() + "/skyfar.dat"); return; }
         auto colors = std::make_shared<FarTerrain::ColorTable>(blockTable->blocks.size());
         for (size_t id = 0; id < blockTable->blocks.size(); id++) {
             const BlockRenderInfo& info = blockTable->get((uint16_t)id);
@@ -1435,7 +1455,7 @@ int main() {
         // edited is read from the save folder, everything else is
         // rebuilt from the seed: GameSession::chunkSource)
         streamer = std::make_unique<WorldStreamer>(
-            *here->world, here->chunkSource(), blockTable, lightTable(), gSettings.loadThreadCount());
+            *here->world, here->chunkSource(), blockTable, lightTable(here), gSettings.loadThreadCount());
         {   // where rivers run (the generator knows; the water moves that way)
             const TerrainGenerator* g = here->gen.get();
             streamer->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
@@ -1578,7 +1598,7 @@ int main() {
         std::unique_ptr<WorldStreamer> next;
         if (auto it = farStreamers.find(to->name()); it != farStreamers.end()) { next = std::move(it->second); farStreamers.erase(it); }
         else {
-            next = std::make_unique<WorldStreamer>(*to->world, to->chunkSource(), blockTable, lightTable());
+            next = std::make_unique<WorldStreamer>(*to->world, to->chunkSource(), blockTable, lightTable(to));
             const TerrainGenerator* g = to->gen.get();
             next->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
             next->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
@@ -1661,6 +1681,16 @@ int main() {
         Simulation::Transfer t;
         t.id = player.uuid; t.world = to->name();
         const std::string from = here->name();
+        if (here->corruption.pocket && corruption::strayed(here->corruption, player.position)) {   // (out on its course: beside the circle)
+            const TerrainGenerator* g = to->gen.get();
+            glm::vec3 at;
+            if (corruption::wayOut(here->corruption, player.position, [g](int x, int z, int& y) {
+                    const TerrainColumn col = g->column(x, z); y = col.ground; return col.waterLevel <= col.ground; }, at)) {
+                t.through = glm::translate(glm::mat4(1.0f), at - player.position);
+                player.velocity = glm::vec3(0.0f);
+            }
+        }
+        to->sim.day = here->sim.day;                          // (one time of day on both sides: a pocket can keep the world's sky)
         if (!Worlds::transfer(*here, *to, t)) return false;
         switchFocus(to);
         portals.realm.here = toInstance;
@@ -1690,11 +1720,11 @@ int main() {
             // below where you last stood kills, straight to the death menu (as the sky world's void: Simulation
             // voidKills); the respawn is outside the pocket (pocketWayOut)
             if (player.grounded || player.dead()) pocketFloor = player.position.y;
-            else if (player.position.y < pocketFloor - (8.0f + c.underside * 1.25f + 40.0f)) {
+            else if (player.position.y < corruption::killHeight(c, pocketFloor)) {
                 player.health = 0.0f;
                 player.deadFor = respawn::REVIVE_WINDOW;
                 pocketFloor = player.position.y;
-                say("You fell from the island into the red.");
+                say(realm::gDungeonKinds.pocket(c.kind).sayFall);
             }
             return;
         }
@@ -1703,7 +1733,7 @@ int main() {
         if (!portals.realm.find(c.instance)) {                // (closed while you were away: the land is itself again)
             c.phase = corruption::Phase::Done;
             c.save(here->info.getWorldPath());
-            say("The red has gone from the ground.");
+            say(realm::gDungeonKinds.pocket(c.kind).sayGone);
             return;
         }
         GameSession* P = worlds.open(c.world, portals.realm.dev);
@@ -1749,7 +1779,7 @@ int main() {
         const corruption::State c = here->corruption;
         GameSession* src = worlds.open(c.world, portals.realm.dev);
         if (!src || !src->world || !crossCorruption(src, c.instance)) return false;
-        src->corruption.phase = corruption::Phase::Done;      // (the land is itself again, the pole spent)
+        src->corruption.finish(c);                            // (the land is itself again, the pole spent)
         src->corruption.save(src->info.getWorldPath());
         pocketDrop = id;
         corruptCooldown = 3.0f;
@@ -1914,7 +1944,7 @@ int main() {
                   << here->world->sizeX() << " x " << here->world->sizeZ() << " chunks\n";
         hud.devWorld = false;
         pauseMenu.setRemote(true);
-        streamer = std::make_unique<WorldStreamer>(*here->world, remote->chunkSource(), blockTable, lightTable(), gSettings.loadThreadCount());
+        streamer = std::make_unique<WorldStreamer>(*here->world, remote->chunkSource(), blockTable, lightTable(here), gSettings.loadThreadCount());
         if (const TerrainGenerator* g = remote->gen.get()) {
             streamer->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
             streamer->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
@@ -1924,7 +1954,7 @@ int main() {
         memory.load(remote->cacheFolder() + "/lowres.dat");
         memorySeen = 0;
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) makeSkyFar(remote->cacheFolder() + "/skyfar.dat");
-        else if (dynamic_cast<const PocketGenerator*>(here->gen.get())) farView.reset();   // (a pocket: as makeFarView)
+        else if (dynamic_cast<const PocketGenerator*>(here->gen.get())) { farView.reset(); if (here->course()) makeSkyFar(remote->cacheFolder() + "/skyfar.dat"); }   // (a pocket: as makeFarView)
         else {
             auto colors = std::make_shared<FarTerrain::ColorTable>(blockTable->blocks.size());
             for (size_t id = 0; id < blockTable->blocks.size(); id++) {
@@ -1995,6 +2025,11 @@ int main() {
                 else if (bolt.d->look.light > 0)
                     fl.pools.add(camera.position, bolt.pos, 4.f * bolt.d->look.light, bolt.d->look.color * 0.5f);
             }
+            if (here->wood && gSettings.dropGlow)                   // (items waiting to be picked up: game/DropKinds.h)
+                for (const auto& d : here->wood->itemDrops()) {
+                    const drops::Kind& k = drops::gDropKinds.at(d.kind);
+                    if (k.light > 0.0f && glm::length(d.pos - camera.position) < 180.0f) fl.pools.add(camera.position, d.pos, k.light, k.color * 0.7f);
+                }
             // Use the last rendered wrist for lighting before the terrain pass.
             auto heldLight = [&](const Human& owner, const Character* body, glm::vec3 pos) {
                 if (!body || owner.dead() || !body->posed() || glm::length(pos-camera.position) > 180.f) return;
@@ -2067,6 +2102,15 @@ int main() {
                 fl.corruptA = glm::vec4(cs.centre.x, cs.centre.z, redR, mode);
                 fl.corruptB = glm::vec4(cs.radius, top, glow, amt);
             }
+            {   // its colours, by the pocket's kind (portals.toml)
+                const realm::DungeonKind& pk = realm::gDungeonKinds.pocket(cs.kind);
+                fl.corruptRing = pk.ring;
+                fl.lawn = glm::vec4(0.0f);
+                if (pk.lawn && mode > 0.0f) {                         // (home again: fading as the wall sinks)
+                    fl.lawn = glm::vec4(cs.centre.x, cs.centre.z, cs.pocket ? 1.0e6f : redR, cs.phase == corruption::Phase::Done && !cs.pocket ? corruptWall : 1.0f);
+                    fl.lawnPal[0] = pk.lawnBase; fl.lawnPal[1] = pk.lawnTip;
+                }
+            }
             const auto look = [&]() {
                 using namespace encounterSky;
                 if (red > 0.0f) {                                // (a pocket's own sky by its id, else every pole's)
@@ -2094,12 +2138,16 @@ int main() {
                 fl.sky = SkyState::at(look == encounterSky::Look::Day ? 0.5f : 0.0f);
                 skyRenderer.tint(fl.sky);
             }
+            {   // (after the sky's chosen: under a red or purple moon it's night, whatever the clock says)
+                const realm::DungeonKind& pk = realm::gDungeonKinds.pocket(cs.kind);
+                fl.corruptMist = glm::vec4(glm::mix(pk.mist, pk.mistNight, fl.sky.night), pk.blood);
+            }
             if (farView) { farView->lightMap().update(fl.sky.lightDir()); fl.terrain = &farView->lightMap(); }
             skyRenderer.red = look == encounterSky::Look::RedMoon || look == encounterSky::Look::PurpleMoon ? 1.0f : 0.0f;
             fl.fantasyNight = skyRenderer.red > 0 ? 0.f : fl.sky.night;
             skyRenderer.moon = encounterSky::moonPaint(look);
             skyRenderer.camPos = camera.position;
-            skyRenderer.corruptA = fl.corruptA; skyRenderer.corruptB = fl.corruptB;
+            skyRenderer.corruptA = fl.corruptA; skyRenderer.corruptB = fl.corruptB; skyRenderer.corruptMist = glm::vec3(fl.corruptMist);
         }
         // the sky dome behind everything
         {
@@ -2764,13 +2812,19 @@ int main() {
                     }
                 }
             }
-            for (const auto& d : here->wood->itemDrops()) {         // wood: short lengths of log
+            // Dropped items (game/DropKinds.h): blocks as little blocks (wood: short lengths of log), the rest
+            // after, as models
+            auto dropPose = [&](const Woodcutting::ItemDrop& d, const drops::Kind& k) {
+                const float t = (float)glfwGetTime() + (float)(d.id % 97) * 0.7f;
+                glm::mat4 M = glm::translate(glm::mat4(1.0f), d.pos + glm::vec3(0.0f, k.falls ? 0.0f : k.bob * std::sin(t * 1.7f), 0.0f));
+                const float turn = !k.falls ? t * k.spin : d.resting || here->wood->mirrored ? (float)((d.item * 37 + (int)(d.pos.x * 7)) % 360) : d.age * 160.0f;
+                return glm::scale(glm::rotate(M, glm::radians(turn), glm::vec3(0, 1, 0)), glm::vec3(k.size));
+            };
+            for (const auto& d : here->wood->itemDrops()) {
                 uint16_t blk = gItems.get(d.item).blockID;
-                if (!blk) continue;
-                float turn = d.resting ? (float)((d.item * 37 + (int)(d.pos.x * 7)) % 360) : d.age * 160.0f;
-                glm::mat4 M = glm::translate(glm::mat4(1.0f), d.pos);
-                M = glm::rotate(M, glm::radians(turn), glm::vec3(0, 1, 0));
-                M = glm::scale(M, glm::vec3(1.8f, 1.2f, 1.2f));
+                if (!blk || glm::length(d.pos - camera.position) > DROP_DRAW) continue;
+                const drops::Kind& k = drops::gDropKinds.at(d.kind);
+                glm::mat4 M = glm::scale(dropPose(d, k), k.falls ? glm::vec3(1.8f, 1.2f, 1.2f) : glm::vec3(1.8f));
                 props.drawBlock(blk, M, lightAt(d.pos + glm::vec3(0, 0.8f, 0)));
             }
             for (const auto& pt : here->wood->allParticles()) {     // leaves are flat, chips chunky
@@ -2782,6 +2836,28 @@ int main() {
                 props.drawBlock(pt.block, M, lightAt(pt.p));
             }
             props.end();
+            bool dropsBegun = false;
+            for (const auto& d : here->wood->itemDrops()) {
+                const ItemDef& def = gItems.get(d.item);
+                const float away = glm::length(d.pos - camera.position);
+                if (away > DROP_DRAW) continue;
+                const drops::Kind& k = drops::gDropKinds.at(d.kind);
+                const bool glows = k.glow > 0.0f && gSettings.dropGlow;
+                if (!def.blockID) {
+                    if (!dropsBegun) { dropRenderer.begin(view, proj, camera.position); dropsBegun = true; }
+                    glm::mat4 M = dropPose(d, k);
+                    if (k.falls) M = glm::rotate(glm::translate(M, glm::vec3(0.0f, 0.9f, 0.0f)), glm::radians(68.0f), glm::vec3(1, 0, 0));   // (lying, propped on the grass)
+                    else if (!def.heldModel.empty()) M = glm::rotate(M, glm::radians(18.0f), glm::vec3(0, 0, 1));                    // (hanging a little askew)
+                    const float pulse = 0.85f + 0.15f * std::sin((float)glfwGetTime() * 2.4f);
+                    dropRenderer.draw(def, M, lightAt(d.pos + glm::vec3(0, 0.8f, 0)), glows ? k.color * (k.glow * pulse) : glm::vec3(0.0f));
+                }
+                if (glows && !k.particles.empty() && gSettings.particles > 0 && away < 160.0f) {
+                    static std::mt19937 dropRng(77u);
+                    if (std::uniform_real_distribution<float>(0.0f, 1.0f)(dropRng) < k.rate * frameDt)
+                        gParticles.burst(k.particles, d.pos - glm::vec3(0.0f, 1.5f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+                }
+            }
+            if (dropsBegun) dropRenderer.end();
             // "+3 Log" when wood is picked up
         }
         auto drawWeaponFx = [&](const Human& h, const Character& ch, glm::vec3 at, const glm::mat4& vp) {
@@ -2965,6 +3041,65 @@ int main() {
         }
 
         gpuTimers.mark("bodies");
+        // The grass round a point of a world: its maps read there, then the blades and, past them, the cards
+        // (render/GrassField.h). For the world round you, and for what's through each portal, round where your eye
+        // would be over there: so it thins with the distance through the opening, as it does on this side (Eddie,
+        // 2026-12-20). shown: the chunks drawn (a portal's: only some are). The colour back: the textured grass's
+        auto grassRound = [&](const ChunkManager* gw, GrassField& nearF, GrassField& midF, GrassField& farF, glm::vec3 grassAt,
+                              const std::function<bool(int, int)>& shown) -> glm::vec3 {
+            int lastX = INT32_MIN, lastZ = 0; bool lastShown = false;
+            static const uint16_t grassId = gRegistry.getIDByName("grass");
+            static const uint16_t mossId = [] { const uint16_t i = gRegistry.getIDByName("moss"); return i ? i : (uint16_t)0xFFFF; }();
+            static const uint16_t litterId = [] { const uint16_t i = gRegistry.getIDByName("leaf_litter"); return i ? i : (uint16_t)0xFFFF; }();
+            // plant blocks that are grass themselves (tall grass, tufts): no blades
+            // under them; flowers and the rest: blades round them as anywhere
+            // what each plant block is to the grass field (render/GrassField.h kindAt):
+            // grass (4 short, 6 tall), a flower (8 + its colour: shaders/grass.vert FLOWER), else 0
+            static const std::vector<int> plantCode = [] {
+                std::vector<int> v(gRegistry.size(), 0);
+                static const char* FLOWERS[8] = { "poppy", "buttercup", "daisy", "cornflower", "bellflower", "campion", "marigold", "flower" };
+                for (size_t i = 0; i < v.size(); i++) {
+                    const std::string& n = gRegistry.get((uint16_t)i).name;
+                    if (n.find("grass") != std::string::npos) { v[i] = n.find("tall") != std::string::npos ? 6 : 4; continue; }
+                    for (int c = 0; c < 8; c++) if (n.find(FLOWERS[c]) != std::string::npos) { v[i] = 8 + c; break; }
+                }
+                return v;
+            }();
+            const BlockRenderTable& T = *blockTable;
+            auto kindAt = [&](int x, int y, int z) -> int {
+                if (shown) {                               // (a portal's far side: only where its ground is drawn)
+                    const int cx = x >> 7, cz = z >> 7;
+                    if (cx != lastX || cz != lastZ) { lastX = cx; lastZ = cz; lastShown = shown(cx, cz); }
+                    if (!lastShown) return 0;
+                }
+                const uint16_t id = gw->typeAtVoxel(x, y, z);
+                if (id == BLOCK_AIR) return 0;
+                if (id == BLOCK_WATER) return 3;
+                const BlockRenderInfo& b = T.get(id);
+                if (b.card >= 0) return 5;                 // leaves (with cards): shade under them
+                if (b.sprite) {                            // placed plants (Settings > Plants up close: the grass shader draws them)
+                    if (id < plantCode.size()) return plantCode[id];
+                    return 0;
+                }
+                if (!b.opaque && !b.tube) return 0;        // (a round trunk: still in the way)
+                // moss is painted as grass (shaders/paint.glsl): blades over it as over grass; leaf
+                // litter a sparse few poking through (Eddie: "in the maple forest, I am not seeing
+                // any grass being drawn": the forest's ground patches, decorations.toml [[ground]])
+                return id == grassId || id == mossId ? 1 : id == litterId ? 7 : 2;
+            };
+            nearF.update(grassAt, kindAt);
+            midF.update(grassAt, kindAt);
+            const BlockRenderInfo& gi = T.get(grassId);
+            const glm::vec3 gc = glm::vec3(glr->tileAverage(gi.tileX[FACE_TOP], gi.tileY[FACE_TOP])) / 255.0f;
+            glr->drawGrass(nearF, midF, gSettings.grassStyle, gc);
+            // the ring of grass cards past the blades (Settings > Grass far), from a coarser map
+            if (gSettings.grassCards == 1) {
+                farF.update(grassAt, kindAt);
+                glr->drawGrassCards(farF, gSettings.grassStyle, gc);
+            }
+            return gc;
+        };
+
         // ── Portals (world/PortalLinks.h): each opening facing you
         //    shows the room in front of its other end, drawn from a
         //    second camera that's where yours would be on that side,
@@ -3036,7 +3171,7 @@ int main() {
                         gFrameLight.pools.count = 0;
                         gFrameLight.sky = SkyState::at(fw->sim.day.time);
                         gFrameLight.fantasyNight = gFrameLight.sky.night;
-                        gFrameLight.corruptA = gFrameLight.corruptB = glm::vec4(0.0f);   // (that world's own: not this one's corruption)
+                        gFrameLight.corruptA = gFrameLight.corruptB = gFrameLight.lawn = glm::vec4(0.0f);   // (that world's own: not this one's corruption)
                         skyRenderer.tint(gFrameLight.sky);
                         auto fk = farKept.find(fw->name());
                         gFrameLight.terrain = fk != farKept.end() && fk->second.view ? &fk->second.view->lightMap() : nullptr;
@@ -3049,6 +3184,20 @@ int main() {
                     }
                     const int shadowsKept = gShadows.cascades;
                     gShadows.cascades = 0;                 // (the sun's shadow maps are of round the camera here: none through a portal)
+                    // the far islands behind it all, for a portal within this world (a pocket's door looks out on them)
+                    if (fw == here && skyFar && !farView) {
+                        static std::vector<uint8_t> mask;
+                        const int sx = here->world->sizeX(), sz = here->world->sizeZ();
+                        mask.assign((size_t)sx * sz, 0);
+                        const glm::ivec2 at = here->world->worldToChunk(vc.position);
+                        const int close = WorldStreamer::EXTRA_RADIUS + 1;      // (drawn from voxels below)
+                        for (int cx = std::max(0, at.x - close); cx <= std::min(sx - 1, at.x + close); cx++)
+                            for (int cz = std::max(0, at.y - close); cz <= std::min(sz - 1, at.y + close); cz++)
+                                if (fs->hasMesh(cx, cz)) mask[(size_t)cz * sx + cx] = 1;
+                        skyFar->setNearMask(mask);
+                        skyFar->draw(vView, Camera::FOV_DEG, aspect, vc.position);
+                        portalview::clearDepth(blobs, proj * view, E, tunnel ? portalview::TUNNEL + 0.5f : 0.0f);
+                    }
                     glr->beginWorldDraw();
                     glr->overrideProjection(P);
                     if (!tunnel) {                       // (in the tunnel the far camera's past the far face: the whole view)
@@ -3082,6 +3231,18 @@ int main() {
                                       fs->getFlowTexture(q.cx, q.cz), fs->getTintTexture(q.cx, q.sy, q.cz));
                     glr->endWorldDraw();
                     portalSectionDraws += glr->getDrawCalls() - callsBefore;
+                    if (gSettings.grassStyle > 0 && blockTable) {
+                        std::unique_ptr<PortalGrass>& pg = portalGrass[(uint64_t)l.id * 2 + e];
+                        if (!pg) pg = std::make_unique<PortalGrass>();
+                        if (pg->world != fw->world.get()) { pg->blades.reset(); pg->mid.reset(); pg->cards.reset(); pg->world = fw->world.get(); }
+                        pg->used = animFrame;
+                        // (read from the body's height over there, as on this side)
+                        const float feet = glm::vec3(M * glm::vec4(player.position, 1.0f)).y + 6.0f;
+                        glr->grassProjection = &P;
+                        grassRound(fw->world.get(), pg->blades, pg->mid, pg->cards, glm::vec3(vc.position.x, std::min(vc.position.y, feet), vc.position.z),
+                                   [&](int cx, int cz) { return std::abs(cx - vpc.x) <= R && std::abs(cz - vpc.y) <= R && fs->hasMesh(cx, cz); });
+                        glr->grassProjection = nullptr;
+                    }
                     // bodies over there (you too, when it's this world: seen from the far side)
                     if (rules.hasBody && fw == here) {
                         lightCharacters(controller.renderPosition);
@@ -3114,6 +3275,8 @@ int main() {
             for (int e = 0; e < 2; e++)
                 if (portalGun.have[e] && !portalGun.linkId) rim(portalGun.ends[e], e == 0 ? BLUE : ORANGE);
             if (streamer) streamer->setExtraCentres(extras);
+            for (auto it = portalGrass.begin(); it != portalGrass.end();)         // (not looked through for a while: let go)
+                if (animFrame - it->second->used > 600u) it = portalGrass.erase(it); else ++it;
         }
 
         gpuTimers.mark("portals");
@@ -3648,60 +3811,16 @@ int main() {
         if (gSettings.grassStyle > 0 && blockTable && here->world) {
             static const ChunkManager* grassWorld = nullptr;
             if (grassWorld != here->world.get()) { gGrass.reset(); gGrassMid.reset(); gGrassFar.reset(); grassWorld = here->world.get(); }
-            static const uint16_t grassId = gRegistry.getIDByName("grass");
-            static const uint16_t mossId = [] { const uint16_t i = gRegistry.getIDByName("moss"); return i ? i : (uint16_t)0xFFFF; }();
-            static const uint16_t litterId = [] { const uint16_t i = gRegistry.getIDByName("leaf_litter"); return i ? i : (uint16_t)0xFFFF; }();
-            // plant blocks that are grass themselves (tall grass, tufts): no blades
-            // under them; flowers and the rest: blades round them as anywhere
-            // what each plant block is to the grass field (render/GrassField.h kindAt):
-            // grass (4 short, 6 tall), a flower (8 + its colour: shaders/grass.vert FLOWER), else 0
-            static const std::vector<int> plantCode = [] {
-                std::vector<int> v(gRegistry.size(), 0);
-                static const char* FLOWERS[8] = { "poppy", "buttercup", "daisy", "cornflower", "bellflower", "campion", "marigold", "flower" };
-                for (size_t i = 0; i < v.size(); i++) {
-                    const std::string& n = gRegistry.get((uint16_t)i).name;
-                    if (n.find("grass") != std::string::npos) { v[i] = n.find("tall") != std::string::npos ? 6 : 4; continue; }
-                    for (int c = 0; c < 8; c++) if (n.find(FLOWERS[c]) != std::string::npos) { v[i] = 8 + c; break; }
-                }
-                return v;
-            }();
-            const BlockRenderTable& T = *blockTable;
-            const ChunkManager* gw = here->world.get();
-            auto kindAt = [&](int x, int y, int z) -> int {
-                const uint16_t id = gw->typeAtVoxel(x, y, z);
-                if (id == BLOCK_AIR) return 0;
-                if (id == BLOCK_WATER) return 3;
-                const BlockRenderInfo& b = T.get(id);
-                if (b.card >= 0) return 5;                 // leaves (with cards): shade under them
-                if (b.sprite) {                            // placed plants (Settings > Plants up close: the grass shader draws them)
-                    if (id < plantCode.size()) return plantCode[id];
-                    return 0;
-                }
-                if (!b.opaque && !b.tube) return 0;        // (a round trunk: still in the way)
-                // moss is painted as grass (shaders/paint.glsl): blades over it as over grass; leaf
-                // litter a sparse few poking through (Eddie: "in the maple forest, I am not seeing
-                // any grass being drawn": the forest's ground patches, decorations.toml [[ground]])
-                return id == grassId || id == mossId ? 1 : id == litterId ? 7 : 2;
-            };
             // round the eye the frame is drawn from, but read the columns from the body's height:
             // a third-person camera high over the player looking down is past the scan's reach
             // below it (Eddie: "grass does not render looking straight down in third person")
             const glm::vec3 eye = glr->viewPosition();
             const glm::vec3 grassAt(eye.x, std::min(eye.y, player.position.y + 6.0f), eye.z);   // (player.position: the feet)
-            gGrass.update(grassAt, kindAt);
-            gGrassMid.update(grassAt, kindAt);
-            const BlockRenderInfo& gi = T.get(grassId);
-            const glm::u8vec3 gc = glr->tileAverage(gi.tileX[FACE_TOP], gi.tileY[FACE_TOP]);
-            glr->drawGrass(gGrass, gGrassMid, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
-            // the ring of grass cards past the blades (Settings > Grass far), from a coarser map
-            if (gSettings.grassCards == 1) {
-                gGrassFar.update(grassAt, kindAt);
-                glr->drawGrassCards(gGrassFar, gSettings.grassStyle, glm::vec3(gc) / 255.0f);
-            }
+            const glm::vec3 gc = grassRound(here->world.get(), gGrass, gGrassMid, gGrassFar, grassAt, nullptr);
             // and past them, out over the land: low cards from the world's height map (Settings > Grass distant)
             if (gSettings.grassDistant == 1) {
-                if (farView) glr->drawGrassDistant(gSettings.grassStyle, glm::vec3(gc) / 255.0f, 1, nullptr, farView->nearMaskTexture(), farView->worldChunks());
-                else glr->drawGrassDistant(gSettings.grassStyle, glm::vec3(gc) / 255.0f);
+                if (farView) glr->drawGrassDistant(gSettings.grassStyle, gc, 1, nullptr, farView->nearMaskTexture(), farView->worldChunks());
+                else glr->drawGrassDistant(gSettings.grassStyle, gc);
             }
         }
         const float grassMs = (float)((glfwGetTime() - grassT0) * 1000.0);
@@ -4081,16 +4200,17 @@ int main() {
                 say(s);
             } else if (a[0] == "corrupt") {
                 // portal corrupt: touch the golden pole here (world/Corruption.h); corrupt tp: stand by it first;
-                // corrupt state: where it's at. A 2 at the end: the second pole (Slice 2's rare landmark), 1 the big lake's;
+                // corrupt state: where it's at; corrupt door / far / end: in the fountain's pocket, to its door, the far
+                // island, the course's end. A 2 at the end: the second pole (Slice 2's rare landmark), 1 the big lake's, 3 the fountain (landmark 3);
                 // without one, tp and an unbuilt pole mean the first, touching the nearest that stands
                 glm::ivec3 pole(0); bool found = false;
-                const int which = a.size() > 1 && (a.back() == "1" || a.back() == "2") ? a.back()[0] - '0' : 0;
+                const int which = a.size() > 1 && (a.back() == "1" || a.back() == "2" || a.back() == "3") ? a.back()[0] - '0' : 0;
                 const bool tp = a.size() > 1 && a[1] == "tp";
                 float nearest = 1e9f;
                 here->structs->forEachInstance([&](const StructureInstance& si) {
                     const StructureType* t = gStructures.get(si.type);
                     if (!t || t->station != "pole") return;
-                    const int num = t->pocket.empty() ? 1 : 2;
+                    const int num = t->pocket.empty() ? 1 : t->pocket == "fountain_pocket" ? 3 : 2;
                     if (which ? num != which : (tp && num != 1)) return;
                     const float d = glm::length(glm::vec3(si.origin) - player.position);
                     if (d < nearest) { nearest = d; pole = si.origin; found = true; }
@@ -4106,28 +4226,56 @@ int main() {
                 }
                 if (a.size() > 1 && a[1] == "win") {                      // (testing: the pocket's boss falls)
                     if (!c.pocket) { say("not in a pocket world"); return; }
+                    if (c.boss.empty()) {                                // (the fountain's: won, so it's spent)
+                        here->corruption.phase = corruption::Phase::Done;
+                        here->corruption.save(here->info.getWorldPath());
+                        here->finishInstance(realm::gDungeonKinds.pocket(c.kind).sayEnd);
+                        return;
+                    }
                     int n = 0;
                     for (auto& m : here->sim.npcs().all()) if (m->typeId == c.boss && !m->dead()) { m->health = 0.0f; n++; }
                     say(n ? "the " + c.boss + " falls" : "no " + c.boss + " standing here");
                     return;
                 }
+                if (a.size() > 1 && a[1] == "open") {                     // (the fountain's pocket: its door opened or shut, from anywhere)
+                    if (!here->course()) { say("no door here (the fountain's pocket has one)"); return; }
+                    uint32_t id = 0;
+                    here->structs->forEachInstance([&](const StructureInstance& si) {
+                        if (const StructureType* t = gStructures.get(si.type); t && t->name == "dark_framed_door") id = si.id; });
+                    StructureInstance* d = here->structs->get(id);
+                    const std::string why = d ? here->structs->toggleDoor(*d, EditSource::Command, nullptr) : "its door isn't there yet";
+                    say(why.empty() ? (d->state ? "the door opens" : "the door shuts") : why);
+                    return;
+                }
+                if (a.size() > 1 && (a[1] == "door" || a[1] == "far" || a[1] == "end")) {
+                    const pocket::Course* k = here->course();
+                    if (!k) { say("no far island here (the fountain's pocket has one)"); return; }
+                    const glm::vec3 f((float)k->dir.x, 0.0f, (float)k->dir.y);
+                    player.position = a[1] == "door" ? glm::vec3(k->door) - f * 14.0f + glm::vec3(0.0f, 1.0f, 0.0f)
+                                    : a[1] == "far" ? k->list[0].at + glm::vec3(0.0f, 1.0f, 0.0f) : k->list.back().at - f * 12.0f + glm::vec3(0.0f, 1.0f, 0.0f);
+                    player.velocity = glm::vec3(0.0f);
+                    player.facing = f;
+                    say(a[1] + ": " + std::to_string((int)player.position.x) + " " + std::to_string((int)player.position.y) + " " + std::to_string((int)player.position.z) +
+                        ", the way out " + std::to_string(k->dir.x) + " " + std::to_string(k->dir.y));
+                    return;
+                }
                 if (!found)                                              // (not built yet, tp or not: to its site, where it rises as you come)
                     if (const auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get()))
                         for (const SliceGenerator::Site& st : sg->placeSites())
-                            if (which == 2 ? SliceGenerator::isPole2(st) : SliceGenerator::isPole(st)) {
-                                player.position = glm::vec3(st.at.x + 0.5f, here->gen->getSurfaceY(st.at.x, st.at.z - 14) + 2.0f, st.at.z - 13.5f);
+                            if (which == 3 ? SliceGenerator::isFountain(st) : which == 2 ? SliceGenerator::isPole2(st) : SliceGenerator::isPole(st)) {
+                                player.position = glm::vec3(st.at.x + 0.5f, here->gen->getSurfaceY(st.at.x, st.at.z - 20) + 2.0f, st.at.z - 19.5f);
                                 player.velocity = glm::vec3(0.0f);
                                 player.facing = glm::vec3(0.0f, 0.0f, 1.0f);
-                                say(a.size() > 1 && a[1] == "tp" ? "to the golden pole's site (it rises as you come)"
+                                say(which == 3 ? "to the fountain's site (it rises as you come)" : a.size() > 1 && a[1] == "tp" ? "to the golden pole's site (it rises as you come)"
                                                                  : "to the golden pole's site (it rises as you come; portal corrupt again to touch it)");
                                 return;
                             }
-                if (!found) { say(which == 2 ? "no second golden pole in this world (only on Slice 2 maps with the extra trail)" : "no golden pole in this world (the Vertical Slice's, by the big lake)"); return; }
+                if (!found) { say(which == 3 ? "no fountain in this world (the Vertical Slices', on landmark 3)" : which == 2 ? "no second golden pole in this world (only on Slice 2 maps with the extra trail)" : "no golden pole in this world (the Vertical Slice's, by the big lake)"); return; }
                 if (a.size() > 1 && a[1] == "tp") {
-                    player.position = glm::vec3(pole) + glm::vec3(0.5f, 2.0f, -14.0f);
+                    player.position = glm::vec3(pole) + glm::vec3(0.5f, 2.0f, which == 3 ? -20.0f : -14.0f);
                     player.velocity = glm::vec3(0.0f);
                     player.facing = glm::vec3(0.0f, 0.0f, 1.0f);
-                    say("by the golden pole");
+                    say(which == 3 ? "by the fountain" : "by the golden pole");
                     return;
                 }
                 touchPole(pole);
@@ -4786,6 +4934,10 @@ int main() {
             remote->onCorrection = [&](glm::vec3 err, glm::vec3 verr) {
                 if (Atv* a = player.riding ? here->sim.atvById(player.riding) : nullptr) { a->pos += err; a->prevPos += err; a->vel += verr; }
             };
+            if (here->wood) {                                       // (and what lies on the ground: Msg::Drops)
+                here->wood->mirrored = true;
+                if (remote->dropsChanged) { remote->dropsChanged = false; here->wood->mirrorDrops(remote->dropped); }
+            }
             if (remote->atvsChanged) {
                 remote->atvsChanged = false;
                 std::set<uint32_t> listed;
@@ -4896,7 +5048,7 @@ int main() {
                 // its seamless links, to draw (the far world: our copy of it)
                 here->portals.links.clear();
                 for (PortalLink l : portals.remoteLinks) {
-                    l.b.world = "srv:" + l.b.world;           // (gone through here too: remoteTick; the server's word follows)
+                    if (!l.b.world.empty()) l.b.world = "srv:" + l.b.world;           // (gone through here too: remoteTick; the server's word follows)
                     here->portals.links.push_back(l);
                 }
             };
@@ -5023,6 +5175,7 @@ int main() {
                 gMovesets.load("data/registry/movesets.toml");
                 gSpells.load();
                 gGroundEffects.load();
+    drops::gDropKinds.load();
                 fishing::gFish.load();
                 trade::gTraders.load();
                 cooking::gRecipes.load();
@@ -5046,6 +5199,7 @@ int main() {
                 biomecolors::table().load("data/registry/biomes.toml");   // the biomes' grass colours (render/BiomeColors.h; terrainlight::Map colours the world from them)
                 gItems.addDecor(*decor::current());
                 gStructures.load("data/registry/structures.toml"); gStructures.addDecorTrees(*decor::current()); gBlueprints.load(); gBuildPalettes.load();
+                dropRenderer.clear();
                 buildItemIcons();   // tools, weapons and gear drawn from their models (ui/ItemIcon.h)
                 blockTable = BlockRenderTable::build(
                     gRegistry, gResourcePacks, gSettings.glassStyle == 1, gSettings.groundStyle == 1, gSettings.waterStyle == 2, gSettings.leafStyle == 2, gSettings.crownDetail == 1 ? 2 : 1, gSettings.trunkStyle == 1, dropCardLeaves(), gSettings.detailBlocks == 1);
@@ -5053,7 +5207,7 @@ int main() {
                     streamer->setRenderTable(blockTable);
                 props.setBlocks(blockTable); roofs.setBlocks(blockTable);
                 dropWoodMeshes();
-                if (streamer) streamer->setLightTable(lightTable());
+                if (streamer) streamer->setLightTable(lightTable(here));
                 if (here->physics && here->world) here->physics->init(*here->world);
                 say("blocks and items reloaded");
             }
@@ -5136,7 +5290,7 @@ int main() {
                     if (!w || !w->world || w == here) continue;
                     auto& fs = farStreamers[name];
                     if (!fs) {
-                        fs = std::make_unique<WorldStreamer>(*w->world, w->chunkSource(), blockTable, lightTable(), 2);
+                        fs = std::make_unique<WorldStreamer>(*w->world, w->chunkSource(), blockTable, lightTable(w), 2);
                         fs->meshRadius = FAR_MESH_RADIUS;
                         const TerrainGenerator* g = w->gen.get();
                         fs->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
@@ -5196,7 +5350,7 @@ int main() {
                     if (!fs) {
                         // the whole world round the far end, as if you were there (it
                         // becomes your streamer when you walk through: nothing to pop in)
-                        fs = std::make_unique<WorldStreamer>(*W.s->world, W.cw->chunkSource(), blockTable, lightTable());
+                        fs = std::make_unique<WorldStreamer>(*W.s->world, W.cw->chunkSource(), blockTable, lightTable(W.s));
                         const TerrainGenerator* g = W.s->gen.get();
                         fs->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
                         fs->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
@@ -5695,6 +5849,26 @@ int main() {
                     return std::clamp(lit / 15.0f, 0.0f, 1.0f);
                 };
                 gParticles.watch(here->sim.bodies());
+                if (gSettings.particles > 0 && here->structs) {    // structures that spray (a fountain's jet: structures.toml spray)
+                    static float sprayClock = 0.0f;
+                    static uint64_t sprayRev = ~0ull;
+                    static const void* sprayOf = nullptr;
+                    static std::vector<std::pair<glm::vec3, std::string>> sprays;
+                    if (sprayOf != here->structs.get() || sprayRev != here->structs->revision()) {
+                        sprayOf = here->structs.get(); sprayRev = here->structs->revision();
+                        sprays.clear();
+                        here->structs->forEachInstance([&](const StructureInstance& si) {
+                            if (const StructureType* t = gStructures.get(si.type); t && !t->spray.empty())
+                                sprays.push_back({ glm::vec3(si.origin) + glm::vec3(0.5f) + t->sprayAt, t->spray });
+                        });
+                    }
+                    sprayClock += frameDt;
+                    if (sprayClock >= 0.05f) {
+                        sprayClock = std::fmod(sprayClock, 0.05f);
+                        for (const auto& [at, what] : sprays)
+                            if (glm::length(at - camera.position) < 200.0f) gParticles.burst(what, at, { 0, 1, 0 });
+                    }
+                }
                 skyRenderer.seconds += frameDt;
                 weaponFx.advance(frameDt);
                 elements.advance(frameDt);
@@ -7046,6 +7220,8 @@ int main() {
     charRenderer.cleanup();
     dropWoodMeshes();
     props.cleanup();
+    dropRenderer.clear();
+    portalGrass.clear();
     roofs.cleanup();
     ghost.release();
     trails.release();

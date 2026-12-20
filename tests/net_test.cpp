@@ -1292,6 +1292,115 @@ int main() {
             check(open2 && in && Q->corruption.boss == "flame_tyrant" && Q->corruption.kind == "ember_pocket", "  it opens, she's moved in, its boss the Flame Tyrant");
         } else check(false, "back in her world for the second pole");
         C.stop();
+        // ── the fountain: a pocket with no boss and her own sky; touching it in there brings her home, unspent ──
+        if (GameSession* Q = server.worlds.get(m->corruption.world); Q && Q != m) server.portals.removeInstance(m->corruption.instance);
+        serve(30, nullptr, {});
+        C = TestClient();
+        C.w = std::make_unique<ClientWorld>(rl.connect(), "/tmp/vrpg_cache");
+        C.w->join("pia", Appearance());
+        serve(600, [&] { return C.keeper && C.w->state == ClientWorld::State::Joined && !m->sim.players().empty(); }, { &C });
+        if (!m->sim.players().empty()) {
+            auto touch = [&](glm::ivec3 o) { C.w->gate("pole " + std::to_string(o.x) + " " + std::to_string(o.y) + " " + std::to_string(o.z)); serve(30, nullptr, { &C }); };
+            const uint16_t ft = gStructures.find("shrine_fountain");
+            StructureInstance* f = nullptr;
+            for (glm::ivec3 d : { glm::ivec3(16, 0, 0), glm::ivec3(-16, 0, 0), glm::ivec3(0, 0, 16), glm::ivec3(0, 0, -16) })
+                if (!f && ft) f = m->structs->place(ft, glm::ivec3(m->sim.players()[0]->position) + d, 0, EditSource::Command, 0);
+            check(f != nullptr, "a fountain beside her");
+            const glm::ivec3 fo = f ? f->origin : glm::ivec3(0);
+            m->sim.day.time = 0.62f;
+            if (auto* fk = const_cast<realm::DungeonKind*>(realm::gDungeonKinds.find("fountain_pocket"))) { fk->courseDistance = 700; fk->courseRise = 200; }   // (this world's small)
+            touch(fo);
+            check(m->corruption.phase == corruption::Phase::Spreading && m->corruption.kind == "fountain_pocket", "  she touches it: the fountain's pocket (" + m->corruption.kind + ")");
+            bool openF = false;
+            for (int k = 0; k < 1500 && !openF; k++) {
+                openF = serve(6, [&] { return m->corruption.phase == corruption::Phase::Open; }, { &C });
+                if (!openF) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            GameSession* Q = nullptr;
+            const bool in = serve(60 * 20, [&] { Q = server.worlds.get(m->corruption.world); return Q && !Q->sim.players().empty(); }, { &C });
+            check(openF && in && Q->corruption.boss.empty(), "  it opens, she's moved in, no boss");
+            if (in) {
+                check(std::fabs(Q->sim.day.time - m->sim.day.time) < 0.02f, "  the same time of day in there");
+                bool there = false;
+                for (int k = 0; k < 500 && !there; k++) {     // (its ground loads on worker threads: in real time)
+                    serve(6, [&] { Q->structs->forEachInstance([&](const StructureInstance& si) { there = there || (si.type == ft && si.origin == fo); }); return there; }, { &C });
+                    if (!there) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                }
+                check(there, "  the fountain's in there, one you can touch");
+                C.stop();                                     // (moved across: her game joins that world, as it does)
+                C = TestClient();
+                C.w = std::make_unique<ClientWorld>(rl.connect(), "/tmp/vrpg_cache");
+                C.w->join("pia", Appearance());
+                serve(600, [&] { return C.keeper && C.w->state == ClientWorld::State::Joined && C.w->realmChanged && !Q->sim.players().empty(); }, { &C });
+                check(remoteState(C.w->realmText).pocket && remoteState(C.w->realmText).kind == "fountain_pocket", "  her game knows it's the fountain's (for the green)");
+                // its door: shut, no way through; opened, a portal to the far island, and her game knows
+                const pocket::Course* k = Q->course();
+                check(k != nullptr && C.w->gen && dynamic_cast<PocketGenerator*>(C.w->gen.get()) && dynamic_cast<PocketGenerator*>(C.w->gen.get())->course.arrive == (k ? k->arrive : glm::ivec3(0)),
+                      "  a far island, the same one in her game");
+                if (k) {
+                    const uint16_t dtype = gStructures.find("dark_framed_door");
+                    Player& her = *Q->sim.players()[0];
+                    const glm::vec3 f((float)k->dir.x, 0.0f, (float)k->dir.y);
+                    her.position = glm::vec3(k->door) - f * 12.0f + glm::vec3(0.0f, 1.0f, 0.0f);
+                    uint32_t door = 0;
+                    for (int n = 0; n < 500 && !door; n++) {
+                        serve(6, nullptr, { &C });
+                        Q->structs->forEachInstance([&](const StructureInstance& si) { if (si.type == dtype) door = si.id; });
+                        if (!door) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                    check(door != 0 && Q->portals.findKind("course") == nullptr, "  a door stands at the edge, shut");
+                    std::string why = "no door";
+                    Q->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == door) why = ""; });
+                    if (why.empty()) if (StructureInstance* d = Q->structs->get(door)) why = Q->structs->toggleDoor(*d, EditSource::Script, nullptr);
+                    serve(60, nullptr, { &C });
+                    check(why.empty() && Q->portals.findKind("course") != nullptr, "  opened: a portal (" + why + ")");
+                    check(C.w->realmText.find("link course -") != std::string::npos, "  her game's told of it");
+                    const glm::vec3 mid = glm::vec3(k->door) + glm::vec3(0.0f, 8.0f, 0.0f);
+                    const PortalLinks::Crossing x = Q->portals.crossed(mid - f * 2.0f, mid + f * 1.0f);
+                    const glm::vec3 out = x.link ? glm::vec3(x.through * glm::vec4(mid + f * 1.0f, 1.0f)) : glm::vec3(0.0f);
+                    check(x.link && glm::length(out - glm::vec3(k->arrive) - glm::vec3(0.0f, 8.0f, 0.0f)) < 6.0f &&
+                          glm::dot(glm::mat3(x.through) * f, f) > 0.99f, "  through it: out of the far arch, still heading the same way");
+                    // a fall from the stones: back to a place to rest, alive
+                    her.position = k->list[9].at + glm::vec3(0.0f, 0.5f, 0.0f);
+                    for (int n = 0; n < 300 && !Q->world->isColumnLoaded((int)her.position.x, (int)her.position.z); n++) {
+                        her.position = k->list[9].at + glm::vec3(0.0f, 0.5f, 0.0f); her.velocity = glm::vec3(0.0f);
+                        serve(6, nullptr, { &C }); std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                    her.position = k->list[9].at + glm::vec3(0.0f, 0.5f, 0.0f); her.resetMotion();
+                    serve(60, nullptr, { &C });
+                    her.position += glm::vec3(-(float)k->dir.y, 0.0f, (float)k->dir.x) * 40.0f;
+                    const bool caught = serve(60 * 10, [&] { return !Q->sim.players().empty() && glm::length(Q->sim.players()[0]->position - k->list[7].at) < 6.0f; }, { &C });
+                    check(caught && !Q->sim.players()[0]->dead(), "  falling from a stone: back at the last place to rest");
+                    // the end: straight over the fountain, the prize waiting there; hers by walking into it
+                    const glm::vec3 top = k->list.back().at + glm::vec3(0.0f, 0.5f, 0.0f);
+                    auto treasure = [&](const std::vector<Woodcutting::ItemDrop>& v) { for (const auto& d : v) if (drops::gDropKinds.at(d.kind).id == "treasure") return d.item; return (uint16_t)0; };
+                    for (int n = 0; n < 500 && !(Q->corruption.prize && Q->world->isColumnLoaded((int)top.x, (int)top.z)); n++) {
+                        her.position = top - f * 14.0f; her.velocity = glm::vec3(0.0f);
+                        serve(6, nullptr, { &C }); std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                    her.position = top - f * 14.0f; her.resetMotion();
+                    serve(120, nullptr, { &C });
+                    const uint16_t prize = treasure(Q->wood->itemDrops());
+                    check(prize != 0 && treasure(C.w->dropped) != 0, "  at the end, something waiting to be picked up; her game's told of it (" + (prize ? gItems.get(prize).name : std::string("nothing")) + ")");
+                    const int had = her.activeInventory().count(prize);
+                    her.position = top - f * 2.6f; her.resetMotion();
+                    serve(60, nullptr, { &C });
+                    check(prize != 0 && her.activeInventory().count(prize) == had + 1 && treasure(Q->wood->itemDrops()) == 0, "  walked into, it's hers");
+                    // then off its edge: down onto the island they left, unhurt
+                    her.position = top + glm::vec3(-(float)k->dir.y, 0.0f, (float)k->dir.x) * 60.0f;
+                    const bool down = serve(60 * 15, [&] { return !Q->sim.players().empty() && Q->sim.players()[0]->grounded && Q->sim.players()[0]->position.y < (float)k->door.y + 80.0f; }, { &C });
+                    if (!down) std::printf("    (at %.0f %.0f %.0f, the end %.0f %.0f %.0f, the door's ground %d, grounded %d, dead %d)\n", her.position.x, her.position.y, her.position.z, top.x, top.y, top.z, k->door.y, (int)her.grounded, (int)her.dead());
+                    check(down && !her.dead() && !corruption::strayed(Q->corruption, her.position), "  dropping off it: down on the island, alive");
+                    her.position = glm::vec3(fo) + glm::vec3(0.5f, 1.0f, 0.5f) - f * 14.0f; her.resetMotion();
+                    serve(6, nullptr, { &C });
+                }
+                touch(fo);
+                const bool homeF = serve(60 * 30, [&] { return !m->sim.players().empty(); }, { &C });
+                check(homeF && m->corruption.phase == corruption::Phase::Done, "  she touches the fountain: home again");
+                check(!m->corruption.isSpent(glm::vec3(fo) + glm::vec3(0.5f, 0.0f, 0.5f)), "  and it can be used again");
+            }
+        } else check(false, "back in her world for the fountain");
+        C.stop();
         server.shutdown("done");
         server.closeAll(false);
         fs::remove_all(std::string("saves/") + RN, ec);

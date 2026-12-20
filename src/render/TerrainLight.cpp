@@ -190,6 +190,10 @@ auto terrainlight::bindUniforms(GLuint prog, const Map* map, int sunShading, int
     const biomecolors::Palette& d = biomecolors::table().defaults();
     const float pal[12] = { d.baseA.x, d.baseA.y, d.baseA.z, d.tipA.x, d.tipA.y, d.tipA.z, d.baseB.x, d.baseB.y, d.baseB.z, d.tipB.x, d.tipB.y, d.tipB.z };
     glUniform3fv(uniformLoc(prog, "uGrassPal"), 4, pal);
+    // the fountain's circle of lawn (world/Corruption.h; portals.toml lawn)
+    const FrameLight& fl = gFrameLight;
+    glUniform4f(uniformLoc(prog, "uLawn"), fl.lawn.x, fl.lawn.y, fl.lawn.z, fl.lawn.w);
+    glUniform3fv(uniformLoc(prog, "uLawnPal"), 2, &fl.lawnPal[0].x);
 }
 
 auto terrainlight::bindFrame(GLuint prog) -> void {

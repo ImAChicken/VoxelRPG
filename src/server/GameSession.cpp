@@ -2,6 +2,7 @@
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include <thread>
 #include "GameSession.h"
+#include "../world/Realm.h"
 
 auto GameSession::begin(const std::string& name, bool dev) -> bool {
         close();
@@ -779,13 +780,14 @@ auto GameSession::close() -> void {
     }
 
 // ── The corruption (world/Corruption.h) ───────────────────
-auto GameSession::beginCorruption(const corruption::State& s, const std::string& pocketFolder) -> bool {
+auto GameSession::beginCorruption(const corruption::State& s, const std::string& pocketFolder, const pocket::Course& course) -> bool {
         if (corruption.active() || corruption.pocket || !world) return false;
         corruption = s;
         corruption.pocket = false;
         corruption.phase = corruption::Phase::Spreading;
         corruption.t = 0.0f;
         corruptFolder = pocketFolder;
+        corruptCourse = course;
         corruptOrder = corruption::spiral(s.centre, s.radius + s.rim + 16.0f);
         corruptNext = 0;
         corruptSpread = std::make_unique<corruption::Spread>();
@@ -795,11 +797,89 @@ auto GameSession::beginCorruption(const corruption::State& s, const std::string&
         return true;
     }
 
+// ── A pocket's far island (worldgen/PocketCourse.h) ───────
+auto GameSession::tickCourse(float dt) -> void {
+        using pocket::Course;
+        const Course* k = course();
+        if (!k || !structs || !world) return;
+        // falling from the stones: back to the last place to rest
+        for (auto& pp : sim.players()) {
+            Player& p = *pp;
+            if (p.dead() || !p.rules().hasBody) { courseStood.erase(p.uuid); continue; }
+            auto it = courseStood.find(p.uuid);
+            if (p.grounded) {
+                const int s = k->stoneNear(p.position);
+                if (s >= 0) courseStood[p.uuid] = { s, p.position.y };
+                else if (it != courseStood.end()) courseStood.erase(it);
+            } else if (it != courseStood.end() && !p.flying && p.position.y < it->second.second - Course::FALL &&
+                       !(it->second.first + 1 == (int)k->list.size() && !corruption::strayed(corruption, p.position))) {   // (off the end, over the island: you drop down to it)
+                p.position = k->restFor(it->second.first) + glm::vec3(0.0f, 0.5f, 0.0f);
+                p.resetMotion();
+                p.facing = glm::vec3((float)k->dir.x, 0.0f, (float)k->dir.y);
+                it->second.second = p.position.y;
+            }
+        }
+        courseCheck -= dt;
+        if (courseCheck > 0.0f) return;
+        courseCheck = 0.1f;
+        auto loaded = [&](glm::ivec3 at) {
+            for (glm::ivec2 d : { glm::ivec2(0, 0), glm::ivec2(16, 0), glm::ivec2(-16, 0), glm::ivec2(0, 16), glm::ivec2(0, -16) })
+                if (!world->isColumnLoaded(at.x + d.x, at.z + d.y)) return false;
+            return true;
+        };
+        auto standing = [&](uint16_t type, glm::ivec3 origin) {
+            const StructureInstance* found = nullptr;
+            structs->forEachInstance([&](const StructureInstance& si) { if (si.type == type && si.origin == origin) found = &si; });
+            return found;
+        };
+        // the prize, waiting over the end's plinth (once: corruption.dat)
+        const auto& prizes = realm::gDungeonKinds.pocket(corruption.kind).coursePrizes;
+        if (!corruption.prize && wood && !wood->mirrored && !prizes.empty() && loaded(glm::ivec3(k->prize))) {
+            const std::string& name = prizes[k->seed % prizes.size()];
+            if (const uint16_t item = gItems.find(name)) wood->drop(item, 1, k->prize, glm::vec3(0.0f), "treasure");
+            else std::cerr << "portals.toml course_prizes: no item '" << name << "'\n";
+            corruption.prize = true;
+            corruption.save(info.getWorldPath());
+        }
+        // the door, in the arch's opening on the fountain's side, swinging away from you
+        const uint16_t type = gStructures.find("dark_framed_door");
+        if (!type || !loaded(k->door)) return;
+        const glm::ivec3 f(k->dir.x, 0, k->dir.y), r(-k->dir.y, 0, k->dir.x);
+        const glm::ivec3 a = k->door - f - r * (Course::OPEN_W / 2), b = k->door - f + r * (Course::OPEN_W / 2 - 1);
+        const glm::ivec3 lo = glm::min(a, b), size = glm::abs(a - b) + glm::ivec3(1, Course::OPEN_H, 1);
+        int rot = -1;
+        glm::ivec3 origin(0);
+        for (int q = 0; q < 4 && rot < 0; q++) {
+            const VoxelVolume& shut = gStructures.shape(type, "", 0, q);
+            const VoxelVolume& open = gStructures.shape(type, "", 1, q);
+            if (shut.size != size) continue;
+            const glm::ivec3 o = lo + shut.anchor, mid2 = (o - open.anchor) * 2 + open.size - k->door * 2;
+            if (mid2.x * f.x + mid2.z * f.z > 0) { rot = q; origin = o; }
+        }
+        if (rot < 0) return;
+        const StructureInstance* d = standing(type, origin);
+        if (!d) d = structs->place(type, origin, rot, EditSource::Script, 0);
+        // through it to the far island, while it stands open
+        const bool isOpen = d && d->state == 1, linked = portals.findKind("course") != nullptr;
+        if (isOpen && !linked) {
+            // the middle of the opening (an even number of voxels across), on a face of the arch's middle layer
+            auto face = [&](glm::ivec3 at, float out) {
+                return glm::vec3(at) + glm::vec3(0.5f, (float)Course::OPEN_H * 0.5f, 0.5f) - glm::vec3(r) * 0.5f + glm::vec3(f) * out;
+            };
+            PortalEnd A, B;
+            A.centre = face(k->door, -0.5f);    A.normal = -glm::vec3(f);
+            B.centre = face(k->arrive, 0.5f);   B.normal = glm::vec3(f);
+            A.half = B.half = glm::vec2((float)Course::OPEN_W, (float)Course::OPEN_H) * 0.5f;
+            portals.add(A, B, true, "course");
+        } else if (!isOpen && linked) portals.removeKind("course");
+    }
+
 auto GameSession::tickCorruption(float dt) -> void {
         corruption::State& c = corruption;
         if (c.pocket) {
             // the boss, once its ground is here (portals.toml boss)
             if (c.phase != corruption::Phase::Open || !world || !physics) return;
+            tickCourse(dt);
             if (!c.bossSpawned && !c.boss.empty()) {
                 const glm::vec3 at = c.centre + glm::vec3(0.0f, 0.0f, 40.0f);
                 if (!world->isLoaded((int)std::floor(at.x / VOXEL_DIM), (int)std::floor(at.z / VOXEL_DIM))) return;
@@ -813,6 +893,19 @@ auto GameSession::tickCorruption(float dt) -> void {
                 }
                 return;
             }
+            // no boss: the fountain it was opened at, copied here as plain blocks, made one you can touch again
+            if (c.boss.empty() && !pocketFixture && structs) {
+                const glm::ivec3 at(glm::floor(c.centre));
+                for (glm::ivec2 d : { glm::ivec2(0, 0), glm::ivec2(16, 0), glm::ivec2(-16, 0), glm::ivec2(0, 16), glm::ivec2(0, -16) })
+                    if (!world->isColumnLoaded(at.x + d.x, at.z + d.y)) return;
+                pocketFixture = true;
+                bool there = false;
+                structs->forEachInstance([&](const StructureInstance& si) { there = there || si.origin == at; });   // (saved with the pocket)
+                for (uint16_t t : gStructures.all())
+                    if (const StructureType* st = gStructures.get(t); st && st->station == "pole" && st->pocket == c.kind)
+                        for (int rot = 0; rot < 4 && !there; rot++) there = structs->adopt(t, at, rot) != nullptr;
+                if (!there) std::cerr << "The pocket has no " << c.kind << " fixture at its middle\n";
+            }
             if (c.bossSpawned) {
                 bool alive = false;
                 for (auto& n : sim.npcs().all()) if (n->typeId == c.boss && !n->dead()) {
@@ -821,7 +914,7 @@ auto GameSession::tickCorruption(float dt) -> void {
                     n->arenaRadius=c.radius;
                 }
                 if (!alive) {
-                    finishInstance("The corruption breaks. ");
+                    finishInstance(realm::gDungeonKinds.pocket(c.kind).sayEnd);
                     c.phase = corruption::Phase::Done;
                     c.save(path);
                 }
@@ -834,6 +927,14 @@ auto GameSession::tickCorruption(float dt) -> void {
         const size_t due = std::min(corruptOrder.size(), (size_t)std::ceil(c.progress() * (float)corruptOrder.size()));
         const TerrainGenerator* g = gen.get();
         auto ground = [g](int x, int z) { return g->getSurfaceY(x, z); };
+        std::function<void(Chunk&, int, int)> clear;                 // (the pocket's clearing: portals.toml clearing; its lane and door: PocketCourse)
+        if (const float reach = realm::gDungeonKinds.pocket(c.kind).clearing; reach > 0.0f)
+            clear = [g, s = c, reach, k = corruptCourse](Chunk& ch, int cx, int cz) {
+                g->clearTrees(ch, cx, cz, [&](int x, int z) { return corruption::inClearing(s, reach, x, z) || k.inLane(s.centre, x, z); });
+                k.stampDoor(ch, cx, cz, *g);
+            };
+        std::function<void(Chunk&, int, int)> over;
+        if (corruptCourse.on) over = [k = corruptCourse](Chunk& ch, int cx, int cz) { k.stampStones(ch, cx, cz); };
         const size_t most = std::max<size_t>(2, std::thread::hardware_concurrency() / 2);
         while (corruptNext < due && corruptSpread->running() < most) {
             const glm::ivec2 k = corruptOrder[corruptNext++];
@@ -841,7 +942,7 @@ auto GameSession::tickCorruption(float dt) -> void {
             job.cx = k.x; job.cz = k.y;
             if (Chunk* ch = world->getChunk(k.x, k.y))               // (loaded: as it is now, edits and all)
                 for (int si = 0; si < SECTIONS; si++) job.sections.push_back(ch->snapshot(si));
-            corruptSpread->start(std::move(job), c, corruptFolder, chunkSource(), ground);
+            corruptSpread->start(std::move(job), c, corruptFolder, chunkSource(), ground, clear, over);
         }
         corruptSpread->poll();
         if (c.t >= c.spreadSeconds && corruptNext >= corruptOrder.size() && corruptSpread->running() == 0) {

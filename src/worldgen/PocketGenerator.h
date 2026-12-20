@@ -9,19 +9,33 @@
 // in its folder. Anything else is open air over a void, so the disc
 // floats in a red sky. Its chunks line up voxel for voxel with the world
 // it came from, so crossing between the two is near seamless.
+// What it can have besides: a far island and a course of stones
+// (worldgen/PocketCourse.h), made here from world.vxrp `course=`.
 #include "../chunk/TerrainGenerator.h"
+#include "PocketCourse.h"
 
 class PocketGenerator : public TerrainGenerator {
 public:
     PocketGenerator(uint64_t seed, int sizeChunks) : TerrainGenerator((int)seed), size(sizeChunks) {}
-    // no ground anywhere (floor at or over ground: the column is air)
+    pocket::Course course;        // (set before any chunk is made: setCourse)
+    void setCourse(const std::string& text) { course.read(text); }
+    // no ground but the course's (floor at or over ground: the column is air)
     TerrainColumn column(int wx, int wz) const override {
-        (void)wx; (void)wz;
         TerrainColumn c;
         c.ground = 1; c.floor = 1; c.subDepth = 0; c.top = BLOCK_AIR; c.sub = BLOCK_AIR; c.deep = BLOCK_AIR;
+        course.column(wx, wz, c);
         return c;
     }
-    int getSurfaceY(int wx, int wz) const override { (void)wx; (void)wz; return 0; }
+    int getSurfaceY(int wx, int wz) const override { const TerrainColumn c = column(wx, wz); return c.ground > c.floor ? c.ground : 0; }
+    // the far island's arch, the door's other end
+    int partsTop(int cx, int cz) const override { return archIn(cx, cz) ? course.arrive.y + pocket::Course::OPEN_H + 5 : 0; }
+    void carveSection(uint16_t* vox, int x0, int z0, int y0, const std::vector<TerrainColumn>&) const override {
+        if (!archIn(x0 / VOXEL_DIM, z0 / VOXEL_DIM)) return;
+        course.arch(course.arrive, [&](glm::ivec3 p, uint16_t id) {
+            if (p.x >= x0 && p.x < x0 + VOXEL_DIM && p.z >= z0 && p.z < z0 + VOXEL_DIM && p.y >= y0 && p.y < y0 + VOXEL_DIM)
+                vox[(size_t)Chunk::index(p.x - x0, p.y - y0, p.z - z0)] = id;
+        });
+    }
     float forestCover(int wx, int wz) const override { (void)wx; (void)wz; return 0.0f; }
     // (where the disc is comes from the pocket's own file: GameSession::corruption)
     glm::ivec3 spawnPoint(int worldSizeX, int worldSizeZ) const override {
@@ -31,5 +45,10 @@ public:
     bool decorInCell(int, int, DecorPlace&) const override { return false; }
     bool rockInCell(int, int, RockPlace&) const override { return false; }
 private:
+    bool archIn(int cx, int cz) const {
+        if (!course.on) return false;
+        const int r = 10, x = course.arrive.x, z = course.arrive.z, D = VOXEL_DIM;
+        return x + r >= cx * D && x - r < (cx + 1) * D && z + r >= cz * D && z - r < (cz + 1) * D;
+    }
     int size;
 };

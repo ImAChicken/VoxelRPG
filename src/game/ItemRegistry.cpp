@@ -148,6 +148,7 @@ auto ItemRegistry::loadFile(const char* path) -> bool {
                     d.foodDuration = (float)(*fd)["duration"].value_or(0.0);
                 }
                 d.roastsTo = (*t)["roasts_to"].value_or(std::string());
+                d.dropAs = (*t)["drop_as"].value_or(std::string());
                 d.cookAs = (*t)["cook_as"].value_or(std::string());
                 d.leaves = (*t)["leaves"].value_or(std::string());
                 if (auto* dk = (*t)["drink"].as_table()) {

@@ -5,6 +5,42 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-20 (Claude) — Dropped items come in kinds (Eddie: "One would just
+  be falling on the ground. Another should be a floating glowing and spinning
+  to indicate an item waiting to be picked up"). data/registry/drops.toml:
+  ground and treasure. Every item now shows when dropped (only blocks did),
+  and players on a server see them (Msg::Drops). Settings > Item glow.
+  Console drop <item> [count] [kind]. See game/DropKinds.h,
+  render/DropRenderer.h, docs/engine/dropped-items.md, woodcut_test, net_test.
+- 2026-12-20 (Claude) — Grass is drawn through portals, thinning with your
+  distance through the opening as it does on this side (Eddie). Each portal
+  in view keeps its own grass maps. See main.cpp grassRound.
+- 2026-12-20 (Claude) — The fountain's door and far island (Eddie: "This
+  door will go to an island visible in the distance. There will be a
+  platforming challenge attached to this door"). A lane is cleared from the
+  fountain to a door at the island's edge. Open it and its doorway is a
+  portal to an island 1500 voxels out. About 40 stones climb from there,
+  curving back to end straight above the fountain, so you can drop down
+  (Eddie). A fall on the way puts you back on the last wide stone. A prize
+  waits at the end (a placeholder list: portals.toml course_prizes). Portals
+  within a sky or pocket world now show its far islands. Console portal
+  corrupt door, open, far, end. The end doesn't darken the fountain
+  under it (LightTable::skyGap). See worldgen/PocketCourse.h, corruption_test,
+  net_test, glass_test and docs/world/corruption.md. Servers and clients need the same
+  build (protocol 20).
+- 2026-12-20 (Claude) — The shrine's fountain, step 1 of the spell shrine
+  (Eddie: "a pocket island will be created like with our boss fights. No
+  sky effect change this time. The grass should turn a bright green in the
+  circle like neighborhood grass"). On landmark 3 of both slices: touch it
+  and the circle turns to lawn, white mist rises and you're on the island.
+  No boss: touch the fountain there to go home; it isn't used up yet. A
+  pocket has a big clearing round it, trees only toward the island's edge
+  (portals.toml clearing). A
+  pocket's colours and words are data now (portals.toml blood, lawn, ring,
+  mist, say_*); structures can spray (structures.toml spray). Both sides of
+  a pocket keep one time of day. Console portal corrupt tp 3. Slices made
+  before this keep the post there. See corruption_test, net_test and
+  docs/world/corruption.md "The fountain".
 - 2026-12-20 (Codex) — Ordinary nights gain layered blue distance haze,
   drifting moonlit clouds and shooting stars. See Sky.h, aerial.glsl and
   docs/rendering/overview.md. Check midnight and noon in third person.

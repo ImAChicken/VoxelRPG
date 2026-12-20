@@ -120,6 +120,9 @@ struct StructureType {
     //   trader    station "trade": whose stock (traders.toml; "" the fishing trader)
     //   pocket    station "pole": the pocket world it opens (portals.toml id; "" corrupted_pocket)
     std::string station, title, trader, pocket;
+    //   spray     an emitter (particles.toml) always running, at sprayAt from its anchor (a fountain's jet)
+    std::string spray;
+    glm::vec3   sprayAt{ 0.0f };
 
     // Spawners
     SpawnDef spawn;
@@ -497,6 +500,8 @@ public:
                 s.title       = (*t)["title"].value_or(s.displayName);
                 s.trader      = (*t)["trader"].value_or(std::string());
                 s.pocket      = (*t)["pocket"].value_or(std::string());
+                s.spray       = (*t)["spray"].value_or(std::string());
+                for (int i = 0; i < 3; i++) s.sprayAt[i] = (float)(*t)["spray_at"][i].value_or(0.0);
                 std::string kind = (*t)["kind"].value_or(std::string("build"));
                 s.kind = kind == "door"    ? StructureKind::Door
                        : kind == "tree"    ? StructureKind::Tree

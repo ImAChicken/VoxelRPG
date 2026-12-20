@@ -140,6 +140,7 @@ bool loadData() {
     gMovesets.load("data/registry/movesets.toml");
     gSpells.load();
     gGroundEffects.load();
+    drops::gDropKinds.load();
     fishing::gFish.load();                          // fish.toml (game/Fishing.h): the catch is the server's
     trade::gTraders.load();                         // traders.toml (game/ShopRequest.h; needs the items)
     cooking::gRecipes.load();                       // recipes.toml (game/CraftRequest.h; needs the items)

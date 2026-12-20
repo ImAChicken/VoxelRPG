@@ -2029,3 +2029,33 @@ layers = [
   [ "...........", "...........", "...........", "...ggggg...", "...ggggg...", "...ggggg...", "...ggggg...", "...ggggg...", "...........", "...........", "..........." ],
   { rows = [ "...........", "...........", "...........", "...........", "...........", ".....g.....", "...........", "...........", "...........", "...........", "..........." ], repeat = 3 },
 ]
+
+# ── The shrine's fountain (the Vertical Slices' landmark 3: SliceGenerator FOUNTAIN_LANDMARK) ─
+# (Claude, 2026-12-20; Eddie: "one of our remaining landmarks be a fountain") Touch it as a golden
+# pole: the ground round it is taken into a pocket island (portals.toml fountain_pocket, no boss).
+# spray: particles.toml emitter and where it comes out, voxels from the structure's anchor
+[[structure]]
+name = "shrine_fountain"
+display = "Fountain"
+part = "station"
+kind = "station"
+station = "pole"
+pocket = "fountain_pocket"
+title = "Fountain"
+menu = false
+needs_support = false
+spray = "fountain_spray"
+spray_at = [0, 17, 0]
+legend = { s = "stone_bricks", d = "limestone_dark", l = "limestone", w = "water" }
+layers = [
+  [ "......sssssssss......", ".....sssssssssss.....", "....sssssssssssss....", "...sssssssssssssss...", "..sssssssssssssssss..", ".sssssssssssssssssss.", "sssssssssssssssssssss", "sssssssssssssssssssss", "sssssssssssssssssssss", "sssssssssssssssssssss", "sssssssssssssssssssss", "sssssssssssssssssssss", "sssssssssssssssssssss", "sssssssssssssssssssss", "sssssssssssssssssssss", ".sssssssssssssssssss.", "..sssssssssssssssss..", "...sssssssssssssss...", "....sssssssssssss....", ".....sssssssssss.....", "......sssssssss......" ],
+  [ ".....................", "......ddddddddd......", ".....ddddddddddd.....", "....ddddddddddddd....", "...ddddddddddddddd...", "..ddddddddddddddddd..", ".ddddddddddddddddddd.", ".ddddddddddddddddddd.", ".ddddddddddddddddddd.", ".ddddddddddddddddddd.", ".ddddddddddddddddddd.", ".ddddddddddddddddddd.", ".ddddddddddddddddddd.", ".ddddddddddddddddddd.", ".ddddddddddddddddddd.", "..ddddddddddddddddd..", "...ddddddddddddddd...", "....ddddddddddddd....", ".....ddddddddddd.....", "......ddddddddd......", "....................." ],
+  { rows = [ ".....................", "......lllllllll......", ".....lllllllllll.....", "....lllwwwwwwwlll....", "...lllwwwwwwwwwlll...", "..lllwwwwwwwwwwwlll..", ".lllwwwwwwwwwwwwwlll.", ".llwwwwwwwwwwwwwwwll.", ".llwwwwwwwwwwwwwwwll.", ".llwwwwwwlllwwwwwwll.", ".llwwwwwwlllwwwwwwll.", ".llwwwwwwlllwwwwwwll.", ".llwwwwwwwwwwwwwwwll.", ".llwwwwwwwwwwwwwwwll.", ".lllwwwwwwwwwwwwwlll.", "..lllwwwwwwwwwwwlll..", "...lllwwwwwwwwwlll...", "....lllwwwwwwwlll....", ".....lllllllllll.....", "......lllllllll......", "....................." ], repeat = 3 },
+  [ ".....................", "......lllllllll......", ".....lllllllllll.....", "....lll.......lll....", "...lll.........lll...", "..lll...........lll..", ".lll.............lll.", ".ll...............ll.", ".ll...............ll.", ".ll......lll......ll.", ".ll......lll......ll.", ".ll......lll......ll.", ".ll...............ll.", ".ll...............ll.", ".lll.............lll.", "..lll...........lll..", "...lll.........lll...", "....lll.......lll....", ".....lllllllllll.....", "......lllllllll......", "....................." ],
+  [ ".....................", "......sssssssss......", ".....sssssssssss.....", "....sss.......sss....", "...sss.........sss...", "..sss...........sss..", ".sss.............sss.", ".ss...............ss.", ".ss...............ss.", ".ss......lll......ss.", ".ss......lll......ss.", ".ss......lll......ss.", ".ss...............ss.", ".ss...............ss.", ".sss.............sss.", "..sss...........sss..", "...sss.........sss...", "....sss.......sss....", ".....sssssssssss.....", "......sssssssss......", "....................." ],
+  { rows = [ ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".........lll.........", ".........lll.........", ".........lll.........", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", "....................." ], repeat = 5 },
+  [ ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".........lll.........", "........lllll........", ".......lllllll.......", ".......lllllll.......", ".......lllllll.......", "........lllll........", ".........lll.........", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", "....................." ],
+  [ ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", "........lllll........", ".......lllllll.......", "......lllllllll......", "......lllllllll......", "......lllllllll......", "......lllllllll......", "......lllllllll......", ".......lllllll.......", "........lllll........", ".....................", ".....................", ".....................", ".....................", ".....................", "....................." ],
+  [ ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", "........lllll........", ".......llwwwll.......", "......llwwwwwll......", "......lwwwwwwwl......", "......lwwwlwwwl......", "......lwwwwwwwl......", "......llwwwwwll......", ".......llwwwll.......", "........lllll........", ".....................", ".....................", ".....................", ".....................", ".....................", "....................." ],
+  { rows = [ ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", "..........l..........", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", "....................." ], repeat = 3 },
+]

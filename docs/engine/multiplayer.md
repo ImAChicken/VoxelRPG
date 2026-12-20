@@ -220,6 +220,8 @@ it came from (`respawnOptions`, `corruption::wayOut`). When the boss falls the p
 | The map, the journal and the character screen from the pause menu | yes (2026-12-17); a new look reaches the others |
 | Portals, gates and instances | yes, through `RealmServer` (see [Dungeons](../world/dungeons.md)) |
 | The golden pole: the spread, the pocket world, its boss, back home | yes (2026-12-18) |
+| The fountain's far island: its door, portal, stones, falls and prize | yes (2026-12-20) |
+| Dropped items: seen by everyone, taken by whoever gets there first ([Dropped items](dropped-items.md)) | yes (2026-12-20); felled logs still aren't |
 | Talking to NPCs, trading with a shopkeeper, searching a body's pack | yes (2026-12-17) |
 | The ATV: summoning, riding, tricks, others seen riding | yes (2026-12-17) |
 | The hammer's Build tab (plans, farms) | yes (2026-12-17) |

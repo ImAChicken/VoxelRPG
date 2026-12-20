@@ -122,6 +122,9 @@ public:
     // `landplants on|off` (from the next time the world is opened: chunks changed by hand keep theirs)
     bool getLandPlants() const { return worldLandPlants != 0; }
     bool setLandPlants(bool on) { worldLandPlants = on ? 1 : 0; return saveDescriptor(); }
+    // A pocket world's far island and its course (worldgen/PocketCourse.h): "course=<numbers>" ("": none)
+    const std::string& getCourse() const { return worldCourse; }
+    bool setCourse(const std::string& c) { worldCourse = c; return saveDescriptor(); }
     // A portal by the spawn (game/Gate.h, world/Realm.h): "portal=on|off"
     // in world.vxrp; left out, on for any world but a dungeon (an
     // instance has its own gates) or a dev world. New World > Portal
@@ -156,6 +159,7 @@ private:
     int            worldValley = -1;   // a valley's style (valley::Style), -1 not said (the Northeast)
     int            worldBanks = -1;    // a valley's banks: 1 flush with the water, 0 or -1 (not said) a voxel over
 
+    std::string    worldCourse;
     int            worldLandPlants = -1;   // plants and decor on dry land: 0 none, 1 or -1 (not said) as usual
 
     bool saveDescriptor();

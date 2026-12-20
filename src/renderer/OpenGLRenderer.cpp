@@ -171,8 +171,7 @@ auto OpenGLRenderer::frameUniforms(GLuint p) -> void {
             v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
             f1("uFogDensity", fl.fogDensity); f1("uSeamStart", fl.seamStart); f1("uSeamEnd", fl.seamEnd);
             f1("uSeamHaze", fl.seamHaze); f1("uNight", fl.sky.night);
-            glUniform4f(uniformLoc(p, "uCorruptA"), fl.corruptA.x, fl.corruptA.y, fl.corruptA.z, fl.corruptA.w);   // (shaders/fog.glsl: world/Corruption.h)
-            glUniform4f(uniformLoc(p, "uCorruptB"), fl.corruptB.x, fl.corruptB.y, fl.corruptB.z, fl.corruptB.w);
+            fl.corruptUniforms([&](const char* n) { return uniformLoc(p, n); });   // (shaders/corrupt.glsl: world/Corruption.h)
             // plants: off-grid, rounded light and wind (render/Wind.h), or plain
             double now = glfwGetTime();
             wind::Now w = wind::at(now);
@@ -635,8 +634,8 @@ auto OpenGLRenderer::sendField(GrassField& field, GLuint& tex) -> void {
 
 auto OpenGLRenderer::drawGrass(GrassField& nearF, GrassField& midF, int style, glm::vec3 tint) -> void {
         if (style <= 0 || !grassShader.id) return;
-        sendField(nearF, grassTex);
-        sendField(midF, grassMidTex);
+        sendField(nearF, nearF.tex);
+        sendField(midF, midF.tex);
         const bool full = style == 2;
         const float dens = full ? 12.0f : 7.0f, d0 = full ? 32.0f : 24.0f, densMin = full ? 0.6f : 0.45f;
         const float reach = grassReach(style);
@@ -644,6 +643,7 @@ auto OpenGLRenderer::drawGrass(GrassField& nearF, GrassField& midF, int style, g
         const GLuint p = grassShader.id;
         grassShader.use();
         frameUniforms(p);
+        if (grassProjection) glUniformMatrix4fv(uniformLoc(p, "uProjection"), 1, GL_FALSE, glm::value_ptr(*grassProjection));
         glUniform1f(uniformLoc(p, "uGrassDens"), dens);
         glUniform1f(uniformLoc(p, "uGrassD0"), d0);
         glUniform1f(uniformLoc(p, "uGrassDensMin"), densMin);
@@ -656,7 +656,7 @@ auto OpenGLRenderer::drawGrass(GrassField& nearF, GrassField& midF, int style, g
         glUniform1i(uniformLoc(p, "uMidStep"), midF.step);
         glUniform1i(uniformLoc(p, "uTiles"), 22);
         glUniform1i(uniformLoc(p, "uTileSize"), GRASS_TILE);
-        extractFrustum(projMatrix * viewMatrix);
+        if (!grassProjection) extractFrustum(projMatrix * viewMatrix);      // (through a portal: the opening's, set already)
         // the most blades a cell can have at this distance (grass.vert's falloff)
         auto perCell = [&](float dNear, int st) {
             if (st == 1 && dNear <= d0) return (int)dens;
@@ -717,7 +717,7 @@ auto OpenGLRenderer::drawGrass(GrassField& nearF, GrassField& midF, int style, g
         for (const Group& g : groups) {
             GrassField& f = g.map == 0 ? nearF : midF;
             if (g.map != boundMap) {
-                glActiveTexture(GL_TEXTURE14); glBindTexture(GL_TEXTURE_2D, g.map == 0 ? grassTex : grassMidTex); glActiveTexture(GL_TEXTURE0);
+                glActiveTexture(GL_TEXTURE14); glBindTexture(GL_TEXTURE_2D, f.tex); glActiveTexture(GL_TEXTURE0);
                 glUniform1i(uniformLoc(p, "uGrassN"), f.size);
                 glUniform1i(uniformLoc(p, "uGrassStep"), f.step);
                 glUniform1i(uniformLoc(p, "uRingKind"), g.map);
@@ -788,7 +788,7 @@ auto OpenGLRenderer::drawGrassDistant(int style, glm::vec3 tint, int pass, const
 
 auto OpenGLRenderer::drawGrassCards(GrassField& far, int style, glm::vec3 tint) -> void {
         if (style <= 0 || !grassCardShader.id || !grassCardTex || grassCardLayers <= 0) return;
-        sendField(far, grassFarTex);
+        sendField(far, far.tex);
         const float bladeReach = grassReach(style);
         const float outer = grassCardReach(style);
         const int cells = std::min((int)std::ceil(outer / (float)far.step) + 1, far.size / 2 - 1);
@@ -796,8 +796,9 @@ auto OpenGLRenderer::drawGrassCards(GrassField& far, int style, glm::vec3 tint) 
         const GLuint p = grassCardShader.id;
         grassCardShader.use();
         frameUniforms(p);
+        if (grassProjection) glUniformMatrix4fv(uniformLoc(p, "uProjection"), 1, GL_FALSE, glm::value_ptr(*grassProjection));
         glUniform1f(uniformLoc(p, "uGrassLift"), grassLift);
-        glActiveTexture(GL_TEXTURE13); glBindTexture(GL_TEXTURE_2D, grassFarTex);
+        glActiveTexture(GL_TEXTURE13); glBindTexture(GL_TEXTURE_2D, far.tex);
         glActiveTexture(GL_TEXTURE15); glBindTexture(GL_TEXTURE_2D_ARRAY, grassCardTex); glActiveTexture(GL_TEXTURE0);
         glUniform1i(uniformLoc(p, "uCardMap"), 13);
         glUniform1i(uniformLoc(p, "uCardTex"), 15);

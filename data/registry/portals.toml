@@ -112,3 +112,40 @@ rim = 96
 spread_seconds = 8
 underside = 150
 boss = "flame_tyrant"  # the Asmongold creator preset
+
+# The fountain's (structures.toml shrine_fountain, on the Vertical Slices' landmark 3): the same copied island
+# with the sky left as it is, its grass a bright lawn and its mist white (Eddie, 2026-12-20). No boss: until its
+# doors are built (ROADMAP "The spell shrine"), touching the fountain in it takes you home, and it can be used again.
+# The look, any pocket: blood 0..1 (how red the ground), lawn (its grass's base and tip), ring, mist, mist_night;
+# the words: say_touch, say_busy, say_cold, say_end, say_gone, say_fall. Left out: the golden pole's.
+[[dungeon]]
+id = "fountain_pocket"
+name = "Fountain Garden"
+type = "pocket"
+menu = false
+respawn_portal = false
+minutes = 240
+after_boss = 0.1
+close_warn = 10
+radius = 320
+rim = 96
+spread_seconds = 8
+underside = 150
+# no trees, bushes or stones this far round the fountain; the island's edge, out to 416, keeps its own (Eddie, 2026-12-20)
+clearing = 250
+# the door's far island (worldgen/PocketCourse.h): how far out (voxels, at least; 0: no door), how high the stones climb
+# on their way back to end over the fountain, and what waits there (one of these items: placeholders)
+course_distance = 1500
+course_rise = 320
+course_prizes = ["ice_staff", "book_arc_beam", "book_blink", "book_spectral_atv"]
+blood = 0.0
+lawn = ["#3F9E2C", "#84DE48"]
+ring = "#C8FFD0"
+mist = "#DDE6EA"
+mist_night = "#39434F"
+say_touch = "The water runs clear. The grass round it brightens..."
+say_busy = "The water is already spreading its green."
+say_cold = "The water is still. It has given what it had."
+say_end = "The water stills. "
+say_gone = "The bright green has gone from the grass."
+say_fall = "You fell from the island into the sky."

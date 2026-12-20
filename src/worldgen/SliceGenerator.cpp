@@ -701,7 +701,7 @@ auto SliceGenerator::sitesIn() -> void {
         }
         for (size_t i = 0; i < chart.landmarks.size(); i++) {
             if (i == 0 && chart.park.on) continue;          // (landmark 1 is the ATV park)
-            add(Site::Landmark, (int)i + 1, slice::Chart::world(chart.landmarks[i].k), 4);
+            add(Site::Landmark, (int)i + 1, slice::Chart::world(chart.landmarks[i].k), (int)i + 1 == FOUNTAIN_LANDMARK && !chart.landmarks[i].ring ? 12 : 4);
             siteList.back().ring = chart.landmarks[i].ring;
         }
         if (second() && chart.rare >= 0)                    // (Slice 2: the rare landmark beside the trail: the second golden pole)

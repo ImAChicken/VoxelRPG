@@ -105,9 +105,27 @@ Slice world")
 - **built** The fishing shack (2026-12-08): the shack, a pier and the fisherman, who trades (Tackle & Trade for
   now). To do: his own stock (the slice's loot table only); the fish monsters on the line (built) tuned.
 - **built** The ATV park by landmark 1 (a toy, not a race). Later: soft goals (Eddie: not short term).
-- **to do** The spell shrine. Eddie: pick an offering from a random few (a spellbook or a weapon), a challenge
-  starts, win and keep it. To decide: what a challenge is (waves of mobs, a timed run, a duel), what losing costs,
-  whether a shrine can be done twice.
+- **part** The spell shrine: a fountain (Eddie, 2026-12-20). First idea: pick an offering from a random few (a
+  spellbook or a weapon), a challenge starts, win and keep it. Step 1 is built (CHANGELOG, 2026-12-20).
+  - **Eddie's design:** a remaining landmark is a fountain. Activating it makes a pocket island as the golden poles do,
+    with no sky change; the grass in the circle turns a bright green, "like neighborhood grass". Inside, the copy has the
+    fountain and 3 doorways with closed doors. Opening one makes it a portal to the next part of the instance and
+    locks the other 2. Skybox blocks segment the areas, and they support skies like the red and purple ones.
+  - **Agreed (Eddie: "sounds good lets do it"):** landmark 3 (both slices have it), white mist, once a slice. Each door shows its offering, so the door is
+    the choice. The next parts are rooms in the same pocket world, far from the island and walled in skybox blocks, each
+    with its own sky, reached by the seamless portals there are (world/PortalLinks.h). Winning gives the offering and
+    closes the pocket; dying respawns outside, the doors locked as they were.
+  - **What's missing:** skybox blocks are only designed (docs/world/dungeons.md "Skybox blocks"), not built. The
+    doors have no lock. A won challenge ends the pocket by setting its state Done (then the fountain is spent).
+  - **Built: one door** (Eddie: "let's just do one door for now"): a far island in the same pocket, through a portal, and
+    a course of stones climbing back to end over the fountain, with a prize (docs/world/corruption.md "The far island and
+    its course").
+  - **Next:** what winning really gives (portals.toml `course_prizes` is a placeholder list) and the fountain spent once
+    it's won. Then the other doors and their locks; skybox blocks only when a door needs a room hidden from the rest.
+  - Check: a play through the jumps (too easy / too hard: portals.toml `course_*`, PocketCourse.cpp `ask`).
+- **to do** Dropped items (docs/engine/dropped-items.md): a key to drop things from your pack; boss drops and chest finds as
+  treasure; a glow colour by how rare an item is.
+  - To decide: what each challenge is (proposed: one door waves of mobs, one a duel, one a timed run).
 - **to do** The miniboss clearing. A boss to reuse or make new (npcs.toml has Crypt Lord and Mushroom King from the
   dungeons; their arenas are dungeon tiles, docs/world/dungeons.md), a clearing to fight in, a drop.
 - **built** The bandit tower (CHANGELOG, 2026-12-08): three 20-ft rooms and a roof on landmark 2, a crew of 11 with

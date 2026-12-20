@@ -260,6 +260,8 @@ public:
     void drawGrassDistant(int style, glm::vec3 tint, int pass = 0, const glm::mat4* projection = nullptr,
                           GLuint nearMask = 0, glm::ivec2 worldChunks = glm::ivec2(0));
 
+    // Set while the grass through a portal is drawn: that view's projection (its near plane on the far opening)
+    const glm::mat4* grassProjection = nullptr;
     void drawGrassCards(GrassField& far, int style, glm::vec3 tint);
 
     void beginWater();
@@ -433,10 +435,7 @@ private:
     Shader      grassFarShader;               // the distant grass (shaders/grassfar.vert + grasscard.frag)
     GLuint      grassCardTex = 0;             // the clumps, a layer each (data/textures/grass_cards.png)
     int         grassCardLayers = 0;
-    GLuint      grassFarTex = 0;              // the cards' coarse map (gGrassFar), texture unit 13
     GLuint      grassTileBuf = 0, grassTileTex = 0;   // the blade tiles drawn this frame (drawGrass), unit 22
-    GLuint      grassMidTex = 0;              // the further blades' map (gGrassMid), texture unit 14 for its rings
-    GLuint      grassTex = 0;
     GLint       paintClass[256] = {};         // each atlas tile's painted material (setGroundPaint)                 // the field's map (RGBA32F: top, flags, its world x, z)
     Shader      depthShader;                  // the sun's maps, solid cubes: chunk.vert + shaders/shadow.frag (depth only)
     GLint       dLocOrigin = -1;

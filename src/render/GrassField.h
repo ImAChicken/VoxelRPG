@@ -53,6 +53,7 @@ struct GrassField {
     std::vector<uint8_t> rowDirty;           // rows read since the renderer last sent them (no GL here)
     bool dirty = true;                       // (any row)
     int refreshRow = 0;
+    unsigned int tex = 0;                    // the renderer's texture of it (no GL here; 0: none yet)
     glm::ivec2 centre{ 0, 0 };               // (in cells: voxels / step)
     int scanY = 0;                           // the height the columns were last read from (the renderer's tiles: their height span)
     int scanUp = SCAN_UP, scanDown = SCAN_DOWN, refreshRows = REFRESH_ROWS;

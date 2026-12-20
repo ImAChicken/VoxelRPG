@@ -115,6 +115,63 @@ auto TerrainGenerator::naturalTreeInCell(int cellX, int cellZ, NaturalTree& out)
         return true;
     }
 
+auto TerrainGenerator::clearTrees(Chunk& chunk, int cx, int cz, const std::function<bool(int, int)>& gone) const -> void {
+        const int D = VOXEL_DIM, x0 = cx * D, z0 = cz * D;
+        struct Voxel { int at; uint16_t id; };                       // at: (y * D + x) * D + z, from the world's floor
+        std::vector<Voxel> out;                                      // what goes
+        std::unordered_set<int> stays;                               // what a tree that stays has there
+        auto put = [&](int x, int y, int z, uint16_t id, bool goes) {
+            x -= x0; z -= z0;
+            if (x < 0 || x >= D || z < 0 || z >= D || y < 0 || y >= WORLD_HEIGHT) return;
+            const int at = (y * D + x) * D + z;
+            if (goes) out.push_back({ at, id }); else stays.insert(at);
+        };
+        const int R = maxTreeRadius;
+        for (int cellX = floorDiv(x0 - R, TREE_CELL); cellX <= floorDiv(x0 + D - 1 + R, TREE_CELL); cellX++)
+        for (int cellZ = floorDiv(z0 - R, TREE_CELL); cellZ <= floorDiv(z0 + D - 1 + R, TREE_CELL); cellZ++) {
+            int wx, wz, type;
+            if (!treeInCell(cellX, cellZ, wx, wz, type)) continue;
+            const TreeShape& t = trees[(size_t)type];
+            if (wx + t.radius < x0 || wx - t.radius >= x0 + D || wz + t.radius < z0 || wz - t.radius >= z0 + D) continue;
+            const int gy = getSurfaceY(wx, wz);
+            const bool goes = gone(wx, wz);
+            for (const TreeVoxel& v : t.voxels) put(wx + v.dx, gy + v.dy, wz + v.dz, v.id, goes);
+        }
+        if (decorSet) {
+            const int RR = decorSet->maxLargeRadius;
+            for (int cellX = floorDiv(x0 - RR, DECOR_CELL); cellX <= floorDiv(x0 + D - 1 + RR, DECOR_CELL); cellX++)
+            for (int cellZ = floorDiv(z0 - RR, DECOR_CELL); cellZ <= floorDiv(z0 + D - 1 + RR, DECOR_CELL); cellZ++) {
+                DecorPlace dp;
+                if (!decorAt(cellX, cellZ, dp) || !dp.shape) continue;
+                const bool goes = gone(dp.wx, dp.wz);
+                for (const decor::Vox& v : dp.shape->v) if (!v.replace) put(dp.wx + v.dx, dp.wy + v.dy, dp.wz + v.dz, v.id, goes);
+            }
+        }
+        if (out.empty()) return;
+        // section by section; the ground itself (and what's under it) stays, and water a trunk stood in comes back
+        std::unordered_map<int, TerrainColumn> cols;
+        std::vector<std::vector<Voxel>> in((size_t)SECTIONS);
+        for (const Voxel& v : out) if (!stays.count(v.at)) in[(size_t)(v.at / VOXEL_COUNT)].push_back({ v.at % VOXEL_COUNT, v.id });
+        std::vector<uint16_t> vox;
+        for (int si = 0; si < SECTIONS; si++) {
+            ChunkSection& sec = chunk.section(si);
+            if (in[(size_t)si].empty() || sec.isAir()) continue;
+            vox.resize((size_t)VOXEL_COUNT);
+            sec.snapshot()->expand(vox.data());
+            bool changed = false;
+            for (const Voxel& v : in[(size_t)si]) {
+                if (vox[(size_t)v.at] != v.id) continue;
+                const int key = v.at % (D * D), y = si * D + v.at / (D * D);
+                auto it = cols.find(key);
+                if (it == cols.end()) it = cols.emplace(key, column(x0 + key / D, z0 + key % D)).first;
+                if (y < it->second.ground) continue;
+                vox[(size_t)v.at] = y < it->second.waterLevel ? it->second.fluid : (uint16_t)BLOCK_AIR;
+                changed = true;
+            }
+            if (changed) sec.setRle(RleData::build(vox.data()));
+        }
+    }
+
 auto TerrainGenerator::getSurfaceY(int wx, int wz) const -> int {
         float h = heightNoise.GetNoise((float)wx, (float)wz);
         float d = detailNoise.GetNoise((float)wx, (float)wz)

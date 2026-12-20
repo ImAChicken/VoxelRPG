@@ -645,6 +645,18 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
                   " to the " + (dev ? "dev" : "player") + " inventory" +
                   (left ? "  (" + std::to_string(left) + " did not fit)" : ""));
         });
+    reg.add("drop", "drop <item> [count] [kind]", "drop an item ahead of you (kinds: drops.toml: ground, treasure)",
+        [](C& c, const Args& a) {
+            const uint16_t id = a.empty() ? 0 : gItems.find(a[0]);
+            Woodcutting* w = c.sim ? c.sim->dropped() : nullptr;
+            if (!id || !w || w->mirrored) { c.log(!w || w->mirrored ? "nowhere to drop it" : "usage: drop <item> [count] [kind]"); return; }
+            const std::string kind = a.size() > 2 ? a[2] : "";
+            if (!kind.empty() && drops::gDropKinds.at(drops::gDropKinds.find(kind)).id != kind) { c.log("no drop kind '" + kind + "' in drops.toml"); return; }
+            glm::vec3 f(c.player.facing.x, 0.0f, c.player.facing.z);
+            f = glm::length(f) > 1e-3f ? glm::normalize(f) : glm::vec3(0, 0, 1);
+            w->drop(id, a.size() > 1 ? std::max(1, std::atoi(a[1].c_str())) : 1, c.player.position + glm::vec3(0.0f, 10.0f, 0.0f) + f * 10.0f, f * 0.5f, kind);
+            c.log("dropped " + gItems.get(id).displayName);
+        });
     reg.add("clear", "clear [player|dev]", "empty an inventory",
         [](C& c, const Args& a) {
             bool dev = a.empty() ? c.player.mode != GameMode::Survival
@@ -912,9 +924,9 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
     reg.add("portalgun", "portalgun [oneway|twoway|clear]",
         "the portal gun (dev_portal_gun; game/PortalGun.h): its ends; one way (only blue opens) or two way; take them away",
         [](C& c, const Args& a) { if (c.portalGun) c.portalGun(a); else c.log("no world open"); });
-    reg.add("portal", "portal [open <dungeon>|close|go|time <minutes>|tp|corrupt [tp|state|win] [1|2]]",
+    reg.add("portal", "portal [open <dungeon>|close|go|time <minutes>|tp|corrupt [tp|state|win] [1|2|3]|door|open|far|end]",
         "the realm's gates and instances (game/Portals.h): what's open; open one (crypt); close it; go through now; set its clock; tp to the gate; "
-        "corrupt: touch the golden pole (world/Corruption.h), tp: stand by it, state: how it's going, win: its pocket's boss falls (testing); 2 at the end: the second pole",
+        "corrupt: touch the golden pole (world/Corruption.h), tp: stand by it, state: how it's going, win: its pocket's boss falls (testing); 2 at the end: the second pole, 3: the fountain",
         [](C& c, const Args& a) { if (c.portal) c.portal(a); else c.log("no portals here"); });
     reg.add("dungeon", "dungeon [tp <n>|portal|boss|stair] | map",
         "a Dungeon world (docs/world/dungeons.md): how it was grown; tp to a tile on the main path (#n), the portal, the stair or the boss; map: the layout",

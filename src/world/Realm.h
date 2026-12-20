@@ -50,7 +50,23 @@ struct DungeonKind {
     float rim = 96.0f;            // the floating rim past it (copied land, its underside cut away)
     float spreadSeconds = 8.0f;   // from touching the pole to the switch (Eddie: 5-10 s, tuned by feel)
     float underside = 150.0f;     // how deep the floating disc is under its middle (thinning to its edge)
-    std::string boss;             // the NPC fought there (npcs.toml id)
+    std::string boss;             // the NPC fought there (npcs.toml id); "": none, touching its fountain again leaves
+    float clearing = 0.0f;        // trees, bushes and stones cleared this far round its middle (the rest of the island keeps them)
+    // a far island and a course of stones climbing from it (worldgen/PocketCourse.h), through a door: distance 0, none
+    int       courseDistance = 0, courseRise = 320;
+    std::vector<std::string> coursePrizes;   // (items.toml) one of these waits at its end
+    // how it looks and what's said (the fountain's is green and white: Eddie, 2026-12-20); the defaults are the golden pole's
+    float     blood = 1.0f;                                        // how red all its ground turns (0: not at all)
+    bool      lawn = false;                                        // its grass turned these colours instead: the base, the tip
+    glm::vec3 lawnBase{ 0.0f }, lawnTip{ 0.0f };
+    glm::vec3 ring{ 1.0f, 0.10f, 0.06f };                          // the glowing ring
+    glm::vec3 mist{ 0.50f, 0.15f, 0.14f }, mistNight{ 0.15f, 0.035f, 0.045f };   // the wall of mist by day, by night
+    std::string sayTouch = "The pole burns your hand. The ground round it bleeds red...";
+    std::string sayBusy  = "The corruption is already spreading.";
+    std::string sayCold  = "The pole is cold. Its power is spent.";
+    std::string sayEnd   = "The corruption breaks. ";
+    std::string sayGone  = "The red has gone from the ground.";
+    std::string sayFall  = "You fell from the island into the red.";
     bool menu = true;             // offered on a gate's menu (false: opened some other way, the pocket by its pole)
     bool respawnPortal = true;    // going in or out sets your portal respawn (false: the pocket; dying in it brings you
                                   // back at the portal you really travelled through, while its world is open)
@@ -80,7 +96,26 @@ public:
                     k.rim = (float)(*d)["rim"].value_or((double)k.rim);
                     k.spreadSeconds = (float)(*d)["spread_seconds"].value_or((double)k.spreadSeconds);
                     k.underside = (float)(*d)["underside"].value_or((double)k.underside);
+                    k.clearing = (float)(*d)["clearing"].value_or((double)k.clearing);
+                    k.courseDistance = std::clamp((*d)["course_distance"].value_or(k.courseDistance), 0, 4000);
+                    if (k.courseDistance) k.courseDistance = std::max(k.courseDistance, 700);
+                    if (const toml::array* a = (*d)["course_prizes"].as_array())
+                        for (const auto& n : *a) if (auto s = n.value<std::string>()) k.coursePrizes.push_back(*s);
+                    k.courseRise = std::clamp((*d)["course_rise"].value_or(k.courseRise), 0, 800);
                     k.boss = (*d)["boss"].value_or(std::string());
+                    auto color = [](toml::node_view<toml::node> n, glm::vec3& out) {      // "#rrggbb"
+                        const std::string h = n.value_or(std::string());
+                        if (h.size() != 7 || h[0] != '#' || h.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) return false;
+                        const unsigned long v = std::stoul(h.substr(1), nullptr, 16);
+                        out = glm::vec3((float)(v >> 16 & 255), (float)(v >> 8 & 255), (float)(v & 255)) / 255.0f;
+                        return true;
+                    };
+                    k.blood = (float)(*d)["blood"].value_or((double)k.blood);
+                    k.lawn = color((*d)["lawn"][0], k.lawnBase) && color((*d)["lawn"][1], k.lawnTip);
+                    color((*d)["ring"], k.ring); color((*d)["mist"], k.mist); color((*d)["mist_night"], k.mistNight);
+                    for (auto& [key, words] : { std::pair<const char*, std::string*>{ "say_touch", &k.sayTouch }, { "say_busy", &k.sayBusy },
+                                                { "say_cold", &k.sayCold }, { "say_end", &k.sayEnd }, { "say_gone", &k.sayGone }, { "say_fall", &k.sayFall } })
+                        *words = (*d)[key].value_or(*words);
                     k.menu = (*d)["menu"].value_or(true);
                     k.respawnPortal = (*d)["respawn_portal"].value_or(true);
                     if (!k.id.empty()) out.push_back(k);
@@ -96,6 +131,12 @@ public:
     const DungeonKind* find(const std::string& id) const {
         for (const DungeonKind& k : list) if (k.id == id) return &k;
         return nullptr;
+    }
+    // a corrupted pocket's kind (world/Corruption.h State::kind), or the golden pole's when there's none by that name
+    const DungeonKind& pocket(const std::string& id) const {
+        static const DungeonKind plain;
+        const DungeonKind* k = find(id);
+        return k ? *k : plain;
     }
     const std::vector<DungeonKind>& all() const { return list; }
 private:
@@ -214,7 +255,7 @@ public:
     // later, when someone goes through). nullptr if it can't be
     //   size   its size in chunks (0: its type's own; a pocket world: the world it came from)
     //   parent the instance it's opened from ("": the main world): when that closes, so does this
-    Instance* create(const std::string& kind, uint64_t seed, std::string* why = nullptr, int size = 0, const std::string& parent = "") {
+    Instance* create(const std::string& kind, uint64_t seed, std::string* why = nullptr, int size = 0, const std::string& parent = "", const std::string& course = "") {
         const DungeonKind* k = gDungeonKinds.find(kind);
         if (!k) { if (why) *why = "no dungeon '" + kind + "'"; return nullptr; }
         if (k->seed) seed = k->seed;    // (a fixed map: portals.toml seed)
@@ -231,6 +272,7 @@ public:
         }
         if (k->type == WorldType::Valley && !k->plan) w.setPlannedSites(false);
         if (!k->landPlants) w.setLandPlants(false);
+        if (!course.empty()) w.setCourse(course);       // (a pocket's far island)
         instances.push_back(i);
         save();
         return &instances.back();

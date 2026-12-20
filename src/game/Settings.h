@@ -86,6 +86,7 @@ struct GameSettings {
                              // takes it on as the grass cards thin out, so the far land matches: shaders/paint.glsl paintGrassFar)
     int groundDetail  = 1;   // the painted ground's patterns (blocks.toml `ground`, data/textures/ground.png): 0 plain colour, 1 patterns
     int grassBiomes   = 1;   // the grass's colours: 0 one palette everywhere (data/registry/biomes.toml [default]), 1 each biome's own (render/BiomeColors.h)
+    int dropGlow      = 1;   // items waiting to be picked up (data/registry/drops.toml): 0 plain (they still hang and turn), 1 glowing, with sparks and light round them
     int grassDistant  = 1;   // the distant grass: low cards over the land past the grass cards (shaders/grassfar.vert): 0 off, 1 on
     int grassCards    = 1;   // grass cards past the blades (Kenney's clumps): 0 off, 1 on (render/GrassField.h gGrassFar, shaders/grasscard.*)
     int plantPaint    = 1;   // placed grass and flowers near the camera: 0 their sprites, 1 drawn by the grass shader (blades, flower dots: render/GrassField.h)
@@ -181,6 +182,7 @@ struct GameSettings {
         detailBlocks  = std::clamp(detailBlocks, 0, 1);
         plantPaint    = std::clamp(plantPaint, 0, 1);
         grassCards    = std::clamp(grassCards, 0, 1);
+        dropGlow      = std::clamp(dropGlow, 0, 1);
         grassDistant  = std::clamp(grassDistant, 0, 1);
         shadowStyle   = std::clamp(shadowStyle, 0, 2);
         graphics      = std::clamp(graphics, 0, 3);
@@ -286,6 +288,7 @@ struct GameSettings {
             detailBlocks  = (int)t["world"]["building_textures"].value_or((int64_t)detailBlocks);
             plantPaint    = (int)t["world"]["plants_close"].value_or((int64_t)plantPaint);
             grassCards    = (int)t["world"]["grass_far"].value_or((int64_t)grassCards);
+            dropGlow      = (int)t["world"]["drop_glow"].value_or((int64_t)dropGlow);
             grassDistant  = (int)t["world"]["grass_distant"].value_or((int64_t)grassDistant);
             shadowStyle   = (int)t["world"]["shadows"].value_or((int64_t)shadowStyle);
             graphics      = (int)t["world"]["graphics"].value_or((int64_t)3);   // (a file from before presets: its rows as they are)
@@ -382,6 +385,7 @@ struct GameSettings {
           << "plants_close = " << plantPaint << "   # placed grass and flowers near the camera: 0 sprites, 1 painted by the grass shader\n"
           << "grass = " << grassStyle << "   # grass blades near the camera: 0 off, 1 short, 2 full\n"
           << "grass_far = " << grassCards << "   # grass cards past the blades: 0 off, 1 Kenney's clumps (with grass on)\n"
+          << "drop_glow = " << dropGlow << "   # items waiting to be picked up: 0 plain, 1 glowing\n"
           << "grass_distant = " << grassDistant << "   # the distant grass: 0 off, 1 low cards over the land past the grass cards, out to 8 times their reach\n"
           << "leaves = " << leafStyle << "   # 0 plain cubes, 1 soft: bigger, rounded light, swaying, 2 cards: a green cloud of leaf clusters\n"
           << "shadows = " << shadowStyle << "   # sun shadows: 0 off, 1 low, 2 high\n"

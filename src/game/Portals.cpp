@@ -261,6 +261,7 @@ auto PortalDirector::readRemote(const std::string& text) -> void {
                     return (bool)(ls >> e.centre.x >> e.centre.y >> e.centre.z >> e.normal.x >> e.normal.y >> e.normal.z >> e.half.x >> e.half.y >> back);
                 };
                 if (ls >> l.kind >> l.b.world && end(l.a, ba) && end(l.b, bb)) {
+                    if (l.b.world == "-") l.b.world.clear();      // (both ends in this world: a pocket's door)
                     l.a.back = (PortalEnd::Back)std::clamp(ba, 0, 2); l.b.back = (PortalEnd::Back)std::clamp(bb, 0, 2);
                     remoteLinks.push_back(l);
                 }
@@ -277,7 +278,7 @@ auto PortalDirector::remoteLink(const PortalLink& l) -> std::string {
             o << " " << e.centre.x << " " << e.centre.y << " " << e.centre.z << " " << e.normal.x << " " << e.normal.y << " " << e.normal.z
               << " " << e.half.x << " " << e.half.y << " " << (int)e.back;
         };
-        o << "link " << l.kind << " " << l.b.world;
+        o << "link " << l.kind << " " << (l.b.world.empty() ? std::string("-") : l.b.world);
         end(l.a); end(l.b);
         o << "\n";
         return o.str();
@@ -347,27 +348,34 @@ auto PortalDirector::choose(int i) -> std::string {
         return out;
     }
 
-auto PortalDirector::touchPole(GameSession& s, glm::ivec3 origin) -> std::string {
+auto PortalDirector::touchPole(GameSession& s, glm::ivec3 origin, bool* began) -> std::string {
         corruption::State& c = s.corruption;
-        if (c.pocket || !s.world || !s.gen) return "";
+        if (c.pocket) {                                        // (a pocket with no boss: its fountain takes you home)
+            if (c.boss.empty() && c.phase == corruption::Phase::Open) s.finishInstance(realm::gDungeonKinds.pocket(c.kind).sayEnd);
+            return "";
+        }
+        if (!s.world || !s.gen) return "";
         const glm::vec3 centre = glm::vec3(origin) + glm::vec3(0.5f, 0.0f, 0.5f);
-        if (c.isSpent(centre)) return "The pole is cold. Its power is spent.";
-        if (c.active())                                        // (one at a time in a world: another pole waits its turn)
-            return glm::length(c.centre - centre) < 2.0f ? "The corruption is already spreading." : "The pole hums, but another's corruption holds this land.";
         // which pocket world it opens: the pole's own (structures.toml `pocket`)
         std::string pocket = "corrupted_pocket";
         if (s.structs) s.structs->forEachInstance([&](const StructureInstance& si) {
             if (const StructureType* t = gStructures.get(si.type); t && t->station == "pole" && si.origin == origin && !t->pocket.empty()) pocket = t->pocket;
         });
         const realm::DungeonKind* k = realm::gDungeonKinds.find(pocket);
+        if (k && c.isSpent(centre)) return k->sayCold;
+        if (k && c.active())                                   // (one at a time in a world: another waits its turn)
+            return glm::length(c.centre - centre) < 2.0f ? k->sayBusy : "It stirs, but something else holds this land.";
         if (!k || !realm.loaded()) return "Nothing happens (no " + pocket + " in portals.toml).";
         std::string why;
-        realm::Instance* inst = realm.create(k->id, 0, &why, s.world->sizeX(), instanceOfWorld(s.name()));   // (it closes with this one)
+        const pocket::Course course = k->courseDistance > 0
+            ? pocket::Course::choose(*s.gen, centre, k->radius + k->rim, s.world->sizeX() * VOXEL_DIM, k->courseDistance, k->courseRise,
+                                     (uint32_t)(origin.x * 31 + origin.z)) : pocket::Course();
+        realm::Instance* inst = realm.create(k->id, 0, &why, s.world->sizeX(), instanceOfWorld(s.name()), course.text());   // (it closes with this one)
         if (!inst) return "Nothing happens: " + why;
         corruption::State st;
         st.centre = centre;
         st.spent = c.spent;                                    // (the poles beaten here before)
-        if (c.phase == corruption::Phase::Done) st.spent.push_back(c.centre);
+        if (c.phase == corruption::Phase::Done && !c.again) st.spent.push_back(c.centre);
         st.radius = k->radius; st.rim = k->rim; st.underside = k->underside; st.spreadSeconds = k->spreadSeconds;
         {   // the ground round the circle (its ring of mist stands on it): the average of 32 points on it
             float sum = 0.0f;
@@ -385,6 +393,7 @@ auto PortalDirector::touchPole(GameSession& s, glm::ivec3 origin) -> std::string
         p.pocket = true; p.phase = corruption::Phase::Open;
         p.instance = instanceOfWorld(s.name()); p.world = s.name(); p.boss = k->boss;
         p.save(folder);
-        if (!s.beginCorruption(st, folder)) { removeInstance(inst->id); return ""; }
-        return "The pole burns your hand. The ground round it bleeds red...";
+        if (!s.beginCorruption(st, folder, course)) { removeInstance(inst->id); return ""; }
+        if (began) *began = true;
+        return k->sayTouch;
     }

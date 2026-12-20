@@ -65,6 +65,8 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
               "By kind draws each sort of thing at once, which is faster. By section is the older way.");
     addChoice("Particles", &gSettings.particles, { "Off", "Fewer", "All" },
               "Sparks, dust, splashes and spray.");
+    addChoice("Item glow", &gSettings.dropGlow, { "Plain", "Glowing" },
+              "Glowing: items waiting to be picked up shine and light the ground. Plain: they only hang and turn.");
     heading("Shadow speed");
     addChoice("Far shadows", &gSettings.shadowFar, { "Every frame", "Every few" },
               "With real-time shadows: redraw the far shadows every frame, or only every few frames.");

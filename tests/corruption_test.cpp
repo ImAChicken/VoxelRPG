@@ -4,6 +4,7 @@
 //   corruption.dat: saved and read back
 //   the copying: a chunk copied on a worker, cut, saved, and read back from the pocket's folder
 //   the pocket world type: no ground of its own
+//   the fountain: its pocket's look and words, left is not won, the clearing round it
 //   portals.toml: the corrupted_pocket kind and its numbers
 // Run from the repo root (it reads data/).
 #include "../src/world/Corruption.h"
@@ -14,6 +15,8 @@
 #include "../src/worldgen/WorldType.h"
 #include "../src/worldgen/SliceGenerator.h"
 #include "../src/worldgen/SliceChart2.h"
+#include "../src/game/StructureRegistry.h"
+#include "../src/world/Decorations.h"
 #include <cstdio>
 #include <filesystem>
 #include <set>
@@ -167,6 +170,126 @@ int main() {
         CHECK(sky.horizon.b > sky.horizon.r && sky.horizon.r > sky.horizon.g, "  (purple: more blue than red, least green)");
     }
 
+    // ── the fountain's pocket: its own colours and words, no boss, left is not won ──
+    {
+        const realm::DungeonKind* f = realm::gDungeonKinds.find("fountain_pocket");
+        CHECK(f && f->type == WorldType::Pocket && !f->menu && f->boss.empty(), "portals.toml has the fountain's pocket, with no boss");
+        if (f) {
+            CHECK(f->lawn && f->blood == 0.0f && f->lawnTip.g > 0.8f && f->lawnTip.g > f->lawnTip.r && f->lawnTip.g > f->lawnTip.b, "  bright green grass, no red");
+            CHECK(f->mist.r > 0.8f && f->mist.g > 0.8f && f->mist.b > 0.8f, "  white mist");
+            CHECK(f->sayTouch.find("pole") == std::string::npos && f->sayFall.find("red") == std::string::npos, "  its own words");
+        }
+        const realm::DungeonKind& p = realm::gDungeonKinds.pocket("corrupted_pocket");
+        CHECK(!p.lawn && p.blood == 1.0f && std::fabs(p.mist.r - 0.5f) < 1e-4f && p.sayCold == "The pole is cold. Its power is spent.", "the pole's are as they were");
+        encounterSky::Registry rules; rules.load();
+        CHECK(rules.triggers.count("fountain_pocket") && rules.triggers["fountain_pocket"] == encounterSky::Look::World, "the fountain leaves the sky alone");
+
+        corruption::State in; in.pocket = true; in.phase = corruption::Phase::Open;
+        corruption::State out; out.centre = glm::vec3(100.5f, 50.0f, 100.5f); out.phase = corruption::Phase::Open;
+        out.finish(in);
+        CHECK(out.phase == corruption::Phase::Done && !out.isSpent(out.centre), "left without winning: it can be used again");
+        corruption::State back; back.read(out.text());
+        CHECK(back.again && !back.isSpent(out.centre), "  after loading too");
+        in.phase = corruption::Phase::Done; out.finish(in);
+        CHECK(out.isSpent(out.centre), "won: spent");
+        in.phase = corruption::Phase::Open; in.boss = "storm_summoner"; out.finish(in);
+        CHECK(out.isSpent(out.centre), "a boss's pocket closing: spent, as before");
+    }
+
+    // ── the fountain's clearing: no tree left round it, the edge's trees whole, the ground untouched ──
+    {
+        const float reach = realm::gDungeonKinds.pocket("fountain_pocket").clearing;
+        CHECK(reach >= 200.0f && reach < 360.0f, "a big clearing, with the island's edge (416) left wooded (%.0f)", reach);
+        CHECK(gRegistry.load("data/registry/blocks.toml"), "blocks.toml loads");
+        if (decor::current()->defs.empty()) decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
+        gStructures.load("data/registry/structures.toml");
+        SliceGenerator g(4, SliceGenerator::SIZE_CHUNKS, 2);
+        corruption::State st;
+        for (const SliceGenerator::Site& site : g.placeSites()) if (SliceGenerator::isFountain(site)) st.centre = glm::vec3(site.at) + glm::vec3(0.5f, 0.0f, 0.5f);
+        auto gone = [&](int x, int z) { return corruption::inClearing(st, reach, x, z); };
+        const int C = TerrainGenerator::treeCell();
+        int cleared = 0, kept = 0, left = 0, hurt = 0, dug = 0;
+        const int mx = (int)st.centre.x / VOXEL_DIM, mz = (int)st.centre.z / VOXEL_DIM;
+        for (int k = -1; k <= 3; k++) {                              // a row of chunks from the middle out past the edge
+            const int cx = mx + k, cz = mz;
+            ChunkPtr c = g.generateChunk(cx, cz), was = g.generateChunk(cx, cz);
+            g.clearTrees(*c, cx, cz, gone);
+            auto wood = [&](const Chunk& ch, glm::ivec3 p) { int n = 0; for (int y = p.y; y < p.y + 12; y++) n += gRegistry.get(ch.typeAt(p.x - cx * VOXEL_DIM, y, p.z - cz * VOXEL_DIM)).material == "wood"; return n; };
+            for (int tx = cx * VOXEL_DIM / C; tx <= (cx + 1) * VOXEL_DIM / C; tx++) for (int tz = cz * VOXEL_DIM / C; tz <= (cz + 1) * VOXEL_DIM / C; tz++) {
+                TerrainGenerator::NaturalTree t;
+                if (!g.naturalTreeInCell(tx, tz, t) || t.base.x / VOXEL_DIM != cx || t.base.z / VOXEL_DIM != cz || !wood(*was, t.base)) continue;
+                if (gone(t.base.x, t.base.z)) { cleared++; left += wood(*c, t.base) > 0; }
+                else { kept++; hurt += wood(*c, t.base) != wood(*was, t.base); }
+            }
+            for (int x = 0; x < VOXEL_DIM; x += 5) for (int z = 0; z < VOXEL_DIM; z += 5) {
+                const int gy = g.getSurfaceY(cx * VOXEL_DIM + x, cz * VOXEL_DIM + z);
+                for (int y = gy - 4; y < gy; y++) dug += c->typeAt(x, y, z) != was->typeAt(x, y, z);
+            }
+        }
+        std::printf("clearing: %d trees gone, %d kept\n", cleared, kept);
+        CHECK(cleared > 0 && left == 0, "trees round the fountain are gone (%d of %d left)", left, cleared);
+        CHECK(kept > 0 && hurt == 0, "the edge's stay whole (%d of %d cut)", hurt, kept);
+        CHECK(dug == 0, "the ground's as it was (%d voxels changed)", dug);
+    }
+
+    // ── the fountain's far island (worldgen/PocketCourse.h): on every slice map, every jump one a player can make ──
+    {
+        const realm::DungeonKind& kind = realm::gDungeonKinds.pocket("fountain_pocket");
+        CHECK(kind.courseDistance > 0, "the fountain's pocket has a course");
+        for (int version = 1; version <= 2; version++) for (uint64_t seed : { 1ull, 4ull, 7ull, 42ull }) {
+            SliceGenerator g(seed, SliceGenerator::SIZE_CHUNKS, version);
+            glm::vec3 centre(0.0f);
+            for (const SliceGenerator::Site& site : g.placeSites()) if (SliceGenerator::isFountain(site)) centre = glm::vec3(site.at) + glm::vec3(0.5f, 0.0f, 0.5f);
+            const float reach = kind.radius + kind.rim;
+            const pocket::Course k = pocket::Course::choose(g, centre, reach, SliceGenerator::SIZE_CHUNKS * VOXEL_DIM, kind.courseDistance, kind.courseRise, 5);
+            CHECK(k.on, "slice %d seed %d: room for the far island", version, (int)seed);
+            if (!k.on) continue;
+            float worst = 0.0f, steep = 0.0f;
+            for (size_t i = 0; i + 1 < k.list.size(); i++) {
+                const float up = k.list[i + 1].at.y - k.list[i].at.y, gap = k.gapAfter(i);
+                steep = std::max(steep, up);
+                worst = std::max(worst, gap / pocket::Course::jumpReach(up, 60.0f));
+            }
+            const glm::vec3 far(k.list[0].at), end = k.list.back().at;
+            std::printf("course: slice %d seed %d: way out %d %d, lane's end %d, %d stones, the end %.0f up, hardest jump %.0f%% of a sprint's\n", version, (int)seed, k.dir.x, k.dir.y,
+                        k.door.y - (int)centre.y, (int)k.list.size() - 2, end.y - centre.y, worst * 100.0f);
+            CHECK(worst < 0.8f && steep <= 12.0f, "  every jump can be made in one (%.2f, up %.0f)", worst, steep);
+            CHECK(glm::length(glm::vec2(end.x - centre.x, end.z - centre.z)) < 4.0f, "  and straight over the fountain (%.0f %.0f off)", end.x - centre.x, end.z - centre.z);
+            const glm::vec2 line(far.x - centre.x, far.z - centre.z);
+            CHECK(std::fabs(line.x * k.dir.y - line.y * k.dir.x) < 4.0f && line.x * k.dir.x + line.y * k.dir.y > (float)kind.courseDistance, "  the far island's in line with the door");
+            float crowd = 1e9f;                                   // (no two that aren't neighbours near enough to skip to, or over one another)
+            for (size_t i = 0; i < k.list.size(); i++) for (size_t j = i + 2; j < k.list.size(); j++)
+                crowd = std::min(crowd, glm::length(glm::vec2(k.list[i].at.x - k.list[j].at.x, k.list[i].at.z - k.list[j].at.z)) - k.list[i].r - k.list[j].r);
+            CHECK(crowd > 8.0f, "  its stones keep apart (%.0f)", crowd);
+            CHECK(end.y - centre.y > 200.0f, "  its end is high above the fountain's island (%.0f)", end.y - centre.y);
+            CHECK(glm::length(far - centre) > reach * 2.0f, "  the far island's well clear of this one");
+            pocket::Course again; again.read(k.text());
+            CHECK(again.on && again.list.size() == k.list.size() && glm::length(again.list.back().at - end) < 0.01f && again.arrive == k.arrive, "  the same from its text");
+            CHECK(k.stoneNear(k.list[9].at) == 9 && glm::length(k.restFor(9) - k.list[7].at) < 0.01f && k.stoneNear(centre) == -1, "  falling from stone 9: back to stone 7");
+            if (seed != 4) continue;
+            // the far island as the pocket makes it: ground under its arch, the opening clear
+            PocketGenerator pg(1, SliceGenerator::SIZE_CHUNKS);
+            pg.setCourse(k.text());
+            ChunkPtr c = pg.generateChunk(k.arrive.x / VOXEL_DIM, k.arrive.z / VOXEL_DIM);
+            const int ax = k.arrive.x % VOXEL_DIM, az = k.arrive.z % VOXEL_DIM;
+            bool clear = true;
+            for (int y = 0; y < pocket::Course::OPEN_H; y++) clear = clear && c->typeAt(ax, k.arrive.y + y, az) == BLOCK_AIR;
+            CHECK(clear && c->typeAt(ax, k.arrive.y - 1, az) != BLOCK_AIR && c->typeAt(ax, k.arrive.y + pocket::Course::OPEN_H, az) != BLOCK_AIR, "  an arch to come out of");
+            // the door's side: a level platform, its arch, and the lane cleared
+            ChunkPtr d = g.generateChunk(k.door.x / VOXEL_DIM, k.door.z / VOXEL_DIM);
+            k.stampDoor(*d, k.door.x / VOXEL_DIM, k.door.z / VOXEL_DIM, g);
+            const int dx = k.door.x % VOXEL_DIM, dz = k.door.z % VOXEL_DIM;
+            CHECK(d->typeAt(dx, k.door.y - 1, dz) != BLOCK_AIR && d->typeAt(dx, k.door.y + 3, dz) == BLOCK_AIR && d->typeAt(dx, k.door.y + pocket::Course::OPEN_H, dz) != BLOCK_AIR, "  the door's arch on its platform");
+            // the end, over the island itself: in the copied chunk
+            const glm::ivec3 e(glm::floor(end));
+            ChunkPtr o = g.generateChunk(e.x / VOXEL_DIM, e.z / VOXEL_DIM);
+            k.stampStones(*o, e.x / VOXEL_DIM, e.z / VOXEL_DIM);
+            CHECK(o->typeAt(e.x % VOXEL_DIM, e.y, e.z % VOXEL_DIM) != BLOCK_AIR && o->typeAt(e.x % VOXEL_DIM, e.y + 4, e.z % VOXEL_DIM) == BLOCK_AIR &&
+                  o->typeAt(e.x % VOXEL_DIM, (int)centre.y + 120, e.z % VOXEL_DIM) == BLOCK_AIR, "  the end hangs in the sky over the fountain");
+            CHECK(k.inLane(centre, k.door.x, k.door.z) && !k.inLane(centre, (int)centre.x - k.dir.x * 60, (int)centre.z - k.dir.y * 60), "  the lane goes the door's way only");
+        }
+    }
+
     // ── a pocket closes with the instance it was opened from (Eddie: the slice closed, he was trapped in it) ──
     {
         realm::Realm R;
@@ -192,13 +315,16 @@ int main() {
     for (int version = 1; version <= 2; version++)
         for (uint64_t seed : { 7ull, 42ull, 1ull, 2ull, 3ull, 4ull, 5ull, 6ull, 8ull, 9ull, 10ull, 11ull }) {
             SliceGenerator g(seed, SliceGenerator::SIZE_CHUNKS, version);
-            int poles = 0, poles2 = 0;
-            glm::vec2 at(0.0f), at2(0.0f);
+            int poles = 0, poles2 = 0, fountains = 0;
+            glm::vec2 at(0.0f), at2(0.0f), atF(0.0f);
             for (const SliceGenerator::Site& st : g.placeSites())
-                if (SliceGenerator::isPole2(st)) { poles2++; at2 = glm::vec2(st.at.x, st.at.z); CHECK(std::string(SliceGenerator::siteStructure(st)) == "golden_pole_ember", "the second pole's site builds it"); }
+                if (SliceGenerator::isFountain(st)) { fountains++; atF = glm::vec2(st.at.x, st.at.z); CHECK(std::string(SliceGenerator::siteStructure(st)) == "shrine_fountain", "landmark 3 builds the fountain"); }
+                else if (SliceGenerator::isPole2(st)) { poles2++; at2 = glm::vec2(st.at.x, st.at.z); CHECK(std::string(SliceGenerator::siteStructure(st)) == "golden_pole_ember", "the second pole's site builds it"); }
                 else if (SliceGenerator::isPole(st)) { poles++; at = glm::vec2(st.at.x, st.at.z); CHECK(std::string(SliceGenerator::siteStructure(st)) == "golden_pole", "the pole's site builds a golden pole"); }
             CHECK(poles == 1, "slice %d seed %llu: %d golden pole sites (want 1)", version, (unsigned long long)seed, poles);
             std::printf("slice %d seed %llu: second pole sites %d, %.0f voxels from the first\n", version, (unsigned long long)seed, poles2, poles2 ? glm::length(at - at2) : 0.0f);
+            CHECK(fountains == 1, "slice %d seed %llu: %d fountains (want 1)", version, (unsigned long long)seed, fountains);
+            std::printf("    the fountain: %.0f voxels from the pole, %.0f from the second\n", glm::length(atF - at), poles2 ? glm::length(atF - at2) : 0.0f);
             const int want = version == 2 && g.map().rare >= 0 ? 1 : 0;      // (the rare landmark: only Slice 2 maps with a trail)
             withRare += want;
             CHECK(poles2 == want, "slice %d seed %llu: %d second pole sites (want %d)", version, (unsigned long long)seed, poles2, want);

@@ -4,6 +4,8 @@
 golden_pole = "red_moon"      # any golden pole whose pocket has no line of its own here
 ember_pocket = "purple_moon"  # the second pole's (a pocket's portals.toml id)
 
+fountain_pocket = "world"     # the fountain's: the sky stays as it is
+
 [npcs]
 # Key by npcs.toml id, e.g. storm_summoner = "night"
 

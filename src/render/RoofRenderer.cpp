@@ -39,8 +39,7 @@ auto RoofRenderer::draw(const StructureManager& sm, const PlanManager* plans, co
         glUniform1i(glGetUniformLocation(shader.id, "uLightCurve"), gSettings.lightCurve);   // block light's fade (Settings)
         v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
         f1("uFogDensity", fl.fogDensity); f1("uNight", fl.sky.night);
-        glUniform4f(glGetUniformLocation(p, "uCorruptA"), fl.corruptA.x, fl.corruptA.y, fl.corruptA.z, fl.corruptA.w);   // (shaders/corrupt.glsl)
-        glUniform4f(glGetUniformLocation(p, "uCorruptB"), fl.corruptB.x, fl.corruptB.y, fl.corruptB.z, fl.corruptB.w);
+        fl.corruptUniforms([&](const char* n) { return glGetUniformLocation(p, n); });   // (shaders/corrupt.glsl: world/Corruption.h)
         terrainlight::bindFrame(p);
         atlas.bind(0);
         if (gDetailTex) {                                  // the detailed blocks' pictures (render/DetailTextures.h)

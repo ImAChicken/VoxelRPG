@@ -40,6 +40,7 @@ struct ItemIconSheet {
     GLuint tex = 0;
     int    cell = 64, cols = 16, rows = 0;
     std::unordered_map<uint16_t, int> slot;      // item id → cell
+    std::vector<uint8_t> px;                     // the sheet itself (render/DropRenderer.h cuts items out of it)
 };
 inline ItemIconSheet gItemIcons;
 
@@ -98,7 +99,8 @@ inline void buildItemIcons() {
     }
     sh.rows = std::max(1, ((int)pics.size() + sh.cols - 1) / sh.cols);
     const int W = sh.cols * sh.cell, H = sh.rows * sh.cell;
-    std::vector<uint8_t> px((size_t)W * H * 4, 0);
+    std::vector<uint8_t>& px = sh.px;
+    px.assign((size_t)W * H * 4, 0);
     for (size_t n = 0; n < pics.size(); n++) {
         int cx = (int)(n % sh.cols) * sh.cell, cy = (int)(n / sh.cols) * sh.cell;
         const iconraster::Image& im = pics[n].second;

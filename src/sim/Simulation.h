@@ -124,6 +124,7 @@ public:
     // or the server moves it on (advanceDay), saved in time.txt
     DayClock day;
     void attachWorld(IPhysics* p, Woodcutting* w);
+    Woodcutting* dropped() { return wood; }        // logs and dropped items (nullptr outside a world)
     void detachWorld();
     bool hasWorld() const { return physics != nullptr; }
     const IPhysics& physicsRef() const { return *physics; }

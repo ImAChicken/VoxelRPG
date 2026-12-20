@@ -328,6 +328,7 @@ int main() {
         Player pl;
         pl.setMode(GameMode::Survival);
         const auto& d0 = wc.itemDrops().front();
+        const uint16_t d0item = d0.item;
         pl.position = d0.pos + glm::vec3(1.0f, -0.6f, 0.0f);
         int before = pl.inventory.count(WOOD);
         for (int i = 0; i < 240; i++) {
@@ -338,6 +339,27 @@ int main() {
         int got = pl.inventory.count(WOOD) - before;
         std::printf("    picked up %d (\"%s\")\n", got, wc.lastPickup.c_str());
         check(got == info.dropCount && wc.itemDrops().empty(), "walking over the wood picks it all up");
+        // the other way to be dropped (game/DropKinds.h): it hangs over the ground and waits, however long, saved as such
+        {
+            drops::gDropKinds.load();
+            const drops::Kind& tk = drops::gDropKinds.at(drops::gDropKinds.find("treasure"));
+            check(!tk.falls && tk.glow > 0.0f, "drops.toml has a treasure kind");
+            Woodcutting w2;
+            auto floor5 = [](int, int y, int) { return y < 5; };
+            w2.drop(d0item, 1, glm::vec3(20.5f, 30.0f, 20.5f), glm::vec3(0.0f), "treasure");
+            for (int i = 0; i < 60 * 700; i++) w2.tick(1.0f / 60.0f, floor5, nullptr);
+            check(w2.itemDrops().size() == 1 && std::fabs(w2.itemDrops()[0].pos.y - (5.0f + tk.hover)) < 0.1f, "a treasure sinks to its height over the ground and stays there");
+            std::filesystem::create_directories("/tmp/vrpg_drops");
+            w2.save("/tmp/vrpg_drops");
+            Woodcutting w3; w3.load("/tmp/vrpg_drops");
+            check(w3.itemDrops().size() == 1 && w3.itemDrops()[0].kind == w2.itemDrops()[0].kind, "and is one still when the world's loaded again");
+            Player near_; near_.setMode(GameMode::Survival); near_.position = glm::vec3(20.5f + tk.reach + 2.0f, 5.0f, 20.5f);
+            for (int i = 0; i < 120; i++) w3.tick(1.0f / 60.0f, floor5, &near_);
+            check(w3.itemDrops().size() == 1, "it doesn't slide to you");
+            near_.position.x = 22.0f;
+            w3.tick(1.0f / 60.0f, floor5, &near_);
+            check(w3.itemDrops().empty() && near_.activeInventory().count(d0item) == 1, "walked into, it's yours");
+        }
     }
 
     // ── A saved log comes back where it lay ────────────────

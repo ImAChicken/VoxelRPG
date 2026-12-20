@@ -44,6 +44,8 @@
 #                         (a boss's slam), a few puffs a frame
 #   fall_spray            where a waterfall lands, a few times a second
 #                         (Settings > Waterfalls; bigger for a longer drop)
+#   fountain_spray        a fountain's jet (structures.toml spray), ~20 a second
+#   treasure_glow         round an item waiting to be picked up (drops.toml)
 #   fist_flame            on both fists of anyone holding a burning weapon
 #                         (items.toml burn: the Flaming Fist), 30 a second
 #   blade_flame           along a burning blade (the Inferno Blade), the same
@@ -936,3 +938,34 @@ jitter = 0.42
 color = [0.95, 1.5, 0.27, 0.92]
 color_end = [0.12, 0.97, 0.38, 0.0]
 additive = true
+
+[[emitter]]
+id = "treasure_glow"
+count = [1, 1]
+speed = [2, 4]
+spread = 25
+up = 1
+gravity = -3
+drag = 0.8
+life = [0.9, 1.6]
+size = [0.32, 0.05]
+shape = "spark"
+jitter = 2.2
+color = [1.6, 1.25, 0.5, 0.95]
+color_end = [1.2, 0.7, 0.2, 0.0]
+
+[[emitter]]
+id = "fountain_spray"
+count = [3, 5]
+speed = [14, 20]
+spread = 16
+up = 1
+gravity = 42
+drag = 0.3
+life = [0.7, 1.0]
+size = [0.35, 0.8]
+shape = "puff"
+jitter = 0.3
+color = [0.80, 0.94, 1.0, 0.9]
+color_end = [0.9, 0.97, 1.0, 0.2]
+color_vary = [0.04, 0.03, 0.0]

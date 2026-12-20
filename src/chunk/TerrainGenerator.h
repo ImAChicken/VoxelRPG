@@ -9,6 +9,7 @@
 #include <mutex>
 #include <unordered_map>
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -150,6 +151,11 @@ public:
         shape = dp.shape; at = { dp.wx, dp.wy, dp.wz };
         return true;
     }
+
+    // Takes the generated trees, bushes, fallen logs and stones whose foot 'gone' says yes to out of a chunk made
+    // (or edited) already: only where the chunk still holds their own block, and not what a tree that stays shares
+    // with them. Thread-safe, as generating is (a pocket's clearing: world/Corruption.h)
+    void clearTrees(Chunk& chunk, int cx, int cz, const std::function<bool(int, int)>& gone) const;
 
     // Is world voxel p part of the wood of a generated tree?
     // (Leaves are not checked: chopping is done on wood.)

@@ -15,6 +15,9 @@
 // dramatically rise and transport you")
 uniform vec4 uCorruptA;
 uniform vec4 uCorruptB;
+// its colours, by the pocket (portals.toml): the mist (day to night already mixed), how red the ground (w); the ring
+uniform vec4 uCorruptMist;
+uniform vec3 uCorruptRing;
 const float CORRUPT_WALL = 48.0;
 const float CORRUPT_DENSITY = 0.2;      // per voxel: 48 of it hide everything
 const float CORRUPT_FADE = 40.0;        // the wall's top fades over this many voxels
@@ -29,12 +32,12 @@ vec3 corruptSurface(vec3 rgb) {
     if (m == 0) return rgb;
     float dist = length(vWorld.xz - uCorruptA.xy);
     float k = m == 3 ? 1.0 : 1.0 - smoothstep(uCorruptA.z - 12.0, uCorruptA.z + 4.0, dist);
-    rgb = mix(rgb, corruptColor(rgb), 0.52 * k);
+    rgb = mix(rgb, corruptColor(rgb), 0.52 * k * uCorruptMist.w);
     float g = uCorruptB.z;
     if (g > 0.001) {
         float w = 1.5 + 9.0 * g;                                   // (a thin line, widening as it grows)
         float r = 1.0 - smoothstep(0.0, w, abs(dist - uCorruptB.x));
-        rgb = mix(rgb, vec3(1.0, 0.10, 0.06) * (0.9 + 0.9 * g), r * (0.35 + 0.65 * g));
+        rgb = mix(rgb, uCorruptRing * (0.9 + 0.9 * g), r * (0.35 + 0.65 * g));
     }
     return rgb;
 }
@@ -66,7 +69,7 @@ float corruptVeilAmount(vec3 eye, vec3 p) {
     return (1.0 - exp(-t * length(D) * CORRUPT_DENSITY)) * h * uCorruptB.w;
 }
 vec3 corruptMist() {
-    return mix(vec3(0.50, 0.15, 0.14), vec3(0.15, 0.035, 0.045), uNight);      // (Sky.h has the same)
+    return uCorruptMist.rgb;      // (Sky.h draws the same against the sky)
 }
 vec3 corruptVeil(vec3 col) {
     float v = corruptVeilAmount(uCamPos, vWorld);

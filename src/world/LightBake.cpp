@@ -2,8 +2,9 @@
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "LightBake.h"
 
-auto light::LightTable::build(const VoxelRegistry& reg) -> std::shared_ptr<const LightTable> {
+auto light::LightTable::build(const VoxelRegistry& reg, int skyGap) -> std::shared_ptr<const LightTable> {
         auto t = std::make_shared<LightTable>();
+        t->skyGap = skyGap;
         t->pass.assign(std::max<size_t>(reg.size(), 1), 15);
         t->glow.assign(t->pass.size(), 0);
         t->skipTop.assign(t->pass.size(), 0);
@@ -144,7 +145,7 @@ auto light::Baker::bake(const Snap9& cols, const LightTable& lt, int cx, int cz,
         if (anyFilter) T.assign(N, CLEAR);
         for (int x = 0; x < RX; x++)
         for (int z = 0; z < RX; z++) {
-            int s = 15;
+            int s = 15, gap = 0;
             uint16_t tint = CLEAR;          // the glass the sky has come down through
             int tx = x - (MARGIN - 1), tz = z - (MARGIN - 1);
             bool record = tx >= 0 && tx < TEX && tz >= 0 && tz < TEX;
@@ -162,11 +163,13 @@ auto light::Baker::bake(const Snap9& cols, const LightTable& lt, int cx, int cz,
                         }
                     }
                     s = p >= 15 ? 0 : std::max(0, s - p);
+                    gap = passv[c] ? 0 : gap + 1;
+                    if (lt.skyGap && gap >= lt.skyGap) { s = 15; tint = CLEAR; }       // (far under whatever that was)
                     if (anyFilter && filt[c] != CLEAR) tint = through(tint, filt[c]);
                 }
                 L[c] = (uint16_t)s;
                 if (anyFilter) T[c] = tint;
-                if (s == 0 && y < topCell) {
+                if (s == 0 && y < topCell && !lt.skyGap) {
                     // rest of the column below stays dark (already 0)
                     break;
                 }

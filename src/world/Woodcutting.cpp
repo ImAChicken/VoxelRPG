@@ -99,20 +99,60 @@ auto Woodcutting::chips(glm::vec3 at, uint16_t block, int n, glm::vec3 away) -> 
         }
     }
 
-auto Woodcutting::drop(uint16_t item, int count, glm::vec3 at, glm::vec3 away) -> void {
+auto Woodcutting::drop(uint16_t item, int count, glm::vec3 at, glm::vec3 away, const std::string& kind) -> void {
         const ItemDef& d = gItems.get(item);
+        const uint8_t kd = ::drops::gDropKinds.find(kind.empty() ? d.dropAs : kind);
+        const bool falls = ::drops::gDropKinds.at(kd).falls;
         int cap = std::max<int>(1, d.maxStack);
-        int pieces = std::clamp(count, 1, 4);           // a few pieces look better than one
+        int pieces = falls ? std::clamp(count, 1, 4) : (count + cap - 1) / cap;   // a few pieces look better than one
         for (int k = 0; k < pieces && count > 0; k++) {
             int n = std::min(cap, (count + (pieces - k) - 1) / (pieces - k));
             ItemDrop dr;
             dr.item = item;
             dr.count = n;
-            dr.pos = at + glm::vec3(frand(-0.5f, 0.5f), frand(0, 0.5f), frand(-0.5f, 0.5f));
-            dr.vel = away * frand(4, 9) + glm::vec3(frand(-4, 4), frand(10, 16), frand(-4, 4));
+            dr.kind = kd;
+            dr.id = nextDrop++;
+            if (falls) {
+                dr.pos = at + glm::vec3(frand(-0.5f, 0.5f), frand(0, 0.5f), frand(-0.5f, 0.5f));
+                dr.vel = away * frand(4, 9) + glm::vec3(frand(-4, 4), frand(10, 16), frand(-4, 4));
+            } else {
+                dr.pos = at + (pieces > 1 ? glm::vec3(frand(-4, 4), 0.0f, frand(-4, 4)) : glm::vec3(0.0f));
+                dr.vel = away * 14.0f;
+            }
             drops.push_back(dr);
             count -= n;
         }
+    }
+
+auto Woodcutting::mirrorDrops(const std::vector<ItemDrop>& now) -> void {
+        std::vector<ItemDrop> next;
+        for (const ItemDrop& n : now) {
+            ItemDrop d = n;
+            d.target = n.pos;
+            for (const ItemDrop& o : drops) if (o.id == n.id) { d.pos = o.pos; d.age = o.age; break; }
+            next.push_back(d);
+        }
+        drops = std::move(next);
+    }
+
+// One that hangs: it slows, and settles 'hover' voxels over what's under it (over nothing it stays where it is)
+auto Woodcutting::hang(ItemDrop& d, const ::drops::Kind& k, float dt, const SolidFn& solid) -> void {
+        d.probe -= dt;
+        if (d.probe <= 0.0f && solid) {
+            d.probe = 0.25f;
+            d.target = d.pos;
+            const int x = (int)std::floor(d.pos.x), z = (int)std::floor(d.pos.z), y0 = (int)std::floor(d.pos.y);
+            if (solid(x, y0, z)) d.target.y = d.pos.y + 2.0f;                      // (in something: up out of it)
+            else for (int y = y0 - 1; y > y0 - 64; y--)
+                if (solid(x, y, z)) { d.target.y = (float)(y + 1) + k.hover; break; }
+        }
+        d.vel *= std::exp(-3.0f * dt);
+        glm::vec3 next = d.pos + d.vel * dt;
+        next.y += std::clamp(d.target.y - d.pos.y, -14.0f * dt, 14.0f * dt);
+        if (solid && solid((int)std::floor(next.x), (int)std::floor(next.y), (int)std::floor(next.z)) &&
+            !solid((int)std::floor(d.pos.x), (int)std::floor(d.pos.y), (int)std::floor(d.pos.z))) { d.vel = glm::vec3(0.0f); next.x = d.pos.x; next.z = d.pos.z; }
+        d.pos = next;
+        d.resting = std::fabs(d.target.y - d.pos.y) < 0.02f && glm::length(d.vel) < 0.1f;
     }
 
 auto Woodcutting::save(const std::string& folder) const -> bool {
@@ -135,7 +175,7 @@ auto Woodcutting::save(const std::string& folder) const -> bool {
         d << "drops 1\n";
         for (const ItemDrop& dr : drops)
             d << "drop " << gItems.get(dr.item).name << " " << dr.count << " "
-              << dr.pos.x << " " << dr.pos.y << " " << dr.pos.z << " " << dr.age << "\n";
+              << dr.pos.x << " " << dr.pos.y << " " << dr.pos.z << " " << dr.age << " " << ::drops::gDropKinds.at(dr.kind).id << "\n";
         return (bool)f;
     }
 
@@ -181,7 +221,11 @@ auto Woodcutting::load(const std::string& folder) -> void {
             ItemDrop dr;
             in >> name >> dr.count >> dr.pos.x >> dr.pos.y >> dr.pos.z >> dr.age;
             dr.item = gItems.find(name);
-            if (in && dr.item && dr.count > 0) drops.push_back(dr);
+            if (!in || !dr.item || dr.count <= 0) continue;
+            std::string kind;                            // (not in older ones: the ground)
+            if (in >> kind) dr.kind = ::drops::gDropKinds.find(kind);
+            dr.id = nextDrop++;
+            drops.push_back(dr);
         }
     }
 
@@ -222,10 +266,16 @@ auto Woodcutting::tickDrops(float dt, const SolidFn& solid, const std::vector<Pl
             float y = std::clamp(at.y, p->position.y, p->position.y + p->height);
             return glm::vec3(p->position.x, y, p->position.z);
         };
+        if (mirrored) {                                            // (the server's: they follow its word, nobody takes one here)
+            for (ItemDrop& d : drops) { d.age += dt; d.pos += (d.target - d.pos) * std::min(1.0f, 12.0f * dt); }
+            lastPickupAge += dt;
+            return;
+        }
         for (size_t i = 0; i < drops.size();) {
             ItemDrop& d = drops[i];
+            const ::drops::Kind& kind = ::drops::gDropKinds.at(d.kind);
             d.age += dt;
-            if (d.age > DROP_LIFE) { drops.erase(drops.begin() + i); continue; }
+            if (kind.life > 0.0f && d.age > kind.life) { drops.erase(drops.begin() + i); continue; }
             Player* player = nullptr;
             float best = 1e9f;
             if (d.age > 0.6f)
@@ -237,7 +287,7 @@ auto Woodcutting::tickDrops(float dt, const SolidFn& solid, const std::vector<Pl
             if (player) {
                 glm::vec3 to = bodyPointNear(player, d.pos) - d.pos;
                 float dist = glm::length(to);
-                if (dist < PICKUP_RANGE) {
+                if (dist < kind.reach) {
                     int before = d.count;
                     d.count = player->activeInventory().add(d.item, d.count);
                     if (d.count < before) {
@@ -246,14 +296,15 @@ auto Woodcutting::tickDrops(float dt, const SolidFn& solid, const std::vector<Pl
                         pickups.push_back({ player->uuid, d.item, before - d.count });
                     }
                     if (d.count <= 0) { drops.erase(drops.begin() + i); continue; }
-                } else if (dist < MAGNET_RANGE) {
+                } else if (dist < kind.magnet) {
                     // slide toward you along the ground (and up a little)
                     glm::vec3 pull(to.x, std::max(to.y, 0.0f) + 2.0f, to.z);
                     d.vel += glm::normalize(pull) * 90.0f * dt;
                     d.resting = false;
                 }
             }
-            if (!d.resting) {
+            if (!kind.falls) hang(d, kind, dt, solid);
+            else if (!d.resting) {
                 d.vel.y -= DROP_GRAVITY * dt;
                 d.pos += d.vel * dt;
                 glm::vec3 n;

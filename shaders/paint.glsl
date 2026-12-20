@@ -52,6 +52,11 @@ vec3 biomeGrass(vec2 xz, int k) {
 // pairs (one border warp, four reads), the A-to-B drift and the light-and-shade
 // mass. A shader wanting the ground and a tip both takes this once (it was each
 // helper on its own: about 37 noise values and 10 map reads a blade vertex)
+// The fountain's lawn (world/Corruption.h; portals.toml lawn; Eddie, 2026-12-20: "a
+// bright green in the circle like neighborhood grass"): the circle's middle x, z, how
+// far out it has spread, how much of it; its base and tip
+uniform vec4 uLawn;
+uniform vec3 uLawnPal[2];
 struct Grass { vec3 baseA, tipA, baseB, tipB; float drift, mass; };
 Grass grassAt(vec2 xz) {
     Grass g;
@@ -64,6 +69,12 @@ Grass grassAt(vec2 xz) {
     }
     g.drift = paintCool(xz);
     g.mass = paintMass(xz);
+    if (uLawn.w > 0.0) {
+        float k = uLawn.w * (1.0 - smoothstep(uLawn.z - 12.0, uLawn.z + 4.0, length(xz - uLawn.xy)));
+        g.baseA = mix(g.baseA, uLawnPal[0], k); g.baseB = mix(g.baseB, uLawnPal[0], k);
+        g.tipA = mix(g.tipA, uLawnPal[1], k);   g.tipB = mix(g.tipB, uLawnPal[1], k);
+        g.mass = mix(g.mass, 0.5, 0.7 * k);     // (even, as mown)
+    }
     return g;
 }
 // the grass's own colour (the ground under the blades and their roots): its biome's

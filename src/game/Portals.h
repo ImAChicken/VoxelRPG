@@ -168,7 +168,8 @@ public:
     // ── The golden pole (world/Corruption.h) ──────────────
     // Touched in world s (single player's main.cpp and RealmServer alike): a pocket instance made, the
     // spread begun in s. What to tell the player
-    std::string touchPole(GameSession& s, glm::ivec3 origin);
+    // (a fountain the same, and inside its pocket: out of it). began: set when it started one
+    std::string touchPole(GameSession& s, glm::ivec3 origin, bool* began = nullptr);
 
     // An instance goes: its world closed (if open), its folder deleted
     void removeInstance(const std::string& id) {

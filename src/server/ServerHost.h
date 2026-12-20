@@ -61,6 +61,7 @@
 // or edited since), as whole columns once, then voxel by voxel.
 class ServerHost {
 public:
+    static constexpr float DROPS_NEAR = 320.0f;        // dropped items sent to a client this near (voxels)
     struct Client {
         std::shared_ptr<net::IConnection> conn;
         std::string name;
@@ -71,6 +72,8 @@ public:
         HumanIntent held;                               // last intent (repeated when an input is late)
         std::unordered_map<uint64_t, std::string> known;   // bodies it's been sent a Spawn for, and the gear it showed
         std::set<std::pair<int, int>> chunks;           // modified columns it's been sent
+        std::vector<uint8_t> dropsSent;                 // the dropped items last sent (Msg::Drops), and how many times still to send them
+        int dropsAgain = 0;
         std::string structuresSent;                     // the text last sent
         std::string invSent;                            // its inventory as it last knew it
         WorldActions hands;                             // does its requests (what it says goes back as Notice)
@@ -421,6 +424,29 @@ public:
                 for (auto& c : list) if (c->joined) c->conn->send(bytes, net::Channel::Unreliable);
             }
         }
+        if (serverTick % 6 == 0 && session.wood)                          // dropped items (Msg::Drops)
+            for (auto& c : list) {
+                if (!c->joined || !c->player) continue;
+                std::vector<std::pair<float, proto::DropState>> near_;
+                for (const auto& d : session.wood->itemDrops()) {
+                    const float l = glm::length(d.pos - c->player->position);
+                    if (l < DROPS_NEAR) near_.push_back({ l, { d.id, d.item, (uint16_t)std::min(d.count, 65535), drops::gDropKinds.at(d.kind).id, d.pos } });
+                }
+                std::sort(near_.begin(), near_.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+                if (near_.size() > 64) near_.resize(64);
+                std::sort(near_.begin(), near_.end(), [](const auto& a, const auto& b) { return a.second.id < b.second.id; });
+                std::vector<proto::DropState> out;
+                for (auto& n : near_) out.push_back(n.second);
+                wire::Writer body; proto::putDrops(body, out);
+                const bool same = body.buf == c->dropsSent;
+                if (!same) c->dropsAgain = 3;                             // (unreliable: a change is sent a few times over)
+                if (same && c->dropsAgain <= 0 && (out.empty() || serverTick % 60 != 0)) continue;
+                c->dropsAgain--;
+                c->dropsSent = body.buf;
+                wire::Writer w; w.u8((uint8_t)proto::Msg::Drops); w.u32(serverTick);
+                w.buf.insert(w.buf.end(), body.buf.begin(), body.buf.end());
+                c->conn->send(w.buf, net::Channel::Unreliable);
+            }
         // the realm, when it's changed (its clock: once a second)
         for (auto& c : list)
             if (c->joined && c->realmSent != realmText) { c->conn->send(proto::text(proto::Msg::RealmState, realmText), net::Channel::Reliable); c->realmSent = realmText; }

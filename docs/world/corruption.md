@@ -62,6 +62,92 @@ only hums. Poles already beaten are kept in `State::spent` (corruption.dat
 `spent x y z`) and stay cold while the others still work. A slice whose
 rare landmark already had its stone post keeps the post: open a new one.
 
+## The fountain
+
+(Claude, 2026-12-20; Eddie: "one of our remaining landmarks be a fountain.
+Activating means a pocket island will be created like with our boss fights. No
+sky effect change this time. The grass should turn a bright green in the circle
+like neighborhood grass.") The first step of the spell shrine (ROADMAP "The
+spell shrine"). Its first door leads to [a far island](#the-far-island-and-its-course).
+
+It stands on landmark 3 of both Vertical Slices (SliceGenerator
+`FOUNTAIN_LANDMARK`, structures.toml `shrine_fountain`) and works as a pole
+does, with the pocket `fountain_pocket`:
+
+- **The sky stays the world's** (encounter_skies.toml `fountain_pocket =
+  "world"`). Both sides keep one time of day, so nothing jumps as you cross.
+- **The grass turns a bright, even green** as the circle spreads, and all over
+  the pocket. Only grass: the ground, the blades and the far land take it from
+  shaders/paint.glsl `grassAt` (uniforms `uLawn`, `uLawnPal`). Trees, paths and
+  flowers keep their colours.
+- **A big clearing** (Eddie: "trees around the fountain cleared so we have a
+  big clearing around it. Trees on the edges of the island can remain"):
+  portals.toml `clearing = 250`, voxels from the middle with a ragged edge.
+  Trees, bushes, logs and stones rooted inside it are left out of the copy
+  (`TerrainGenerator::clearTrees`), so only the pocket loses them.
+- **The mist is white**, the ring pale green.
+- **No boss.** The fountain in the pocket is a copy of plain blocks, so
+  GameSession `tickCorruption` makes a record for it (`StructureManager::adopt`).
+  Touch it in there to go home. Until something can be won, leaving doesn't
+  spend it (`State::again`). `portal corrupt win` ends it as won: spent.
+- The water's jet is structures.toml `spray` / `spray_at`: an emitter any
+  structure can have, drawn within 200 voxels when particles are on.
+
+### The far island and its course
+
+(Claude, 2026-12-20; Eddie: "This door will go to an island visible in the
+distance ... The portal should go to the far island, that way the player will
+see the original island when they look back. The end of the platforming island
+should go high up above the original one.")
+
+- **The way out** is one of the 4 compass directions from the fountain: the one
+  with room for the whole course inside the world and the lowest land in the way
+  (`pocket::Course::choose`). Trees are cleared in a lane that way, 45 voxels
+  either side of the middle and widening, so the island shows from the fountain.
+- **The door** stands at the edge in a limestone arch on a paved platform, shut
+  until opened. While it's open its doorway is a portal to the arch on the far
+  island, 1500 voxels out. You come out still heading outward. Shut it and the
+  portal's gone; the far arch is then just an arch.
+- **The stones** start beside the far island, curve round and come back over the
+  sky, climbing about 300 voxels on the way. There are about 40: as many as it
+  takes to get home. Gentle jumps come first, running ones later. No gap is over
+  80% of a sprinting jump, nor a step up over 12 of the 15 a jump reaches
+  (corruption_test checks this). Every 7th is wider with a paved rim: a place to rest.
+- **Falling** 70 voxels below where you last stood puts you back on the last
+  place to rest, unhurt. Off the fountain's own island it still kills.
+- **The end** hangs straight over the fountain (Eddie: "directly above the
+  original so you can drop down"). Step off and you land on the island, unhurt.
+  It has a glowing obelisk and a prize floating over a plinth: one of
+  portals.toml `course_prizes`, put there once ([dropped items](../engine/dropped-items.md)).
+  The list is a placeholder. The fountain isn't used up by taking it yet.
+- **Light under it.** In a pocket with a course, 120 voxels of open air under
+  something and the ground is in full daylight again (`LightTable::skyGap`).
+  Without this the end would leave the fountain in the dark.
+
+It's made by the pocket's generator from one line in its world.vxrp (`course=`:
+worldgen/PocketCourse.h), so a server, its clients and the far view agree. The
+platform, the arch, the lane and the stones that hang over the island go into the
+copied chunks. GameSession
+`tickCourse` keeps the door, its portal (kind `course`), the prize and the falls. The far view is the sky world's (render/SkyFarView.h): it's drawn
+through the portal too. Settings > Sky far view off leaves the islands out until
+you're near. A pocket in a world too small for a course has no door.
+
+To try it, in the pocket: console `portal corrupt door`, `open` (opens or shuts
+the door), `far`, `end`.
+
+**A pocket's look and words are data** (portals.toml, any `type = "pocket"`;
+F6 rereads it). Left out, each is the golden pole's:
+
+| Key | What |
+|---|---|
+| `course_distance` | how far out the far island is, at least (voxels; 0: no island, no door) |
+| `course_rise`, `course_prizes` | how high its stones climb, and the items one of which waits at the end |
+| `clearing` | how far round the middle its trees, bushes and stones are cleared (0: none) |
+| `blood` | 0 to 1: how red all the ground turns |
+| `lawn = ["#base", "#tip"]` | its grass turned these colours |
+| `ring`, `mist`, `mist_night` | the ring's glow, the wall of mist by day and night |
+| `say_touch`, `say_busy`, `say_cold`, `say_end`, `say_gone`, `say_fall` | what's said at each step |
+
 ## Golden pole sequence
 
 The Vertical Slice's last fight. A golden pole stands on a stone pedestal at
@@ -261,7 +347,7 @@ The colours are in shaders/corrupt.glsl (`corruptColor`), main.cpp
 
 ## Console
 
-Add `2` at the end of any of these for the second pole (`portal corrupt tp 2`);
+Add `2` at the end of any of these for the second pole, `3` for the fountain (`portal corrupt tp 3`);
 without a number, touching means the nearest pole standing.
 
 `portal corrupt` touches the golden pole in this world (with no pole built yet, it takes you to its site first; run it again there); `portal corrupt tp`

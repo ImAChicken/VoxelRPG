@@ -59,6 +59,7 @@ uniform float uRed;
 uniform vec3 uMoonCloud, uMoonGlow, uMoonLight, uMoonDark, uMoonRim;   // the encounter's moon (SkyState.h MoonPaint)
 uniform vec3 uCamPos;
 uniform vec4 uCorruptA, uCorruptB;
+uniform vec3 uCorruptMist;
 uniform sampler2D uPano0, uPano1, uPano2;
 uniform vec3 uPanoW, uPanoTurn;
 out vec4 outColor;
@@ -190,7 +191,7 @@ void main() {
             float low = min(uCamPos.y + D.y * enter, uCamPos.y + D.y * o.y);
             float h = 1.0 - smoothstep(uCorruptB.y - 40.0, uCorruptB.y, low);
             if (t > 0.0 && h > 0.0)
-                col = mix(col, mix(vec3(0.50, 0.15, 0.14), vec3(0.15, 0.035, 0.045), uNight), (1.0 - exp(-t * 4000.0 * 0.2)) * h * uCorruptB.w);
+                col = mix(col, uCorruptMist, (1.0 - exp(-t * 4000.0 * 0.2)) * h * uCorruptB.w);
         }
     }
     outColor = vec4(col, 1.0);
@@ -216,6 +217,7 @@ void main() {
         v3("uMoonCloud", moon.cloud); v3("uMoonGlow", moon.glow); v3("uMoonLight", moon.light); v3("uMoonDark", moon.dark); v3("uMoonRim", moon.rim);
         glUniform3f(glGetUniformLocation(prog, "uCamPos"), camPos.x, camPos.y, camPos.z);
         glUniform4f(glGetUniformLocation(prog, "uCorruptA"), corruptA.x, corruptA.y, corruptA.z, corruptA.w);
+        v3("uCorruptMist", corruptMist);
         glUniform4f(glGetUniformLocation(prog, "uCorruptB"), corruptB.x, corruptB.y, corruptB.z, localWorld ? corruptB.w : 0.0f);
         // painted skies (Settings > Sky: Painted)
         int painted = 0;
@@ -255,6 +257,7 @@ void main() {
     MoonPaint moon;                  // its colours (red, or another encounter's: render/EncounterSky.h)
     glm::vec3 camPos{ 0.0f };
     glm::vec4 corruptA{ 0.0f }, corruptB{ 0.0f };
+    glm::vec3 corruptMist{ 0.50f, 0.15f, 0.14f };
     // With painted skies, the haze's colours from them (so the far land fades
     // into the painting); call after SkyState::at, before anything uses it
     void tint(SkyState& s) {
@@ -319,5 +322,18 @@ struct FrameLight {
     // the corruption (world/Corruption.h; shaders/corrupt.glsl): the pole's x, z, how red, the mode (0 none,
     // 1 spreading, 2 the veil, 3 a pocket world); the mist wall's radius, top, density and how much of it
     glm::vec4 corruptA{ 0.0f }, corruptB{ 0.0f };
+    // its colours (portals.toml, by the pocket's kind): the mist now, how red the ground (w), the ring; and the
+    // lawn its grass turns to (shaders/paint.glsl): the middle's x, z, how far out, how much; the base, the tip
+    glm::vec4 corruptMist{ 0.50f, 0.15f, 0.14f, 1.0f };
+    glm::vec3 corruptRing{ 1.0f, 0.10f, 0.06f };
+    glm::vec4 lawn{ 0.0f };
+    glm::vec3 lawnPal[2]{};
+    // shaders/corrupt.glsl's uniforms; loc(name) finds one in the program in use
+    template <class Loc> void corruptUniforms(const Loc& loc) const {
+        glUniform4f(loc("uCorruptA"), corruptA.x, corruptA.y, corruptA.z, corruptA.w);
+        glUniform4f(loc("uCorruptB"), corruptB.x, corruptB.y, corruptB.z, corruptB.w);
+        glUniform4f(loc("uCorruptMist"), corruptMist.x, corruptMist.y, corruptMist.z, corruptMist.w);
+        glUniform3f(loc("uCorruptRing"), corruptRing.x, corruptRing.y, corruptRing.z);
+    }
 };
 inline FrameLight gFrameLight;

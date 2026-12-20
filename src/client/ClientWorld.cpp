@@ -15,6 +15,7 @@ auto ClientWorld::buildGenerator() -> void {
         gen = makeGenerator(info.getWorldType(), info.getSeed(), info.getWorldSize(), info.getWorldBiome(),
                             info.getTerrainStyle(), folder + "/terrain.bake", info.getGenParams(), info.getFlatOptions(), info.getValleyStyle(), info.getFlushBanks());
         gen->setLandPlants(info.getLandPlants());        // (as the server's: the same plants)
+        if (auto* pg = dynamic_cast<PocketGenerator*>(gen.get())) pg->setCourse(info.getCourse());   // (the far island: as the server's)
         planValley(gen.get(), info.getPlannedSites());   // (as the server's: the same land)
         world = std::make_unique<ChunkManager>(info.getWorldSize(), info.getWorldSize());
         physics = std::make_unique<VoxelPhysics>();
@@ -89,6 +90,19 @@ auto ClientWorld::handle(const net::Packet& pk) -> void {
             auto list = proto::readAtvs(r, tick);
             if (!r.ok() || (atvTick && tick <= atvTick)) break;      // (unreliable: an older one late is dropped)
             atvTick = tick; atvs = std::move(list); atvsChanged = true;
+            break;
+        }
+        case proto::Msg::Drops: {
+            uint32_t tick = 0;
+            auto now = proto::readDrops(r, tick);
+            if (!r.ok() || (dropsTick && tick <= dropsTick)) break;
+            dropsTick = tick; dropped.clear();
+            for (const proto::DropState& d : now) {
+                Woodcutting::ItemDrop i;
+                i.id = d.id; i.item = ids.item(d.item); i.count = d.count; i.pos = d.pos; i.kind = drops::gDropKinds.find(d.kind);
+                if (i.item) dropped.push_back(i);
+            }
+            dropsChanged = true;
             break;
         }
         case proto::Msg::Swap: {

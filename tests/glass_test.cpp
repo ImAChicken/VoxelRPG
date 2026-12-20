@@ -37,6 +37,25 @@ int main() {
     light::Snap9 nine{};
     nine[1][1] = &col;
     auto table = light::LightTable::build(gRegistry);
+    {   // land far over other land (LightTable::skyGap): the ground under it lit again, when asked for
+        std::vector<uint16_t> v((size_t)VOXEL_DIM * VOXEL_DIM * VOXEL_DIM, BLOCK_AIR);
+        const size_t layer = (size_t)VOXEL_DIM * VOXEL_DIM;
+        light::Snap low; for (auto& s : low) s = RleData::allAir();
+        std::fill(v.begin(), v.begin() + layer * 4, STONE);
+        low[0] = RleData::build(v.data());
+        std::fill(v.begin(), v.end(), (uint16_t)BLOCK_AIR);
+        std::fill(v.begin() + layer * 100, v.begin() + layer * 110, STONE);
+        low[2] = RleData::build(v.data());     // (a ceiling ~350 up, over everything)
+        light::Snap9 nine{};
+        for (auto& row : nine) for (auto& c : row) c = &low;
+        for (int gap : { 0, 60 }) {
+            light::ColumnLight out;
+            light::Baker::bake(nine, *light::LightTable::build(gRegistry, gap), 1, 1, out);
+            const light::SectionLight& sl = out.sections[0];
+            const int sky = light::skyOf(sl.cells.empty() ? sl.value : sl.cells[light::SectionLight::at(20, 10, 20)]);
+            check(sky == (gap ? 15 : 0), gap ? "with a sky gap: daylight far under floating land" : "under a wide roof it's dark, however high");
+        }
+    }
     light::ColumnLight out;
     light::Baker::bake(nine, *table, 0, 0, out);
 

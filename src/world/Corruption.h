@@ -55,10 +55,15 @@ struct State {
     std::string world;                   // the other side's world name
     std::string boss;                    // (a pocket) the NPC type fought there
     bool        bossSpawned = false;     // (a pocket)
+    bool        prize = false;           // (a pocket with a course) what waits at its end has been put there
+    bool        again = false;           // (Done) left without being won (the fountain): what began it isn't spent
     std::vector<glm::vec3> spent;        // the poles beaten here before this one (a world can have several, one at a time)
 
     // Is the pole at 'p' (its centre) spent: this one's done, or it was before?
     bool isSpent(glm::vec3 p) const;
+    // The pocket it went into has closed: the land's itself again, and what began it spent, unless it's one with
+    // no boss that was only left
+    void finish(const State& pocketState);
     bool active() const { return phase == Phase::Spreading || phase == Phase::Open; }
     // 0..1 through the spread
     float progress() const { return spreadSeconds > 0.0f ? std::min(1.0f, t / spreadSeconds) : 1.0f; }
@@ -91,6 +96,17 @@ std::vector<glm::ivec2> spiral(glm::vec3 centre, float reach);
 // gives the land's surface height (the world it came from)
 void cut(Chunk& c, int cx, int cz, const State& s, const std::function<int(int, int)>& ground);
 
+// Is a tree standing at (x, z) inside a pocket's clearing, 'reach' voxels round the middle (a ragged edge)?
+bool inClearing(const State& s, float reach, int x, int z);
+
+// Out of a closing pocket: has this body strayed off the copied island (out on its course, worldgen/PocketCourse.h),
+// so the same spot in the world it came from is open air?
+bool strayed(const State& pocket, glm::vec3 p);
+
+// In a pocket, falling past this height kills: the deepest its underside goes below where you last stood, or below
+// the fountain's own ground when you dropped onto the island from over it (its course's end)
+float killHeight(const State& pocket, float lastStood);
+
 // The copying, on worker threads (a chunk is a few tens of ms)
 class Spread {
 public:
@@ -102,7 +118,9 @@ public:
     };
     // Start copying one chunk into folder's chunks/
     void start(Job job, const State& s, const std::string& folder,
-               std::function<ChunkPtr(int, int)> source, std::function<int(int, int)> ground);
+               std::function<ChunkPtr(int, int)> source, std::function<int(int, int)> ground,
+               std::function<void(Chunk&, int, int)> clear = nullptr,    // (done to the copy first: the clearing)
+               std::function<void(Chunk&, int, int)> over = nullptr);    // (and after the cut: what hangs over the island)
     // Finished copies taken off; true when none are running
     bool poll();
     size_t running() const { return jobs.size(); }

@@ -137,6 +137,8 @@ struct ItemDef {
     // roasts_to = "roasted_sardine": what a bonfire or campfire makes of it
     // (the roasting menu, ui/RoastScreen.h)
     std::string roastsTo;
+    // drop_as = "treasure": how it behaves dropped (game/DropKinds.h, drops.toml); "": on the ground
+    std::string dropAs;
     // cook_as = "fish" / "vegetable" / "seaweed": what a cooking pot's
     // recipe may take it as (recipes.toml: "any fish"; game/Cooking.h)
     std::string cookAs;

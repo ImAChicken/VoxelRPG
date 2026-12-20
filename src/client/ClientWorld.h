@@ -119,6 +119,10 @@ public:
     // The server's plans (Msg::Plans: PlanManager::write), when they change
     std::string plansText;
     bool plansChanged = false;
+    // The items lying or hanging near you, the server's (Msg::Drops): the game puts them in its world
+    std::vector<Woodcutting::ItemDrop> dropped;
+    bool     dropsChanged = false;
+    uint32_t dropsTick = 0;
     // The server's ATVs (Msg::Atvs), the newest list; the game puts them in its world
     std::vector<proto::AtvState> atvs;
     uint32_t atvTick = 0;

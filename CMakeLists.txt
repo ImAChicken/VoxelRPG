@@ -129,6 +129,7 @@ set(CORE_SOURCES
     src/game/RoadPlots.cpp
     src/game/RoadVillage.cpp
     src/game/Spells.cpp
+    src/game/DropKinds.cpp
     src/game/GroundEffects.cpp
     src/game/Village.cpp
     src/game/Villagers.cpp
@@ -164,6 +165,7 @@ set(CORE_SOURCES
     src/world/WorldSaveManager.cpp
     src/worldgen/BiomeCollapse.cpp
     src/worldgen/IslandGenerator.cpp
+    src/worldgen/PocketCourse.cpp
     src/worldgen/SkyGenerator.cpp
     src/worldgen/SliceChart.cpp
     src/worldgen/SliceChart2.cpp

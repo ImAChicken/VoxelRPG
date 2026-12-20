@@ -101,6 +101,7 @@ public:
                             info.getWorldBiome(), info.getTerrainStyle(), path + "/terrain.bake",
                             info.getGenParams(), info.getFlatOptions(), info.getValleyStyle(), info.getFlushBanks());
         gen->setLandPlants(info.getLandPlants());
+        if (auto* pg = dynamic_cast<PocketGenerator*>(gen.get())) pg->setCourse(info.getCourse());
         planValley(gen.get(), info.getPlannedSites());   // (a planned valley: its sites and trails in its land)
     }
     // the name it was opened by ("<world>" or "<world>/instances/<id>")
@@ -308,9 +309,21 @@ public:
     corruption::State corruption;
     // Start it: 's' says where, how big and which pocket (its instance made
     // already, its folder 'pocketFolder'); false if one's already begun here
-    bool beginCorruption(const corruption::State& s, const std::string& pocketFolder);
+    //   course  the pocket's far island (worldgen/PocketCourse.h): its door's platform and lane go into the copy
+    bool beginCorruption(const corruption::State& s, const std::string& pocketFolder, const pocket::Course& course = pocket::Course());
+    // In a pocket with a far island: its course (null: none), the door kept standing, its portal there while it's
+    // open, falls from the stones caught
+    const pocket::Course* course() const {
+        const auto* g = dynamic_cast<const PocketGenerator*>(gen.get());
+        return g && g->course.on ? &g->course : nullptr;
+    }
+    void tickCourse(float dt);
+    pocket::Course corruptCourse;                          // (the spread's: what beginCorruption was given)
+    std::unordered_map<EntityId, std::pair<int, float>> courseStood;   // (the stone each player last stood by, and how high)
+    float courseCheck = 0.0f;
     // Set once the spread is done (main.cpp takes it: the pocket opens, those inside go in)
     bool corruptionOpened = false;
+    bool pocketFixture = false;                            // (a pocket with no boss: its fountain found or made)
     // The spread's copying, and the pocket's boss
     void tickCorruption(float dt);
     const std::vector<TerrainGenerator::VillageSite>& villageSites() const { return sites; }

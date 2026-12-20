@@ -93,6 +93,10 @@ notes are in docs/project/handoff-history.md.
 - **Storm Summoner (Codex, 2026-12-18)**. New pockets use storm_summoner,
   a giant Hasan placeholder. See docs/world/corruption.md and boss_test.
   Phase 2 storm at 600 HP. See boss_test. Remote taunt sync still pending.
+- **The spell shrine (Claude, 2026-12-20)**: built: the fountain and its green pocket, one door to a far
+  island and its stones (docs/world/corruption.md "The fountain"; worldgen/PocketCourse.*, GameSession `tickCourse`).
+  Also dropped items in kinds (game/DropKinds.*, render/DropRenderer.h) and grass through portals (main.cpp `grassRound`).
+  Not started: the real prize, the other doors (ROADMAP "The spell shrine"). proto::VERSION is 20.
 - **The second golden pole (Claude, 2026-12-19)**: done (CHANGELOG): Slice 2's rare landmark, `ember_pocket`, the Flame Tyrant,
   the Inferno Blade. Only maps with the extra trail have it (SliceGenerator `isPole2`). Open: its difficulty
   by feel, and what either boss drops (nothing now).

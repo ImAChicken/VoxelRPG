@@ -30,14 +30,21 @@ std::string State::text() const {
       << "t " << t << "\nkind " << kind << "\n"
       << "instance " << (instance.empty() ? "-" : instance) << "\nworld " << (world.empty() ? "-" : world) << "\n"
       << "boss " << (boss.empty() ? "-" : boss) << " " << (int)bossSpawned << "\n";
+    if (prize) f << "prize 1\n";
+    if (again) f << "again 1\n";
     for (const glm::vec3& p : spent) f << "spent " << p.x << " " << p.y << " " << p.z << "\n";
     return f.str();
 }
 
 bool State::isSpent(glm::vec3 p) const {
     auto same = [&](glm::vec3 q) { return glm::length(q - p) < 2.0f; };
-    if (phase == Phase::Done && same(centre)) return true;
+    if (phase == Phase::Done && !again && same(centre)) return true;
     return std::any_of(spent.begin(), spent.end(), same);
+}
+
+void State::finish(const State& p) {
+    again = p.boss.empty() && p.phase != Phase::Done;
+    phase = Phase::Done;
 }
 
 bool State::load(const std::string& folder) {
@@ -83,6 +90,8 @@ void State::read(const std::string& text) {
         else if (k == "instance") instance = word(ls);
         else if (k == "world") world = word(ls);
         else if (k == "boss") { boss = word(ls); int b = 0; ls >> b; bossSpawned = b != 0; }
+        else if (k == "prize") { int b = 0; ls >> b; prize = b != 0; }
+        else if (k == "again") { int b = 0; ls >> b; again = b != 0; }
         else if (k == "spent") { glm::vec3 p(0.0f); ls >> p.x >> p.y >> p.z; spent.push_back(p); }
     }
 }
@@ -132,6 +141,19 @@ float noise(float x, float z, float size) {
 }
 }
 
+bool strayed(const State& s, glm::vec3 p) {
+    return glm::length(glm::vec2(p.x - s.centre.x, p.z - s.centre.z)) > s.radius + s.rim;
+}
+
+float killHeight(const State& s, float lastStood) {
+    return std::min(lastStood, s.centre.y + 24.0f) - (8.0f + s.underside * 1.25f + 40.0f);
+}
+
+bool inClearing(const State& s, float reach, int x, int z) {
+    const float d = glm::length(glm::vec2((float)x + 0.5f - s.centre.x, (float)z + 0.5f - s.centre.z));
+    return reach > 0.0f && d < reach + (noise((float)x, (float)z, 48.0f) - 0.5f) * 40.0f;
+}
+
 void cut(Chunk& chunk, int cx, int cz, const State& s, const std::function<int(int, int)>& ground) {
     const int D = VOXEL_DIM;
     // each column: the lowest voxel kept (WORLD_HEIGHT: none)
@@ -173,8 +195,9 @@ void cut(Chunk& chunk, int cx, int cz, const State& s, const std::function<int(i
 
 // ── The copying ───────────────────────────────────────────
 void Spread::start(Job job, const State& s, const std::string& folder,
-                   std::function<ChunkPtr(int, int)> source, std::function<int(int, int)> ground) {
-    jobs.push_back(std::async(std::launch::async, [job = std::move(job), s, folder, source = std::move(source), ground = std::move(ground)]() {
+                   std::function<ChunkPtr(int, int)> source, std::function<int(int, int)> ground,
+                   std::function<void(Chunk&, int, int)> clear, std::function<void(Chunk&, int, int)> over) {
+    jobs.push_back(std::async(std::launch::async, [job = std::move(job), s, folder, source = std::move(source), ground = std::move(ground), clear = std::move(clear), over = std::move(over)]() {
         ChunkPtr c;
         if (!job.sections.empty()) {
             c = makeChunk();
@@ -182,7 +205,9 @@ void Spread::start(Job job, const State& s, const std::string& folder,
                 c->section(si).setRle(job.sections[(size_t)si] ? job.sections[(size_t)si] : RleData::allAir());
         } else if (source) c = source(job.cx, job.cz);
         if (!c) return false;
+        if (clear) clear(*c, job.cx, job.cz);
         cut(*c, job.cx, job.cz, s, ground);
+        if (over) over(*c, job.cx, job.cz);
         const std::filesystem::path p = WorldSaveManager::chunkPath(folder, job.cx, job.cz);
         std::error_code ec;
         std::filesystem::create_directories(p.parent_path(), ec);

@@ -121,7 +121,10 @@ struct LightTable {
     std::vector<uint8_t>  skipTop;    // left out of the ground summary: plants, leaves, trunks
     std::vector<uint8_t>  leaf;       // leaves of any kind: filter the sky (green) instead of blocking it
     std::vector<uint16_t> filter;     // window glass: what of each colour gets through (CLEAR: all)
-    static std::shared_ptr<const LightTable> build(const VoxelRegistry& reg);
+    // Land floating far over other land doesn't leave it in the dark: after this many open cells under something, the
+    // sky is whole again (0: never, so a tall cave stays dark). Set for a pocket whose course hangs over its island
+    int skyGap = 0;
+    static std::shared_ptr<const LightTable> build(const VoxelRegistry& reg, int skyGap = 0);
 };
 
 // The nine columns around the one being baked: [dz+1][dx+1]

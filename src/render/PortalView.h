@@ -138,6 +138,22 @@ inline void begin(BoxRenderer& boxes, const glm::mat4& vp, const PortalEnd& E, g
     // (the far side draws with the stencil test on: EQUAL 1)
 }
 
+// What's drawn in the opening so far (a far view, with planes of its own) pushed behind everything to come
+inline void clearDepth(BoxRenderer& boxes, const glm::mat4& vp, const PortalEnd& E, float behind) {
+    glStencilFunc(GL_EQUAL, 1, 0xFF);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_ALWAYS);
+    glDepthRange(1.0, 1.0);
+    drawOpening(boxes, vp, E, OPENING_OUT, behind);
+    glDepthRange(0.0, 1.0);
+    glDepthFunc(GL_LESS);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+}
+
 inline void end(BoxRenderer& boxes, const glm::mat4& vp, const PortalEnd& E) {
     // the opening's own depth back over what the far side left
     glStencilFunc(GL_EQUAL, 1, 0xFF);

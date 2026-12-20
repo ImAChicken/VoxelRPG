@@ -65,7 +65,7 @@
 //                 waits for their ChunkData instead of generating them
 namespace proto {
 
-constexpr uint32_t VERSION = 19;       // 19: landplants in world.vxrp (an older client would grow plants the server's world hasn't); 18: Msg::Spell (spells, projectiles and their flashes, by name), a monster's swing, lunge and cast in BodyState; 17: Msg::Ground (ground effects left and gone off, by name), a summons' summoner in Spawn; 15: the Craft and Shop requests (game/CraftRequest.h, ShopRequest.h, FishRequest.h), the bank, journal, lure and bait in PlayerState, Msg::Look; then 16: Msg::Talk, Msg::Atvs, the ATV's controls in Input, WorldRequest Op::Ride and Op::Plan, Msg::Plans, Msg::DevEdit, Msg::Command; 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
+constexpr uint32_t VERSION = 20;       // 20: course in world.vxrp (a pocket's far island), a world's own portals in the realm's text; 19: landplants in world.vxrp (an older client would grow plants the server's world hasn't); 18: Msg::Spell (spells, projectiles and their flashes, by name), a monster's swing, lunge and cast in BodyState; 17: Msg::Ground (ground effects left and gone off, by name), a summons' summoner in Spawn; 15: the Craft and Shop requests (game/CraftRequest.h, ShopRequest.h, FishRequest.h), the bank, journal, lure and bait in PlayerState, Msg::Look; then 16: Msg::Talk, Msg::Atvs, the ATV's controls in Input, WorldRequest Op::Ride and Op::Plan, Msg::Plans, Msg::DevEdit, Msg::Command; 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
                                       // 5: a hit's point in Event, a held heavy in Input; 6: Travel (several worlds); 7: Gate, RealmState; 8: Hello's watch; 9: Swap; 10: the axe swing in BodyState; 11: Container, ContainerState
 constexpr int TICK_HZ = 60;            // the simulation
 constexpr int DEV_EDIT_MAX = 262144;  // voxels in one Msg::DevEdit (64 x 64 x 64)
@@ -93,6 +93,7 @@ enum class Msg : uint8_t {
     Ground = 43,          // server to client: a ground effect left or gone off (GroundMsg: by its ground_effects.toml id)
     Spell = 44,           // server to client: a spell delivered, a bolt or rune gone, a projectile loosed or gone, a spell's
                           // flash (SpellMsg: by spells.toml id; the client draws copies, Simulation::mirror)
+    Drops = 45,           // server to client: the dropped items near you (DropState), "tick" first (docs/engine/dropped-items.md)
     Talk = 38,            // text, both ways: talking to an NPC (ServerHost::talk): "open <npc>", "ask <n>", "bye" up;
                           // "line <npc> <text>", "trade <npc> <trader>", "busy <npc> <why>" down
     Swap = 34,            // you went through a portal into the world your watch connection sees: that one's yours now, this
@@ -391,6 +392,22 @@ inline GroundMsg readGround(wire::Reader& r) {
     GroundMsg g; g.what = r.u8(); g.id = r.str(256); g.owner = r.u64(); g.at = r.vec3(); g.dir = r.vec3();
     g.delay = r.f32(); g.power = r.f32(); g.amount = r.f32(); g.pips = r.u8(); g.count = r.u16();
     return g;
+}
+
+// ── Dropped items ─────────────────────────────────────────
+// Those near a client (ServerHost: DROPS_NEAR), as they are now; only sent when something about them changed, and
+// once a second. The client draws them (Woodcutting::mirrorDrops); who takes one is the server's to say.
+struct DropState { uint32_t id = 0; uint16_t item = 0, count = 0; std::string kind; glm::vec3 pos{0.0f}; };
+inline void putDrops(wire::Writer& w, const std::vector<DropState>& list) {
+    w.u16((uint16_t)list.size());
+    for (const DropState& d : list) { w.u32(d.id); w.u16(d.item); w.u16(d.count); w.str(d.kind); w.vec3(d.pos); }
+}
+inline std::vector<DropState> readDrops(wire::Reader& r, uint32_t& tick) {
+    tick = r.u32();
+    std::vector<DropState> out;
+    const int n = r.u16();
+    for (int i = 0; i < n && r.ok(); i++) { DropState d; d.id = r.u32(); d.item = r.u16(); d.count = r.u16(); d.kind = r.str(64); d.pos = r.vec3(); out.push_back(d); }
+    return out;
 }
 
 // ── Spells and projectiles ────────────────────────────────
