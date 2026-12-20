@@ -188,6 +188,50 @@ auto GameSession::tickVillages(const std::vector<glm::vec3>& players, const std:
         for (size_t i = 0; i < sites.size(); i++) {
             if (sitesBuilt[i]) continue;
             const glm::ivec2 at = sites[i].at;
+            // Each coastal lot has its own persisted completion marker.
+            if (auto* coast = dynamic_cast<const CaribbeanGenerator*>(gen.get())) {
+                const uint16_t id = gStructures.find(sites[i].name);
+                if (!id) continue;
+                const auto& shape = gStructures.get(id)->shape(0,0);
+                const glm::ivec2 lo = at - glm::ivec2(shape.anchor.x,shape.anchor.z);
+                auto loaded = [&](int x,int z){ return world->isColumnLoaded(lo.x+x, lo.y+z); };
+                if (!loaded(0,0) || !loaded(shape.size.x-1,0) || !loaded(0,shape.size.z-1) ||
+                    !loaded(shape.size.x-1,shape.size.z-1)) continue;
+                const glm::ivec3 pos(at.x, coast->baseY(at), at.y);
+                if (!structs->checkPlace(id, pos, 0, false).empty()) continue;
+                const bool lodging = CaribbeanGenerator::lodging(sites[i].name);
+                const auto bed = gStructures.find(sites[i].name=="coast_hotel" ? "blue_bed" : "green_bed");
+                const auto frame = gStructures.find("white_plaster_doorway_4");
+                const auto door = gStructures.find("dark_ledged_door");
+                const auto frameAt=[&](int room) {
+                    return pos+CaribbeanGenerator::bedOffset(room)+glm::ivec3(8,0,25);
+                };
+                if (lodging) {
+                    if (!bed || !frame || !door) continue;
+                    bool clear = true;
+                    for (int room=0; room<10; ++room)
+                        if (!structs->checkPlace(bed,pos+CaribbeanGenerator::bedOffset(room),0,false).empty() ||
+                            !structs->checkPlace(frame,frameAt(room),0,false,nullptr,"h=27").empty() ||
+                            !structs->checkPlace(door,frameAt(room)+glm::ivec3(1,0,0),0,false).empty()) clear=false;
+                    if (!clear) continue;
+                }
+                auto* shell = structs->place(id, pos, 0, EditSource::Script, 0);
+                if (!shell) continue;
+                const uint32_t support = shell->id;
+                if (lodging) for (int room=0; room<10; ++room) {
+                    structs->place(bed,pos+CaribbeanGenerator::bedOffset(room),0,EditSource::Script,support);
+                    auto* jamb = structs->place(frame,frameAt(room),0,EditSource::Script,support,"h=27");
+                    if (jamb) structs->place(door,frameAt(room)+glm::ivec3(1,0,0),0,EditSource::Script,jamb->id);
+                }
+                else if (sites[i].name=="coast_ice" || sites[i].name=="coast_store" ||
+                         sites[i].name=="coast_inn" || sites[i].name=="coast_repairs") {
+                    const glm::ivec3 entrance=pos+glm::ivec3(shape.size.x/2-5,1,shape.size.z-9);
+                    if (structs->checkPlace(door,entrance,0,false,nullptr,"h=21").empty())
+                        structs->place(door,entrance,0,EditSource::Script,support,"h=21");
+                }
+                sitesBuilt[i] = true;
+                continue;
+            }
             float nearest = 1e9f;
             glm::vec3 who(0.0f);
             for (const glm::vec3& p : players) {

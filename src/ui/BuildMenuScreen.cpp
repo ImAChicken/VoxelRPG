@@ -55,7 +55,7 @@ auto BuildMenuScreen::groups() -> const std::vector<Group>& {
         static const std::vector<Group> g = {
             { "foundation", "Foundations" }, { "wall", "Walls" }, { "gable", "Gables" },
             { "pillar", "Posts" }, { "beam", "Beams" }, { "floor", "Floors" }, { "roof", "Roofs" },
-            { "stairs", "Stairs" }, { "door", "Doors" }, { "station", "Stations" },
+            { "coast", "Caribbean" }, { "stairs", "Stairs" }, { "door", "Doors" }, { "station", "Stations" },
             { "furniture", "Furniture" }, { "chest", "Chests" }, { "light", "Lights" }, { "fence", "Fences" },
             { "", "Other" },
         };

@@ -73,7 +73,7 @@ height = [1, 2]
 patch = 0.3
 patch_size = 40
 on = ["grass"]
-biomes = { plains = 0.30, grassland = 0.22, shrubland = 0.18, forest = 0.10, dense_forest = 0.04, riparian = 0.28, marsh = 0.22, swamp = 0.10, foothills = 0.14, low_mountain = 0.06, roadside = 0.14, mid_mountain = 0.04, highland_moor = 0.05, karst = 0.22, autumn_uplands = 0.16, canyons = 0.03, canyon_mesa = 0.26, maple_forest = 0.30, hollow = 0.15, glimmer_meadow = 0.22 }
+biomes = { caribbean_mountain = 0.21, plains = 0.30, grassland = 0.22, shrubland = 0.18, forest = 0.10, dense_forest = 0.04, riparian = 0.28, marsh = 0.22, swamp = 0.10, foothills = 0.14, low_mountain = 0.06, roadside = 0.14, mid_mountain = 0.04, highland_moor = 0.05, karst = 0.22, autumn_uplands = 0.16, canyons = 0.03, canyon_mesa = 0.26, maple_forest = 0.30, hollow = 0.15, glimmer_meadow = 0.22 }
 [[plant]]
 name = "tall_grass"
 recipe = "sprite"
@@ -183,7 +183,7 @@ blocks = ["marigold_flower"]
 height = [2, 3]
 patch = 0.85
 on = ["grass", "dirt", "red_sand"]
-biomes = { plains = 0.015, shrubland = 0.02, canyons = 0.012, autumn_uplands = 0.01, canyon_mesa = 0.02 }
+biomes = { caribbean_mountain = 0.025, plains = 0.015, shrubland = 0.02, canyons = 0.012, autumn_uplands = 0.01, canyon_mesa = 0.02 }
 
 # ── Ferns, heath and moor ────────────────────────────────
 
@@ -194,7 +194,7 @@ blocks = ["fern_fronds"]
 height = [2, 3]
 patch = 0.6
 on = ["grass", "moss", "leaf_litter", "dirt"]
-biomes = { forest = 0.12, dense_forest = 0.28, riparian = 0.05, swamp = 0.16, low_mountain = 0.03, autumn_uplands = 0.1, karst = 0.06, maple_forest = 0.20, hollow = 0.06 }
+biomes = { caribbean_mountain = 0.22, forest = 0.12, dense_forest = 0.28, riparian = 0.05, swamp = 0.16, low_mountain = 0.03, autumn_uplands = 0.1, karst = 0.06, maple_forest = 0.20, hollow = 0.06 }
 [[plant]]
 name = "bracken"
 recipe = "sprite"
@@ -202,7 +202,7 @@ blocks = ["bracken_fronds"]
 height = [3, 4]
 patch = 0.7
 on = ["grass", "moss_stone", "dirt"]
-biomes = { highland_moor = 0.16, foothills = 0.05, shrubland = 0.04, autumn_uplands = 0.14, maple_forest = 0.12, hollow = 0.10 }
+biomes = { caribbean_mountain = 0.08, highland_moor = 0.16, foothills = 0.05, shrubland = 0.04, autumn_uplands = 0.14, maple_forest = 0.12, hollow = 0.10 }
 [[plant]]
 name = "heather"
 recipe = "cushion"
@@ -438,13 +438,13 @@ name = "moss_carpet"
 blocks = ["moss"]
 patch_size = 14
 on = ["grass", "dirt"]
-biomes = { dense_forest = 0.45, forest = 0.18, swamp = 0.30, riparian = 0.12, maple_forest = 0.15, hollow = 0.10 }
+biomes = { caribbean_mountain = 0.19, dense_forest = 0.45, forest = 0.18, swamp = 0.30, riparian = 0.12, maple_forest = 0.15, hollow = 0.10 }
 [[ground]]
 name = "leaf_litter"
 blocks = ["leaf_litter"]
 patch_size = 10
 on = ["grass", "dirt"]
-biomes = { forest = 0.25, dense_forest = 0.30, shrubland = 0.08, autumn_uplands = 0.45, maple_forest = 0.55, hollow = 0.20 }
+biomes = { caribbean_mountain = 0.12, forest = 0.25, dense_forest = 0.30, shrubland = 0.08, autumn_uplands = 0.45, maple_forest = 0.55, hollow = 0.20 }
 
 [[ground]]
 name = "sulphur_crust"
@@ -636,3 +636,28 @@ size = 1
 slope = 0.9
 on = ["grass", "stone", "gravel", "dirt", "snow", "lichen_stone", "moss_stone"]
 biomes = { foothills = 0.05, low_mountain = 0.05, mid_mountain = 0.05, plateau = 0.04, highland_moor = 0.03, high_mountain = 0.03 }
+
+# Native broadleaf groves on the Caribbean mountain. Shares within occupied cells.
+[[tree]]
+name = "gumbo_limbo"
+display = "Gumbo Limbo"
+bark = "smooth"
+bark_color = [0.55, 0.30, 0.19]
+recipe = "twisted_oak"
+blocks = ["log_y", "leaves"]
+size = 4
+scale = 1.45
+twist = 0.55
+biomes = { caribbean_mountain = 0.68 }
+
+[[tree]]
+name = "sea_grape"
+display = "Sea Grape"
+bark = "furrowed"
+bark_color = [0.35, 0.27, 0.18]
+recipe = "twisted_oak"
+blocks = ["dark_log", "willow_leaves"]
+size = 3
+scale = 1.1
+twist = 0.85
+biomes = { caribbean_mountain = 0.32 }

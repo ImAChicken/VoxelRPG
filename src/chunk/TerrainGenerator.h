@@ -114,7 +114,7 @@ public:
     // The trees grown near a box of world columns [x0, x1] x [z0, z1], with
     // their recipes' rods (round trunks, world/TreeSkeleton.h; a built-in
     // tree has none and is left out). Thread-safe, as generating is
-    void treesNear(int x0, int z0, int x1, int z1, ::trees::Places& out) const {
+    virtual void treesNear(int x0, int z0, int x1, int z1, ::trees::Places& out) const {
         const int R = maxTreeRadius;
         for (int cx = floorDiv(x0 - R, TREE_CELL); cx <= floorDiv(x1 + R, TREE_CELL); cx++)
         for (int cz = floorDiv(z0 - R, TREE_CELL); cz <= floorDiv(z1 + R, TREE_CELL); cz++) {

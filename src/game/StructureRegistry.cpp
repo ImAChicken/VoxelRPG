@@ -322,3 +322,174 @@ auto StructureRegistry::readModel(StructureType& s, const toml::table& t) -> voi
             role("beam", s.style == "plain" ? self : std::string("timber_beam"));
         }
     }
+
+// Coastal kit. Model origins are the low corner except for the palm's root.
+VoxelVolume coastalModel(const std::string& name) {
+    auto id=[](const char* block){ return gRegistry.getIDByName(block); };
+    const auto wood=id("timber_beam"), deck=id("oak_boards"), trim=id("white_plaster"),
+               aqua=id("lagoon_paint"), pink=id("hibiscus_paint"), gold=id("mango_paint"),
+               glow=id("lamp_white"), glass=id("glass"), straw=id("straw_thatch");
+    const std::string key=name.substr(6);
+    const bool inn=key=="inn", bar=key=="bar";
+    const int W=inn?48:bar?44:40, D=bar?38:34;
+    VoxelVolume v;
+    auto box=[&](int x,int y,int z,int w,int h,int d,uint16_t mat){
+        for(int j=y;j<y+h;j++) for(int k=z;k<z+d;k++) for(int i=x;i<x+w;i++)
+            v.set(i,j,k,mat);
+    };
+    if(key=="pavilion") {
+        // Open centre keeps the arch, footing and both arrival lanes independent of build order.
+        v.resize({65,55,65});
+        for(int i=0;i<12;i++){
+            float a=(i+.5f)*.52359878f;
+            int x=32+int(std::round(27*std::cos(a))), z=32+int(std::round(27*std::sin(a)));
+            box(x-1,0,z-1,3,36,3,wood);
+            box(x-2,0,z-2,5,3,5,deck);
+            box(x-2,28,z-2,5,2,5,aqua);
+            box(x-1,26,z-1,3,2,3,id("lamp_amber"));
+        }
+        for(int x=-32;x<=32;x++) for(int z=-32;z<=32;z++){
+            int r=int(std::ceil(std::hypot(float(x),float(z))));
+            if(r>32) continue;
+            if(r>=25 && r<=28) box(x+32,30,z+32,1,4,1,wood);
+            int h=50-r/2;
+            box(x+32,h,z+32,1,3,1,r%8==0?deck:straw);
+        }
+        box(30,51,30,5,4,5,wood);
+        v.anchor={0,0,0};
+        return v;
+    }
+    if(key=="hotel" || key=="apartment") {
+        const bool hotel=key=="hotel";
+        v.resize({122,68,58});
+        for(int floor=0;floor<2;floor++){
+            int y=1+28*floor;
+            box(0,y-1,0,122,1,45,deck);
+            for(int n=0;n<5;n++){
+                int x=n*24;
+                auto paint=hotel?(n%2?aqua:trim):(n%2?gold:pink);
+                box(x,y,0,2,27,31,trim);
+                box(x+2,y,0,22,27,2,paint);
+                box(x+6,y+8,0,12,10,2,glass);
+                box(x+2,y,29,22,27,2,paint);
+                box(x+12,y,29,12,27,2,BLOCK_AIR); // standard doorway_4 with a 27-voxel wall
+                box(x+3,y+8,29,9,10,2,glass);
+                box(x+2,y+7,31,11,1,2,trim);
+                box(x+10,y+26,14,3,1,3,id("lamp_amber"));
+                box(x,y,42,2,27,2,trim);
+                for(int z=0;z<6;z++) box(x+2,y+23-z/2,31+z,11,2,1,(z+n)%2?trim:paint);
+            }
+            box(120,y,0,2,27,31,trim);
+            box(120,y,42,2,27,2,trim);
+        }
+        for(int x=0;x<122;x++) if(x<72 || x>=86) {
+            if(x%3==0) box(x,29,43,1,8,1,trim);
+            box(x,36,43,1,1,1,wood);
+        }
+        // Outside stair rises eastward into a wide gap in the balcony rail.
+        for(int i=0;i<28;i++) {
+            box(44+i,0,45,1,i+1,12,deck);
+            box(44+i,i+1,45,1,1,12,trim);
+            box(44+i,i+2,56,1,7,1,wood);
+        }
+        box(72,0,45,14,29,12,deck);
+        box(72,29,56,14,7,1,wood);
+        box(0,56,0,122,2,45,trim);
+        if (hotel) {
+            for(int i=0;i<10;i++) box(i,58+i,i,122-2*i,1,45-2*i,straw);
+        } else {
+            for(int z : {0,43}) box(0,58,z,122,3,2,pink);
+            for(int x : {0,120}) box(x,58,0,2,3,45,pink);
+        }
+        v.anchor={0,0,0};
+        return v;
+    }
+    if(key=="palm") {
+        v.resize({31,49,31});
+        v.anchor={15,0,15};
+        for(int y=0;y<42;y++){
+            int x=15+y*y/540;
+            if(y<3) v.set(x,y,15,BLOCK_LOG_Y);
+            else box(x-1,y,14,3,1,3,BLOCK_LOG_Y);
+        }
+        for(int i=0;i<10;i++) for(int r=0;r<=12;r++){
+            float a=i*.62831853f;
+            int x=18+int(std::cos(a)*r), z=15+int(std::sin(a)*r);
+            int y=40+int(1.55f*r-.16f*r*r)+(i%3);
+            int b=r<11?1:0;
+            box(x-b,y,z-b,2*b+1,r>8?3:2,2*b+1,id(i%2?"leaves":"willow_leaves"));
+        }
+        return v;
+    }
+    v.anchor={0,0,0};
+    if(key=="shade" || key=="table") {
+        bool shade=key=="shade";
+        int r=shade?9:6;
+        v.resize({2*r+1,shade?27:10,2*r+1});
+        box(r-1,0,r-1,2,shade?25:9,2,wood);
+        for(int x=-r;x<=r;x++) for(int z=-r;z<=r;z++){
+            int m=std::max(abs(x),abs(z));
+            if(abs(x)+abs(z)>r+r/2) continue;
+            int y=shade?25-m/2:8;
+            box(x+r,y,z+r,1,2,1,shade?(abs(x)>abs(z)?pink:trim):deck);
+        }
+    } else if(key=="lounger"){
+        v.resize({7,11,16});
+        for(int x:{0,6}) for(int z:{3,13}) box(x,0,z,1,4,1,wood);
+        for(int z=0;z<16;z++) {
+            int y=3+std::max(0,6-z);
+            box(0,y,z,7,2,1,deck);
+            box(1,y+1,z,5,1,1,aqua);
+        }
+    } else {
+        const int roof=inn?58:30;
+        v.resize({W,roof+(bar?21:3),D});
+        auto paint=inn||key=="fish"||key=="repairs"?aqua:key=="cafe"?gold:pink;
+        // Open centre aisle, glazed sides, counter windows and a shaded veranda.
+        box(2,0,2,W-4,1,D-2,deck);
+        for(int level=0;level<(inn?2:1);level++){
+            int y=level*28+1;
+            box(2,y,2,W-4,28,2,paint);
+            for(int x:{2,W-4}){
+                box(x,y,4,2,28,D-13,paint);
+                for(int z:{7,17}) box(x,y+8,z,2,10,7,glass);
+                box(x,y,D-4,2,28,2,trim);
+            }
+            box(2,y,D-9,W-4,28,2,paint);
+            for(int x:{5,W-14}) {
+                box(x,y+8,D-9,9,10,2,level||inn?glass:BLOCK_AIR);
+                box(x-1,y+7,D-7,11,1,3,trim);
+            }
+            box(W/2-5,y,D-9,10,21,2,level?glass:BLOCK_AIR);
+            box(1,y+27,1,W-2,1,D-3,trim);
+            box(W/2-1,y+26,10,2,1,2,id("lamp_amber"));
+            if(level) {
+                // Stair along the inside back wall, with a landing at the west end.
+                box(7,28,5,24,2,8,BLOCK_AIR);
+                for(int i=0;i<28;i++) box(34-i,1+i,5,1,1,8,deck);
+            }
+            if(level) for(int x=3;x<W-3;x+=3) box(x,y,D-3,1,7,1,trim);
+            if(level) box(2,y+7,D-3,W-4,1,1,trim);
+        }
+        for(int z=0;z<7;z++) for(int x=2;x<W-2;x++)
+            box(x,23-z/2,D-7+z,1,2,1,(x/3)%2?trim:(paint==pink?pink:aqua));
+        box(0,roof-1,0,W,3,D,bar?straw:deck);
+        if(bar) for(int i=1;i<=17;i++)
+            box(i,roof+i+1,i,W-2*i,2,D-2*i,straw);
+        // Backlit 3 by 5 lettering on the fascia above the veranda.
+        const std::string label=inn?"OCEAN VIEW":bar?"HULA BAR":key=="ice"?"ICE":key=="fish"?"FISH":
+                                key=="repairs"?"REPAIRS":key=="store"?"STORE":"CAFE";
+        const char* letters="ABCEFHILNOPRSTUVW";
+        const int glyph[]={0x2bed,0x6bae,0x7927,0x79e7,0x79e4,0x5bed,0x7497,0x4927,0x5ffd,
+                            0x7b6f,0x7be4,0x6bad,0x79cf,0x7492,0x5b6f,0x5b6a,0x5bfd};
+        int start=(W-int(label.size())*4)/2;
+        box(start-1,roof-7,D-2,int(label.size())*4+1,7,1,id("dark_planks"));
+        for(char ch:label){
+            if(auto p=std::strchr(letters,ch)) for(int j=0;j<15;j++)
+                if(glyph[p-letters] & (1<<(14-j))) v.set(start+j%3,roof-2-j/3,D-1,glow);
+            start+=4;
+        }
+    }
+    v.anchor={0,0,0};
+    return v;
+}

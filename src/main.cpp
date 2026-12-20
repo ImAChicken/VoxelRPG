@@ -4408,6 +4408,7 @@ int main() {
             if (kind == "island") enterWorld(true, name, seed, GameMode::Survival, WorldType::Island, worldSizeFor(WorldType::Island, 0));
             else if (kind == "starter") enterWorld(true, name, seed, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
             else if (kind == "valley") enterWorld(true, name, seed, GameMode::Survival, WorldType::Valley, worldSizeFor(WorldType::Valley, 0));
+            else if (kind == "caribbean") enterWorld(true, name, seed, GameMode::Survival, WorldType::Caribbean, worldSizeFor(WorldType::Caribbean, 0));
             else if (kind == "slice") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice, worldSizeFor(WorldType::Slice, 0));
             else if (kind == "slice2") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice2, worldSizeFor(WorldType::Slice2, 0));
             else if (kind == "slice2glimmer") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice2Glimmer, worldSizeFor(WorldType::Slice2Glimmer, 0));

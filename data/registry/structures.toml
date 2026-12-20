@@ -2059,3 +2059,129 @@ layers = [
   [ ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", "........lllll........", ".......llwwwll.......", "......llwwwwwll......", "......lwwwwwwwl......", "......lwwwlwwwl......", "......lwwwwwwwl......", "......llwwwwwll......", ".......llwwwll.......", "........lllll........", ".....................", ".....................", ".....................", ".....................", ".....................", "....................." ],
   { rows = [ ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", "..........l..........", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", ".....................", "....................." ], repeat = 3 },
 ]
+
+[[structure]]
+name = "coast_inn"
+display = "Ocean View Inn"
+kind = "build"
+part = "coast_inn"
+menu = true
+block = "planks"
+cost = { planks = 120 }
+
+[[structure]]
+name = "coast_ice"
+display = "Ice Cream Stand"
+kind = "build"
+part = "coast_ice"
+menu = true
+block = "planks"
+cost = { planks = 120 }
+
+[[structure]]
+name = "coast_fish"
+display = "Fish Market"
+kind = "build"
+part = "coast_fish"
+menu = true
+block = "planks"
+cost = { planks = 120 }
+
+[[structure]]
+name = "coast_cafe"
+display = "Mango Cafe"
+kind = "build"
+part = "coast_cafe"
+menu = true
+block = "planks"
+cost = { planks = 120 }
+
+[[structure]]
+name = "coast_store"
+display = "General Store"
+kind = "build"
+part = "coast_store"
+menu = true
+block = "planks"
+cost = { planks = 120 }
+
+[[structure]]
+name = "coast_repairs"
+display = "Boat Repairs"
+kind = "build"
+part = "coast_repairs"
+menu = true
+block = "planks"
+cost = { planks = 120 }
+
+[[structure]]
+name = "coast_bar"
+display = "Hula Bar"
+kind = "build"
+part = "coast_bar"
+menu = true
+block = "planks"
+cost = { planks = 120 }
+
+[[structure]]
+name = "coast_shade"
+display = "Beach Parasol"
+kind = "build"
+part = "coast_shade"
+menu = true
+block = "planks"
+cost = { planks = 12 }
+
+[[structure]]
+name = "coast_table"
+display = "Bistro Table"
+kind = "build"
+part = "coast_table"
+menu = true
+block = "planks"
+cost = { planks = 12 }
+
+[[structure]]
+name = "coast_lounger"
+display = "Beach Lounger"
+kind = "build"
+part = "coast_lounger"
+menu = true
+block = "planks"
+cost = { planks = 12 }
+
+[[structure]]
+name = "coast_palm"
+display = "Coconut Palm"
+kind = "build"
+part = "coast_palm"
+menu = true
+block = "planks"
+cost = { planks = 12 }
+
+[[structure]]
+name = "coast_hotel"
+display = "Lagoon Hotel"
+kind = "build"
+part = "coast_hotel"
+menu = true
+block = "planks"
+cost = { planks = 340 }
+
+[[structure]]
+name = "coast_apartment"
+display = "Sunset Apartments"
+kind = "build"
+part = "coast_apartment"
+menu = true
+block = "planks"
+cost = { planks = 340 }
+
+[[structure]]
+name = "coast_pavilion"
+display = "Round Palm Pavilion"
+kind = "build"
+part = "coast_pavilion"
+menu = true
+block = "planks"
+cost = { planks = 90 }

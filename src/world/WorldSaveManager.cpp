@@ -243,6 +243,8 @@ auto WorldSaveManager::loadDescriptor() -> bool {
                 defaultMode = gameModeFromKey(key, defaultMode);
             }
         }
-        worldSize = worldSizeFor(worldType, worldSize);
+        // Preserve the original cove terrain and lot coordinates in existing saves.
+        if (worldType != WorldType::Caribbean || worldSize != 16)
+            worldSize = worldSizeFor(worldType, worldSize);
         return true;
     }

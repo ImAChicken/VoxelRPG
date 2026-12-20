@@ -149,6 +149,8 @@ struct StructureType {
     std::string costText(bool charged = true) const;
 };
 
+VoxelVolume coastalModel(const std::string& name);
+
 class StructureRegistry {
 public:
     // ══ Made pieces: walls, pillars, doors (game/PieceSpec.h) ══
@@ -558,6 +560,9 @@ public:
                                                   : generateOakTree();
                     base.push_back(volumeFromStructureChunk(*c));
                     s.size = base[0].size;
+                } else if (s.group == "coast") {
+                    base.push_back(coastalModel(s.name));
+                    s.size = base.back().size;
                 } else if ((*t)["layers"].as_array()) {
                     // a drawn model: legend + layers of rows
                     VoxelVolume v;

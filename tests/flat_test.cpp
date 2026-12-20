@@ -2,6 +2,7 @@
 // a level field of the chosen block, and trees, plants and decor
 // each only when switched on. Run from the repo root.
 #include "TestWorld.h"
+#include "game/StructureRegistry.h"
 #include "worldgen/WorldType.h"
 #include "world/WorldSaveManager.h"
 #include <filesystem>
@@ -20,6 +21,123 @@ int main() {
     if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
     decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
 
+    std::printf("Caribbean village and hammer kit\n");
+    {
+        const WorldType type = worldTypeFromKey("caribbean");
+        check(type == WorldType::Caribbean && std::string(worldTypeKey(type)) == "caribbean", "island save key");
+        check(gStructures.load("data/registry/structures.toml"), "load coastal models");
+        const int n = worldSizeFor(type, 0);
+        auto g = makeGenerator(type, 7, n, -1, TerrainStyle::NoErosion, "", WorldGenParams(), FlatOptions());
+        auto spawn = g->spawnPoint(n,n);
+        check(spawn.y == g->getSurfaceY(spawn.x,spawn.z) && spawn.y > g->seaLevel(), "dry beach spawn");
+        check(g->column(0,0).waterLevel == 160 && g->column(0,0).ground < 160, "open sea");
+        bool ok = true;
+        int shops = 0, residents=0, guests=0, pavilions=0;
+        glm::ivec3 gate(0);
+        int axis=-1;
+        CaribbeanGenerator legacy(7,16);
+        check(!legacy.gateSite(gate,axis) && legacy.spawnPoint(16,16).x==1024, "legacy cove keeps original spawn");
+        for(int seed : {7,42,137,937}) {
+            CaribbeanGenerator current(seed,32);
+            int land=0, mountain=0;
+            for(int x=-1120;x<1120;x+=6) for(int z=-1500;z<350;z+=6) {
+                auto col=current.column(2048+x,2048+z);
+                if(col.ground>160) ++land;
+                if(col.ground>167) ++mountain;
+            }
+            float share=float(mountain)/land;
+            std::printf("seed %d dry land %d, mountain %.3f\n",seed,land*36,share);
+            check(land*36>1550000 && share>.71f && share<.79f,"large island with three quarters mountain");
+        }
+        trees::Places palms;
+        g->treesNear(1800,1900,2300,2180,palms);
+        check(!palms.empty() && palms.front().sk && palms.front().sk->limbs.size()==14 &&
+              palms.front().sk->limbs.front().id==BLOCK_LOG_Y,"palm tube skeletons");
+        const auto& resort=dynamic_cast<const CaribbeanGenerator&>(*g);
+        int planted=0, limbo=0, grape=0;
+        bool separated=true;
+        for (const auto& lot : g->villageSites()) if(lot.name=="coast_palm") {
+            ++planted;
+            if(g->column(lot.at.x,lot.at.y).eco!=decor::ECO_NONE) separated=false;
+        }
+        for (int i=0;i<128;i++) for(int j=0;j<128;j++) {
+            int x,z,k;
+            if(!resort.treeInCell(i,j,x,z,k)) continue;
+            const auto& name=g->treeKindName(k);
+            if(name.find("gumbo_limbo_")==0) ++limbo;
+            else if(name.find("sea_grape_")==0) ++grape;
+            else separated=false;
+            if(g->column(x,z).eco!=island::CaribbeanMountain || !g->treeKindSkeleton(k)) separated=false;
+        }
+        std::printf("coastal palms %d, mountain gumbo limbo %d, sea grape %d\n",planted,limbo,grape);
+        check(planted>0 && separated && limbo>0 && grape>0, "only biome trees on slopes, planted palms at coast");
+        check(n==32 && g->gateSite(gate,axis) && axis==0, "new resort provides south facing portal");
+        for (const auto& lot : g->villageSites()) {
+            const auto* t = gStructures.get(gStructures.find(lot.name));
+            if (!t || t->group != "coast") { ok=false; continue; }
+            const auto& v = t->shape(0,0);
+            if (v.size.x < 40) continue;
+            if(lot.name=="coast_pavilion") {
+                ++pavilions;
+                bool open=gate.x==lot.at.x+32 && gate.z==lot.at.y+32 && gate.y==164;
+                for(int x=21;x<=42;x++) for(int z=23;z<=41;z++) for(int y=0;y<27;y++)
+                    if(v.at(x,y,z)!=BLOCK_AIR) open=false;
+                check(open && v.at(32,50,32)!=BLOCK_AIR,"covered gate and clear arrival lanes");
+                continue;
+            }
+            if(CaribbeanGenerator::lodging(lot.name)) {
+                const bool hotel=lot.name=="coast_hotel";
+                const auto* bed=gStructures.get(gStructures.find(hotel?"blue_bed":"green_bed"));
+                if(!bed || !bed->hasTag("bed")) { ok=false; continue; }
+                const auto& b=bed->shape(0,0);
+                auto door=gStructures.find("dark_ledged_door"), frame=gStructures.find("white_plaster_doorway_4");
+                if(!door || !frame) { ok=false; continue; }
+                const auto& jamb=gStructures.shape(frame,"h=27",0,0);
+                if(jamb.size!=glm::ivec3(12,27,2)) ok=false;
+                for(int room=0;room<10;room++) {
+                    auto p=CaribbeanGenerator::bedOffset(room);
+                    auto clear=[&](const VoxelVolume& piece,int dx) {
+                        for(int x=0;x<piece.size.x;x++) for(int y=0;y<piece.size.y;y++)
+                        for(int z=0;z<piece.size.z;z++) if(piece.at(x,y,z)!=BLOCK_AIR) {
+                            if(v.at(p.x+8+dx+x,p.y+y,29+z)!=BLOCK_AIR) ok=false;
+                            if(dx && z<2 && jamb.at(dx+x,y,z)!=BLOCK_AIR) ok=false;
+                        }
+                    };
+                    clear(jamb,0);
+                    clear(gStructures.shape(door,"",0,0),1);
+                    clear(gStructures.shape(door,"",1,0),1);
+                    for(int x=0;x<b.size.x;x++) for(int z=0;z<b.size.z;z++) {
+                        if(v.at(p.x+x,p.y-1,p.z+z)==BLOCK_AIR) ok=false;
+                        for(int y=0;y<b.size.y;y++) if(v.at(p.x+x,p.y+y,p.z+z)!=BLOCK_AIR) ok=false;
+                    }
+                    for(int x=10;x<18;x++) for(int z=5;z<41;z++) for(int y=0;y<18;y++)
+                        if(v.at(p.x+x,p.y+y,z)!=BLOCK_AIR) ok=false;
+                    if(hotel) ++guests; else ++residents;
+                }
+                for(int i=0;i<28;i++) if(v.at(44+i,i+1,49)==BLOCK_AIR) ok=false;
+                continue;
+            }
+            shops++;
+            if (lot.name=="coast_inn") {
+                bool stairs=true;
+                for(int i=0;i<28;i++) {
+                    if(v.at(34-i,i+1,8)==BLOCK_AIR) stairs=false;
+                    for(int j=2;j<=19;j++) if(v.at(34-i,i+j,8)!=BLOCK_AIR) stairs=false;
+                }
+                check(stairs, "inn staircase and headroom");
+            }
+            for (int rot=0;rot<4;rot++) {
+                const auto& q = t->shape(0,rot);
+                if(q.size.x != (rot%2?v.size.z:v.size.x)) ok=false;
+            }
+            for(int x=0;x<v.size.x;x++) for(int z=0;z<v.size.z;z++)
+                if(g->getSurfaceY(lot.at.x+x,lot.at.y+z)!=164) ok=false;
+            for(int y=1;y<=18;y++) for(int z=13;z<v.size.z;z++)
+                for(int x=v.size.x/2-4;x<v.size.x/2+4;x++) if(v.at(x,y,z)!=BLOCK_AIR) ok=false;
+        }
+        check(ok && shops==7 && pavilions==1, "level shops, pavilion and open entrances");
+        check(residents==30 && guests==20, "separate apartment and hotel bed counts");
+    }
     std::printf("a bare field\n");
     {
         FlatOptions o; o.ground = "sand"; o.trees = o.plants = o.decor = false;

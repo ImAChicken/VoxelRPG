@@ -1068,3 +1068,21 @@ side    = [3, 11]
 bottom  = [3, 11]
 
 # ── end of glimmer ──
+
+[[face_map]]
+name    = "lagoon_paint"
+top     = [9, 15]
+side    = [9, 15]
+bottom  = [9, 15]
+
+[[face_map]]
+name    = "hibiscus_paint"
+top     = [10, 15]
+side    = [10, 15]
+bottom  = [10, 15]
+
+[[face_map]]
+name    = "mango_paint"
+top     = [11, 15]
+side    = [11, 15]
+bottom  = [11, 15]

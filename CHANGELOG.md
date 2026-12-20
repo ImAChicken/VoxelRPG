@@ -5,6 +5,7 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-20 (Codex) — Caribbean Village island and fourteen Caribbean hammer pieces. The expanded island has 30 apartment rooms, 20 hotel rooms and a covered portal. The northern mountain covers roughly three quarters of the enlarged island. The Caribbean mountain biome grows broadleaf groves, ferns and ground cover in place of fixed mountain palms. Generated palm trunks use the tube renderer and the lodging rooms use interactive doors. See docs/world/caribbean.md and flat_test.
 - 2026-12-20 (Claude) — Enemies along the slices' trails (Eddie: "Instead of
   roaming enemies, I want to place spawns along the trail. We should be able
   to tweak spawns per trail as we go forward"). Every trail has a name

@@ -307,16 +307,16 @@ private:
         rowLabel(ui, theme, "Type", lx, ly, bh, true);
         {
             static const WorldType ORDER[] = { WorldType::Starter, WorldType::Island, WorldType::Valley, WorldType::Slice, WorldType::Slice2,
-                                               WorldType::Sky, WorldType::SingleBiome, WorldType::Classic, WorldType::Flat, WorldType::Dungeon };
+                                               WorldType::Caribbean, WorldType::Sky, WorldType::SingleBiome, WorldType::Classic, WorldType::Flat, WorldType::Dungeon };
             constexpr int TYPES = (int)(sizeof(ORDER) / sizeof(ORDER[0]));
-            // two rows of five: ten names don't fit in one (shorter names
+            // two rows: the names don't fit in one (shorter names
             // on the buttons; the blurb under them says what each is)
             for (int row = 0; row < 2; row++) {
                 const int k0 = row == 0 ? 0 : 5, k1 = row == 0 ? 5 : TYPES;
                 std::vector<std::string> names;
                 int sel = -1;
                 for (int k = k0; k < k1; k++) {
-                    names.push_back(ORDER[k] == WorldType::Sky ? "Mushroom" : ORDER[k] == WorldType::Starter ? "Starter" : ORDER[k] == WorldType::Slice ? "Slice" :
+                    names.push_back(ORDER[k] == WorldType::Caribbean ? "Caribbean" : ORDER[k] == WorldType::Sky ? "Mushroom" : ORDER[k] == WorldType::Starter ? "Starter" : ORDER[k] == WorldType::Slice ? "Slice" :
                                     ORDER[k] == WorldType::Slice2 ? "Slice 2" : worldTypeName(ORDER[k]));
                     if (ORDER[k] == worldType) sel = k - k0;
                 }
@@ -958,6 +958,17 @@ private:
 
         if (worldType == WorldType::Valley) { drawValleyPreview(ui, theme, x, y, w, h); return; }
         if (worldType == WorldType::Slice) { drawSlicePreview(ui, theme, x, y, w, h); return; }
+        if (worldType == WorldType::Caribbean) {
+            CaribbeanGenerator coast(int(getNewWorldSeed()%1000000),32);
+            const float colors[][4]={{.04f,.21f,.46f,1},{.08f,.68f,.77f,1},{.97f,.82f,.52f,1},{.21f,.57f,.27f,1},{.88f,.32f,.37f,1}};
+            for(int j=0;j<80;j++) for(int i=0;i<80;i++) {
+                int level=coast.getSurfaceY(2048+(i-40)*48,2048+(j-40)*48);
+                ui.drawRect(x+i*w/80,y+j*h/80,w/80+1,h/80+1,colors[level<143?0:level<160?1:level<168?2:3]);
+            }
+            for (const auto& lot : coast.villageSites()) if (lot.name!="coast_palm")
+                ui.drawRect(x+w*(.5f+(lot.at.x-2048)/3840.f),y+h*(.5f+(lot.at.y-2048)/3840.f),4,4,colors[4]);
+            return;
+        }
         if (worldType == WorldType::Slice2) { drawSlice2Preview(ui, theme, x, y, w, h); return; }
 
         // Rebuild the chart when the seed, size or biome changes

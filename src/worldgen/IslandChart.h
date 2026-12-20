@@ -56,6 +56,7 @@ enum Biome : uint8_t {
     // the Glimmer meadow: Vertical Slice 2's rare landmark's section (worldgen/SliceChart2.h).
     // Grassland by day; its grass and flowers glow teal and violet at night (2026-12-13)
     Glimmer,
+    CaribbeanMountain, // surface only, assigned by CaribbeanGenerator
     BIOME_COUNT
 };
 
@@ -89,6 +90,7 @@ inline const BiomeInfo& biomeInfo(int id) {
         {"Canyon mesa","Volcanic",0x9cb85c},
         {"Maple forest","Forest",0xb0482c}, {"Hollow","Forest",0x9268c4},
         {"Glimmer meadow","Plains",0x3fe0c8},
+        {"Caribbean mountain","Forest",0x478d48},
     };
     return table[(id >= 0 && id < BIOME_COUNT) ? id : 0];
 }

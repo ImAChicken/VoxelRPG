@@ -2224,3 +2224,33 @@ color = [0.70, 0.45, 1.00]
 light = [6, 3, 10]
 render = "sprite"
 sprite_width = 3
+
+[[block]]
+id = 197
+name = "lagoon_paint"
+material = "stone"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.06, 0.72, 0.72]
+
+[[block]]
+id = 198
+name = "hibiscus_paint"
+material = "stone"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.94, 0.22, 0.44]
+
+[[block]]
+id = 199
+name = "mango_paint"
+material = "stone"
+hardness = 3
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [1, 0.62, 0.09]
