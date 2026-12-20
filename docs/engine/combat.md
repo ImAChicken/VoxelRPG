@@ -141,6 +141,30 @@ A cast chains on like an attack: a spell's `next_light`, `next_heavy` and
 `combo_from` s into the cast (`combat::advanceAttack` treats a cast like a
 ground attack). Mana and the cooldown (4 s) are the spell's.
 
+## The Inferno Blade
+
+(Claude, 2026-12-19; Eddie: "a fire sword with similar abilities to the
+hammer".) The Flame Tyrant's ([the second golden pole](../world/corruption.md)),
+and anyone's who has it (items.toml `inferno_blade`, two-handed, in the Test
+Play kit). It's the Storm Warhammer's tree on the sword's quicker, lighter moves
+(movesets.toml `inferno_blade`, attacks `ib_*`, each `like = "sword_..."`), in
+fire: pillars of flame (`look.pillar`) where the hammer has bolts. Every hit
+sets the target burning (`burn`, 3 a second for 3 s), its ground fires too.
+
+| Move | How | Its fire | Then |
+|---|---|---|---|
+| Call Inferno | LT | a pillar of flame where you look, 3 s later (`inferno_strike`, unavoidable) | RB: Flame Wave; RT: Firefall |
+| Flame Wave | RB during it, again and again | each cut throws a wave of fire ahead (`flame_wave`, 16 stamina) | RT: Inferno Slam |
+| Inferno Slam | RT after a Flame Wave | all round thrown up, then a burst of flame, and an Emberfang for each focus pip | |
+| Firefall | RT during the cast | a ring of fire, then 2 pillars round you, +2 a pip | |
+| Rising Flame | RB, RT | a line racing out ahead (3, +1 a pip) | RB: Flame Wave |
+| Flamefall | RT, or RB RB RT | a crown round the cut (3, +1 a pip) | RT: Eruption |
+| Eruption | RB RB RB RT, or Flamefall RT | the ring, then spokes (4 of 3, +1 spoke a pip) | RB: Flame Wave |
+| Inferno Plunge | in the air, RT | a spiral from where you land (6, +2 a pip) | RB: Flame Wave |
+
+A burning blade flames along its length (particles.toml `blade_flame`, from
+where it's drawn); a weapon that's only drawn (the Flaming Fist) at the fists.
+
 ## The martial staff
 
 The quarterstaff item, shown as the Martial Staff (moveset `martial_staff`,

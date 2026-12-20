@@ -54,7 +54,7 @@
 // the trails half a road wide; each section's biome from the chart. The places carry
 // over: bonfires, the fishing shack (by the sea, its pier out over it), the ATV park
 // at landmark 1, the bandit tower at landmark 2, posts at the rest, and the rare
-// landmark beside the trail (a post, on worlds that have one). The Glimmer portal
+// landmark beside the trail (the second golden pole, on worlds that have one). The Glimmer portal
 // start (glimmerStart): the gate home in the middle of the Glimmer meadow, and you
 // arrive by it
 class SliceGenerator : public TerrainGenerator {
@@ -65,13 +65,18 @@ public:
 
     // A place on the map (GameSession::tickSlice places its structure)
     struct Site { enum Kind : uint8_t { Bonfire, Shack, Landmark } kind; int index = 0; glm::ivec3 at{ 0 }; int r = 6;
-                  bool ring = false; };   // (ring: the landmark outside the big lake's ring road, the golden pole's)
+                  bool ring = false;      // the landmark outside the big lake's ring road, the golden pole's
+                  bool rare = false; };   // (Slice 2) the rare landmark beside the trail, the second golden pole's
     static constexpr int TOWER_LANDMARK = 2;     // landmark 2 (by road from the start) is the bandit tower
     // The golden pole (world/Corruption.h) stands at the big lake's landmark (the chart's `ring` one): the last
     // landmark, but not always number 5 (a map with fewer roads between lakes has fewer road landmarks before it)
     static bool isPole(const Site& s) { return s.kind == Site::Landmark && s.ring; }
+    // A second golden pole, with a boss and a purple-skied pocket of its own (Eddie, 2026-12-19: "The rare landmark
+    // that sometimes spawns when an extra road is spawned in slice 2"): only on Slice 2 maps with a trail
+    static bool isPole2(const Site& s) { return s.kind == Site::Landmark && s.rare; }
     static const char* siteStructure(const Site& s) {
         if (isPole(s)) return "golden_pole";
+        if (isPole2(s)) return "golden_pole_ember";
         if (s.kind == Site::Landmark && s.index == TOWER_LANDMARK) return "bandit_tower";   // (GameSession::placeTower)
         return s.kind == Site::Bonfire ? "bonfire" : s.kind == Site::Shack ? "fish_market" : "stone_pillar";
     }

@@ -780,7 +780,7 @@ auto GameSession::close() -> void {
 
 // ── The corruption (world/Corruption.h) ───────────────────
 auto GameSession::beginCorruption(const corruption::State& s, const std::string& pocketFolder) -> bool {
-        if (corruption.phase != corruption::Phase::None || !world) return false;
+        if (corruption.active() || corruption.pocket || !world) return false;
         corruption = s;
         corruption.pocket = false;
         corruption.phase = corruption::Phase::Spreading;

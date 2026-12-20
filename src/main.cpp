@@ -448,7 +448,7 @@ int main() {
     BoxRenderer blobs;                        // bodies with no skeleton (slimes): stacked boxes
     if (!blobs.init()) std::cerr << "Box renderer failed to start\n";
     // bolts from the sky where a ground effect went off (look.bolt: the lightning strike), for a moment
-    struct GroundBolt { glm::vec3 at{ 0.0f }, color{ 1.0f }; float age = 0.0f, radius = 4.0f; uint32_t seed = 1; };
+    struct GroundBolt { glm::vec3 at{ 0.0f }, color{ 1.0f }; float age = 0.0f, radius = 4.0f; uint32_t seed = 1; bool pillar = false; };   // (pillar: fire out of the ground instead)
     std::vector<GroundBolt> groundBolts;
     ParticleRenderer particleRenderer;        // sparks, puffs, dust (render/Particles.h)
     if (!particleRenderer.init()) std::cerr << "Particle renderer failed to start\n";
@@ -1328,6 +1328,7 @@ int main() {
     // Returns immediately. Nothing is generated here — the
     // streamer brings chunks in on background threads, so the
     // window never freezes however big the world is.
+    bool newLandPlants = true;     // the next new world's plants on dry land (WorldSaveManager getLandPlants): read before its generator is built
     auto enterWorld = [&](bool isNew,
                           const std::string& name,
                           uint64_t seed,
@@ -1389,6 +1390,8 @@ int main() {
         // (a few seconds the first time, then read from the world
         // folder), so it's built on a worker thread while a
         // progress screen keeps the window alive
+        if (isNew && !newLandPlants) here->info.setLandPlants(false);
+        newLandPlants = true;
         if (!ready) {
             const bool baking = worldTypeShaped(type) && here->info.getTerrainStyle() != TerrainStyle::NoErosion;
             gBakeProgress = 0.0f; gBakeStage = 0;
@@ -1962,6 +1965,8 @@ int main() {
 
     // ── Draw the world ────────────────────────────────────
     // Used while playing and behind the pause menu
+    std::vector<float> scriptFrames;          // a test script's `frames`: each frame's ms since the last one, and the grass's CPU share
+    float scriptGrassSum = 0.0f, scriptGrassWorst = 0.0f;
     auto drawWorldScene = [&]() {
         if (!here->world || !streamer) return;
 
@@ -2028,7 +2033,10 @@ int main() {
             }
             const auto look = [&]() {
                 using namespace encounterSky;
-                if (red > 0.0f) return Registry::lookup(rules.triggers, "golden_pole");
+                if (red > 0.0f) {                                // (a pocket's own sky by its id, else every pole's)
+                    auto it = rules.triggers.find(cs.kind);
+                    return it != rules.triggers.end() ? it->second : Registry::lookup(rules.triggers, "golden_pole");
+                }
                 if (!rules.npcs.empty()) {
                     for (const auto& fight : here->sim.encounters().all()) {
                         if (fight.ended >= 0.0f || !fight.has(fight.players, player.uuid)) continue;
@@ -2045,12 +2053,14 @@ int main() {
                 return Look::World;
             }();
             if (look == encounterSky::Look::RedMoon) encounterSky::redMoon(fl.sky);
+            if (look == encounterSky::Look::PurpleMoon) encounterSky::purpleMoon(fl.sky);
             if (look == encounterSky::Look::Day || look == encounterSky::Look::Night) {
                 fl.sky = SkyState::at(look == encounterSky::Look::Day ? 0.5f : 0.0f);
                 skyRenderer.tint(fl.sky);
             }
             if (farView) { farView->lightMap().update(fl.sky.lightDir()); fl.terrain = &farView->lightMap(); }
-            skyRenderer.red = look == encounterSky::Look::RedMoon ? 1.0f : 0.0f;
+            skyRenderer.red = look == encounterSky::Look::RedMoon || look == encounterSky::Look::PurpleMoon ? 1.0f : 0.0f;
+            skyRenderer.moon = encounterSky::moonPaint(look);
             skyRenderer.camPos = camera.position;
             skyRenderer.corruptA = fl.corruptA; skyRenderer.corruptB = fl.corruptB;
         }
@@ -3097,6 +3107,32 @@ int main() {
             for (size_t i = 0; i < groundBolts.size();) {
                 GroundBolt& b = groundBolts[i];
                 b.age += frameDt;
+                if (b.pillar) {
+                    // a pillar of fire: flames thrown up through the circle for a moment, tongues flickering in it,
+                    // and a ring running out over the ground (Eddie, 2026-12-19: the fire sword's "similar abilities")
+                    if (b.age > 0.7f) { groundBolts.erase(groundBolts.begin() + i); continue; }
+                    std::mt19937 r(b.seed + (uint32_t)(b.age * 24.0f) * 7919u);
+                    std::uniform_real_distribution<float> j(0.0f, 1.0f);
+                    const float up = std::min(1.0f, b.age / 0.12f), fade = 1.0f - b.age / 0.7f;
+                    const int tongues = std::clamp((int)(b.radius * 0.6f), 4, 16);
+                    for (int k = 0; k < tongues; k++) {
+                        const float a = 6.2831853f * j(r), d = b.radius * 0.75f * std::sqrt(j(r));
+                        const glm::vec3 foot = b.at + glm::vec3(std::cos(a) * d, 0.0f, std::sin(a) * d);
+                        const float h = (12.0f + 0.9f * std::min(b.radius, 18.0f)) * up * fade * (1.15f - d / std::max(b.radius, 1.0f)) * (0.6f + 0.6f * j(r));
+                        if (glm::length(foot - camera.position) < 6.0f) continue;       // (not one in your face)
+                        glm::vec3 lo = foot;                                        // (a lick of flame: bending, thinner as it climbs)
+                        for (int s = 1; s <= 4; s++) {
+                            const glm::vec3 hi = foot + glm::vec3((j(r) - 0.5f) * 1.3f * s, h * 0.25f * s, (j(r) - 0.5f) * 1.3f * s);
+                            blobs.beam(gvp, lo, hi, (1.9f - 0.42f * s) * (0.4f + 0.6f * fade), b.color * (0.8f + 0.2f * s + 0.6f * fade));
+                            lo = hi;
+                        }
+                        blobs.beam(gvp, foot, foot + glm::vec3(0.0f, h * 0.35f, 0.0f), 0.6f, glm::vec3(2.4f, 1.8f, 0.8f) * fade + b.color * 0.4f);
+                        if (b.age < 0.4f) gParticles.burst("fire_pillar", foot, glm::vec3(0, 1, 0));
+                    }
+                    if (b.age < 0.22f) circleAt(b.at + glm::vec3(0, 0.9f, 0), b.radius * (0.4f + b.age * 3.6f), 1.4f, glm::vec3(2.4f, 1.3f, 0.45f));
+                    i++;
+                    continue;
+                }
                 if (b.age > 0.45f) { groundBolts.erase(groundBolts.begin() + i); continue; }
                 // a jagged line from high above down to the spot, redrawn every 1/20 s (it flickers)
                 std::mt19937 r(b.seed + (uint32_t)(b.age * 20.0f) * 7919u);
@@ -3549,6 +3585,7 @@ int main() {
             else if (gFrameLight.terrain && gFrameLight.terrain->ready()) ground = gFrameLight.terrain->groundAt(eye.x, eye.z);
             glr->setGrassEye(ground >= 0.0f ? eye.y - ground : 0.0f);
         }
+        const double grassT0 = glfwGetTime();
         if (gSettings.grassStyle > 0 && blockTable && here->world) {
             static const ChunkManager* grassWorld = nullptr;
             if (grassWorld != here->world.get()) { gGrass.reset(); gGrassMid.reset(); gGrassFar.reset(); grassWorld = here->world.get(); }
@@ -3608,6 +3645,8 @@ int main() {
                 else glr->drawGrassDistant(gSettings.grassStyle, glm::vec3(gc) / 255.0f);
             }
         }
+        const float grassMs = (float)((glfwGetTime() - grassT0) * 1000.0);
+        scriptGrassSum += grassMs; scriptGrassWorst = std::max(scriptGrassWorst, grassMs);
         gpuTimers.mark("grass");
         // The water's top with waves, after everything solid, far sections first
         // (Settings > Water: Waves; Mesher.h emitWaterTop, OpenGLRenderer::beginWater)
@@ -3983,10 +4022,19 @@ int main() {
                 say(s);
             } else if (a[0] == "corrupt") {
                 // portal corrupt: touch the golden pole here (world/Corruption.h); corrupt tp: stand by it first;
-                // corrupt state: where it's at
+                // corrupt state: where it's at. A 2 at the end: the second pole (Slice 2's rare landmark), 1 the big lake's;
+                // without one, tp and an unbuilt pole mean the first, touching the nearest that stands
                 glm::ivec3 pole(0); bool found = false;
+                const int which = a.size() > 1 && (a.back() == "1" || a.back() == "2") ? a.back()[0] - '0' : 0;
+                const bool tp = a.size() > 1 && a[1] == "tp";
+                float nearest = 1e9f;
                 here->structs->forEachInstance([&](const StructureInstance& si) {
-                    if (const StructureType* t = gStructures.get(si.type); t && t->station == "pole") { pole = si.origin; found = true; }
+                    const StructureType* t = gStructures.get(si.type);
+                    if (!t || t->station != "pole") return;
+                    const int num = t->pocket.empty() ? 1 : 2;
+                    if (which ? num != which : (tp && num != 1)) return;
+                    const float d = glm::length(glm::vec3(si.origin) - player.position);
+                    if (d < nearest) { nearest = d; pole = si.origin; found = true; }
                 });
                 const corruption::State& c = here->corruption;
                 if (a.size() > 1 && a[1] == "state") {
@@ -4007,7 +4055,7 @@ int main() {
                 if (!found)                                              // (not built yet, tp or not: to its site, where it rises as you come)
                     if (const auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get()))
                         for (const SliceGenerator::Site& st : sg->placeSites())
-                            if (SliceGenerator::isPole(st)) {
+                            if (which == 2 ? SliceGenerator::isPole2(st) : SliceGenerator::isPole(st)) {
                                 player.position = glm::vec3(st.at.x + 0.5f, here->gen->getSurfaceY(st.at.x, st.at.z - 14) + 2.0f, st.at.z - 13.5f);
                                 player.velocity = glm::vec3(0.0f);
                                 player.facing = glm::vec3(0.0f, 0.0f, 1.0f);
@@ -4015,7 +4063,7 @@ int main() {
                                                                  : "to the golden pole's site (it rises as you come; portal corrupt again to touch it)");
                                 return;
                             }
-                if (!found) { say("no golden pole in this world (the Vertical Slice's, by the big lake)"); return; }
+                if (!found) { say(which == 2 ? "no second golden pole in this world (only on Slice 2 maps with the extra trail)" : "no golden pole in this world (the Vertical Slice's, by the big lake)"); return; }
                 if (a.size() > 1 && a[1] == "tp") {
                     player.position = glm::vec3(pole) + glm::vec3(0.5f, 2.0f, -14.0f);
                     player.velocity = glm::vec3(0.0f);
@@ -4084,6 +4132,7 @@ int main() {
     //   shot <file.ppm>     save the screen
     //   dbg                 print where the player is, which world, portal trips
     //   /<console line>     run a console command
+    //   frames <label>      print the frame times since the last one
     //   quit
     // (for checking what's drawn without anyone at the keys: tools)
     std::vector<std::string> scriptLines;
@@ -4115,8 +4164,9 @@ int main() {
                 enterWorld(true, name, 1, GameMode::Dev, WorldType::Flat, 32, -1, TerrainStyle::NoErosion, WorldGenParams(), fo, false);
             }
             changeMode(GameMode::Dev);
-        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley|slice|slice2|slice2glimmer]: a new world (survival): classic, an island, the starter island, a valley, the vertical slice, slice 2 (at its beach, or by its Glimmer portal)
-            std::string name, kind; uint64_t seed = 1; ls >> name >> seed >> kind;
+        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley|slice|slice2|slice2glimmer] [bare]: a new world (survival): classic, an island, the starter island, a valley, the vertical slice, slice 2 (at its beach, or by its Glimmer portal)
+            std::string name, kind, bare; uint64_t seed = 1; ls >> name >> seed >> kind >> bare;
+            newLandPlants = bare != "bare";        // (... bare: no plants on dry land)
             if (kind == "island") enterWorld(true, name, seed, GameMode::Survival, WorldType::Island, worldSizeFor(WorldType::Island, 0));
             else if (kind == "starter") enterWorld(true, name, seed, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
             else if (kind == "valley") enterWorld(true, name, seed, GameMode::Survival, WorldType::Valley, worldSizeFor(WorldType::Valley, 0));
@@ -4540,6 +4590,19 @@ int main() {
                         rod.bobber.x, rod.bobber.y, rod.bobber.z, rod.kind.c_str(), rod.reel.bar, rod.reel.arcA, rod.reel.fishAngle(), player.activityClip);
             std::printf("dbg: combat %d  gate in reach %d  gate menu %d  aim '%s'  grapple '%s'\n", (int)player.combatStance,
                         (int)portals.gateInReach(*here, player, camera.front), (int)portals.menuOpen, hands.aimLabel.c_str(), hud.grappleLabel.c_str());
+        } else if (w == "frames") {                // frames <label>: the frame times since the last one (a hang: the worst, and how many over 25 and 50 ms)
+            std::string label; std::getline(ls, label);
+            std::vector<float> f = scriptFrames; scriptFrames.clear();
+            if (!f.empty()) {
+                std::sort(f.begin(), f.end());
+                float sum = 0.0f; int o25 = 0, o50 = 0;
+                for (float v : f) { sum += v; o25 += v > 25.0f; o50 += v > 50.0f; }
+                auto at = [&](float q) { return f[std::min(f.size() - 1, (size_t)(q * (float)f.size()))]; };
+                std::printf("frames%s: %d, average %.1f ms, median %.1f, 95%% %.1f, 99%% %.1f, worst %.1f; %d over 25 ms, %d over 50; grass cpu average %.2f ms, worst %.1f\n", label.c_str(),
+                            (int)f.size(), sum / (float)f.size(), at(0.5f), at(0.95f), at(0.99f), f.back(), o25, o50, scriptGrassSum / (float)f.size(), scriptGrassWorst);
+                for (const std::string& gl : gpuTimers.lines()) std::printf("frames%s: %s\n", label.c_str(), gl.c_str());
+            }
+            scriptGrassSum = scriptGrassWorst = 0.0f;
         } else if (w == "quit") {
             glfwSetWindowShouldClose(window, true);
         } else if (!w.empty() && w[0] == '/') {
@@ -5148,6 +5211,7 @@ int main() {
                 else
                     std::cerr << "Copying dev world failed: " << why << "\n";
             } else if (r == ScreenResult::NewWorld) {
+                newLandPlants = mainMenu.getNewWorldLandPlants();            // the Extras row's Plants
                 enterWorld(true,
                            mainMenu.getNewWorldName(),
                            mainMenu.getNewWorldSeed(),
@@ -5577,6 +5641,29 @@ int main() {
                         flameClock = std::fmod(flameClock, 1.0f / 30.0f);
                         for (Human* h : here->sim.bodies()) {
                             if (h->weaponBurn <= 0.0f || h->dead()) continue;
+                            // a blade burns along its length (one that's only drawn, the fist's wrap, isn't one)
+                            hitshape::Posed pp;
+                            if (here->sim.bodyPoses().posed(h->uuid, pp) && pp.now && pp.held && pp.model) {
+                                if (glm::length(h->position - camera.position) > 160.0f) continue;
+                                // (where it's drawn, not the hits' pose: a roar or a planted stance is only the drawing's)
+                                const Character* ch = h == &player ? playerBody.get() : nullptr;
+                                if (auto b = npcBodies.find(h->uuid); !ch && b != npcBodies.end()) ch = b->second.get();
+                                if (!ch || !ch->posed()) continue;
+                                BoneMats bones;
+                                if (ch->hasWorldPose()) bones = ch->worldPose();
+                                else worldBoneMatrices(ch->getModel(), ch->pose(), h == &player ? controller.renderPosition : h->position, bones);
+                                const glm::mat4 W = bones[B_WRIST_R] * ch->heldTurn();
+                                std::vector<hitshape::OBB> wb;
+                                hitshape::weaponBoxes(*pp.held, ch->getModel(), W, wb);
+                                const glm::vec3 wrist(W[3]);
+                                glm::vec3 tip = wrist; float far = 0.0f;
+                                for (auto& o : wb) { glm::vec3 c8[8]; hitshape::corners(o, c8); for (auto& x : c8) { float dd = glm::length(x - wrist); if (dd > far) { far = dd; tip = x; } } }
+                                static std::mt19937 bladeRng(97u);
+                                std::uniform_real_distribution<float> along(0.25f, 1.0f);
+                                const int n = std::clamp((int)(far / 5.0f), 1, 6);
+                                for (int k = 0; k < n; k++) gParticles.burst("blade_flame", glm::mix(wrist, tip, along(bladeRng)), glm::vec3(0, 1, 0));
+                                continue;
+                            }
                             glm::vec3 l, r;
                             if (!here->sim.fists(h->uuid, l, r)) continue;
                             gParticles.burst("fist_flame", l, glm::vec3(0, 1, 0));
@@ -5726,7 +5813,7 @@ int main() {
                     if (e.kind == SimEvent::Kind::GroundActed)  // one went off: a circle shakes as it acts; its bolt, its particles
                         if (const ground::Def* gd = gGroundEffects.at(e.ground)) {
                             if (gd->shake > 0.0f && glm::length(e.at - player.position) < gd->shakeReach) gCamShake.add(gd->shake);
-                            if (gd->bolt) { GroundBolt b; b.at = e.at; b.color = gd->color; b.radius = e.amount; b.seed = (uint32_t)(e.at.x * 131.0f + e.at.z * 977.0f) | 1u; groundBolts.push_back(b); }
+                            if (gd->bolt || gd->pillar) { GroundBolt b; b.pillar = gd->pillar; b.at = e.at; b.color = gd->color; b.radius = e.amount; b.seed = (uint32_t)(e.at.x * 131.0f + e.at.z * 977.0f) | 1u; groundBolts.push_back(b); }
                             if (!gd->actParticles.empty())
                                 for (int k = 0; k < 10; k++) {
                                     float a = 6.2831853f * k / 10.0f;
@@ -6785,6 +6872,7 @@ int main() {
         titleFrames++;
         titleTimer += frameTime;
         worstFrame  = std::max(worstFrame, frameTime);
+        if (!scriptLines.empty()) scriptFrames.push_back(frameTime * 1000.0f);   // (a test script's `frames`)
         if (titleTimer >= 0.5f) {
             if (streamer && gState != GameState::MainMenu) {
                 const WorldStreamer::Stats sst = streamer->stats(glm::vec2(camera.position.x, camera.position.z), gStreamVel);

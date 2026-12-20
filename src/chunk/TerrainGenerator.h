@@ -81,6 +81,12 @@ public:
     TerrainGenerator(int seed = 42);
 
     // ── Natural trees as objects ──────────────────────────
+    // Plants, bushes, logs and stones on dry land: on, or left off (a bare world, to see the ground
+    // and its grass blades by themselves: WorldSaveManager getLandPlants). Trees, landmarks and what
+    // grows in water stay. Set before the first chunk is made, never after
+    void setLandPlants(bool on) { landPlants = on; }
+    bool hasLandPlants() const { return landPlants; }
+
     // A tree the generator grew. Not stored anywhere — it can
     // be found again from the seed at any time.
     struct NaturalTree {
@@ -133,14 +139,14 @@ public:
         for (int cx = floorDiv(x0 - RR, DECOR_CELL); cx <= floorDiv(x1 + RR, DECOR_CELL); cx++)
         for (int cz = floorDiv(z0 - RR, DECOR_CELL); cz <= floorDiv(z1 + RR, DECOR_CELL); cz++) {
             DecorPlace dp;
-            if (decorInCell(cx, cz, dp) && dp.shape) add(dp.shape, dp.wx, dp.wy, dp.wz);
+            if (decorAt(cx, cz, dp) && dp.shape) add(dp.shape, dp.wx, dp.wy, dp.wz);
         }
     }
     // The bush, fallen log or stone the generator stamps in decor cell
     // (cellX, cellZ), if any (cells are decor::LARGE_CELL voxels)
     bool largeDecorInCell(int cellX, int cellZ, const decor::Shape*& shape, glm::ivec3& at) const {
         DecorPlace dp;
-        if (!decorInCell(cellX, cellZ, dp) || !dp.shape) return false;
+        if (!decorAt(cellX, cellZ, dp) || !dp.shape) return false;
         shape = dp.shape; at = { dp.wx, dp.wy, dp.wz };
         return true;
     }
@@ -257,7 +263,7 @@ public:
             for (int cellX = dx0; cellX <= dx1; cellX++)
             for (int cellZ = dz0; cellZ <= dz1; cellZ++) {
                 DecorPlace dp;
-                if (!decorInCell(cellX, cellZ, dp) || !dp.shape) continue;
+                if (!decorAt(cellX, cellZ, dp) || !dp.shape) continue;
                 dplaced.push_back({ dp.shape, dp.wx - x0, dp.wy, dp.wz - z0 });
                 treeTop = std::max(treeTop, dp.wy + dp.shape->top);
             }
@@ -458,11 +464,14 @@ protected:
     // layer is (World Settings)
     std::shared_ptr<const decor::Set> decorSet = decor::current();
     float plantScale = 1.0f, largeScale = 1.0f, landmarkScale = 1.0f;
+    bool  landPlants = true;                  // (setLandPlants)
 
     // Bushes, logs and stones: one possible piece per DECOR_CELL
     // square, chosen by the world type
     static constexpr int DECOR_CELL = decor::LARGE_CELL;
     struct DecorPlace { const decor::Shape* shape = nullptr; int wx = 0, wy = 0, wz = 0; };
+    // ... as asked for everywhere: none in a world without land plants
+    bool decorAt(int cellX, int cellZ, DecorPlace& out) const { return landPlants && decorInCell(cellX, cellZ, out); }
     virtual bool decorInCell(int cellX, int cellZ, DecorPlace& out) const {
         (void)cellX; (void)cellZ; (void)out;
         return false;

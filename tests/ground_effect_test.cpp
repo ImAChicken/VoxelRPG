@@ -394,6 +394,68 @@ int main() {
         }
     }
 
+    std::printf("the Inferno Blade\n");
+    {
+        const uint16_t SWORD = gItems.find("inferno_blade");
+        const ItemDef& it = gItems.get(SWORD);
+        check(SWORD && it.twoHanded && it.spell == "call_inferno" && it.burnDps > 0.0f && gHeldModels.find(it.heldModel), "two hands, Call Inferno, it burns, its model");
+        const Moveset* ms = gMovesets.find("inferno_blade");
+        check(ms && ms->light.size() == 3 && ms->heavy && ms->heavy->id == "ib_flamefall", "  its moveset");
+        for (const char* id : { "ib_rising", "ib_eruption", "ib_plunge" }) {
+            const AttackDef* a = gMovesets.attack(id);
+            check(a && a->nextLight == gMovesets.attack("ib_wave") && a->comboFrom > 0.0f && !a->grounds.empty(), std::string("  ") + id + ": its flames, and on into Flame Wave");
+        }
+        for (const char* id : { "inferno_strike", "inferno_ring", "inferno_pillar", "inferno_quake", "ember_call", "inferno_eye", "inferno_rain" })
+            check(gGroundEffects.find(id) && gGroundEffects.find(id)->built, std::string("  ground effect ") + id);
+        check(gGroundEffects.find("inferno_pillar")->pillar && !gGroundEffects.find("inferno_pillar")->bolt, "  a pillar of fire, not a bolt");
+        const spell::Def* sp = gSpells.find("call_inferno");
+        check(sp && sp->attack && sp->attack->nextLight == gMovesets.attack("ib_wave") && sp->attack->nextHeavy == gMovesets.attack("ib_firefall"), "  Call Inferno chains into Flame Wave and Firefall");
+
+        p.inventory.add(SWORD, 1);
+        p.inventory.equipFrom(p.inventory.find(SWORD), EquipSlot::Weapon1);
+        p.combatStance = true; p.infiniteStamina = true; p.mana = p.maxMana;
+        w.run(0.3f);
+        p.refreshWeapon();
+        check(p.moveset == ms, "  drawn");
+        p.facing = glm::vec3(0, 0, 1);
+        p.aimPitch = -20.0f;
+        // the cast, then light or heavy during it: what it chains into, what's left on the ground, whether a body ahead burns
+        auto chain = [&](bool heavy, std::string& into, int& marks, int& throws, bool& burning, Npc* target) {
+            w.run(4.5f);
+            w.sim.takeEvents();
+            p.attack = AttackState(); p.mana = p.maxMana; p.facing = glm::vec3(0, 0, 1);
+            HumanIntent u; u.useItem = SWORD;
+            w.sim.setIntent(p.uuid, u);
+            w.sim.step(DT);
+            bool pressed = false;
+            for (float tt = 0.0f; tt < 2.5f; tt += DT) {
+                HumanIntent in;
+                if (!pressed && p.attack.active() && p.attack.kind == AttackKind::Cast && p.attack.t > 0.3f) { (heavy ? in.attackHeavy : in.attackLight) = true; pressed = true; }
+                w.sim.setIntent(p.uuid, in);
+                w.sim.step(DT);
+                if (p.attack.active() && p.attack.kind != AttackKind::Cast && into.empty()) into = p.attack.def().id;
+                for (const SimEvent& e : w.sim.takeEvents()) {
+                    if (e.kind == SimEvent::Kind::Quake && e.ground == gGroundEffects.indexOf("inferno_pillar")) marks++;
+                    if (e.kind == SimEvent::Kind::Spell && e.spell == gSpells.find("flame_wave")->index && e.stage == SpellSystem::Cast) throws++;
+                }
+                burning = burning || target->health < target->maxHealth;
+            }
+        };
+        Npc* ahead = dummyAt(w, p.position + glm::vec3(0, 0, 4.0f + p.radius() + 22.0f));
+        std::string into; int marks = 0, throws = 0; bool hurt = false;
+        chain(true, into, marks, throws, hurt, ahead);
+        check(into == "ib_firefall" && marks == 2, "  RT during the cast: Firefall and its 2 pillars (" + into + ", " + std::to_string(marks) + ")");
+        check(hurt, "  one of them on the body ahead");
+        bool alight = false;
+        for (const auto& st : ahead->statuses) alight = alight || st.kind == spell::Status::Burn;
+        check(alight, "  and it's burning");
+        into.clear(); marks = throws = 0; hurt = false;
+        chain(false, into, marks, throws, hurt, ahead);
+        check(into == "ib_wave" && throws == 1, "  RB during it: Flame Wave, thrown once (" + into + ", " + std::to_string(throws) + ")");
+        ahead->health = 0.0f;
+        w.run(0.5f);
+    }
+
     std::printf("\n%s\n", failures ? "FAILED" : "all passed");
     return failures ? 1 : 0;
 }

@@ -9,10 +9,11 @@ SkyState supplies light direction, terrain shadows, fog and ambient colour.
 Sky.h paints the moon. The ring, mist and surface tint belong to corruption.
 
 Edit data/registry/encounter_skies.toml and reload with F6. Values are
-`day`, `night`, `red_moon` and `world` (use the current clock).
+`day`, `night`, `red_moon`, `purple_moon` and `world` (use the current clock).
 The first matching source wins, checked each frame.
 
-1. The golden_pole trigger in [triggers].
+1. While a pole's corruption runs: the pocket's own line in [triggers] (its
+   portals.toml id, as ember_pocket = "purple_moon"), else golden_pole.
 2. In [npcs], the first matching living enemy in the local player's active
    encounter list, keyed by NPC type. Combat and search count.
 3. In [instances], the current dungeon type from portals.toml.
@@ -22,6 +23,44 @@ standalone fight a moonlit sky. With the pole active its rule takes priority.
 Other triggers can use Registry::lookup on the triggers table. No clock
 or save changes are required. These rules depend on local encounter and
 realm state. No additional network messages are sent.
+
+A moon's colours are EncounterSky.h `moonPaint` (the disc, its glow, the
+clouds) and `redMoon` / `purpleMoon` (the light, horizon and ambient).
+
+## The second pole: the Flame Tyrant
+
+(Claude, 2026-12-19; Eddie: "For the landmark, I want another golden pole.
+This should create a similar boss instance. Instead create a purple sky and
+but keep the red mist veil. This boss should use the asmon skin and a fire
+sword with similar abilities to the hammer".)
+
+Another golden pole stands on Vertical Slice 2's rare landmark, in the Glimmer
+meadow (SliceGenerator `isPole2`; Eddie: "The rare landmark that sometimes
+spawns when an extra road is spawned in slice 2"). Only maps with that trail
+have one, about one seed in four (4, the trip portal's, and 5 do; 7 doesn't);
+a world opened at the Glimmer portal always does, its pole about 100 voxels
+from the gate home. That gate is copied into the pocket as plain blocks, so
+it's no way out. Everything below is the same for it, except:
+
+| | The big lake's pole | The rare landmark's pole |
+|---|---|---|
+| Structure (structures.toml) | `golden_pole` | `golden_pole_ember`, with `pocket = "ember_pocket"` |
+| Pocket (portals.toml) | `corrupted_pocket` | `ember_pocket` |
+| Sky | red moon | purple moon. The ring, the mist wall and the ground stay red |
+| Boss (npcs.toml) | Storm Summoner, 900 HP | Flame Tyrant, 750 HP, the Asmongold creator preset at 1.6 times normal size |
+| Weapon | Storm Warhammer | Inferno Blade ([combat](../engine/combat.md) "The Inferno Blade") |
+
+The Flame Tyrant fights with the same rules as the Storm Summoner: an opening
+roar and Flamefall; at two thirds of its health it stands immune while
+`inferno_eye` (44 voxels, 10 s) burns down and `inferno_rain` pillars fall all
+over the pocket; then faster, with a last phase at one third.
+
+A pole says which pocket it opens with `pocket` in structures.toml (none:
+`corrupted_pocket`), so a third one is a structure, a `[[dungeon]]` and a boss.
+A world runs one corruption at a time: touch another pole meanwhile and it
+only hums. Poles already beaten are kept in `State::spent` (corruption.dat
+`spent x y z`) and stay cold while the others still work. A slice whose
+rare landmark already had its stone post keeps the post: open a new one.
 
 ## Golden pole sequence
 
@@ -221,6 +260,9 @@ The colours are in shaders/corrupt.glsl (`corruptColor`), main.cpp
 (the sky's `redden` hues) and render/Sky.h.
 
 ## Console
+
+Add `2` at the end of any of these for the second pole (`portal corrupt tp 2`);
+without a number, touching means the nearest pole standing.
 
 `portal corrupt` touches the golden pole in this world (with no pole built yet, it takes you to its site first; run it again there); `portal corrupt tp`
 stands you by it (or at its site, where it rises as you come); `portal corrupt

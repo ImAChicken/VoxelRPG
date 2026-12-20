@@ -21,6 +21,7 @@ namespace fs = std::filesystem;
 int main() {
     if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
     gStructures.load("data/registry/structures.toml");
+    decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");   // (before any generator: what grows)
     const char* NAME = "_portal_test";
     std::error_code ec;
     fs::remove_all(std::string("saves/") + NAME, ec);
@@ -31,8 +32,11 @@ int main() {
     check(gRegistry.getIDByName("portal_veil") && !gRegistry.get(gRegistry.getIDByName("portal_veil")).isSolid(), "the veil: a block you walk through");
 
     const auto* beach=realm::gDungeonKinds.find("vertical_slice_2");
-    check(beach && beach->menu && beach->type==WorldType::Slice2 && beach->seed==7 &&
+    check(beach && beach->menu && beach->type==WorldType::Slice2 && beach->seed==4 &&
           beach->minutes==240 && beach->closeWarn==30,"Vertical Slice 2 is a four-hour beach trip at the gate");
+    const auto* bare = realm::gDungeonKinds.find("vertical_slice_2_bare");
+    check(bare && bare->menu && bare->type == WorldType::Slice2 && bare->seed == beach->seed && !bare->landPlants && beach->landPlants,
+          "  and again with no plants on its land");
     PortalDirector P;
     std::vector<std::string> said;
     auto say = [&](const std::string& s) { said.push_back(s); };
@@ -155,6 +159,52 @@ int main() {
         check(!P.inInstance() && glm::length(at - P.mainGate().arrival()) < 0.01f, "out in front of the main world's gate");
         check(P.realm.instances.empty() && !fs::exists(folder), "the closed instance is deleted (" + folder + ")");
         session.close();
+    }
+
+    std::printf("Vertical Slice 2 with plants and without (world.vxrp landplants)\n");
+    {
+        // the same spots generated from an instance of each: the ground and the trees the same, the plants gone
+        PortalDirector A;
+        A.realm.load(NAME, false);
+        std::unique_ptr<TerrainGenerator> g[2];
+        std::string ids[2];
+        for (int k = 0; k < 2; k++) {
+            realm::Instance* i = A.realm.create(k ? "vertical_slice_2_bare" : "vertical_slice_2", 1);
+            check(i != nullptr, k ? "  opened without plants" : "  opened with plants");
+            if (!i) continue;
+            ids[k] = i->id;
+            WorldSaveManager w;                                  // (read back from its folder, as a save opened again or a client's copy)
+            check(w.loadFolder(A.realm.instanceFolder(*i)) && w.getLandPlants() == (k == 0), "    its folder says so");
+            g[k] = makeGenerator(w.getWorldType(), w.getSeed(), w.getWorldSize());
+            g[k]->setLandPlants(w.getLandPlants());
+        }
+        if (g[0] && g[1]) {
+            int plants[2] = { 0, 0 }, ground = 0, wood[2] = { 0, 0 }, decor[2] = { 0, 0 }, chunks = 0;
+            const glm::ivec3 sp = g[0]->spawnPoint(0, 0);
+            const int mid = worldSizeFor(WorldType::Slice2, 0) / 2;
+            for (int n = 0; n < 6; n++) {                        // from the beach to the island's middle
+                const int cx = sp.x / VOXEL_DIM + (mid - sp.x / VOXEL_DIM) * n / 5, cz = sp.z / VOXEL_DIM + (mid - sp.z / VOXEL_DIM) * n / 5;
+                ChunkPtr c[2];
+                for (int k = 0; k < 2; k++) c[k] = g[k]->generateChunk(cx, cz);
+                chunks++;
+                for (int x = 0; x < VOXEL_DIM; x += 1) for (int z = 0; z < VOXEL_DIM; z += 1) {
+                    const TerrainColumn col = g[0]->column(cx * VOXEL_DIM + x, cz * VOXEL_DIM + z);
+                    for (int k = 0; k < 2; k++) {
+                        const uint16_t id = c[k]->typeAt(x, col.ground, z);
+                        if (col.waterLevel <= col.ground && id != BLOCK_AIR) (gRegistry.get(id).isPlant() ? plants : decor)[k]++;
+                    }
+                    if (c[0]->typeAt(x, col.ground - 1, z) != c[1]->typeAt(x, col.ground - 1, z)) ground++;
+                }
+                for (int tx = cx * VOXEL_DIM / TerrainGenerator::treeCell(); tx < (cx + 1) * VOXEL_DIM / TerrainGenerator::treeCell(); tx++)
+                    for (int tz = cz * VOXEL_DIM / TerrainGenerator::treeCell(); tz < (cz + 1) * VOXEL_DIM / TerrainGenerator::treeCell(); tz++)
+                        for (int k = 0; k < 2; k++) { TerrainGenerator::NaturalTree t; wood[k] += g[k]->naturalTreeInCell(tx, tz, t); }
+            }
+            std::printf("    %d chunks: plants %d / %d, other blocks on the ground %d / %d, trees %d / %d\n", chunks, plants[0], plants[1], decor[0], decor[1], wood[0], wood[1]);
+            check(plants[0] > 1000 && plants[1] == 0, "  plants on the land, and none");
+            check(decor[1] < decor[0], "  its bushes, logs and stones gone (tree trunks left)");
+            check(ground == 0 && wood[0] == wood[1] && wood[0] > 0, "  the same ground and the same trees");
+        }
+        for (const std::string& id : ids) if (!id.empty()) A.realm.remove(id);
     }
 
     std::printf("saved mid-run, opened again\n");

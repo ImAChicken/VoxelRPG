@@ -117,6 +117,11 @@ public:
     // A valley's banks: "banks=flush" in world.vxrp (made since 2026-12-03: a bank's lip at its
     // water's top); left out (older), a voxel over it, as they were made
     bool getFlushBanks() const { return worldBanks == 1; }
+    // Plants, bushes, logs and stones on dry land (TerrainGenerator::setLandPlants): "landplants=off" in
+    // world.vxrp leaves them out; not said, on. New World > Extras > Plants, portals.toml land_plants, console
+    // `landplants on|off` (from the next time the world is opened: chunks changed by hand keep theirs)
+    bool getLandPlants() const { return worldLandPlants != 0; }
+    bool setLandPlants(bool on) { worldLandPlants = on ? 1 : 0; return saveDescriptor(); }
     // A portal by the spawn (game/Gate.h, world/Realm.h): "portal=on|off"
     // in world.vxrp; left out, on for any world but a dungeon (an
     // instance has its own gates) or a dev world. New World > Portal
@@ -150,6 +155,8 @@ private:
     int            worldPlan = -1;     // planned sites and trails: 1 on, 0 off, -1 not said (off)
     int            worldValley = -1;   // a valley's style (valley::Style), -1 not said (the Northeast)
     int            worldBanks = -1;    // a valley's banks: 1 flush with the water, 0 or -1 (not said) a voxel over
+
+    int            worldLandPlants = -1;   // plants and decor on dry land: 0 none, 1 or -1 (not said) as usual
 
     bool saveDescriptor();
 

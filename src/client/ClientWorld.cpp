@@ -14,6 +14,7 @@ auto ClientWorld::watch(const std::string& name, const std::string& worldName, g
 auto ClientWorld::buildGenerator() -> void {
         gen = makeGenerator(info.getWorldType(), info.getSeed(), info.getWorldSize(), info.getWorldBiome(),
                             info.getTerrainStyle(), folder + "/terrain.bake", info.getGenParams(), info.getFlatOptions(), info.getValleyStyle(), info.getFlushBanks());
+        gen->setLandPlants(info.getLandPlants());        // (as the server's: the same plants)
         planValley(gen.get(), info.getPlannedSites());   // (as the server's: the same land)
         world = std::make_unique<ChunkManager>(info.getWorldSize(), info.getWorldSize());
         physics = std::make_unique<VoxelPhysics>();

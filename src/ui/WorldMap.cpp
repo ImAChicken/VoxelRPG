@@ -52,7 +52,7 @@ auto worldmap::slice2Map(const SliceGenerator& g) -> Map {
         mark(C.landmarks[i].k, 0xffd23f, i == 0 && C.park.on ? std::string("ATV park")
                                          : C.landmarks[i].ring ? std::string("Golden pole")
                                          : (int)i + 1 == SliceGenerator::TOWER_LANDMARK ? std::string("Bandit tower") : "Landmark " + std::to_string(i + 1), 4.5f);
-    mark(C.rare, 0xff5cf0, "Glimmer meadow", 4.5f);
+    mark(C.rare, 0xff5cf0, "Golden pole", 4.5f);          // (the rare landmark, in the Glimmer meadow)
     mark(C.shack, 0xffffff, "Fishing shack");
     if (g.glimmerStart()) { mark(C.glimmer, 0x7cf2e0, "Gate home", 5.0f); mark(C.portal, 0x7cf2e0, "Portal pad", 3.5f); }
     else mark(C.portal, 0x7cf2e0, "Gate home", 5.0f);

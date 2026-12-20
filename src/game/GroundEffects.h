@@ -81,6 +81,7 @@ struct Def {
     glm::vec3 color{ 1.0f };             // the mark's and the bolt's
     bool    mark = false;                // a ring on the ground through its telegraph, closing in as it runs out
     bool    bolt = false;                // a bolt from the sky when it acts
+    bool    pillar = false;              // a pillar of fire out of the ground when it acts
     std::string actParticles;            // particles.toml emitter where it acts
     bool    built = true;                // false: uses parts not built yet (it's read, but never placed)
 };

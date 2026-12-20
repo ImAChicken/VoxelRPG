@@ -20,6 +20,8 @@
 #   minutes     how long an instance stays open
 #   after_boss  minutes left once its boss is beaten
 #   close_warn  s of warning before a closed instance moves everyone out
+#   land_plants false: no plants, bushes, logs or stones on its dry land
+#               (trees and water plants stay); left out, they grow
 #   seed        a fixed seed: the same map every time (left out: a new one each time)
 
 # A destination (not a dungeon: type is another world type) has no
@@ -44,12 +46,24 @@ seed = 7
 minutes = 240
 close_warn = 30
 
-# Standard beach start, on the same fixed seed as the original trip.
+# Standard beach start, always the same map: seed 4 has the extra trail, so the rare
+# landmark and its second golden pole (Eddie, 2026-12-19; it was 7, which has neither).
 [[dungeon]]
 id = "vertical_slice_2"
 name = "Vertical Slice 2"
 type = "slice2"
-seed = 7
+seed = 4
+minutes = 240
+close_warn = 30
+
+# The same island with nothing growing on its ground but the grass blades and the
+# trees, to look at the grass by itself (Eddie, 2026-12-19).
+[[dungeon]]
+id = "vertical_slice_2_bare"
+name = "Slice 2, no plants"
+type = "slice2"
+seed = 4
+land_plants = false
 minutes = 240
 close_warn = 30
 
@@ -81,3 +95,20 @@ rim = 96             # the floating rim past it
 spread_seconds = 8   # touching the pole to the switch (Eddie: 5-10 s, by feel)
 underside = 150      # the floating disc's depth under its middle
 boss = "storm_summoner"  # temporary Hasan appearance
+
+# The second golden pole's (structures.toml golden_pole_ember, on Vertical Slice 2's rare landmark): the same
+# pocket with a purple sky (encounter_skies.toml) and the Flame Tyrant in it. The mist and the ground stay red.
+[[dungeon]]
+id = "ember_pocket"
+name = "Burning Pocket"
+type = "pocket"
+menu = false
+respawn_portal = false
+minutes = 240
+after_boss = 0.25
+close_warn = 10
+radius = 320
+rim = 96
+spread_seconds = 8
+underside = 150
+boss = "flame_tyrant"  # the Asmongold creator preset

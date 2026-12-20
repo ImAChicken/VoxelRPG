@@ -270,6 +270,7 @@ auto TerrainGenerator::placePlants(const std::vector<TerrainColumn>& cols, int x
             if (pick < 0) continue;
             const decor::Def& d = decorSet->defs[(size_t)pick];
             if (d.variants.empty()) continue;
+            if (!landPlants && (d.water == decor::Water::Dry || d.water == decor::Water::Shore)) continue;
             int depth = c.waterLevel - c.ground, base = c.ground;
             switch (d.water) {
             case decor::Water::Dry:

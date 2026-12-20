@@ -55,6 +55,7 @@ uniform float uNight;
 uniform int uPainted;
 // the corruption (world/Corruption.h): how red the sky is; the ring's wall of mist, seen against the sky (shaders/corrupt.glsl)
 uniform float uRed;
+uniform vec3 uMoonCloud, uMoonGlow, uMoonLight, uMoonDark, uMoonRim;   // the encounter's moon (SkyState.h MoonPaint)
 uniform vec3 uCamPos;
 uniform vec4 uCorruptA, uCorruptB;
 uniform sampler2D uPano0, uPano1, uPano2;
@@ -97,14 +98,14 @@ void main() {
         float radius = length(d - uMoonDir);
         float cloud = uPainted == 1 ? dot(col, vec3(0.3, 0.5, 0.2)) : 0.0;
         vec3 sky = mix(uHorizon, uZenith, smoothstep(0.0, 0.68, max(up, 0.0)));
-        sky += vec3(0.46, 0.21, 0.31) * cloud;
-        sky += vec3(0.62, 0.043, 0.018) * exp(-7.0 * radius);
+        sky += uMoonCloud * cloud;
+        sky += uMoonGlow * exp(-7.0 * radius);
         vec2 uv = vec2(dot(d, normalize(cross(vec3(0,1,0), uMoonDir))), d.y - uMoonDir.y) / 0.145;
         float veins = sin(uv.x * 8.0 + sin(uv.y * 11.0)) + cos(uv.y * 7.0 - uv.x * 3.0);
         float grain = hash(floor(d * 210.0));
         float maria = smoothstep(0.6, 1.1, veins + grain * 0.42);
-        vec3 disc = mix(vec3(1.15, 0.125, 0.055), vec3(0.68, 0.033, 0.066), maria * 0.65);
-        disc += vec3(0.55, 0.32, 0.14) * smoothstep(0.121, 0.145, radius);
+        vec3 disc = mix(uMoonLight, uMoonDark, maria * 0.65);
+        disc += uMoonRim * smoothstep(0.121, 0.145, radius);
         col = mix(sky, disc, 1.0 - smoothstep(0.143, 0.146, radius));
     }
     if (uCorruptB.w > 0.001) {                                                     // the mist wall, against the sky (corrupt.glsl corruptVeilAmount, the ray out to 4000)
@@ -145,6 +146,7 @@ void main() {
         v3("uSunDir", s.sunDir); v3("uMoonDir", s.moonDir);
         glUniform1f(glGetUniformLocation(prog, "uNight"), s.night);
         glUniform1f(glGetUniformLocation(prog, "uRed"), localWorld ? red : 0.0f);
+        v3("uMoonCloud", moon.cloud); v3("uMoonGlow", moon.glow); v3("uMoonLight", moon.light); v3("uMoonDark", moon.dark); v3("uMoonRim", moon.rim);
         glUniform3f(glGetUniformLocation(prog, "uCamPos"), camPos.x, camPos.y, camPos.z);
         glUniform4f(glGetUniformLocation(prog, "uCorruptA"), corruptA.x, corruptA.y, corruptA.z, corruptA.w);
         glUniform4f(glGetUniformLocation(prog, "uCorruptB"), corruptB.x, corruptB.y, corruptB.z, localWorld ? corruptB.w : 0.0f);
@@ -182,6 +184,7 @@ void main() {
     int style = 1;
     // the corruption (world/Corruption.h): how red, the eye, the veil (main sets them each frame)
     float red = 0.0f;
+    MoonPaint moon;                  // its colours (red, or another encounter's: render/EncounterSky.h)
     glm::vec3 camPos{ 0.0f };
     glm::vec4 corruptA{ 0.0f }, corruptB{ 0.0f };
     // With painted skies, the haze's colours from them (so the far land fades

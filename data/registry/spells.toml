@@ -504,3 +504,51 @@ effects = [
   { kind = "poise", amount = 18 },
 ]
 look = { color = [0.65, 0.80, 1.0], light = 5 }
+
+# ── The Inferno Blade's (items.toml inferno_blade: LT casts it) ──
+# The Storm Warhammer's two, in fire (Eddie, 2026-12-19: "a fire sword with similar abilities to the hammer"): a mark
+# where you look, and 3 s later a pillar of flame out of it (ground_effects.toml inferno_strike: run). RB during it
+# chains into Flame Wave, RT into Firefall.
+[[spell]]
+id = "call_inferno"
+name = "Call Inferno"
+school = "fire"
+delivery = "ground"
+ground = "inferno_strike"
+use = "cast"
+anim = "skyward"
+hands = 2
+when = ["ground"]
+tags = ["fire", "ground", "sword"]
+cost = { mana = 20, cooldown = 4 }
+cast_time = 0.45
+recover = 0.60
+range = 70
+assist = 0                   # exactly where you look
+next_light = "ib_wave"
+next_heavy = "ib_firefall"
+combo_from = 0.50
+look = { color = [1.0, 0.45, 0.12] }
+
+# Flame Wave: what the sword's cuts out of Call Inferno throw (movesets.toml cast_spell: no mana, the cut's stamina)
+[[spell]]
+id = "flame_wave"
+name = "Flame Wave"
+school = "fire"
+delivery = "projectile"
+use = "cast"
+anim = "push"
+tags = ["fire", "projectile", "sword", "child"]   # (child: cast by something else, the cut; no book)
+cost = { mana = 0 }
+cast_time = 0.10
+recover = 0.20
+range = 70
+speed = 120
+pierce = 1                   # through the first body, on to the next
+assist = 8
+effects = [
+  { kind = "damage", amount = 13 },          # (fire: its school)
+  { kind = "poise", amount = 14 },
+  { kind = "status", status = "burn", amount = 3, time = 3 },
+]
+look = { color = [1.0, 0.45, 0.12], light = 5 }

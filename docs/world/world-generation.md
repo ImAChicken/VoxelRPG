@@ -90,11 +90,23 @@ work across worlds. What a biome affects:
 - what fish bite (`data/registry/fish.toml`),
 - the grass colours (`data/registry/biomes.toml`; see [grass and ground](../rendering/grass-and-ground.md)).
 
+## A world without plants
+
+A world setting leaves the plants, bushes, logs and stones off all dry land, so the ground and the drawn grass
+blades can be seen by themselves. Trees, landmarks, ground patches and water plants stay, and the land is the same.
+It's `landplants=off` in `world.vxrp` (left out: they grow), read by `TerrainGenerator::setLandPlants` before the
+first chunk is made, on a server and its clients alike. Ways to set it:
+
+- **New World > Extras > Plants** (every type but Flat, which has its Grows row, and Dungeon);
+- a gate: a destination in `portals.toml` with `land_plants = false` ("Slice 2, no plants");
+- the console: `landplants on|off`, from the next time the world is opened. Chunks changed by hand keep theirs.
+
 ## Vertical Slice 2
 
 The starter fishing island's gate lists Vertical Slice 2 alongside Vertical Slice.
 The shared portal registry uses vertical_slice_2 for a four-hour instance
-of slice2 on seed 7, starting at the beach. The gate there leads home.
+of slice2 on seed 4 (it has the rare landmark and its golden pole), starting at the beach. The gate there leads home.
+"Slice 2, no plants" (vertical_slice_2_bare) is the same island without plants.
 
 Eddie, 2026-12-13: an island in the sea, built in the browser preview first
 (`tools/vertical_slice2_map.html`, the "Vertical Slice 2 map" artifact: its
@@ -115,7 +127,7 @@ sliders and rules list are the design), then the same code in C++.
 The lakes are kept in the first slice's order (Lake 1, the big lake, the
 mystery lake, then Lakes 2 and 3), so the first slice's places carry over:
 the bonfires, the ATV park at landmark 1, the bandit tower at landmark 2,
-posts at the others and at the rare landmark, and the fishing shack, which
+posts at the others, the second golden pole at the rare landmark ([corruption](corruption.md)), and the fishing shack, which
 here faces the sea with its pier out over it.
 
 `SliceGenerator` (version 2) turns the chart into columns: the chart's eroded

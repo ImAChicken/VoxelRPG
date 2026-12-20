@@ -704,8 +704,11 @@ auto SliceGenerator::sitesIn() -> void {
             add(Site::Landmark, (int)i + 1, slice::Chart::world(chart.landmarks[i].k), 4);
             siteList.back().ring = chart.landmarks[i].ring;
         }
-        if (second() && chart.rare >= 0)                    // (Slice 2: the rare landmark beside the trail; a post for now)
+        if (second() && chart.rare >= 0)                    // (Slice 2: the rare landmark beside the trail: the second golden pole)
+        {
             add(Site::Landmark, (int)chart.landmarks.size() + 1, slice::Chart::world(chart.rare), 4);
+            siteList.back().rare = true;
+        }
         if (chart.park.on) parkIn();
         if (glimmer) {                                      // (the Glimmer portal's pad: its gate is Portals')
             const glm::vec2 p = slice::Chart::world(chart.glimmer);

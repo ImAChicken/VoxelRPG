@@ -1,7 +1,8 @@
-# Visual only. Select world, day, night or red_moon. Reload with F6.
+# Visual only. Select world, day, night, red_moon or purple_moon. Reload with F6.
 # Priority: active trigger, then active enemies in your fight, then instance.
 [triggers]
-golden_pole = "red_moon"
+golden_pole = "red_moon"      # any golden pole whose pocket has no line of its own here
+ember_pocket = "purple_moon"  # the second pole's (a pocket's portals.toml id)
 
 [npcs]
 # Key by npcs.toml id, e.g. storm_summoner = "night"

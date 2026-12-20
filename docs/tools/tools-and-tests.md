@@ -71,7 +71,8 @@ like `world <name>`, `camat x y z`, `look yaw pitch`, `wait <frames>`,
 `shot <file.png>`, `quit`, plus console commands (`cmd time noon`), and a few
 that stand in for the player's hands: `hold <item>`, `attack light|heavy`,
 `rest` (sit at the nearest fire), `restpick roast|craft|getup`, `devmenu <page>` (the dev menu open on that page,
-counting from 0), `console <tabs> <text>` (the console open with that typed and Tab pressed that many times). That's how
+counting from 0), `newworld <name> <seed> <type> [bare]` (bare: no plants on dry land), `frames <label>` (the frame
+times since the last one: average, median, worst, how many over 25 and 50 ms, and the grass's CPU share), `console <tabs> <text>` (the console open with that typed and Tab pressed that many times). That's how
 visual changes are checked: take a shot before and after. `AGENTS.md` has the
 exact commands.
 

@@ -5,6 +5,32 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-19 (Claude) — A second golden pole, the Flame Tyrant and the
+  Inferno Blade (Eddie: "For the landmark, I want another golden pole ...
+  create a purple sky and but keep the red mist veil. This boss should use
+  the asmon skin and a fire sword with similar abilities to the hammer").
+  It stands on Slice 2's rare landmark ("that sometimes spawns when an
+  extra road is spawned"), in the Glimmer meadow, and opens its own pocket
+  (portals.toml ember_pocket) under a purple moon; the ring, wall and
+  ground stay red. The boss is the Storm Summoner's fight in fire, 750 HP.
+  The blade has the storm hammer's chains on the sword's moves, with fire
+  pillars, and every hit burns; it's in the Test Play kit. A world can have
+  several poles, one at a time, beaten ones staying cold
+  (corruption::State::spent). The Slice 2 trip portals (with plants and
+  without) now open seed 4, which has the pole; they were seed 7, without
+  one. Console portal corrupt tp 2. Slices made
+  before this keep the post there. See boss_test, corruption_test,
+  ground_effect_test, net_test and docs/world/corruption.md.
+- 2026-12-19 (Claude) — A world without plants (Eddie: "make it so
+  decorations and plants don't spawn on the grass. This should be a
+  setting that can be toggled"). Leaves plants, bushes, logs and stones
+  off all dry land; trees, grass blades and water plants stay. New World >
+  Extras > Plants (Enemies moved into that row), "Slice 2, no plants" at
+  the gate next to Vertical Slice 2 (portals.toml land_plants), console
+  landplants on|off. Saved as landplants in world.vxrp
+  (TerrainGenerator::setLandPlants). Protocol 19. Test scripts gained
+  frames <label> and newworld ... bare. See portal_test and
+  docs/world/world-generation.md "A world without plants".
 - 2026-12-19 (Codex) — Closed missing shard mesh faces at grid boundaries
   (CharacterModel.cpp, icon_test). Inset the Storm Warhammer bolt on both faces
   in gen_held_models.py. Added kit weapons for player weapons and combat tools.

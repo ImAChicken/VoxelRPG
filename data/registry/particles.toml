@@ -46,6 +46,9 @@
 #                         (Settings > Waterfalls; bigger for a longer drop)
 #   fist_flame            on both fists of anyone holding a burning weapon
 #                         (items.toml burn: the Flaming Fist), 30 a second
+#   blade_flame           along a burning blade (the Inferno Blade), the same
+#   fire_pillar           a ground effect's pillar of fire (look.pillar)
+#   ring_flame            the front of a ring of fire (ground_effects.toml)
 
 [[emitter]]
 id = "hit_spark"
@@ -312,6 +315,55 @@ shape = "puff"
 jitter = 0.8
 color = [1.90, 0.95, 0.30, 0.9]
 color_end = [1.00, 0.22, 0.04, 0.0]
+color_vary = [0.1, 0.1, 0.0]
+additive = true
+
+[[emitter]]
+id = "blade_flame"
+count = [1, 2]
+speed = [1, 4]
+spread = 50
+up = 8
+gravity = -10
+drag = 3
+life = [0.22, 0.42]
+size = [1.5, 0.2]
+shape = "puff"
+jitter = 0.5
+color = [1.90, 0.85, 0.25, 0.85]
+color_end = [1.00, 0.18, 0.03, 0.0]
+color_vary = [0.1, 0.1, 0.0]
+additive = true
+
+[[emitter]]
+id = "fire_pillar"
+count = [1, 2]
+speed = [35, 75]
+spread = 9
+gravity = -6
+drag = 2.2
+life = [0.35, 0.7]
+size = [3.0, 0.5]
+shape = "puff"
+jitter = 1.6
+color = [1.70, 0.75, 0.20, 0.8]
+color_end = [0.95, 0.16, 0.03, 0.0]
+color_vary = [0.15, 0.12, 0.0]
+additive = true
+
+[[emitter]]
+id = "ring_flame"
+count = [2, 3]
+speed = [8, 22]
+spread = 25
+gravity = -6
+drag = 3
+life = [0.25, 0.5]
+size = [2.0, 0.4]
+shape = "puff"
+jitter = 0.8
+color = [1.80, 0.80, 0.22, 0.85]
+color_end = [1.00, 0.20, 0.04, 0.0]
 color_vary = [0.1, 0.1, 0.0]
 additive = true
 

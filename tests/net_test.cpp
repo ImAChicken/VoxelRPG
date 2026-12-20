@@ -1265,6 +1265,33 @@ int main() {
         if (home) check(glm::length(glm::vec2(m->sim.players()[0]->position.x - stood.x, m->sim.players()[0]->position.z - stood.z)) < 8.0f,
                         "  where she stood");
         C.stop();
+        // ── a second pole in the same world: its own pocket and boss, the first one staying cold ──
+        C = TestClient();
+        C.w = std::make_unique<ClientWorld>(rl.connect(), "/tmp/vrpg_cache");
+        C.w->join("pia", Appearance());
+        serve(600, [&] { return C.keeper && C.w->state == ClientWorld::State::Joined && !m->sim.players().empty(); }, { &C });
+        if (!m->sim.players().empty()) {
+            auto touch = [&](glm::ivec3 o) { C.w->gate("pole " + std::to_string(o.x) + " " + std::to_string(o.y) + " " + std::to_string(o.z)); serve(30, nullptr, { &C }); };
+            touch(po);
+            check(m->corruption.phase == corruption::Phase::Done, "the first pole again: cold");
+            const uint16_t ember = gStructures.find("golden_pole_ember");
+            StructureInstance* e = ember ? m->structs->place(ember, glm::ivec3(m->sim.players()[0]->position) + glm::ivec3(-8, 0, -12), 0, EditSource::Command, 0) : nullptr;
+            check(e != nullptr, "a second golden pole beside her");
+            const glm::ivec3 eo = e ? e->origin : glm::ivec3(0);
+            touch(eo);
+            check(m->corruption.phase == corruption::Phase::Spreading && m->corruption.kind == "ember_pocket" && m->corruption.spent.size() == 1 &&
+                  m->corruption.isSpent(glm::vec3(po) + glm::vec3(0.5f, 0.0f, 0.5f)), "  she touches it: its own pocket (" + m->corruption.kind + "), the first one still spent");
+            check(remoteState(C.w->realmText).kind == "ember_pocket", "  her game knows which (for the purple sky)");
+            bool open2 = false;
+            for (int k = 0; k < 1500 && !open2; k++) {
+                open2 = serve(6, [&] { return m->corruption.phase == corruption::Phase::Open; }, { &C });
+                if (!open2) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            GameSession* Q = nullptr;
+            const bool in = serve(60 * 20, [&] { Q = server.worlds.get(m->corruption.world); return Q && !Q->sim.players().empty(); }, { &C });
+            check(open2 && in && Q->corruption.boss == "flame_tyrant" && Q->corruption.kind == "ember_pocket", "  it opens, she's moved in, its boss the Flame Tyrant");
+        } else check(false, "back in her world for the second pole");
+        C.stop();
         server.shutdown("done");
         server.closeAll(false);
         fs::remove_all(std::string("saves/") + RN, ec);

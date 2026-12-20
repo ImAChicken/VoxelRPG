@@ -352,6 +352,43 @@ def storm_warhammer():
     m.write("storm_warhammer", "Storm Warhammer")
 
 
+def inferno_blade():
+    """The Inferno Blade: the Flame Tyrant's (Eddie, 2026-12-19: "a fire sword"). A 38-inch blade of black iron with
+    a wavy, flame-shaped edge, a seam of fire up its middle, glowing at the edges; a horned guard. (The flames are
+    particles: data/registry/particles.toml blade_flame.)"""
+    EMBER, GLOW, BLADE = 11, 12, 13
+    m = Model("Inferno Blade: a 38-inch wavy black blade with a seam of fire", grip_back=5)
+    m.palette[EMBER] = (226, 84, 24)
+    m.palette[GLOW] = (255, 190, 80)
+    m.palette[BLADE] = (52, 44, 48)
+    m.rod(0, 3, 1.8, BRASS)                       # pommel
+    m.rod(4, 20, 1.0, LEATHER)                    # 8.5-inch grip
+    for j in range(int(CJ) - 8, int(CJ) + 10):    # the guard, its ends swept up into horns
+        d = abs(j - CJ)
+        rise = int(max(0.0, d - 4.0) * 1.2)
+        for i in range(21 + rise, 24 + rise):
+            for k in range(0, 4):
+                m.put(i, j, k, BRASS if d < 7 else EMBER)
+    lo, hi = 24, 100
+    def blade(i, inset=0.0):
+        t = (i - lo) / (hi - lo)
+        w = 3.6 - 0.6 * t
+        if t > 0.82:
+            w *= max(0.0, 1 - (t - 0.82) / 0.18)
+        c = CJ + 0.9 * math.sin(i * 0.28) * min(1.0, t * 4)      # the flame's wave
+        w -= inset
+        return (c - w, c + w) if w >= 0 else None
+    m.plate(lo, hi, blade, 1, 2, EMBER)           # the glowing edge, then the iron inside it
+    m.plate(lo, hi, lambda i: blade(i, 1.3), 1, 2, BLADE)
+    for i in range(lo, hi - 10):                  # the seam of fire, proud of both flats
+        c = int(round(CJ + 0.9 * math.sin(i * 0.28) * min(1.0, (i - lo) / (hi - lo) * 4)))
+        for k in (1, 2):
+            m.put(i, c, k, GLOW)
+            if i % 9 < 6:
+                m.put(i, c + (1 if (i // 9) % 2 else -1), k, EMBER)
+    m.write("inferno_blade", "Inferno Blade")
+
+
 def greatsword():
     """The Crypt Lord's: a 44-inch blade, a long two-hand grip, a heavy guard."""
     m = Model("Crypt greatsword: a 44-inch black-iron blade on a long grip", grip_back=7)
@@ -583,6 +620,7 @@ if __name__ == "__main__":
     flaming_fist()
     warhammer()
     storm_warhammer()
+    inferno_blade()
     can_lure()
     cut_bait()
     greatsword()

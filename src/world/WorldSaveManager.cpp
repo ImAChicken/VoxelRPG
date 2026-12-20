@@ -42,6 +42,7 @@ auto WorldSaveManager::createWorld(const std::string& name, uint64_t seed,
         worldDev    = dev;
         worldRoaming = -1;                // its type's default (getRoamingSpawns)
         worldPortal = -1;
+        worldLandPlants = -1;
         worldPlan   = type == WorldType::Valley ? 1 : -1;   // (a new valley is planned; old saves have no line: off)
         worldValley = type == WorldType::Valley ? valley::styleForSeed(seed) : -1;   // (its style by its seed; old saves: the Northeast)
         worldBanks  = type == WorldType::Valley ? 1 : -1;   // (a new valley's banks are flush with its water; old saves: a voxel over)
@@ -178,6 +179,7 @@ auto WorldSaveManager::saveDescriptor() -> bool {
         if (worldPlan >= 0) f << "plan=" << (worldPlan ? "on" : "off") << "\n";
         if (worldValley >= 0) f << "valley=" << valley::styleName(worldValley) << "\n";
         if (worldBanks >= 0) f << "banks=" << (worldBanks ? "flush" : "raised") << "\n";
+        if (worldLandPlants >= 0) f << "landplants=" << (worldLandPlants ? "on" : "off") << "\n";
         f << "version=" << 2        << "\n";
         return true;
     }
@@ -187,6 +189,7 @@ auto WorldSaveManager::loadDescriptor() -> bool {
         if (!f) return false;
         worldPlan = -1;                   // (only what this world's file says: an old save stays unplanned)
         worldValley = -1;                 // (and keeps its style: the Northeast)
+        worldLandPlants = -1;
         worldBanks = -1;                  // (and its banks a voxel over the water)
         std::string line;
         while (std::getline(f, line)) {
@@ -215,6 +218,8 @@ auto WorldSaveManager::loadDescriptor() -> bool {
                 worldPlan = line.substr(5) == "off" ? 0 : 1;
             if (line.substr(0,7) == "valley=")
                 worldValley = valley::styleFromName(line.substr(7));
+            if (line.substr(0,11) == "landplants=")
+                worldLandPlants = line.substr(11) == "off" ? 0 : 1;
             if (line.substr(0,6) == "banks=")
                 worldBanks = line.substr(6) == "flush" ? 1 : 0;
             if (line.substr(0,8) == "terrain=")

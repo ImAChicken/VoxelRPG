@@ -471,6 +471,37 @@ aggression = 0.95
 voice = { pitch = 0.10, range = 0.20, size = 1.0, speed = 0.32, breath = 0.72, rough = 0.95, nasal = 0.0, style = "grunty", volume = 1.0 }
 barks = { spot = ["RAAAAAAGH!"], hurt = ["Hrrkh!"], die = ["No..."], phase = ["The storm rises!"] }
 
+# The second golden pole's boss (Vertical Slice 2's rare landmark; portals.toml ember_pocket): the Storm Summoner's
+# fight with the Inferno Blade, a little less health for an earlier fight.
+[[npc]]
+id = "flame_tyrant"
+name = "Flame Tyrant"
+faction = "undead"
+look = "flame_tyrant"
+weapon = "inferno_blade"
+health = 750
+stamina = 300
+poise = 150
+armor = 2
+boss = true
+states = ["idle", "alert", "combat", "search", "dead"]
+idle = "stand"
+sight = { range = 160, fov = 240 }
+hearing = 2.0
+alert_time = [0.15, 0.3]
+style = "boss"
+opening_roar = 1.6
+opening_heavy = true
+phase = 0.66666667
+phase_speed = 1.2
+storm_transition = { strike = "inferno_eye", rain = "inferno_rain", windup = 1.0, interval = 0.5, count = 8 }
+phase_three = 0.33333333
+phase_three_speed = 1.25
+turn_speed = 200
+aggression = 0.95
+voice = { pitch = 0.16, range = 0.20, size = 0.95, speed = 0.35, breath = 0.75, rough = 0.9, nasal = 0.1, style = "grunty", volume = 1.0 }
+barks = { spot = ["RAAAAAAGH!"], hurt = ["Hrrgh!"], die = ["The fire... goes out..."], phase = ["Burn! All of it!"] }
+
 [[npc]]
 id = "dummy"
 name = "Training Dummy"

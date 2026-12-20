@@ -100,6 +100,7 @@ public:
         gen = makeGenerator(info.getWorldType(), info.getSeed(), info.getWorldSize(),
                             info.getWorldBiome(), info.getTerrainStyle(), path + "/terrain.bake",
                             info.getGenParams(), info.getFlatOptions(), info.getValleyStyle(), info.getFlushBanks());
+        gen->setLandPlants(info.getLandPlants());
         planValley(gen.get(), info.getPlannedSites());   // (a planned valley: its sites and trails in its land)
     }
     // the name it was opened by ("<world>" or "<world>/instances/<id>")

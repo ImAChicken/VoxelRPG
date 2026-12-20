@@ -1953,6 +1953,152 @@ ground_effects = [
   { id = "storm_bolt", where = "round", count = 2, per_pip = 2, spread = 22, stagger = 0.12 },
 ]
 
+# ── Inferno Blade: the Flame Tyrant's, and yours if you take it ─
+# (Eddie, 2026-12-19: "a fire sword with similar abilities to the hammer".) The Storm Warhammer's tree on the
+# sword's moves (like = "sword_..."), quicker and lighter, in fire: each heavy brings pillars of flame in its own
+# shape (ground_effects.toml inferno_pillar), more for each focus pip it spends:
+#   Rising Flame   a line racing out ahead       Flamefall       a crown all at once round the cut
+#   Eruption       spokes walking out behind the wave   Inferno Plunge  a spiral winding out from where you land
+# LT is Call Inferno (spells.toml call_inferno). During it RB chains into Flame Wave (each cut throws a wave of
+# fire, again and again until the stamina runs out; RT ends it in Inferno Slam: thrown up, burnt, and an Emberfang
+# for each pip), RT into Firefall.
+[[moveset]]
+id = "inferno_blade"
+ref_weight = 3.0
+light = ["ib_slash", "ib_cross", "ib_sweep"]
+heavy = "ib_flamefall"
+air_light = "ib_air"
+air_heavy = "ib_plunge"
+run_heavy = "sword_run_heavy"
+run_heavy_charged = "sword_run_charged"
+
+[[attack]]
+id = "ib_slash"
+like = "sword_light1"
+display = "Burning Slash"
+desc = "A quick cut that burns. Light: back across; heavy: Rising Flame."
+next_light = "ib_cross"
+next_heavy = "ib_rising"
+
+[[attack]]
+id = "ib_cross"
+like = "sword_light2"
+display = "Burning Cross"
+desc = "Back across. Light: the sweep; heavy: Flamefall."
+next_light = "ib_sweep"
+next_heavy = "ib_flamefall"
+
+[[attack]]
+id = "ib_sweep"
+like = "sword_light3"
+display = "Cinder Sweep"
+desc = "A wide sweep that drives them back. Heavy: Eruption."
+next_heavy = "ib_eruption"
+
+[[attack]]
+id = "ib_rising"
+like = "sword_rising"
+display = "Rising Flame"
+desc = "An upward cut that throws them into the air, and a line of flame races out ahead. Light: Flame Wave."
+combo_from = 0.45
+ground_effects = [
+  { id = "inferno_pillar", count = 3, per_pip = 1, spread = 6, spacing = 9, stagger = 0.10, pattern = "line" },
+]
+next_light = "ib_wave"
+
+[[attack]]
+id = "ib_flamefall"
+like = "sword_heavy"
+display = "Flamefall"
+desc = "An overhead cut; a crown of flame bursts round where it lands. Hold to charge; heavy again: Eruption."
+ground_effects = [
+  { id = "inferno_pillar", count = 3, per_pip = 1, spread = 10, pattern = "ring" },
+]
+next_heavy = "ib_eruption"
+
+[[attack]]
+id = "ib_eruption"
+like = "sword_crush"
+display = "Eruption"
+desc = "The blade into the ground: a ring of fire runs out, then flame walks out along spokes behind it. Light: Flame Wave."
+combo_from = 0.75
+ground_effects = [
+  { id = "inferno_ring" },
+  { id = "inferno_pillar", where = "round", count = 4, per_pip = 1, steps = 3, spread = 10, spacing = 9, stagger = 0.15, pattern = "spokes" },
+]
+next_light = "ib_wave"
+
+[[attack]]
+id = "ib_air"
+like = "sword_air_light"
+display = "Air Burn"
+desc = "In the air: a burning cut. Light again: Air Cross; heavy: Inferno Plunge."
+next_light = "ib_air2"
+next_heavy = "ib_plunge"
+
+[[attack]]
+id = "ib_air2"
+like = "sword_air_light2"
+display = "Air Cross"
+desc = "The second cut in the air. Heavy: Inferno Plunge."
+next_heavy = "ib_plunge"
+
+[[attack]]
+id = "ib_plunge"
+like = "sword_plunge"
+display = "Inferno Plunge"
+desc = "Drop blade first: flame winds out from where you land in a spiral. Light: Flame Wave."
+combo_from = 0.55
+ground_effects = [
+  { id = "inferno_pillar", where = "round", count = 6, per_pip = 2, spread = 34, stagger = 0.07, pattern = "spiral" },
+]
+next_light = "ib_wave"
+
+[[attack]]
+id = "ib_wave"
+like = "sword_light1"
+display = "Flame Wave"
+desc = "Out of Call Inferno, a cut that throws a wave of fire ahead. Light again: again, as long as your stamina lasts; heavy: Inferno Slam."
+stamina = 16
+poise = 18
+cast_spell = "flame_wave"   # (spells.toml: thrown forward at the strike, no mana)
+next_light = "ib_wave2"
+next_heavy = "ib_slam"
+
+[[attack]]
+id = "ib_wave2"
+like = "sword_light2"
+display = "Flame Wave"
+desc = "Back across, throwing another wave ahead. Light again: again; heavy: Inferno Slam."
+stamina = 16
+poise = 18
+cast_spell = "flame_wave"
+next_light = "ib_wave"      # (and round again: until the stamina runs out)
+next_heavy = "ib_slam"
+
+[[attack]]
+id = "ib_slam"
+like = "sword_crush"
+display = "Inferno Slam"
+desc = "The end of the Flame Waves: the blade driven into the ground, throwing everything round you upward, then a burst of flame under them, and an Emberfang at your side for every focus pip."
+react = "launch"
+knockdown = false
+knock = 8
+ground_effects = [
+  { id = "inferno_quake", where = "round" },
+  { id = "ember_call", where = "round" },
+]
+
+[[attack]]
+id = "ib_firefall"
+like = "sword_crush"
+display = "Firefall"
+desc = "Out of Call Inferno, the blade into the ground: a ring of fire, and a second wave of flame round you, more pillars for every focus pip."
+ground_effects = [
+  { id = "inferno_ring" },
+  { id = "inferno_pillar", where = "round", count = 2, per_pip = 2, spread = 22, stagger = 0.12 },
+]
+
 # ── Greatsword: the Crypt Lord's (docs/world/dungeons.md step 5) ─
 # Slow and wide, swung by a giant (its body's scale lengthens the
 # steps and the blade's reach with it). specials: attacks with no

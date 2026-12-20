@@ -8,10 +8,12 @@
 // Run from the repo root (it reads data/).
 #include "../src/world/Corruption.h"
 #include "../src/world/Realm.h"
+#include "../src/render/EncounterSky.h"
 #include "../src/world/WorldSaveManager.h"
 #include "../src/chunk/ChunkLoader.h"
 #include "../src/worldgen/WorldType.h"
 #include "../src/worldgen/SliceGenerator.h"
+#include "../src/worldgen/SliceChart2.h"
 #include <cstdio>
 #include <filesystem>
 #include <set>
@@ -93,6 +95,7 @@ int main() {
     std::filesystem::create_directories(folder, ec);
     {
         corruption::State w = s;
+        w.spent = { glm::vec3(10.5f, 200.0f, 20.5f) };
         w.phase = corruption::Phase::Open; w.pocket = true; w.t = 4.5f;
         w.instance = "vertical_slice"; w.world = "Main/instances/vertical_slice"; w.boss = "crypt_lord"; w.bossSpawned = true;
         CHECK(w.save(folder), "corruption.dat saves");
@@ -101,6 +104,9 @@ int main() {
         CHECK(r.phase == corruption::Phase::Open && r.pocket && r.bossSpawned && r.boss == "crypt_lord" && r.world == w.world &&
               r.instance == w.instance && std::abs(r.centre.x - w.centre.x) < 0.01f && std::abs(r.radius - 320.0f) < 0.01f &&
               std::abs(r.t - 4.5f) < 0.01f, "corruption.dat reads back what it wrote");
+        CHECK(r.spent.size() == 1 && r.isSpent(glm::vec3(10.5f, 200.0f, 20.5f)) && !r.isSpent(w.centre), "a pole beaten before stays spent, this one isn't yet");
+        r.phase = corruption::Phase::Done;
+        CHECK(r.isSpent(w.centre) && !r.isSpent(glm::vec3(5000.5f, 200.0f, 20.5f)), "done: this pole's spent, another one isn't");
         corruption::State e;
         e.instance = ""; e.world = "";
         e.save(folder);
@@ -149,7 +155,18 @@ int main() {
         }
     }
 
-    if (fails) { std::printf("%d failed\n", fails); return 1; }
+    // ── the second pole's pocket and its sky ─────────────
+    {
+        const realm::DungeonKind* k = realm::gDungeonKinds.find("ember_pocket");
+        CHECK(k && k->type == WorldType::Pocket && !k->menu && !k->respawnPortal && k->boss == "flame_tyrant", "the second pole's pocket has the Flame Tyrant");
+        using namespace encounterSky;
+        rules.load();
+        CHECK(Registry::lookup(rules.triggers, "golden_pole") == Look::RedMoon, "the golden pole's sky is red");
+        CHECK(Registry::lookup(rules.triggers, "ember_pocket") == Look::PurpleMoon, "the second pole's is purple");
+        SkyState sky; purpleMoon(sky);
+        CHECK(sky.horizon.b > sky.horizon.r && sky.horizon.r > sky.horizon.g, "  (purple: more blue than red, least green)");
+    }
+
     // ── a pocket closes with the instance it was opened from (Eddie: the slice closed, he was trapped in it) ──
     {
         realm::Realm R;
@@ -171,15 +188,38 @@ int main() {
 
     // ── the pole's site: one on every Vertical Slice map, at the big lake's landmark ──
     // (it was "landmark 5", which maps with fewer roads between lakes don't have: no pole was built)
+    int withRare = 0;
     for (int version = 1; version <= 2; version++)
-        for (uint64_t seed : { 7ull, 42ull, 1ull, 2ull, 3ull }) {
+        for (uint64_t seed : { 7ull, 42ull, 1ull, 2ull, 3ull, 4ull, 5ull, 6ull, 8ull, 9ull, 10ull, 11ull }) {
             SliceGenerator g(seed, SliceGenerator::SIZE_CHUNKS, version);
-            int poles = 0;
+            int poles = 0, poles2 = 0;
+            glm::vec2 at(0.0f), at2(0.0f);
             for (const SliceGenerator::Site& st : g.placeSites())
-                if (SliceGenerator::isPole(st)) { poles++; CHECK(std::string(SliceGenerator::siteStructure(st)) == "golden_pole", "the pole's site builds a golden pole"); }
+                if (SliceGenerator::isPole2(st)) { poles2++; at2 = glm::vec2(st.at.x, st.at.z); CHECK(std::string(SliceGenerator::siteStructure(st)) == "golden_pole_ember", "the second pole's site builds it"); }
+                else if (SliceGenerator::isPole(st)) { poles++; at = glm::vec2(st.at.x, st.at.z); CHECK(std::string(SliceGenerator::siteStructure(st)) == "golden_pole", "the pole's site builds a golden pole"); }
             CHECK(poles == 1, "slice %d seed %llu: %d golden pole sites (want 1)", version, (unsigned long long)seed, poles);
+            std::printf("slice %d seed %llu: second pole sites %d, %.0f voxels from the first\n", version, (unsigned long long)seed, poles2, poles2 ? glm::length(at - at2) : 0.0f);
+            const int want = version == 2 && g.map().rare >= 0 ? 1 : 0;      // (the rare landmark: only Slice 2 maps with a trail)
+            withRare += want;
+            CHECK(poles2 == want, "slice %d seed %llu: %d second pole sites (want %d)", version, (unsigned long long)seed, poles2, want);
+            CHECK(!poles2 || glm::length(at - at2) > 832.0f, "slice %d seed %llu: the poles' circles overlap", version, (unsigned long long)seed);
         }
 
+    CHECK(withRare > 0, "none of these Slice 2 seeds has the rare landmark");
+    std::printf("Slice 2: %d of 12 seeds have the second pole\n", withRare);
+    {   // the trip portal's own map has it too (portals.toml vertical_slice_2)
+        const realm::DungeonKind* k = realm::gDungeonKinds.find("vertical_slice_2");
+        CHECK(k, "portals.toml has vertical_slice_2");
+        if (k) CHECK(SliceGenerator((uint64_t)k->seed, SliceGenerator::SIZE_CHUNKS, 2).map().rare >= 0, "the Slice 2 trip portal's seed has the second pole");
+    }
+    {   // opened at the Glimmer portal: always one, and how far from the gate home
+        SliceGenerator g((uint64_t)slice2::glimmerSeed(1), SliceGenerator::SIZE_CHUNKS, 2, true);
+        const SliceGenerator::Site* p2 = nullptr;
+        for (const SliceGenerator::Site& st : g.placeSites()) if (SliceGenerator::isPole2(st)) p2 = &st;
+        CHECK(p2, "a world opened at the Glimmer portal has the second pole");
+        if (p2) std::printf("Glimmer portal: the second pole %.0f voxels from the gate\n", glm::length(glm::vec2(p2->at.x, p2->at.z) - slice::Chart::world(g.map().glimmer)));
+    }
+    if (fails) { std::printf("%d failed\n", fails); return 1; }
     std::printf("corruption_test: all passed\n");
     return 0;
 }

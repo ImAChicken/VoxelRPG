@@ -912,9 +912,9 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
     reg.add("portalgun", "portalgun [oneway|twoway|clear]",
         "the portal gun (dev_portal_gun; game/PortalGun.h): its ends; one way (only blue opens) or two way; take them away",
         [](C& c, const Args& a) { if (c.portalGun) c.portalGun(a); else c.log("no world open"); });
-    reg.add("portal", "portal [open <dungeon>|close|go|time <minutes>|tp|corrupt [tp|state|win]]",
+    reg.add("portal", "portal [open <dungeon>|close|go|time <minutes>|tp|corrupt [tp|state|win] [1|2]]",
         "the realm's gates and instances (game/Portals.h): what's open; open one (crypt); close it; go through now; set its clock; tp to the gate; "
-        "corrupt: touch the golden pole (world/Corruption.h), tp: stand by it, state: how it's going, win: its pocket's boss falls (testing)",
+        "corrupt: touch the golden pole (world/Corruption.h), tp: stand by it, state: how it's going, win: its pocket's boss falls (testing); 2 at the end: the second pole",
         [](C& c, const Args& a) { if (c.portal) c.portal(a); else c.log("no portals here"); });
     reg.add("dungeon", "dungeon [tp <n>|portal|boss|stair] | map",
         "a Dungeon world (docs/world/dungeons.md): how it was grown; tp to a tile on the main path (#n), the portal, the stair or the boss; map: the layout",
@@ -1207,6 +1207,16 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
             const bool saved = c.info->setPlannedSites(a[0] == "on");
             c.log(std::string("valley plan ") + a[0] + (saved ? ": saved; it takes effect when the world is opened again." : ": couldn't save the setting")
                   + " Chunks already made keep what they have (a dev switch: a site across made and new chunks can come out half)");
+        });
+    reg.add("landplants", "landplants [on|off]",
+        "plants, bushes, logs and stones on dry land: a world setting, from the next time it's opened (trees, grass blades and water plants stay)",
+        [](C& c, const Args& a) {
+            if (!c.info) { c.log("needs a world"); return; }
+            if (a.empty()) { c.log(std::string("land plants: ") + (c.info->getLandPlants() ? "on" : "off")); return; }
+            if (a[0] != "on" && a[0] != "off") { c.log("landplants [on|off]"); return; }
+            const bool saved = c.info->setLandPlants(a[0] == "on");
+            c.log(std::string("land plants ") + a[0] + (saved ? ": saved; it takes effect when the world is opened again. Chunks changed by hand keep what they have"
+                                                               : ": couldn't save the setting"));
         });
     reg.add("roaming", "roaming [on|off|now|clear|reload|groups]",
         "roaming enemy spawns (data/registry/roaming.toml): a world setting; alone, what it's doing and why nothing came",

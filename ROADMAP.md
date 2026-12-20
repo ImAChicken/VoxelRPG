@@ -82,7 +82,8 @@ Next, from the Wukong discussion (Eddie wanted the Smash stance first):
 Next, from Eddie's notes while designing it:
 - **The Glimmer portal as an unlock** (Eddie: "I think we'll make the glimmer portal an unlock in the future"); and
   "maybe in the future we might make a way to open a portal from this landmark" (the rare landmark).
-- **The rare landmark's own structure** (a post stands in, as at the others).
+- **The rare landmark's boss** (its golden pole and the Flame Tyrant are built: CHANGELOG, 2026-12-19): tune it by
+  feel, and what it drops (the Inferno Blade?).
 - **Gorges**: where a river would cut deep (the preview's red stretches), the game cuts a gorge with graded walls;
   options discussed: let rivers fall in steps (waterfalls), or let the lakes' levels give a little.
 - **Fish-specific bait** and the sea's and rivers' own fish lists for this world (fish.toml).

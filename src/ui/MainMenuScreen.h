@@ -46,6 +46,8 @@ public:
     // The Portal row: a gate by the spawn (game/Gate.h); -1 the default
     bool        getNewWorldPortal() const { if (getNewWorldType() == WorldType::Slice2Glimmer) return true;   // (you arrive by it)
                                             return portal >= 0 ? portal == 1 : !(newDev || worldType == WorldType::Dungeon); }
+    // The Extras row's Plants: false leaves plants, bushes, logs and stones off dry land (WorldSaveManager getLandPlants)
+    bool        getNewWorldLandPlants() const { return landPlants || worldType == WorldType::Flat || worldType == WorldType::Dungeon; }
     bool        getNewWorldRoaming() const { return roaming >= 0 ? roaming == 1 : !(newDev || worldType == WorldType::Flat || worldType == WorldType::Dungeon); }
 
     // Coming back from a world: always start at the main
@@ -87,6 +89,7 @@ private:
     FlatOptions flat;                               // flat worlds
     int         roaming = -1;                       // Enemies row: 1 roaming, 0 none, -1 the default
     int         portal = -1;                        // Portal row: 1 at the spawn, 0 none, -1 the default
+    bool        landPlants = true;                  // Extras row: Plants
     bool        genOpen  = false;                   // World Settings showing
     int         genPage  = 0;                       // 0 Terrain, 1 Features, 2 Biomes
     int         genDrag  = -1;                      // slider being dragged
@@ -370,17 +373,27 @@ private:
             fitText(ui, "32 x 32 chunks of hills and forest.", lx, ly + 6, iw, theme.textDim);
             ly += bh + rowGap;
         }
-        // ── Enemies: roaming spawns (sim/Roaming.h; console roaming
-        // on|off later). A flat world has it in its Extras row
         if (worldType == WorldType::Dungeon) {
             rowLabel(ui, theme, "Theme", lx, ly, bh, true);
             choiceRow(ui, theme, cx, ly, cw, { "Crypt" }, 0);
             ly += bh + rowGap;
         }
         if (worldType != WorldType::Flat && worldType != WorldType::Dungeon) {
-            rowLabel(ui, theme, "Enemies", lx, ly, bh, true);
-            int c = choiceRow(ui, theme, cx, ly, cw, { "Roaming", "None" }, getNewWorldRoaming() ? 0 : 1);
-            if (c >= 0) roaming = c == 0 ? 1 : 0;
+            // two toggles in a row (the page has no height for a row each): roaming spawns
+            // (sim/Roaming.h; console roaming on|off later), and what grows on dry land besides trees
+            // and grass blades (console landplants). A flat world has its own Grows and Extras rows
+            rowLabel(ui, theme, "Extras", lx, ly, bh, true);
+            const char* names[2] = { "Enemies", "Plants" };
+            const float g = 6.0f, w2 = (cw - g) / 2.0f;
+            for (int k = 0; k < 2; k++) {
+                const float bx = cx + k * (w2 + g);
+                const bool on = k == 0 ? getNewWorldRoaming() : landPlants;
+                const bool hov = isHovered(bx, ly, w2, bh);
+                ui.drawRect(bx, ly, w2, bh, (on || hov) ? theme.buttonBgHover : theme.buttonBg);
+                ui.drawBorder(bx, ly, w2, bh, on ? theme.accent : theme.buttonBorder, on ? 2.0f : 1.0f);
+                ui.drawTextCentered(names[k], bx, ly, w2, bh, on ? theme.textHover : theme.textDim, 2);
+                if (hov && justClicked()) { if (k == 0) roaming = on ? 0 : 1; else landPlants = !landPlants; }
+            }
             ly += bh + rowGap;
         }
         if (worldType != WorldType::Dungeon && !(worldType == WorldType::Slice2 && glimmerStart)) {

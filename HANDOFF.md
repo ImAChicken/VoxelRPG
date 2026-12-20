@@ -71,6 +71,10 @@ notes are in docs/project/handoff-history.md.
   See docs/engine/avatars.md for preset and attachment behavior.
 - **Creator preview (Codex, 2026-12-17)**. CharacterScreen setTurn now
   holds angles on all tabs. See docs/engine/avatars.md for preview controls.
+- **Grass, looked at without plants (Claude, 2026-12-19)**: the landplants world setting (CHANGELOG). Measured in
+  the slice 2 meadow (5200, 11300; Short grass): the same frame times with plants and without, so they aren't a
+  hitch's cause. The grass maps cost 3.4-4.2 ms of CPU every frame, standing still too, up to 8.5 walking
+  (GrassField::update re-reads rows each frame). Next, if Eddie wants: make that refresh only on changes.
 - **Ground effects (Claude, 2026-12-17)**: step 1 built (the system, the two shockwaves on it), then the Storm
   Warhammer: LT Call Lightning (a 3 s unavoidable strike where you look), chaining into Thunder Swing / Stormfall
   (a second phase of bolts round you, 2 + 2 per focus pip); Thunder Swing throws lightning forward (`cast_spell`),
@@ -89,6 +93,9 @@ notes are in docs/project/handoff-history.md.
 - **Storm Summoner (Codex, 2026-12-18)**. New pockets use storm_summoner,
   a giant Hasan placeholder. See docs/world/corruption.md and boss_test.
   Phase 2 storm at 600 HP. See boss_test. Remote taunt sync still pending.
+- **The second golden pole (Claude, 2026-12-19)**: done (CHANGELOG): Slice 2's rare landmark, `ember_pocket`, the Flame Tyrant,
+  the Inferno Blade. Only maps with the extra trail have it (SliceGenerator `isPole2`). Open: its difficulty
+  by feel, and what either boss drops (nothing now).
 - **The golden pole and the corrupted pocket world (Claude, 2026-12-17)**: built for single player with a
   then-placeholder boss (crypt_lord); docs/world/corruption.md. Files: world/Corruption.*, worldgen/PocketGenerator.h,
   shaders/corrupt.glsl (+ fog.glsl and the far / impostor / prop / roof shaders), GameSession, main.cpp

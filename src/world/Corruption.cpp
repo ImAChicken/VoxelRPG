@@ -30,7 +30,14 @@ std::string State::text() const {
       << "t " << t << "\nkind " << kind << "\n"
       << "instance " << (instance.empty() ? "-" : instance) << "\nworld " << (world.empty() ? "-" : world) << "\n"
       << "boss " << (boss.empty() ? "-" : boss) << " " << (int)bossSpawned << "\n";
+    for (const glm::vec3& p : spent) f << "spent " << p.x << " " << p.y << " " << p.z << "\n";
     return f.str();
+}
+
+bool State::isSpent(glm::vec3 p) const {
+    auto same = [&](glm::vec3 q) { return glm::length(q - p) < 2.0f; };
+    if (phase == Phase::Done && same(centre)) return true;
+    return std::any_of(spent.begin(), spent.end(), same);
 }
 
 bool State::load(const std::string& folder) {
@@ -76,6 +83,7 @@ void State::read(const std::string& text) {
         else if (k == "instance") instance = word(ls);
         else if (k == "world") world = word(ls);
         else if (k == "boss") { boss = word(ls); int b = 0; ls >> b; bossSpawned = b != 0; }
+        else if (k == "spent") { glm::vec3 p(0.0f); ls >> p.x >> p.y >> p.z; spent.push_back(p); }
     }
 }
 

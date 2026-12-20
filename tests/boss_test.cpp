@@ -159,14 +159,20 @@ int main() {
         check(hits >= 2, "  and it keeps on swinging (" + std::to_string(hits) + " hits in 8 s)");
     }
 
+    // ── the golden poles' bosses: the same fight, each with its own weapon and fires or lightning ──
+    struct PoleBoss { const char *id,*weapon,*opener,*eye,*rain; int avatar; float poise,speed2; };
+    for (const PoleBoss& B : { PoleBoss{"storm_summoner","storm_warhammer","sw_hammerfall","storm_eye","storm_rain",3,180,1.25f},
+                               PoleBoss{"flame_tyrant","inferno_blade","ib_flamefall","inferno_eye","inferno_rain",2,150,1.2f} }) {
+    std::printf("%s\n",B.id);
     sim.npcs().removeIf([](const Npc&){return true;});
     p.position=spawn; p.velocity={}; p.health=p.maxHealth;
-    Npc* storm=sim.npcs().spawn("storm_summoner",spawn+glm::vec3(0,0,16),glm::vec3(0,0,-1));
-    check(storm && storm->type->boss && storm->appearance.isAvatar() && storm->appearance.avatar==3 &&
-          std::abs(storm->scale-1.6f)<.001f,"storm summoner uses a giant creator avatar");
+    Npc* storm=sim.npcs().spawn(B.id,spawn+glm::vec3(0,0,16),glm::vec3(0,0,-1));
+    check(storm && storm->type->boss && storm->appearance.isAvatar() && storm->appearance.avatar==B.avatar &&
+          std::abs(storm->scale-1.6f)<.001f,std::string(B.id)+" uses a giant creator avatar");
     if (storm) {
-        check(storm->weaponItem=="storm_warhammer" && storm->maxStamina==300 && storm->stamina==300 &&
-              storm->maxPoise==180*combat::POISE_SCALE,"storm kit, stamina and poise");
+        const float two=storm->maxHealth*2/3, three=storm->maxHealth/3;
+        check(storm->weaponItem==B.weapon && storm->maxStamina==300 && storm->stamina==300 &&
+              storm->maxPoise==B.poise*combat::POISE_SCALE,"  its weapon, stamina and poise");
         auto frame=[&]() {
             p.position=spawn; p.velocity=glm::vec3(0);
             sim.setIntent(p.uuid,HumanIntent());
@@ -179,22 +185,22 @@ int main() {
             if (storm->roarLeft>0) ++taunt;
             if (storm->attack.active()) opener=storm->attack.def().id;
         }
-        check(taunt>=85 && taunt<=100 && opener=="sw_hammerfall","one opening roar before Storm Hammerfall");
+        check(taunt>=85 && taunt<=100 && opener==B.opener,std::string("  one opening roar before ")+B.opener);
         CharacterModel giant=CharacterModel::build(storm->appearance);
         CharacterAnimator animator;
         AnimInput input;
         input.roar=.5f;
         const auto& pose=animator.update(giant,input,DT);
         check(pose.rot[B_SHOULDER_R].x<-100 && pose.rot[B_HEAD].x<-15,"roar lifts hammer and head");
-        storm->health=601; frame();
+        storm->health=two+1; frame();
         check(!storm->phaseTwo,"phase one lasts above two thirds");
         storm->arenaCentre=spawn;
         storm->arenaRadius=110;
         sim.takeEvents();
-        storm->health=600; frame();
-        check(storm->phaseTwo && !storm->phaseThree && storm->untouchable && !storm->attack.active(),"phase two at 600 HP shields and interrupts");
+        storm->health=two; frame();
+        check(storm->phaseTwo && !storm->phaseThree && storm->untouchable && !storm->attack.active(),"phase two at two thirds shields and interrupts");
         glm::vec3 anchored=storm->position, facing=storm->facing;
-        int eye=gGroundEffects.indexOf("storm_eye"), rain=gGroundEffects.indexOf("storm_rain");
+        int eye=gGroundEffects.indexOf(B.eye), rain=gGroundEffects.indexOf(B.rain);
         int start=-1,finish=-1,bolts=0,marks=0,regions=0,hit=0;
         bool still=true,contained=true,protectedAll=true;
         for (int i=1;i<=700;i++) {
@@ -213,15 +219,15 @@ int main() {
             }
             still &= storm->position==anchored && storm->facing==facing && !storm->attack.active();
             if (finish>=0) break;
-            protectedAll &= storm->untouchable && storm->health==600 && !storm->stunned();
+            protectedAll &= storm->untouchable && storm->health==two && !storm->stunned();
         }
         check(still && protectedAll,"boss stays planted and immune through windup and storm");
         check(marks==1 && std::abs(start-60)<=2 && std::abs(finish-start-600)<=2 && hit>0,
               "one second then ten seconds of warning before a damaging strike");
         check(bolts>60 && regions==15 && contained,"rain hits all quadrants inside the arena");
-        check(!storm->untouchable && storm->roarLeft>1.5f && storm->attackSpeed==1.25f,"strike drops shield and begins vulnerable roar");
+        check(!storm->untouchable && storm->roarLeft>1.5f && storm->attackSpeed==B.speed2,"strike drops shield and begins vulnerable roar");
         sim.spellHit(p.uuid,*storm,20,0,false,storm->position,{1,0,0},0,0);
-        check(storm->health<600,"player can punish the roar");
+        check(storm->health<two,"player can punish the roar");
         bool resumed=false,early=false;
         for(int i=0;i<360;i++) {
             frame();
@@ -231,8 +237,9 @@ int main() {
             }
         }
         check(resumed && !early,"attacks resume only after the roar");
-        storm->health=300; frame();
-        check(storm->phaseThree && storm->attackSpeed==1.25f && storm->roarLeft==0,"phase three at 300 HP without repeating the opener");
+        storm->health=three; frame();
+        check(storm->phaseThree && storm->attackSpeed==1.25f && storm->roarLeft==0,"phase three at one third without repeating the opener");
+    }
     }
     session.close();
     fs::remove_all(std::string("saves/") + NAME, ec);

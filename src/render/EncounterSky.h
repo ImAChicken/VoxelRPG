@@ -6,7 +6,7 @@
 #include <unordered_map>
 
 namespace encounterSky {
-enum class Look { World, Day, Night, RedMoon };
+enum class Look { World, Day, Night, RedMoon, PurpleMoon };
 using Rules = std::unordered_map<std::string, Look>;
 struct Registry {
     Rules triggers, npcs, instances;
@@ -26,6 +26,7 @@ struct Registry {
                         const auto value = node.value_or(std::string());
                         Look look = Look::World;
                         if (value == "red_moon") look = Look::RedMoon;
+                        else if (value == "purple_moon") look = Look::PurpleMoon;
                         else if (value == "night") look = Look::Night;
                         else if (value == "day") look = Look::Day;
                         else if (value != "world") {
@@ -57,5 +58,25 @@ inline void redMoon(SkyState& sky) {
     sky.sunGlow = glm::vec3(0.0f);
     sky.skyLight = glm::vec3(0.86f, 0.49f, 0.51f);
     sky.ambient = glm::vec3(0.070f, 0.055f, 0.115f);
+}
+
+// The same moon in violet (Eddie, 2026-12-19: "create a purple sky but keep the red mist veil")
+inline void purpleMoon(SkyState& sky) {
+    redMoon(sky);
+    sky.zenith = glm::vec3(0.075f, 0.022f, 0.205f);
+    sky.horizon = glm::vec3(0.37f, 0.125f, 0.62f);
+    sky.skyLight = glm::vec3(0.66f, 0.50f, 0.94f);
+    sky.ambient = glm::vec3(0.065f, 0.048f, 0.135f);
+}
+inline MoonPaint moonPaint(Look look) {
+    MoonPaint p;                                   // (the red one)
+    if (look == Look::PurpleMoon) {
+        p.cloud = glm::vec3(0.34f, 0.20f, 0.52f);
+        p.glow  = glm::vec3(0.36f, 0.08f, 0.70f);
+        p.light = glm::vec3(0.98f, 0.60f, 1.30f);
+        p.dark  = glm::vec3(0.50f, 0.22f, 0.86f);
+        p.rim   = glm::vec3(0.36f, 0.26f, 0.48f);
+    }
+    return p;
 }
 } // namespace encounterSky

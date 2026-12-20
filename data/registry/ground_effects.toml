@@ -24,7 +24,8 @@
 #                shake (the camera's, within shake_reach voxels: a ring's when it's left, a
 #                circle's when it acts), color, mark (a ring on the ground through the
 #                telegraph, a second one closing in as it runs out), bolt (a bolt from the sky
-#                when it acts), act (particles where it acts)
+#                when it acts), pillar (a pillar of fire out of the ground when it
+#                acts), act (particles where it acts)
 #
 # (Claude, 2026-12-17: step 1, the shockwaves moved here from their attacks' effect_* numbers,
 # playing as before)
@@ -146,3 +147,97 @@ unavoidable = true
 effects = { damage = 28, poise = 60, knock = 20, react = "slam" }
 emit = { summon = "wolf_rune_storm", count = 0, per_pip = 1, life = 40, spread = 7 }
 look = { color = [0.65, 0.80, 1.0], mark = true, bolt = true, particles = "spell_shock_tick", act = "spell_shock_hit", shake = 0.6, shake_reach = 120 }
+
+# ── The Inferno Blade's and the Flame Tyrant's (movesets.toml inferno_blade; npcs.toml flame_tyrant) ──
+# The Storm Warhammer's, in fire: a pillar of flame out of the ground (look.pillar) where the hammer's has a bolt.
+# Nothing here sets a body burning by itself: whoever left it carries a burning weapon (items.toml burn), and
+# their every hit does.
+
+[[effect]]
+id = "inferno_strike"       # Call Inferno: a pillar of flame where you look, 3 s later
+shape = "circle"
+radius = 18
+telegraph = 3.0
+trigger = "once"
+touches = "enemies"
+ground_only = false
+reach_height = 40
+unavoidable = true
+effects = { damage = 42, poise = 75, knock = 22, react = "knockdown" }
+look = { color = [1.0, 0.42, 0.10], mark = true, pillar = true, particles = "spell_fire_tick", act = "spell_fire_hit", shake = 0.6, shake_reach = 120 }
+
+[[effect]]
+id = "inferno_ring"         # Eruption and Firefall: a ring of fire running out all round (jump it)
+shape = "ring"
+grow = { from = 0, to = 30, speed = 65 }
+arc = 180
+trigger = "front"
+touches = "enemies"
+ground_only = true
+effects = { damage = 15, poise = 38, knock = 18, react = "stumble" }
+ends = { grown = true }
+look = { particles = "ring_flame", shake = 0.45, shake_reach = 90 }
+
+[[effect]]
+id = "inferno_pillar"       # the heavies' pillars, more for every focus pip
+shape = "circle"
+radius = 9
+telegraph = 0.7
+trigger = "once"
+touches = "enemies"
+ground_only = false
+reach_height = 40
+unavoidable = true
+effects = { damage = 22, poise = 50, knock = 18, react = "knockdown" }
+look = { color = [1.0, 0.42, 0.10], mark = true, pillar = true, particles = "spell_fire_tick", act = "spell_fire_hit", shake = 0.3, shake_reach = 100 }
+
+[[effect]]
+id = "inferno_quake"        # Inferno Slam: the ground hit at once, what stands on it thrown up
+shape = "circle"
+radius = 16
+telegraph = 0
+trigger = "once"
+touches = "enemies"
+ground_only = true
+effects = { damage = 14, poise = 36, knock = 6, react = "launch" }
+look = { particles = "quake_dust", shake = 0.5, shake_reach = 90 }
+
+[[effect]]
+id = "ember_call"           # then the fire under them, and an Emberfang for each focus pip
+shape = "circle"
+radius = 16
+telegraph = 0.55
+trigger = "once"
+touches = "enemies"
+ground_only = false
+reach_height = 40
+unavoidable = true
+effects = { damage = 25, poise = 55, knock = 18, react = "slam" }
+emit = { summon = "wolf_rune_fire", count = 0, per_pip = 1, life = 40, spread = 7 }
+look = { color = [1.0, 0.42, 0.10], mark = true, pillar = true, particles = "spell_fire_tick", act = "spell_fire_hit", shake = 0.6, shake_reach = 120 }
+
+[[effect]]
+id = "inferno_eye"          # the Flame Tyrant's second segment: the great ring, 10 s to get out of it
+shape = "circle"
+radius = 44
+telegraph = 10.0
+trigger = "once"
+touches = "enemies"
+ground_only = false
+reach_height = 64
+unavoidable = true
+effects = { damage = 60, poise = 130, knock = 44, react = "knockdown" }
+look = { color = [1.0, 0.42, 0.10], mark = true, pillar = true, particles = "spell_fire_tick", act = "spell_fire_hit", shake = 0.8, shake_reach = 180 }
+
+[[effect]]
+id = "inferno_rain"         # and the pillars all over the pocket while it burns down
+shape = "circle"
+radius = 10
+telegraph = 1.25
+trigger = "once"
+touches = "enemies"
+ground_only = false
+reach_height = 48
+unavoidable = true
+effects = { damage = 16, poise = 22, knock = 8, react = "flinch" }
+look = { color = [1.0, 0.42, 0.10], mark = true, pillar = true, particles = "spell_fire_tick", act = "spell_fire_hit", shake = 0.12, shake_reach = 45 }

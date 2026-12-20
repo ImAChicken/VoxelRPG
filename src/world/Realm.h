@@ -41,6 +41,7 @@ struct DungeonKind {
     WorldType   type = WorldType::Dungeon;
     float minutes = 60.0f, afterBoss = 5.0f, closeWarn = 30.0f;
     bool plan = true;     // a trip world: its sites and trails planned in the land (ValleyGenerator::plan); false: placed at runtime
+    bool landPlants = true;   // false: no plants, bushes, logs or stones on its dry land (WorldSaveManager getLandPlants)
     uint64_t seed = 0;    // a fixed seed (the Vertical Slice: the same map every time); 0: a new one each time
     // a corrupted pocket world (type = "pocket": world/Corruption.h), all in voxels / seconds
     float radius = 320.0f;        // the corrupted circle round the pole (hidden by the veil in the world it came from)
@@ -71,6 +72,7 @@ public:
                     k.afterBoss = (float)(*d)["after_boss"].value_or(5.0);
                     k.closeWarn = (float)(*d)["close_warn"].value_or(30.0);
                     k.plan = (*d)["plan"].value_or(true);
+                    k.landPlants = (*d)["land_plants"].value_or(true);
                     k.seed = (uint64_t)(*d)["seed"].value_or((int64_t)0);
                     k.radius = (float)(*d)["radius"].value_or((double)k.radius);
                     k.rim = (float)(*d)["rim"].value_or((double)k.rim);
@@ -197,6 +199,7 @@ public:
             return nullptr;
         }
         if (k->type == WorldType::Valley && !k->plan) w.setPlannedSites(false);
+        if (!k->landPlants) w.setLandPlants(false);
         instances.push_back(i);
         save();
         return &instances.back();

@@ -2007,3 +2007,25 @@ layers = [
   [ "...........", "...........", "...........", "...ggggg...", "...ggggg...", "...ggggg...", "...ggggg...", "...ggggg...", "...........", "...........", "..........." ],
   { rows = [ "...........", "...........", "...........", "...........", "...........", ".....g.....", "...........", "...........", "...........", "...........", "..........." ], repeat = 3 },
 ]
+
+# ── The second golden pole (Vertical Slice 2's rare landmark: SliceGenerator isPole2) ─
+# The same pole; its pocket world has the Flame Tyrant under a purple sky (portals.toml ember_pocket)
+[[structure]]
+name = "golden_pole_ember"
+display = "Golden Pole"
+part = "station"
+kind = "station"
+station = "pole"
+pocket = "ember_pocket"
+title = "Golden Pole"
+menu = false
+needs_support = false
+legend = { s = "stone_bricks", g = "gold_block" }
+layers = [
+  { rows = [ "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss", "sssssssssss" ], repeat = 2 },
+  { rows = [ "...........", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", ".sssssssss.", "..........." ], repeat = 2 },
+  { rows = [ "...........", "...........", "..sssssss..", "..sssssss..", "..ssgggss..", "..ssgggss..", "..ssgggss..", "..sssssss..", "..sssssss..", "...........", "..........." ], repeat = 2 },
+  { rows = [ "...........", "...........", "...........", "...........", "....ggg....", "....ggg....", "....ggg....", "...........", "...........", "...........", "..........." ], repeat = 30 },
+  [ "...........", "...........", "...........", "...ggggg...", "...ggggg...", "...ggggg...", "...ggggg...", "...ggggg...", "...........", "...........", "..........." ],
+  { rows = [ "...........", "...........", "...........", "...........", "...........", ".....g.....", "...........", "...........", "...........", "...........", "..........." ], repeat = 3 },
+]

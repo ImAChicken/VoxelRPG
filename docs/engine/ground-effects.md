@@ -27,7 +27,7 @@ magic-looking ones can still be called runes.
 | Placed ones and their tick | `Simulation::leaveGround`, `runGroundEffects`, `groundEffects()` (`Simulation::GroundEffect`) |
 | Left by attacks | movesets.toml `ground_effects = [{ id, at, where, offset }]` (`AttackDef::grounds`), `Simulation::leaveAttackGrounds` |
 | Left by spells | spells.toml `delivery = "ground"`, `ground = "<id>"`: on the ground where the caster aims (`SpellSystem::deliver`, `SpellWorld::spellGround`) |
-| What it looks like | main.cpp: a ring's `look.particles` along its front; a circle's `look.mark` (its edge, a glyph, and a ring closing in as the telegraph runs out, flashing faster); `look.bolt` (a bolt from the sky when it acts, with a flash on the ground); `look.act` particles; `look.shake` for the camera. Placeholder drawing (`BoxRenderer` lines) until step 3's decal shader and models |
+| What it looks like | main.cpp: a ring's `look.particles` along its front; a circle's `look.mark` (its edge, a glyph, and a ring closing in as the telegraph runs out, flashing faster); `look.bolt` (a bolt from the sky when it acts, with a flash on the ground); `look.pillar` (a pillar of fire out of the ground instead, with `fire_pillar` particles); `look.act` particles; `look.shake` for the camera. Placeholder drawing (`BoxRenderer` lines) until step 3's decal shader and models |
 | Sound | a blast where it acts (audio/SoundDirector `GroundActed`) |
 | Its events | `SimEvent::Kind::Quake` when it's left, `GroundActed` when a circle acts (`count`: bodies hit), both with `ground` (which one) |
 | Test | `tests/ground_effect_test.cpp`; `boss_test` (the greatsword's slam: reached standing, jumped, out of range) |

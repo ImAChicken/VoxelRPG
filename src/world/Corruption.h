@@ -55,7 +55,10 @@ struct State {
     std::string world;                   // the other side's world name
     std::string boss;                    // (a pocket) the NPC type fought there
     bool        bossSpawned = false;     // (a pocket)
+    std::vector<glm::vec3> spent;        // the poles beaten here before this one (a world can have several, one at a time)
 
+    // Is the pole at 'p' (its centre) spent: this one's done, or it was before?
+    bool isSpent(glm::vec3 p) const;
     bool active() const { return phase == Phase::Spreading || phase == Phase::Open; }
     // 0..1 through the spread
     float progress() const { return spreadSeconds > 0.0f ? std::min(1.0f, t / spreadSeconds) : 1.0f; }

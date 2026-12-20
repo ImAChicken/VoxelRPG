@@ -57,6 +57,14 @@ struct SkyState {
     }
 };
 
+// An encounter's moon and the sky round it (render/EncounterSky.h picks one, render/Sky.h paints it)
+struct MoonPaint {
+    glm::vec3 cloud{ 0.46f, 0.21f, 0.31f };       // the painted sky's clouds
+    glm::vec3 glow{ 0.62f, 0.043f, 0.018f };      // round the moon
+    glm::vec3 light{ 1.15f, 0.125f, 0.055f }, dark{ 0.68f, 0.033f, 0.066f };   // the disc, its mottling
+    glm::vec3 rim{ 0.55f, 0.32f, 0.14f };
+};
+
 namespace skybox {
 // Painted skies (render/SkyBox.h): how much of each now (night, morning for
 // dawn and dusk, day), from the sun's height. They add up to 1

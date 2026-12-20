@@ -118,7 +118,8 @@ struct StructureType {
     //   station   what it is (workbench, campfire, hearth, forge …)
     //   title     the menu's heading
     //   trader    station "trade": whose stock (traders.toml; "" the fishing trader)
-    std::string station, title, trader;
+    //   pocket    station "pole": the pocket world it opens (portals.toml id; "" corrupted_pocket)
+    std::string station, title, trader, pocket;
 
     // Spawners
     SpawnDef spawn;
@@ -495,6 +496,7 @@ public:
                 s.station     = (*t)["station"].value_or(std::string());
                 s.title       = (*t)["title"].value_or(s.displayName);
                 s.trader      = (*t)["trader"].value_or(std::string());
+                s.pocket      = (*t)["pocket"].value_or(std::string());
                 std::string kind = (*t)["kind"].value_or(std::string("build"));
                 s.kind = kind == "door"    ? StructureKind::Door
                        : kind == "tree"    ? StructureKind::Tree

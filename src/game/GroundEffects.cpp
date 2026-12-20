@@ -71,6 +71,7 @@ bool Registry::load(const char* path) {
                         d.color = glm::vec3((float)(*c)[0].value_or(1.0), (float)(*c)[1].value_or(1.0), (float)(*c)[2].value_or(1.0));
                     d.mark = (*l)["mark"].value_or(false);
                     d.bolt = (*l)["bolt"].value_or(false);
+                    d.pillar = (*l)["pillar"].value_or(false);
                     d.actParticles = (*l)["act"].value_or(std::string());
                 }
                 // (built: rings acting on their front, circles acting once; the rest is read, and waits)

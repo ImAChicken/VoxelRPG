@@ -43,6 +43,12 @@ random = false
 look_scale = "1.6"
 
 [[preset]]
+id = "flame_tyrant"
+creator = "Asmongold"
+random = false
+look_scale = "1.6"
+
+[[preset]]
 id = "dusk_guard"
 creator = "Flint - dusk guard"
 random = false
