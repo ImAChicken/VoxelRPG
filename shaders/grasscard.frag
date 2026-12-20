@@ -40,11 +40,12 @@ void main() {
     vec3 viewDir = normalize(vWorld - uCamPos);
     float sunVis = sunLight(vWorld + vec3(0.0, 0.3, 0.0));
     float wrap = clamp((dot(n, uLightDir) + 0.6) / 1.6, 0.0, 1.0);
-    vec3 lit = uSkyLight * vShade * (0.5 + 0.5 * wrap * sunVis) + uAmbient;
+    vec3 localLight = elementLight(vWorld);
+    vec3 lit = uSkyLight * vShade * (0.5 + 0.5 * wrap * sunVis) + uAmbient + localLight;
     vec3 rgb = col * lit;
     if (uVegetationShader == 1) {
         vec3 ramp = meadowLight(wrap * sunVis * vShade, t, vPush);
-        rgb = col * (uSkyLight * vShade * ramp + uAmbient);
+        rgb = col * (uSkyLight * vShade * ramp + uAmbient + localLight);
     } else if (uGroundPaint == 1) rgb = paintShade(rgb, wrap * sunVis * vShade);
     outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fogAmount(vDist))), 1.0);
 }

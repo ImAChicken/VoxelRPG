@@ -552,3 +552,63 @@ effects = [
   { kind = "status", status = "burn", amount = 3, time = 3 },
 ]
 look = { color = [1.0, 0.45, 0.12], light = 5 }
+
+[[spell]]
+id = "frostbind"
+name = "Frostbind"
+school = "frost"
+delivery = "area"
+at = "self"
+use = "cast"
+anim = "slam"
+hands = 2
+tags = ["frost", "area", "control", "staff"]
+cost = { mana = 24, cooldown = 6 }
+cast_time = 0.35
+recover = 0.60
+radius = 16
+next_light = "rim_3"
+next_heavy = "rim_smash"
+combo_from = 0.42
+effects = [
+  { kind = "damage", amount = 6 },
+  { kind = "status", status = "freeze", time = 1.2 },
+]
+look = { color = [0.48, 0.90, 1.0] }
+
+[[spell]]
+id = "rime_lance"
+name = "Ice Lance"
+school = "frost"
+delivery = "projectile"
+use = "cast"
+anim = "push"
+tags = ["frost", "projectile", "staff", "child"]
+cost = { mana = 0 }
+cast_time = 0.1
+recover = 0.2
+range = 70
+speed = 115
+pierce = 2
+assist = 6
+effects = [
+  { kind = "damage", amount = 9 },
+  { kind = "status", status = "slow", amount = 0.35, time = 2 },
+]
+look = { color = [0.48, 0.90, 1.0], light = 4 }
+
+[[spell]]
+id = "rime_pulse"
+name = "Winter Sweep"
+school = "frost"
+delivery = "area"
+at = "self"
+use = "cast"
+anim = "slam"
+tags = ["frost", "area", "staff", "child"]
+cost = { mana = 0 }
+cast_time = 0.1
+recover = 0.2
+radius = 18
+effects = [{ kind = "status", status = "slow", amount = 0.45, time = 2.5 }]
+look = { color = [0.48, 0.90, 1.0] }

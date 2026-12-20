@@ -91,7 +91,21 @@ same at every distance (the lines are kept from shimmering by screen-space
 antialiasing, and the web is drawn nearer at a low look). Waterfalls: Settings
 > Water falls.
 
+## Night haze
+
+Ordinary nights add a near haze band from 42 to 380 voxels and a second
+from 290 to 2200 voxels. Distance color fades in from 38 to 250 voxels
+and returns to the horizon color from 1200 to 4000. These bands leave
+the mesh and tree drawing distances unchanged.
+
 ## Characters, creatures and simulation
+
+[Weapon effects](weapon-effects.md) and slash trails stop at 160 voxels
+from the camera. Existing particles fade over their remaining lifetimes.
+Local elemental light fades from 125 to 160 voxels. Up to eight sources
+are selected by brightness, radius and distance from at most 32 impact
+flashes plus nearby held weapons and projectiles. Night fireflies sample
+grass within 42 voxels per horizontal axis of the player.
 
 No distance LOD yet: every character is drawn and animated in full at any
 distance, and ragdolls query the ground every substep. A candidate for work.

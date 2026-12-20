@@ -325,6 +325,23 @@ damage_type = "pierce"
 color = [0.70, 0.60, 0.45]
 
 [[item]]
+id = 1975
+name = "ice_staff"
+display = "Rimeheart Staff"
+description = "A two-handed ice staff. Frostbind freezes nearby foes. The third strike fires an ice lance, the fifth slows, and a smash fractures the ground."
+value = 120
+weight = 1.8
+categories = ["weapon"]
+weapon_class = "staff"
+moveset = "ice_staff"
+spell = "frostbind"
+held_model = "ice_staff"
+two_handed = true
+damage = 10.0
+damage_type = "blunt"
+color = [0.39, 0.86, 1.0]
+
+[[item]]
 id = 1103
 name = "quarterstaff"
 display = "Martial Staff"

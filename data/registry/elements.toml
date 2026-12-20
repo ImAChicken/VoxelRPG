@@ -1,0 +1,25 @@
+# School keys also connect weapon_fx.toml and spell_<school>_hit ground emitters.
+# Linear RGB, radius in voxels, duration in seconds, glow for held / moving sources.
+[fire]
+color = [1.30, 0.39, 0.08]
+radius = 32
+duration = 0.72
+glow = 0.72
+burst = "spell_fire_hit"
+debris = "impact_cinders"
+
+[frost]
+color = [0.24, 0.93, 1.24]
+radius = 28
+duration = 1.65
+glow = 0.52
+burst = "spell_frost_hit"
+debris = "impact_ice"
+
+[shock]
+color = [0.54, 0.68, 1.85]
+radius = 40
+duration = 0.32
+glow = 0.39
+burst = "spell_shock_hit"
+debris = "impact_forks"

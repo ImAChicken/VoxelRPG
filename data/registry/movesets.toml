@@ -1075,7 +1075,7 @@ display = "Heaven Sweep"
 desc = "A great sweep that ends the chain and drives them back. Heavy: the Smash."
 pose = "ms_strike5"
 duration = 0.95
-active = [0.46, 0.66]
+active = [0.40, 0.59]
 react = "stumble"
 damage = 1.4
 poise = 24
@@ -2349,3 +2349,86 @@ effect_damage = 2
 effect_poise = 6
 effect_knock = 4
 cancel_from = 0.35
+
+[[moveset]]
+id = "ice_staff"
+ref_weight = 1.8
+light = ["rim_1", "rim_2", "rim_3", "rim_4", "rim_5"]
+heavy = "rim_smash"
+air_light = "rim_air"
+air_heavy = "rim_drop"
+run_heavy = "ms_vault"
+run_heavy_charged = "ms_leap"
+
+[[attack]]
+id = "rim_1"
+like = "ms_strike1"
+display = "Rime Tap"
+desc = "Open the five-strike chain."
+next_light = "rim_2"
+next_heavy = "rim_smash"
+
+[[attack]]
+id = "rim_2"
+like = "ms_strike2"
+display = "Cold Return"
+desc = "Reverse the staff. Light fires Ice Lance."
+next_light = "rim_3"
+next_heavy = "rim_smash"
+
+[[attack]]
+id = "rim_3"
+like = "ms_strike3"
+display = "Ice Lance"
+desc = "Pierce enemies in a line and slow them."
+next_light = "rim_4"
+cast_spell = "rime_lance"
+next_heavy = "rim_smash"
+
+[[attack]]
+id = "rim_4"
+like = "ms_strike4"
+display = "Snow Whirl"
+desc = "Spin into the final sweep."
+next_light = "rim_5"
+next_heavy = "rim_smash"
+
+[[attack]]
+id = "rim_5"
+like = "ms_strike5"
+display = "Winter Sweep"
+desc = "Send a slowing pulse around you. Heavy follows with a smash."
+cast_spell = "rime_pulse"
+next_heavy = "rim_smash"
+
+[[attack]]
+id = "rim_smash"
+like = "ms_smash"
+display = "Glacier Break"
+desc = "Charge a smash. A line of ice erupts ahead, extending with focus."
+ground_effects = [
+  { id = "rime_fracture", count = 3, per_pip = 1, spread = 7, spacing = 9, stagger = 0.12, pattern = "line" },
+]
+next_light = "rim_1"
+
+[[attack]]
+id = "rim_air"
+like = "ms_air"
+display = "Snowfall"
+next_light = "rim_return"
+next_heavy = "rim_drop"
+
+[[attack]]
+id = "rim_return"
+like = "ms_air2"
+display = "Snowfall Return"
+next_heavy = "rim_drop"
+
+[[attack]]
+id = "rim_drop"
+like = "ms_plunge"
+display = "Ice Shelf"
+desc = "Land in a ring of ice. Focus adds more eruptions."
+ground_effects = [
+  { id = "rime_fracture", count = 5, per_pip = 1, spread = 12, pattern = "ring" },
+]

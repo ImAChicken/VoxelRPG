@@ -64,11 +64,14 @@ float seamFog(vec3 world) {
 }
 
 #include "corrupt.glsl"
+#include "aerial.glsl"
 void main() {
     vec3 viewDir = normalize(vWorld - uCamPos);
     float s = pow(max(dot(viewDir, uSunDir), 0.0), 6.0);
     vec3 fogCol = mix(uFogHorizon, uFogSunGlow, s * 0.5 * (1.0 - uNight));
     float fog = max(1.0 - exp(-vDist * uFogDensity), seamFog(vWorld));
+    fog = aerialFog(fog, vDist, viewDir);
+    fogCol = aerialColor(fogCol, vDist, viewDir);
     // open ground under the sky (the colour has slope shading in it)
     // the same light as the voxels' top faces (shaders/chunk.frag): the
     // plain look keeps its old flat 0.82

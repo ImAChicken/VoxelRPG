@@ -10,6 +10,8 @@
 #include "render/OutlineFx.h"
 #include "game/LockOn.h"
 #include "render/Particles.h"
+#include "render/WeaponEffects.h"
+#include "render/ElementEffects.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -634,6 +636,41 @@ int main() {
     {
         fx::Particles ps;
         bool loaded = ps.load("data/registry/particles.toml");
+        fx::WeaponEffects effects;
+        check(effects.load(ps) && !effects.find("staff"), "weapon profiles load, mundane staff stays plain");
+        effects.advance(0.04f);
+        for (const char* name : {"inferno_blade", "ice_staff", "storm_warhammer"}) {
+            const auto* profile = effects.find(name);
+            check(profile && gHeldModels.find(name), std::string(name) + ": effect has a model");
+            if (!profile) continue;
+            int beams = 0;
+            const auto before = ps.count();
+            effects.draw(*profile, 1, 1.f, true, ps, [](glm::vec3 p){return p;},
+                [&](glm::vec3, glm::vec3, float, glm::vec3){++beams;});
+            check(ps.count() > before && beams == (profile->arc > 0 ? 12 : 0), "weapon particles and arc segments");
+        }
+        effects.finishFrame();
+        fx::ElementEffects elements;
+        check(elements.load(ps) && !elements.find("plain"), "element registry and untagged fallback");
+        for (auto id : {"ice_staff","storm_warhammer","inferno_blade"}) {
+            const auto* w = effects.find(id);
+            const auto* e = w ? elements.find(w->element) : nullptr;
+            check(e && elements.byEmitter(e->burst) == e, "weapon, ground and school share an element");
+            if (!e) continue;
+            fx::LightPools pools;
+            elements.impact(*e, {}, {0,1,0}, ps, true);
+            elements.collect(pools, {});
+            check(pools.count == 1 && glm::length(pools.sample({})) > 0 &&
+                  glm::length(pools.sample({e->radius + 1,0,0})) == 0, "impact has finite light radius");
+            elements.advance(e->duration);
+            pools.count = 0;
+            elements.collect(pools, {});
+            check(!pools.count, "impact expires");
+        }
+        fx::LightPools crowd;
+        for (int i=0; i<24; ++i) crowd.add({}, {float(i),0,0}, 10, glm::vec3(1.f));
+        check(crowd.count == 8 && crowd.sample({}).x <= 1.5f, "light count and brightness capped");
+        ps.clear();
         check(loaded && ps.emitterCount() >= 10, "the emitters load (" + std::to_string(ps.emitterCount()) + ")");
         World w;
         Player& p = w.player(glm::vec3(64.5f, (float)GROUND, 64.5f));

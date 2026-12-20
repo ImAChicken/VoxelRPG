@@ -2,9 +2,11 @@
 // terrain), shared by shaders/chunk.frag and shaders/smooth.frag. Needs
 // vWorld, uCamPos, uSunDir, uFogHorizon, uFogSunGlow, uNight, uFogDensity,
 // uSeamStart, uSeamEnd, uSeamHaze declared before it
+#include "aerial.glsl"
 vec3 fogColor(vec3 viewDir) {
     float s = pow(max(dot(viewDir, uSunDir), 0.0), 6.0);
-    return mix(uFogHorizon, uFogSunGlow, s * 0.5 * (1.0 - uNight));
+    vec3 base = mix(uFogHorizon, uFogSunGlow, s * 0.5 * (1.0 - uNight));
+    return aerialColor(base, length(vWorld - uCamPos), viewDir);
 }
 // Haze at the voxel / far-terrain seam: measured along the square
 // of voxel chunks (the larger of the X and Z distances), thickest
@@ -17,7 +19,7 @@ float seamFog(vec3 world) {
 }
 float fogAmount(float d) {
     float f = 1.0 - exp(-d * uFogDensity);
-    return max(f, seamFog(vWorld));
+    return aerialFog(max(f, seamFog(vWorld)), d, (vWorld - uCamPos) / max(d, 0.01));
 }
 
 #include "corrupt.glsl"

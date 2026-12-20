@@ -2,6 +2,7 @@
 #include <glad/glad.h>
 #include "../world/DayClock.h"
 #include "SkyState.h"
+#include "LightPools.h"
 #include "SkyBox.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -49,7 +50,7 @@ void main() { vNdc = P[gl_VertexID]; gl_Position = vec4(P[gl_VertexID], 0.9999, 
 in vec2 vNdc;
 uniform mat4 uInvViewProj;
 uniform vec3 uZenith, uHorizon, uSunGlow, uSunDir, uMoonDir;
-uniform float uNight;
+uniform float uNight, uSkySeconds;
 // painted skies (render/SkyBox.h): night, morning, day, how much of each,
 // and how far each is turned (its sun, or moon, where ours is)
 uniform int uPainted;
@@ -69,6 +70,52 @@ vec3 pano(sampler2D t, vec3 d, float turn) {
     return textureLod(t, vec2(u, v), 0.0).rgb;
 }
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+// Smooth value noise in sky coordinates.
+float cloudNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.0-2.0*f);
+    return mix(mix(hash(vec3(i,3)),hash(vec3(i+vec2(1,0),3)),f.x),
+               mix(hash(vec3(i+vec2(0,1),3)),hash(vec3(i+vec2(1),3)),f.x),f.y);
+}
+vec3 moonClouds(vec3 sky, vec3 d, float moonDist) {
+    if (d.y < 0.0 || d.y > 0.78) return sky;
+    // Project onto a high horizontal layer. Thin upper wisps and a denser
+    // low bank leave open sky between them and frame the lunar disc.
+    vec2 uv = d.xz / (d.y + 0.22);
+    uv.x += uSkySeconds * 0.009;
+    float mass = 0.60*cloudNoise(uv*2.3) + 0.28*cloudNoise(uv*5.7+4.0)
+               + 0.12*cloudNoise(uv*12.7);
+    float ridge = d.y - 0.12 - mass*0.24;
+    float bank = (1.0-smoothstep(-0.025,0.02,ridge)) * smoothstep(0.12,0.26,d.y);
+    float thread = d.y-0.28-0.045*sin(7.0*d.x+4.0*mass+uSkySeconds*0.015);
+    float wisps = exp(-abs(thread)*70.0) * smoothstep(0.22,0.64,mass);
+    float upper = smoothstep(0.52,0.74,mass) * smoothstep(0.38,0.54,d.y)
+                * (1.0-smoothstep(0.58,0.78,d.y));
+    float rim = exp(-abs(ridge)*65.0);
+    float glow = exp(-5.4*moonDist);
+    vec3 tint = mix(vec3(0.11,0.25,0.38),vec3(0.36,0.61,0.68),mass);
+    tint += vec3(0.21,0.30,0.32)*rim + vec3(0.89,0.63,0.34)*glow;
+    return mix(sky,tint,clamp(bank*0.65 + wisps*0.46 + upper*0.27,0.0,0.85));
+}
+vec3 shootingStar(vec3 d) {
+    float cycle = floor(uSkySeconds / 18.0);
+    float t = (mod(uSkySeconds,18.0)-6.0)/1.38;
+    if (t <= 0.0 || t >= 1.0 || d.y < 0.25) return vec3(0);
+    float yaw = mod(cycle, 3.0) == 0.0 ? 0.0 : 6.28318 * hash(vec3(cycle,2,7));
+    vec3 forward = vec3(sin(yaw),0,cos(yaw));
+    vec3 side = vec3(forward.z,0,-forward.x);
+    float z = dot(d,forward);
+    if (z < 0.40) return vec3(0);
+    vec2 p = vec2(dot(d,side), d.y) / z;
+    vec2 path = vec2(0.67,-0.30);
+    vec2 head = vec2(-0.72,0.93 + 0.14*hash(vec3(8,cycle,1))) + path*t;
+    vec2 delta = p-head;
+    float back = clamp(-dot(delta,normalize(path)),0.0,0.21);
+    float r = length(delta + normalize(path)*back);
+    float streak = exp(-r*400.0) * (1.0-back/0.21);
+    float point = exp(-length(delta)*110.0);
+    return vec3(0.43,0.80,1.45)*(streak + point*1.8)*smoothstep(0.0,0.13,t)*(1.0-smoothstep(0.62,1.0,t));
+}
 void main() {
     vec4 w = uInvViewProj * vec4(vNdc, 1.0, 1.0);
     vec3 d = normalize(w.xyz / w.w - (uInvViewProj * vec4(vNdc, -1.0, 1.0)).xyz / (uInvViewProj * vec4(vNdc, -1.0, 1.0)).w);
@@ -85,12 +132,31 @@ void main() {
     col += uSunGlow * (pow(s, 8.0) * 0.35 + pow(s, 64.0) * 0.4) * (1.0 - uNight * 0.85);
     if (s > 0.9994) col = mix(col, vec3(1.0, 0.97, 0.88), 1.0 - uNight);          // sun disc
     float m = dot(d, uMoonDir);
-    if (m > 0.9990) col = mix(col, vec3(0.82, 0.86, 0.95), uNight);               // moon disc
+    if (uRed > 0.001 && m > 0.9990) col = mix(col, vec3(0.82, 0.86, 0.95), uNight);               // moon disc
     col += vec3(0.25, 0.3, 0.45) * pow(max(m, 0.0), 32.0) * 0.15 * uNight;          // moon glow
     if (uPainted == 0 && uNight > 0.01 && up > 0.02) {                             // stars (the painted night has its own)
         vec3 g = floor(d * 380.0);
         float h = hash(g);
         if (h > 0.9965) col += vec3(0.75 + 0.25 * hash(g + 3.1)) * uNight * (h - 0.9965) / 0.0035 * smoothstep(0.02, 0.2, up);
+    }
+    if (uRed < 0.001 && uNight > 0.001) {
+        float h = clamp(up, 0.0, 1.0);
+        vec3 sky = mix(uHorizon, uZenith, smoothstep(0.0, 0.72, h));
+        // Preserve the painted clouds and pick out a turquoise band under the stars.
+        float veil = 0.30 + 0.065 * sin(5.0*d.x + 3.0*d.z) + 0.025*sin(13.0*d.z);
+        float haze = exp(-55.0 * (h-veil)*(h-veil));
+        vec3 night = mix(col, sky, 0.58) + vec3(0.010,0.14,0.108) * haze;
+        vec3 star = d * 135.0;
+        float seed = hash(floor(star));
+        float sparkle = 1.0 - smoothstep(0.03, 0.34, length(fract(star) - 0.5));
+        night += vec3(0.58,0.9,1.2) * sparkle * smoothstep(0.955,1.0,seed) * smoothstep(0.04,0.28,h);
+        float r = length(d - uMoonDir);
+        night += vec3(0.38,0.22,0.105) * exp(-11.0*r);
+        night += vec3(0.54,0.36,0.20) * exp(-38.0*abs(r-0.055));
+        vec3 ivory = vec3(1.45,1.28,0.91) * (0.95 + 0.05*hash(floor(d*170.0)));
+        night = mix(night, ivory, 1.0-smoothstep(0.053,0.056,r));
+        night = moonClouds(night + shootingStar(d), d, r);
+        col = mix(col, night, uNight);
     }
     if (uRed > 0.001) {
         // The pole replaces both celestial discs. Preserve painted sky detail
@@ -145,6 +211,7 @@ void main() {
         v3("uZenith", s.zenith); v3("uHorizon", s.horizon); v3("uSunGlow", s.sunGlow);
         v3("uSunDir", s.sunDir); v3("uMoonDir", s.moonDir);
         glUniform1f(glGetUniformLocation(prog, "uNight"), s.night);
+        glUniform1f(glGetUniformLocation(prog, "uSkySeconds"), float(seconds));
         glUniform1f(glGetUniformLocation(prog, "uRed"), localWorld ? red : 0.0f);
         v3("uMoonCloud", moon.cloud); v3("uMoonGlow", moon.glow); v3("uMoonLight", moon.light); v3("uMoonDark", moon.dark); v3("uMoonRim", moon.rim);
         glUniform3f(glGetUniformLocation(prog, "uCamPos"), camPos.x, camPos.y, camPos.z);
@@ -182,6 +249,7 @@ void main() {
     }
     // Settings > Sky: 0 the gradient, 1 painted (render/SkyBox.h); main sets it each frame
     int style = 1;
+    double seconds = 0.0;
     // the corruption (world/Corruption.h): how red, the eye, the veil (main sets them each frame)
     float red = 0.0f;
     MoonPaint moon;                  // its colours (red, or another encounter's: render/EncounterSky.h)
@@ -190,6 +258,17 @@ void main() {
     // With painted skies, the haze's colours from them (so the far land fades
     // into the painting); call after SkyState::at, before anything uses it
     void tint(SkyState& s) {
+        paint(s);
+        const float n = s.night;
+        s.zenith = glm::mix(s.zenith, glm::vec3(0.047f,0.10f,0.21f), n);
+        s.horizon = glm::mix(s.horizon, glm::vec3(0.13f,0.34f,0.48f), n);
+        s.skyLight = glm::mix(s.skyLight, glm::vec3(0.34f,0.53f,0.78f), n);
+        s.ambient += glm::vec3(0.012f,0.026f,0.039f) * n;
+        // A lower lunar path keeps the moon and its reflection in the same view.
+        s.moonDir = glm::normalize(glm::mix(s.moonDir,
+            glm::normalize(glm::vec3(s.moonDir.x, s.moonDir.y * 0.33f, 0.70f)), n));
+    }
+    void paint(SkyState& s) {
         if (style != 1) return;
         panos.ensure();
         if (!panos.ready()) return;
@@ -229,6 +308,8 @@ private:
 namespace terrainlight { class Map; }
 // Lighting values shared by every shader this frame
 struct FrameLight {
+    fx::LightPools pools;
+    float fantasyNight = 0.f;
     const terrainlight::Map* terrain = nullptr;   // the land's sun and shade (render/TerrainLight.h), or none
     SkyState sky;
     float fogDensity = 0.0f;       // the thin, clear haze

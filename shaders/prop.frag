@@ -58,7 +58,7 @@ void main() {
     float sunVis = sunLight(vWorld + n * 0.5);
     float facing = 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(n, uLightDir), 0.0) * sunVis;
     facing *= mix(1.0, faceShade, 0.35);
-    vec3 lit = uSkyLight * skyTint * sky * facing + block * mix(1.0, faceShade, 0.5) + uAmbient;
+    vec3 lit = uSkyLight * skyTint * sky * facing + block * mix(1.0, faceShade, 0.5) + uAmbient + elementLight(vWorld);
     if (vGlow > 0.5) lit = vec3(1.15);
 
     vec3 rgb = color.rgb * lit;

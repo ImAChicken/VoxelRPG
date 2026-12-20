@@ -172,8 +172,7 @@ public:
 
     // An instance goes: its world closed (if open), its folder deleted
     void removeInstance(const std::string& id) {
-        if (realm::Instance* i = realm.find(id); i && beforeRemove) beforeRemove(realm.worldName(*i));
-        realm.remove(id);
+        realm.remove(id, beforeRemove);
     }
 
     // ── For the HUD ───────────────────────────────────────

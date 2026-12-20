@@ -116,6 +116,7 @@ public:
     GLsizei heldCount = 0;
     // The held item's thrust turn for the current pose
     float heldGrow = 1.0f;          // × the held item's length (AttackState::grow: a focused or charged heavy)
+    const std::string& heldModelId() const { return heldKind; }
     glm::mat4 heldTurn() const {
         const HeldModelDef* d = heldKind.empty() ? nullptr : gHeldModels.find(heldKind);
         return d ? d->turn(model, animator.current().heldTurn) * d->stretch(model, heldGrow) : glm::mat4(1.0f);

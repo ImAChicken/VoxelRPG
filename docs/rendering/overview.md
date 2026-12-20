@@ -69,6 +69,17 @@ which is why they match.
   a world-wide height map baked from the generator at load, giving hills'
   shadows and sun shading far beyond the shadow maps (Settings > Sun shading,
   Terrain shadows). Cloud shadows drift across both.
+- **Ordinary nights** use a teal horizon, deep blue sky, an ivory moon
+  and a rippled moon reflection. The palette blends with the day clock.
+  Sky.h moves cloud banks and wisps across the sky and sends a shooting
+  star through a different part of the sky every 18 seconds of play.
+  The shared aerial.glsl haze separates nearby trees, valleys and mountain
+  ridges across the voxel and far terrain passes.
+  The red and purple encounter moons keep their own colors. Fireflies
+  drift above open grass when particles are on.
+- **[Elemental light](weapon-effects.md)** adds local color from weapons,
+  projectiles and impacts to nearby surfaces before fog. It uses a bounded
+  set of shader uniforms and leaves the baked light textures unchanged.
 - **The frame's light** (`gFrameLight`): sky colour, ambient, fog colours and
   density, set once a frame from the time of day and handed to every shader.
 

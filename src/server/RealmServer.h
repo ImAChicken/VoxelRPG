@@ -63,6 +63,7 @@ public:
         worlds.log = log;
         realm::gDungeonKinds.load();
         portals.realm.load(main->name(), dev);
+        portals.realm.here.clear(); // the server tracks occupants per session
         portals.beforeRemove = [this](const std::string& worldName) {
             if (GameSession* s = worlds.get(worldName)) { evacuate(*s); dropHost(s); worlds.close(s, false); }
         };
@@ -390,6 +391,11 @@ private:
             if (!in || in->closing) return "";
             GameSession* w = worlds.get(R.worldName(*in));
             bool empty = !w || w->sim.players().empty();
+            for (const auto& child : R.instances) {
+                if (!empty || child.id == in->id || !R.contains(in->id, child.id)) continue;
+                if (auto* session = worlds.get(R.worldName(child)); session && !session->sim.players().empty())
+                    empty = false;
+            }
             std::string n = portals.nameOf(*in);
             if (empty) {
                 portals.removeInstance(in->id);

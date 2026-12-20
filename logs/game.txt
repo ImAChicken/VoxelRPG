@@ -1,25 +1,25 @@
-Starting VoxelRPG... (2026-12-19 14:17:32, network version 18)
+Starting VoxelRPG... (2026-12-20 11:21:25, network version 19)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 197 block types from data/registry/blocks.toml
-Item registry: 320 items (blocks + data/registry/items.toml)
-Movesets: 13 (93 attacks) from data/registry/movesets.toml
-Spells: 21 from data/registry/spells.toml
-Ground effects: 9 from data/registry/ground_effects.toml
+Item registry: 322 items (blocks + data/registry/items.toml)
+Movesets: 15 (115 attacks) from data/registry/movesets.toml
+Spells: 26 from data/registry/spells.toml
+Ground effects: 17 from data/registry/ground_effects.toml
 Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
-Held models: 45 from data/models/held
+Held models: 47 from data/models/held
 Factions: 9 from data/registry/factions.toml
 Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
 Loot tables: 18
-NPC types: 27, looks: 10
-Dungeons: 5 from data/registry/portals.toml
+NPC types: 28, looks: 11
+Dungeons: 7 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
 Monster models: 9 from data/models/monsters
 Avatars: 4 from data/avatars
 Decorations: 25 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
-Structure registry: 652 types from data/registry/structures.toml
+Structure registry: 653 types from data/registry/structures.toml
 Blueprints: 10 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -47,8 +47,17 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Creating world: dogfood seed=42
-Valley world, 24 x 24 chunks
+Loading world: fsh5
+Starter Island world, 8 x 8 chunks
+VoxelPhysics initialized
+Shaders loaded OK
+back in the Vertical Slice 2 (223:45 left)
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Save committed: saves/fsh5
+world saved
+Loading world: fsh5/instances/vertical_slice_2-000004
+Vertical Slice 2 world, 128 x 128 chunks
 VoxelPhysics initialized
 Shaders loaded OK
 Shaders loaded OK
@@ -56,62 +65,69 @@ Tree impostors: 40 kinds' pictures (6 x 6 views)
 Game mode: Survival
 World streaming on 6 worker thread(s)
 Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-River Valley: the bonfire (the Foothills) stands at 1218 192 1991
-River Valley: the slime_den (the Foothills) stands at 1232 203 1905
-Gave 6 Hearty Stew
-Gave 6 Roasted Tuna
-Gave 6 Roasted Moonfish
-Gave 6 Roasted Golden Trout
-Gave 6 Beer
-Gave 6 Soda
-Gave 6 Energy Drink
-Not enough room in your player inventory. Nothing added.
-River Valley: the bonfire (the Woods) stands at 1359 210 1813
-enemy killed
-enemy killed
-enemy killed
-River Valley: the bandit_camp (the Woods) stands at 1486 208 1722
-River Valley: the slime_den (the Woods) stands at 1539 210 1704
-enemy killed
-enemy killed
-River Valley: the bonfire (the Highlands) stands at 1699 203 1695
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-enemy killed
+stream: 60 vox/s, 6 workers, a column's mesh 98 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 4.0; chunk distance 6)
+stream: 60 vox/s, 6 workers, a column's mesh 101 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 60 vox/s, 6 workers, a column's mesh 182 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 56 vox/s, 6 workers, a column's mesh 254 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 122 vox/s, 6 workers, a column's mesh 265 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+time 00:00 (day 20 min)
+Vertical Slice: the bonfire 4 at 5712 273 7536
+Gave 1 Iron Axe
+Gave 1 Iron Sword
+Gave 1 Wooden Club
+Gave 1 Spear
+Gave 1 Martial Staff
+Gave 1 Short Bow
+Gave 1 Bone Dagger
+Gave 1 Crypt Greatsword
+Gave 1 Flaming Fist
+Gave 1 Iron Warhammer
+Gave 1 Storm Warhammer
+Gave 1 Inferno Blade
+Gave 1 Rimeheart Staff
+loadout 2: Inferno Blade
+stream: 120 vox/s, 6 workers, a column's mesh 311 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 120 vox/s, 6 workers, a column's mesh 425 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 111 vox/s, 6 workers, a column's mesh 403 ms, 12 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+Vertical Slice: the stone_pillar 3 at 7696 331 7152
+Saved 3 chunks
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
+Save committed: saves/fsh5
+world saved
+stream: 110 vox/s, 6 workers, a column's mesh 313 ms, 1 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 109 vox/s, 6 workers, a column's mesh 301 ms, 3 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 5.0; chunk distance 6)
+Vertical Slice: the bonfire 3 at 9328 304 6864
+stream: 123 vox/s, 6 workers, a column's mesh 224 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 112 vox/s, 6 workers, a column's mesh 291 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 112 vox/s, 6 workers, a column's mesh 350 ms, 3 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 121 vox/s, 6 workers, a column's mesh 320 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 42 vox/s, 6 workers, a column's mesh 320 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+loadout 1: Storm Warhammer
+stream: 117 vox/s, 6 workers, a column's mesh 348 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 122 vox/s, 6 workers, a column's mesh 328 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 134 vox/s, 6 workers, a column's mesh 387 ms, 13 waiting, 0 to upload, nearest unmeshed ahead 5.1 chunks (worst 5.0; chunk distance 6)
+Thrown off!
+stream: 117 vox/s, 6 workers, a column's mesh 487 ms, 3 waiting, 0 to upload, nearest unmeshed ahead 6.1 chunks (worst 5.0; chunk distance 6)
+Vertical Slice: the bandit tower, 132 of 132 pieces
+Vertical Slice: the bandit_tower 2 at 7184 298 6768
+stream: 99 vox/s, 6 workers, a column's mesh 178 ms, 6 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+Saved 5 chunks
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
+Save committed: saves/fsh5
+world saved
+stream: 120 vox/s, 6 workers, a column's mesh 92 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 135 vox/s, 6 workers, a column's mesh 91 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 178 vox/s, 6 workers, a column's mesh 88 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 6.1 chunks (worst 6.0; chunk distance 6)
+stream: 86 vox/s, 6 workers, a column's mesh 86 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 65 vox/s, 6 workers, a column's mesh 86 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 7.0; chunk distance 6)
+Shaders loaded OK
+through to fsh5
+through to fsh5/instances/vertical_slice_2-000004
+through to fsh5
+Save committed: saves/fsh5
 Saved 1 chunks
-Save committed: saves/dogfood
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
 world saved
-River Valley: the highland_camp (the Highlands) stands at 1799 199 1736
-River Valley: the grave (the Highlands) stands at 1892 198 1803
-River Valley: the highland_camp (the Highlands) stands at 1935 207 1711
-stream: 60 vox/s, 6 workers, a column's mesh 428 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-River Valley: the lake_lookout (the Headwaters) stands at 1950 258 1506
-enemy killed
-River Valley: the bonfire (the Headwaters) stands at 2072 224 1666
-you were parried
-enemy killed
-enemy killed
-enemy killed
-River Valley: the grave (the Headwaters) stands at 2096 239 1566
-enemy killed
-enemy killed
-enemy killed
-River Valley: the headwaters_camp (the Headwaters) stands at 2103 246 1482
-enemy killed
-River Valley: the grave (the Headwaters) stands at 2161 253 1397
-stream: 86 vox/s, 6 workers, a column's mesh 302 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.3 chunks (worst 6.0; chunk distance 6)
-stream: 61 vox/s, 6 workers, a column's mesh 538 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-enemy killed
-stream: 72 vox/s, 6 workers, a column's mesh 444 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 56 vox/s, 6 workers, a column's mesh 359 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-Save committed: saves/dogfood
-world saved
-stream: 34 vox/s, 6 workers, a column's mesh 339 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 7.0; chunk distance 6)
-enemy killed
-enemy killed
-enemy killed
-enemy killed
-Save committed: saves/dogfood
+Save committed: saves/fsh5
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
 world saved

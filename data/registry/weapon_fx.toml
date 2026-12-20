@@ -1,0 +1,27 @@
+# Keys are held_model IDs. Local inches [along, edge, across] from the grip.
+# Emitters live in particles.toml. Tint also colours the existing slash ribbon.
+[inferno_blade]
+element = "fire"
+start = [8, 0, 0]
+end = [42, 0, 0]
+mote = "weapon_flame"
+accent = "weapon_ember"
+samples = 3
+tint = [1.65, 0.34, 0.055]
+
+[ice_staff]
+element = "frost"
+start = [38, 0, 0]
+end = [47, 0, 0]
+mote = "weapon_mist"
+accent = "weapon_crystal"
+tint = [0.32, 1.05, 1.45]
+
+[storm_warhammer]
+element = "shock"
+start = [52.5, -3.25, 0]
+end = [52.5, 3.75, 0]
+mote = "weapon_static"
+accent = "weapon_spark"
+arc = 5.0
+tint = [0.34, 0.56, 1.85]

@@ -410,6 +410,7 @@ void main() {
     if (leafCore) lit = uSkyLight * skyTint * sky * 0.72 + block + uAmbient;
     if (uVegetationShader == 1 && vLeaf > 0.5 && !leafCore)
         lit = uSkyLight * skyTint * sky * canopyLight(nrm, uLightDir, sunVis, 1.0 - vShade, 0.5) + block + uAmbient;
+    lit += elementLight(vWorld);
     if (vGlow > 0.5) lit = vec3(1.15);           // glowing blocks show at full brightness
 
     vec3 rgb = color.rgb * lit * reliefShade;
@@ -589,6 +590,16 @@ void main() {
             rgb = mix(body, skyRefl, fres) + spec * uSkyLight + foam * 0.32 * lit;
             alpha = clamp(mix(0.62, 0.93, vDepthW) + fres * 0.5 + foam * 0.2, 0.0, 1.0);
             alpha *= 1.0 - smoothstep(0.75, 1.0, vShore);    // (its overlap onto the shore thins away at its outer edge; the ground cuts it first)
+        }
+        if (uFantasyNight > 0.001) {
+            // A broken path of reflected moonlight across the wave normals.
+            float facingMoon = max(dot(r, uLightDir), 0.0);
+            float path = pow(facingMoon, 34.0);
+            vec2 waveUV = vWorld.xz * vec2(0.24, 0.68);
+            float facets = wvNoise(waveUV + vec2(uTime*0.32, -uTime*0.72));
+            float glimmer = smoothstep(0.46, 0.84, facets + 0.14*sin(vWorld.z*1.2 + uTime*1.6));
+            rgb += sky * uFantasyNight * (vec3(0.01,0.07,0.10) +
+                   vec3(0.53,0.79,0.81) * path * (0.22+0.78*glimmer));
         }
     }
     // with waves, water's sides (where water stands over lower ground: a

@@ -67,6 +67,61 @@ int main() {
         check(!g.isOpen(*session.world), "  dark: nothing open yet");
         glm::vec3 toSpawn = spawn - g.arrival(); toSpawn.y = 0;
         check(glm::dot(glm::normalize(toSpawn), g.normal()) > 0.3f, "  you come out of it facing the spawn");
+        // Close a slice at the starter gate after both poles have been used.
+        {
+            PortalDirector trips;
+            auto& r = trips.realm;
+            r.load(NAME, false);
+            auto open = [&](const std::string& kind, const std::string& parent) {
+                auto* made = r.create(kind, 42, nullptr, 32, parent);
+                check(made != nullptr, "test instance " + kind);
+                return made ? made->id : std::string();
+            };
+            const auto slice = open("vertical_slice_2", "");
+            const auto red = open("corrupted_pocket", slice);
+            const auto purple = open("ember_pocket", slice);
+            const auto nested = open("corrupted_pocket", red);
+            const auto unrelated = open("crypt", "");
+            std::vector<std::string> released;
+            trips.beforeRemove = [&](const std::string& name){ released.push_back(name); };
+            trips.options = {{"Close", "close"}};
+            trips.choose(0);
+            check(released.size() == 4 && r.instances.size() == 1 && r.find(unrelated),
+                  "manual close releases both pockets and grandchild, keeping unrelated trip");
+            for (auto& id : {slice, red, purple, nested})
+                check(!fs::exists(r.folder() + "/instances/" + id), "closed folder gone " + id);
+            r.remove(unrelated);
+            r.load(NAME, false);
+            check(!r.gateInstance() && r.instances.empty(), "starter gate stays dark after reload");
+            const auto again = open("vertical_slice_2", "");
+            const auto pocket = open("corrupted_pocket", again);
+            check(r.gateInstance() && r.gateInstance()->id == again, "reopened gate leads to the slice");
+            r.here = pocket;
+            check(!r.remove(again), "cannot delete the occupied branch before travel");
+            r.find(again)->left = 0.01f;
+            r.find(pocket)->left = 0.01f;
+            std::reverse(r.instances.begin(), r.instances.end());
+            bool sentBack = false;
+            trips.closeHere = [&](const std::string&){ sentBack = true; return true; };
+            trips.tick(1.f, session, p, true, say);
+            check(!sentBack && trips.travel.pending && trips.travel.world == NAME &&
+                  trips.travel.thenRemove == again, "simultaneous pocket expiry heads home");
+            glm::vec3 facing;
+            const auto safe = trips.arrival(session, facing);
+            trips.arrived();
+            check(glm::length(safe - g.arrival()) < 0.01f && r.instances.empty(),
+                  "arrive by home gate before deleting the expired branch");
+            const auto stale = open("corrupted_pocket", "missing-parent");
+            r.here = stale;
+            r.save();
+            check(!r.gateInstance(), "an orphan is never a gate destination");
+            r.load(NAME, false);
+            check(!r.gateInstance() && r.here.empty() && r.instances.empty(),
+                  "legacy orphan cannot resume into the void");
+            const auto pole = open("ember_pocket", "");
+            check(!r.gateInstance(), "a pole opened in the main world stays off the gate");
+            r.remove(pole);
+        }
         // its menu
         p.position = g.arrival();
         check(P.interact(session, p) && P.menuOpen, "close to it, Interact opens its menu");

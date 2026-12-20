@@ -394,6 +394,59 @@ int main() {
         }
     }
 
+    std::printf("Rimeheart Staff\n");
+    {
+        World ice;
+        Player& user = ice.player(C);
+        const auto staff = gItems.find("ice_staff");
+        const Moveset* m = gMovesets.find("ice_staff");
+        const auto& item = gItems.get(staff);
+        check(staff && item.twoHanded && gHeldModels.find(item.heldModel), "Rimeheart model and grip");
+        bool chain = m && m->light.size() == 5 && m->heavy;
+        for (int i = 0; chain && i < 5; ++i)
+            chain = m->light[i] && m->light[i]->nextHeavy == m->heavy &&
+                    (i == 4 || m->light[i]->nextLight == m->light[i+1]);
+        check(chain, "all five strikes link to Glacier Break");
+        user.inventory.add(staff, 1);
+        user.inventory.equipFrom(user.inventory.find(staff), EquipSlot::Weapon1);
+        user.combatStance = true;
+        user.infiniteStamina = true;
+        user.mana = user.maxMana;
+        ice.run(0.5f);
+        user.facing = glm::vec3(0,0,1);
+        Npc* target = dummyAt(ice, C + glm::vec3(0,0,10));
+        HumanIntent cast;
+        cast.useItem = staff;
+        ice.sim.setIntent(user.uuid, cast);
+        ice.sim.step(DT);
+        bool frozen = false, sent = false;
+        int shots = 0;
+        const auto* lance = gSpells.find("rime_lance");
+        for (float t = 0; t < 2; t += DT) {
+            HumanIntent input;
+            if (!sent && user.attack.kind == AttackKind::Cast && user.attack.t > 0.38f)
+                input.attackLight = sent = true;
+            ice.sim.setIntent(user.uuid, input);
+            ice.sim.step(DT);
+            for (const auto& status : target->statuses)
+                frozen |= status.kind == spell::Status::Freeze;
+            for (const auto& e : ice.sim.takeEvents())
+                if (lance && e.kind == SimEvent::Kind::Spell && e.spell == lance->index && e.stage == SpellSystem::Cast) ++shots;
+        }
+        check(frozen && shots == 1, "Frostbind freezes and chains into one Ice Lance");
+        user.focus = 3;
+        user.focusIdle = 0;
+        combat::beginAttack(user, AttackKind::Heavy, 0, gMovesets.attack("rim_smash"));
+        int marks = 0;
+        for (float t = 0; t < 2; t += DT) {
+            ice.sim.setIntent(user.uuid, HumanIntent());
+            ice.sim.step(DT);
+            for (const auto& e : ice.sim.takeEvents())
+                if (e.kind == SimEvent::Kind::Quake && e.ground == gGroundEffects.indexOf("rime_fracture")) ++marks;
+        }
+        check(marks == 6, "Glacier Break creates six fractures at full focus");
+    }
+
     std::printf("the Inferno Blade\n");
     {
         const uint16_t SWORD = gItems.find("inferno_blade");

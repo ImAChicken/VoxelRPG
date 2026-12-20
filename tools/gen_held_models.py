@@ -168,6 +168,37 @@ def spear():
     m.write("spear", "Spear")
 
 
+def ice_staff():
+    """Rimeheart shares the martial staff grip and tip distance."""
+    m = Model("Rimeheart: a midnight haft with twin glacier crystals", grip_back=18)
+    ICE, BLUE, CORE = 11, 12, 13
+    m.palette.update({DARKIRON: (26, 40, 68), ICE: (97, 213, 255),
+                      BLUE: (48, 98, 171), CORE: (216, 252, 255)})
+    m.rod(4, 116, 1.55, DARKIRON)
+    for start in (30, 70):
+        m.rod(start, start + 12, 1.6, LEATHER)
+        for i in (start - 2, start + 13):
+            m.rod(i, i + 1, 2.0, BRIGHT)
+    for i in (13, 17, 95, 99):
+        m.rod(i, i + 1, 1.9, ICE)
+    m.rod(0, 7, 0.8, ICE, 3.2)
+    m.rod(8, 12, 3.2, BLUE, 1.6)
+    m.rod(104, 111, 1.8, BLUE, 4.3)
+    m.rod(112, 113, 4.5, BRIGHT)
+    # Four swept prongs framing a two-tone, faceted spearpoint.
+    for i in range(114, 132):
+        t = i - 114
+        width = min(2 + t * 0.52, 1 + (17 - t) * 0.43)
+        for j in range(-4, 12):
+            for k in range(-6, 10):
+                x, y = abs(j - CJ), abs(k - CK)
+                if x + y <= width:
+                    m.put(i, j, k, CORE if min(x, y) < 1 else ICE if j > CJ else BLUE)
+                elif t < 11 and min(x, y) < 1 and abs(max(x, y) - (4 + t * 0.3)) < 1.5 - t * 0.08:
+                    m.put(i, j, k, BRIGHT if t < 4 else ICE)
+    m.write("ice_staff", "Rimeheart Staff")
+
+
 def staff():
     m = Model("Quarterstaff: a 5-and-a-half-foot pole, iron-capped, held a third of the way up", grip_back=18)
     m.rod(0, 131, 1.05, WOOD)
@@ -615,6 +646,7 @@ if __name__ == "__main__":
     club()
     spear()
     staff()
+    ice_staff()
     bow()
     dagger()
     flaming_fist()

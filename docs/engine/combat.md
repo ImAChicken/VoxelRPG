@@ -141,6 +141,25 @@ A cast chains on like an attack: a spell's `next_light`, `next_heavy` and
 `combo_from` s into the cast (`combat::advanceAttack` treats a cast like a
 ground attack). Mana and the cooldown (4 s) are the spell's.
 
+## Rimeheart Staff
+
+Use `give ice_staff 1 player`, `kit weapons` or the Test Play kit.
+The two-handed staff shares the Martial Staff's five-strike chain,
+running vault and charged leap. Both use the retimed Heaven Sweep
+(0.40–0.59 s contact). The ordinary quarterstaff is still available.
+
+| Input | Effect |
+|---|---|
+| LT | Frostbind freezes nearby enemies for 1.2 s within 16 voxels. Costs 24 mana with a 6 s cooldown. Follow with light for Ice Lance or heavy for Glacier Break. |
+| Third light | Ice Lance pierces two targets and slows by 35% for 2 s. |
+| Fifth light | Winter Sweep slows nearby enemies by 45% for 2.5 s. |
+| Heavy alone or after any light | Hold to charge Glacier Break. Three ice eruptions advance in a line, plus one per focus pip. Light restarts the chain. |
+| Air heavy | Ice Shelf creates a landing ring of five eruptions plus one per focus pip. |
+
+The weapon and moveset use `ice_staff`. The attacks inherit martial poses
+in movesets.toml. Spells live in spells.toml and both heavy patterns use
+`rime_fracture` in ground_effects.toml. No encounter drop is assigned yet.
+
 ## The Inferno Blade
 
 (Claude, 2026-12-19; Eddie: "a fire sword with similar abilities to the
@@ -164,6 +183,8 @@ sets the target burning (`burn`, 3 a second for 3 s), its ground fires too.
 
 A burning blade flames along its length (particles.toml `blade_flame`, from
 where it's drawn); a weapon that's only drawn (the Flaming Fist) at the fists.
+
+See [Elemental weapon visuals](../rendering/weapon-effects.md) for adding emitters, arcs and slash colors.
 
 ## The martial staff
 

@@ -1,25 +1,25 @@
-Starting VoxelRPG... (2026-12-19 14:11:59, network version 18)
+Starting VoxelRPG... (2026-12-20 10:52:31, network version 19)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 197 block types from data/registry/blocks.toml
-Item registry: 320 items (blocks + data/registry/items.toml)
-Movesets: 13 (93 attacks) from data/registry/movesets.toml
-Spells: 21 from data/registry/spells.toml
-Ground effects: 9 from data/registry/ground_effects.toml
+Item registry: 322 items (blocks + data/registry/items.toml)
+Movesets: 15 (115 attacks) from data/registry/movesets.toml
+Spells: 26 from data/registry/spells.toml
+Ground effects: 17 from data/registry/ground_effects.toml
 Traders: 1 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
-Held models: 45 from data/models/held
+Held models: 47 from data/models/held
 Factions: 9 from data/registry/factions.toml
 Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
 Loot tables: 18
-NPC types: 27, looks: 10
-Dungeons: 5 from data/registry/portals.toml
+NPC types: 28, looks: 11
+Dungeons: 7 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
 Monster models: 9 from data/models/monsters
 Avatars: 4 from data/avatars
 Decorations: 25 plants, 18 decor, 4 ground patches, 5 landmarks, 12 trees from data/registry/decorations.toml
-Structure registry: 652 types from data/registry/structures.toml
+Structure registry: 653 types from data/registry/structures.toml
 Blueprints: 10 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -47,6 +47,19 @@ Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
+Loading world: dogfood
+Valley world, 24 x 24 chunks
+VoxelPhysics initialized
+3 NPCs loaded
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+welcome back
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
+Save committed: saves/dogfood
+world saved
 Loading world: fsh4
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
@@ -54,8 +67,153 @@ Shaders loaded OK
 welcome back
 Game mode: Survival
 World streaming on 6 worker thread(s)
-Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-time 07:40 (day 20 min)
-shot: screenshots/VoxelRPG-20261219-141223.png
+You'll come back by this portal.
+The gate opens onto the Slice 2, no plants. Walk through. (240:00)
+VoxelPhysics initialized
+opened fsh4/instances/vertical_slice_2_bare-000004
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+through to fsh4/instances/vertical_slice_2_bare-000004
+Vertical Slice: the bonfire 0 at 5174 164 5175
+stream: 127 vox/s, 6 workers, a column's mesh 61 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 136 vox/s, 6 workers, a column's mesh 91 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 109 vox/s, 6 workers, a column's mesh 202 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 6.7 chunks (worst 6.0; chunk distance 6)
+map: made in 15 ms
+stream: 125 vox/s, 6 workers, a column's mesh 189 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+Vertical Slice: the bonfire 4 at 5712 273 7536
+stream: 108 vox/s, 6 workers, a column's mesh 182 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 132 vox/s, 6 workers, a column's mesh 223 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 134 vox/s, 6 workers, a column's mesh 276 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 6.3 chunks (worst 6.0; chunk distance 6)
+stream: 126 vox/s, 6 workers, a column's mesh 381 ms, 7 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 5.1; chunk distance 6)
+stream: 129 vox/s, 6 workers, a column's mesh 314 ms, 7 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 5.1; chunk distance 6)
+stream: 136 vox/s, 6 workers, a column's mesh 250 ms, 5 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+Vertical Slice: the bonfire 2 at 6416 306 10672
+Thrown off!
+stream: 126 vox/s, 6 workers, a column's mesh 199 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 136 vox/s, 6 workers, a column's mesh 192 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 103 vox/s, 6 workers, a column's mesh 417 ms, 10 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 5.8; chunk distance 6)
+stream: 133 vox/s, 6 workers, a column's mesh 205 ms, 6 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 97 vox/s, 6 workers, a column's mesh 232 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 134 vox/s, 6 workers, a column's mesh 253 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 6.1 chunks (worst 6.0; chunk distance 6)
+stream: 120 vox/s, 6 workers, a column's mesh 274 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 124 vox/s, 6 workers, a column's mesh 255 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+Vertical Slice: the golden_pole_ember 6 at 7888 351 11568
+stream: 87 vox/s, 6 workers, a column's mesh 251 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+The corruption begins at 7888 351 11568: 47 chunks into saves/fsh4/instances/ember_pocket-000000
+The pole burns your hand. The ground round it bleeds red...
+The corruption is complete: 47 chunks copied
+The circle is complete. The mist rises.
+VoxelPhysics initialized
+opened fsh4/instances/ember_pocket-000000
+The pocket's flame_tyrant rises at 7888 343 11608
+through to fsh4/instances/ember_pocket-000000
+corruption: crossed from fsh4/instances/vertical_slice_2_bare-000004 to fsh4/instances/ember_pocket-000000
+Save committed: saves/fsh4/instances/ember_pocket-000000
+Saved 2 chunks
 Save committed: saves/fsh4
+Saved 5 chunks
+Save committed: saves/fsh4/instances/vertical_slice_2_bare-000004
+world saved
+perfect dodge
+enemy killed
+The corruption breaks. Burning Pocket closes in 0:15.
+loadout 2: Flaming Fist
+loadout 1: Storm Warhammer
+through to fsh4/instances/vertical_slice_2_bare-000004
+corruption: crossed from fsh4/instances/ember_pocket-000000 to fsh4/instances/vertical_slice_2_bare-000004
+Burning Pocket has closed.
+stream: 117 vox/s, 6 workers, a column's mesh 250 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 131 vox/s, 6 workers, a column's mesh 191 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.1 chunks (worst 6.0; chunk distance 6)
+stream: 90 vox/s, 6 workers, a column's mesh 220 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+Vertical Slice: the golden_pole 5 at 9168 369 12944
+stream: 111 vox/s, 6 workers, a column's mesh 273 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 125 vox/s, 6 workers, a column's mesh 230 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 6.3 chunks (worst 6.0; chunk distance 6)
+stream: 116 vox/s, 6 workers, a column's mesh 253 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 135 vox/s, 6 workers, a column's mesh 265 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 120 vox/s, 6 workers, a column's mesh 270 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.7 chunks (worst 6.0; chunk distance 6)
+stream: 112 vox/s, 6 workers, a column's mesh 255 ms, 1 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 128 vox/s, 6 workers, a column's mesh 257 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 123 vox/s, 6 workers, a column's mesh 217 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 128 vox/s, 6 workers, a column's mesh 200 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 134 vox/s, 6 workers, a column's mesh 277 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+The corruption begins at 9168 369 12944: 51 chunks into saves/fsh4/instances/corrupted_pocket-000000
+The pole burns your hand. The ground round it bleeds red...
+The corruption is complete: 51 chunks copied
+The circle is complete. The mist rises.
+VoxelPhysics initialized
+opened fsh4/instances/corrupted_pocket-000000
+The pocket's storm_summoner rises at 9168 362 12984
+through to fsh4/instances/corrupted_pocket-000000
+corruption: crossed from fsh4/instances/vertical_slice_2_bare-000004 to fsh4/instances/corrupted_pocket-000000
+Save committed: saves/fsh4/instances/corrupted_pocket-000000
+Save committed: saves/fsh4
+Saved 1 chunks
+Save committed: saves/fsh4/instances/vertical_slice_2_bare-000004
+world saved
+You fell from the island into the red.
+respawn: to fsh4/instances/vertical_slice_2_bare-000004
+Save committed: saves/fsh4/instances/corrupted_pocket-000000
+Save committed: saves/fsh4
+Save committed: saves/fsh4/instances/vertical_slice_2_bare-000004
+world saved
+Loading world: fsh4/instances/vertical_slice_2_bare-000004
+Vertical Slice 2 world, 128 x 128 chunks
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Shaders loaded OK
+through to fsh4
+You'll come back by this portal.
+The Slice 2, no plants is closed. The gate goes dark.
+Saved 2 chunks
+Save committed: saves/fsh4
+Save committed: saves/fsh4/instances/corrupted_pocket-000000
+world saved
+Loading world: fsh4/instances/corrupted_pocket-000000
+Corrupted pocket world world, 128 x 128 chunks
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Save committed: saves/fsh4/instances/corrupted_pocket-000000
+Save committed: saves/fsh4
+world saved
+Creating world: fsh5 seed=42
+Starter Island world, 8 x 8 chunks
+VoxelPhysics initialized
+Shaders loaded OK
+Game mode: Survival
+World streaming on 6 worker thread(s)
+Starter island: the home built (1 furnishings)
+Starter island: the cooking pot at 458 540
+You'll come back by this portal.
+The gate opens onto the Vertical Slice 2. Walk through. (240:00)
+VoxelPhysics initialized
+opened fsh5/instances/vertical_slice_2-000004
+Shaders loaded OK
+Shaders loaded OK
+Tree impostors: 40 kinds' pictures (6 x 6 views)
+through to fsh5/instances/vertical_slice_2-000004
+time 00:00 (day 20 min)
+Vertical Slice: the bonfire 0 at 5174 164 5175
+Saved 2 chunks
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
+Saved 4 chunks
+Save committed: saves/fsh5
+world saved
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
+Save committed: saves/fsh5
+world saved
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
+Save committed: saves/fsh5
+world saved
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
+Save committed: saves/fsh5
+world saved
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
+Save committed: saves/fsh5
+world saved
+Save committed: saves/fsh5/instances/vertical_slice_2-000004
+Save committed: saves/fsh5
 world saved

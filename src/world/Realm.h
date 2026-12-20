@@ -25,6 +25,8 @@
 #include "../worldgen/WorldType.h"
 #include <toml++/toml.hpp>
 #include <glm/glm.hpp>
+#include <algorithm>
+#include <functional>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -136,8 +138,26 @@ public:
         return nullptr;
     }
     Instance* current() { return here.empty() ? nullptr : find(here); }
-    // the instance the main world's gate leads to (the first one open)
-    Instance* gateInstance() { return instances.empty() ? nullptr : &instances.front(); }
+    // Only a live, gate-accessible root can own the starter gate. A pole
+    // pocket can be first after loading an old save or closing a trip.
+    Instance* gateInstance() {
+        for (auto& i : instances) {
+            const auto* k = kindOf(i);
+            if (i.parent.empty() && i.left > 0 && k && k->menu && k->type != WorldType::Pocket) return &i;
+        }
+        return nullptr;
+    }
+    // Resolve membership without relying on save order. Bound the walk
+    // so corrupt parent cycles cannot hang load or travel.
+    bool contains(const std::string& root, std::string id) {
+        for (size_t n = 0; n < instances.size() && !id.empty(); ++n) {
+            const Instance* i = find(id);
+            if (!i) return false;
+            if (id == root) return true;
+            id = i->parent;
+        }
+        return false;
+    }
     const DungeonKind* kindOf(const Instance& i) const { return gDungeonKinds.find(i.kind); }
 
     // ── Saving (realm.dat) ────────────────────────────────
@@ -162,6 +182,17 @@ public:
             } else if (k == "here") { ls >> here; }
             else if (k == "gate") { int b = 0; if (ls >> gate.x >> gate.y >> gate.z >> gateAxis >> b) { hasGate = true; gateBuilt = b; } }
         }
+        // Older manual closes could leave descendants in realm.dat.
+        // Quarantine broken chains without deleting any files during load.
+        std::vector<Instance> live;
+        for (const auto& candidate : instances) {
+            const Instance* i = &candidate;
+            for (size_t n = 0; i && n < instances.size(); ++n) {
+                if (i->parent.empty()) { live.push_back(candidate); break; }
+                i = find(i->parent);
+            }
+        }
+        instances.swap(live);
         if (!here.empty() && !find(here)) here.clear();
         return true;
     }
@@ -205,12 +236,22 @@ public:
         return &instances.back();
     }
     // Delete it (its folder and all): only when nobody is in it
-    bool remove(const std::string& id) {
-        Instance* i = find(id);
-        if (!i || here == id) return false;
-        std::error_code ec;
-        if (validId(id)) std::filesystem::remove_all(instanceFolder(*i), ec);
-        instances.erase(instances.begin() + (i - instances.data()));
+    bool remove(std::string id, const std::function<void(const std::string&)>& before = {}) {
+        if (!find(id) || contains(id, here)) return false;
+        // Close parents first so server evacuation never targets another
+        // departing world. Copy IDs before any callback or vector erase.
+        std::vector<std::string> branch{id};
+        for (size_t n = 0; n < branch.size(); ++n)
+            for (const auto& child : instances)
+                if (child.parent == branch[n] && std::find(branch.begin(), branch.end(), child.id) == branch.end())
+                    branch.push_back(child.id);
+        for (const auto& key : branch) {
+            if (before) before(worldName(*find(key)));
+            auto* i = find(key);
+            std::error_code ec;
+            if (validId(key)) std::filesystem::remove_all(instanceFolder(*i), ec);
+            instances.erase(instances.begin() + (i - instances.data()));
+        }
         save();
         return true;
     }

@@ -102,6 +102,11 @@ they're the core of the gameplay loop. Drops and loot come later.
   - The countdown on screen, with warnings at 10 minutes and 1 minute.
   - When the boss dies an exit portal opens in its room, and the
     instance closes about 5 minutes later.
+  - Closing a trip also closes its entire branch of subworlds, including
+    both golden-pole pockets. The starter gate selects only live, menu-listed
+    root trips. Loading older saves ignores orphaned branches without deleting
+    their files. When a pocket alone expires its live parent can still receive
+    the player. When the parent expires too, the destination is home.
   - When it closes, everyone inside is moved out through the portal
     they came in by and the instance is deleted. What they carry
     stays with them; anything left inside (dropped, in chests) is

@@ -60,6 +60,8 @@
 #include "render/OutlineFx.h"
 #include "render/Wind.h"
 #include "render/Particles.h"
+#include "render/WeaponEffects.h"
+#include "render/ElementEffects.h"
 #include "render/ParticleRenderer.h"
 #include "render/CameraShake.h"
 #include "render/Trails.h"
@@ -387,6 +389,10 @@ int main() {
     std::cout << "Avatars: " << gAvatars.load("data/avatars") << " from data/avatars\n";
     gOutlineFx.load("data/registry/outline.toml");
     gParticles.load("data/registry/particles.toml");
+    fx::ElementEffects elements;
+    elements.load(gParticles);
+    fx::WeaponEffects weaponFx;
+    weaponFx.load(gParticles);
     decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
     biomecolors::table().load("data/registry/biomes.toml");   // the biomes' grass colours (render/BiomeColors.h; terrainlight::Map colours the world from them)
     gItems.addDecor(*decor::current());
@@ -1236,7 +1242,7 @@ int main() {
         pendingKit = false;
         pendingVillage = false;
         lockOn.clear();
-        gParticles.clear();
+        gParticles.clear(); elements.clear();
         rumble::gRumble.stop();
         trails.clear(); popups.clear(); gCamShake.clear();
         if (save) saveWorld();
@@ -1611,7 +1617,7 @@ int main() {
         dev.attach(here->editor.get());
         hands.clearTarget();
         portalGun = PortalGun();
-        lockOn.clear(); gParticles.clear(); trails.clear(); popups.clear();
+        lockOn.clear(); gParticles.clear(); elements.clear(); trails.clear(); popups.clear();
         player.spawnPoint = glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ()));
         player.spawnChosen = false;                 // (a rest spot belongs to the world it's in)
         if (auto rsIt = restSpots.find(here->name()); rsIt != restSpots.end()) player.chooseSpawn(rsIt->second);   // (back to a world: its bonfire still yours)
@@ -1980,6 +1986,36 @@ int main() {
         // ── This frame's light and haze ───────────────────
         {
             FrameLight& fl = gFrameLight;
+            fl.pools.count = 0;
+            elements.collect(fl.pools, camera.position);
+            for (const auto& bolt : here->sim.spells().bolts()) {
+                if (!bolt.d) continue;
+                if (const auto* e = elements.find(bolt.d->school))
+                    fl.pools.add(camera.position, bolt.pos, e->radius * 0.8f, e->color * e->glow);
+                else if (bolt.d->look.light > 0)
+                    fl.pools.add(camera.position, bolt.pos, 4.f * bolt.d->look.light, bolt.d->look.color * 0.5f);
+            }
+            // Use the last rendered wrist for lighting before the terrain pass.
+            auto heldLight = [&](const Human& owner, const Character* body, glm::vec3 pos) {
+                if (!body || owner.dead() || !body->posed() || glm::length(pos-camera.position) > 180.f) return;
+                const auto* profile = weaponFx.find(body->heldModelId());
+                if (!profile) return;
+                const auto* e = elements.find(profile->element);
+                const auto* model = gHeldModels.find(body->heldModelId());
+                if (!e || !model || e->glow <= 0) return;
+                BoneMats bones;
+                if (body->hasWorldPose()) bones = body->worldPose();
+                else worldBoneMatrices(body->getModel(), body->pose(), pos, bones);
+                auto anchor = model->toWrist(body->getModel(), (profile->start + profile->end)*0.5f);
+                glm::vec3 at(bones[B_WRIST_R] * body->heldTurn() * glm::vec4(anchor, 1.f));
+                float gain = owner.attack.active() ? 1.25f + owner.attack.charge()*0.35f : 1.f;
+                fl.pools.add(camera.position, at, e->radius * 0.87f, e->color * (gain * e->glow));
+            };
+            if (player.rules().hasBody) heldLight(player, playerBody.get(), controller.renderPosition);
+            for (const auto& npc : here->sim.npcs().all()) {
+                auto it = npcBodies.find(npc->uuid);
+                if (it != npcBodies.end()) heldLight(*npc, it->second.get(), npc->position);
+            }
             fl.sky = SkyState::at(here->sim.day.time);
             skyRenderer.style = gSettings.skyStyle;          // Settings > Sky (render/SkyBox.h)
             skyRenderer.tint(fl.sky);
@@ -2060,6 +2096,7 @@ int main() {
             }
             if (farView) { farView->lightMap().update(fl.sky.lightDir()); fl.terrain = &farView->lightMap(); }
             skyRenderer.red = look == encounterSky::Look::RedMoon || look == encounterSky::Look::PurpleMoon ? 1.0f : 0.0f;
+            fl.fantasyNight = skyRenderer.red > 0 ? 0.f : fl.sky.night;
             skyRenderer.moon = encounterSky::moonPaint(look);
             skyRenderer.camPos = camera.position;
             skyRenderer.corruptA = fl.corruptA; skyRenderer.corruptB = fl.corruptB;
@@ -2501,6 +2538,7 @@ int main() {
             glm::vec3 b(light::rOf(L) / 15.0f, light::gOf(L) / 15.0f, light::bOf(L) / 15.0f);
             // the same fade as the world's (Settings > Graphics > Light fade)
             charRenderer.blockTint = gSettings.lightCurve == 0 ? b * b * 1.3f : glm::pow(b, glm::vec3(1.1f)) * 1.1f;
+            charRenderer.blockTint += gFrameLight.pools.sample(at) * 0.52f;
         };
 
         // ── Bodies at portals (world/PortalLinks.h) ───────
@@ -2746,6 +2784,22 @@ int main() {
             props.end();
             // "+3 Log" when wood is picked up
         }
+        auto drawWeaponFx = [&](const Human& h, const Character& ch, glm::vec3 at, const glm::mat4& vp) {
+            if (gSettings.particles <= 0 || h.dead() || !ch.posed() || glm::length(at - camera.position) > 160.f) return;
+            const auto* look = weaponFx.find(ch.heldModelId());
+            if (!look) return;
+            const auto* held = gHeldModels.find(ch.heldModelId());
+            if (!held) return;
+            BoneMats bones;
+            if (ch.hasWorldPose()) bones = ch.worldPose();
+            else worldBoneMatrices(ch.getModel(), ch.pose(), at, bones);
+            const glm::mat4 wrist = bones[B_WRIST_R] * ch.heldTurn();
+            const auto& a = h.attack;
+            const bool swinging = a.active() && a.def().blade && a.t >= a.def().activeStart - 0.06f && a.t < a.def().activeEnd + 0.06f;
+            weaponFx.draw(*look, h.uuid, std::max(h.focus / 3.f, a.active() ? a.charge() : 0.f), swinging, gParticles,
+                [&](glm::vec3 p) { return glm::vec3(wrist * glm::vec4(held->toWrist(ch.getModel(), p), 1.f)); },
+                [&](glm::vec3 p, glm::vec3 q, float width, glm::vec3 color) { blobs.beam(vp, p, q, width, color); });
+        };
         if (rules.hasBody &&
             controller.usingThirdPerson(rules) &&
             controller.bodyVisible()) {
@@ -2758,6 +2812,7 @@ int main() {
             charRenderer.draw(*playerBody, proj * view, controller.renderPosition, camera.position,
                               OpenGLRenderer::FOG_COLOR, OpenGLRenderer::fogDensity);
             charRenderer.resetPortal();
+            drawWeaponFx(player, *playerBody, controller.renderPosition, proj * view);
             // toon edge lines (hidden behind anything in front)
             int fw = glr->sceneW(), fh = glr->sceneH(), tw = glr->targetW(), th = glr->targetH();
             CharacterRenderer::Placed me{ playerBody.get(), controller.renderPosition, gOutlineFx.glowFor(player) };
@@ -2846,6 +2901,7 @@ int main() {
                     charRenderer.draw(*it->second, proj * view, at, camera.position,
                                       OpenGLRenderer::FOG_COLOR, OpenGLRenderer::fogDensity);
                     charRenderer.resetPortal();
+                    drawWeaponFx(*np, *it->second, at, proj * view);
                     // (outlines: only near enough to see them; far bodies skip the second pass)
                     const glm::vec4 glow = gOutlineFx.glowFor(*np);
                     if (glm::length(at - camera.position) < EDGE_RANGE || glow.a > 0.0f) {
@@ -2977,7 +3033,9 @@ int main() {
                     // terrain's map, kept while you're elsewhere: farKept)
                     const FrameLight ownLight = gFrameLight;
                     if (fw != here) {
+                        gFrameLight.pools.count = 0;
                         gFrameLight.sky = SkyState::at(fw->sim.day.time);
+                        gFrameLight.fantasyNight = gFrameLight.sky.night;
                         gFrameLight.corruptA = gFrameLight.corruptB = glm::vec4(0.0f);   // (that world's own: not this one's corruption)
                         skyRenderer.tint(gFrameLight.sky);
                         auto fk = farKept.find(fw->name());
@@ -3350,6 +3408,7 @@ int main() {
             }
         }
 
+        weaponFx.finishFrame();
         // Slash trails, then particles: over the world and the bodies
         if (trails.count()) {
             glm::mat4 proj = glm::perspective(glm::radians(Camera::FOV_DEG), aspect,
@@ -4981,6 +5040,8 @@ int main() {
                 gAnimMap.load("data/animations/anim_map.toml"); gAnimSets.load("data/animations/anim_map.toml", gAnimMap);
                 gOutlineFx.load("data/registry/outline.toml");
                 gParticles.load("data/registry/particles.toml");
+                weaponFx.load(gParticles);
+                elements.load(gParticles);
                 decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
                 biomecolors::table().load("data/registry/biomes.toml");   // the biomes' grass colours (render/BiomeColors.h; terrainlight::Map colours the world from them)
                 gItems.addDecor(*decor::current());
@@ -5267,7 +5328,7 @@ int main() {
                     // the world being left keeps running (server/Worlds.h);
                     // only what this window draws of it goes
                     saveWorld();
-                    lockOn.clear(); gParticles.clear(); trails.clear(); popups.clear(); gCamShake.clear();
+                    lockOn.clear(); gParticles.clear(); elements.clear(); trails.clear(); popups.clear(); gCamShake.clear();
                     streamer.reset(); farView.reset();
                     dev.attach(nullptr);
                     hands.wood = nullptr;
@@ -5634,6 +5695,27 @@ int main() {
                     return std::clamp(lit / 15.0f, 0.0f, 1.0f);
                 };
                 gParticles.watch(here->sim.bodies());
+                skyRenderer.seconds += frameDt;
+                weaponFx.advance(frameDt);
+                elements.advance(frameDt);
+                // A few drifting lights above open grass. Avoid spawning in caves or water.
+                if (gFrameLight.fantasyNight > 0.55f && streamer && gSettings.particles > 0) {
+                    static float fireflyTimer = 0;
+                    fireflyTimer -= frameDt;
+                    if (fireflyTimer <= 0.f) {
+                        fireflyTimer = 0.07f;
+                        static std::mt19937 flies(188u);
+                        std::uniform_int_distribution<int> offset(-42,42);
+                        const int x = int(player.position.x)+offset(flies), z = int(player.position.z)+offset(flies);
+                        static const auto grass = gRegistry.getIDByName("grass");
+                        for (int y = int(player.position.y)+8; y >= int(player.position.y)-10; --y) {
+                            if (here->world->typeAtVoxel(x,y,z) != grass) continue;
+                            if (here->world->typeAtVoxel(x,y+2,z) == BLOCK_AIR && light::skyOf(streamer->lightAt(x,y+2,z)) >= 10)
+                                gParticles.burst("firefly", glm::vec3(x,y+2+int(flies()%5),z), {0,1,0});
+                            break;
+                        }
+                    }
+                }
                 {   // a burning weapon's flames on both fists (items.toml burn: the Flaming Fist), 30 times a second
                     static float flameClock = 0.0f;
                     flameClock += frameDt;
@@ -5645,6 +5727,7 @@ int main() {
                             hitshape::Posed pp;
                             if (here->sim.bodyPoses().posed(h->uuid, pp) && pp.now && pp.held && pp.model) {
                                 if (glm::length(h->position - camera.position) > 160.0f) continue;
+                                if (weaponFx.find(pp.held->id)) continue; // emitted from the rendered pose
                                 // (where it's drawn, not the hits' pose: a roar or a planted stance is only the drawing's)
                                 const Character* ch = h == &player ? playerBody.get() : nullptr;
                                 if (auto b = npcBodies.find(h->uuid); !ch && b != npcBodies.end()) ch = b->second.get();
@@ -5676,12 +5759,14 @@ int main() {
                 trails.update(frameDt);
                 for (Human* h : here->sim.bodies()) {
                     const AttackState& a = h->attack;
-                    if (!a.active() || h->dead() || !a.def().bladeOnly()) continue;
+                    if (!a.active() || h->dead() || (!a.def().bladeOnly() && !a.def().blade)) continue;
                     const AttackDef& d = a.def();
                     if (a.t < d.activeStart - 0.04f || a.t > d.activeEnd + 0.05f) continue;
                     if (glm::length(h->position - camera.position) > 160.0f) continue;
                     hitshape::Posed pp;
                     if (!here->sim.bodyPoses().posed(h->uuid, pp) || !pp.now || !pp.held || !pp.model) continue;
+                    const auto* look = weaponFx.find(pp.held->id);
+                    if (!look && !d.bladeOnly()) continue;
                     glm::mat4 W = (*pp.now)[B_WRIST_R] * pp.held->turn(*pp.model, pp.turnNow);
                     std::vector<hitshape::OBB> wb;
                     hitshape::weaponBoxes(*pp.held, *pp.model, W, wb, pp.growNow);
@@ -5690,6 +5775,7 @@ int main() {
                     if (far < 2.0f) continue;                              // a fist or a stub: no ribbon
                     bool heavy = a.kind == AttackKind::Heavy || a.kind == AttackKind::AirHeavy;
                     glm::vec3 col = h->isPlayer() ? glm::vec3(1.0f, 0.95f, 0.85f) : glm::vec3(1.0f, 0.75f, 0.6f);
+                    if (look) col = look->tint;
                     trails.sample(h->uuid, glm::mix(wrist, tip, 0.35f), tip, col, (heavy ? 1.0f : 0.7f) * (0.6f + 0.4f * a.charge()));
                 }
                 for (WorldPopup& p : popups) { p.age += frameDt; p.at += p.vel * frameDt; p.vel *= std::exp(-frameDt * 3.0f); }
@@ -5773,9 +5859,27 @@ int main() {
                     }
                     gOutlineFx.onEvent(e);       // flashing outlines (hurt, blocked …)
                     gParticles.onEvent(e, here->sim);  // sparks, puffs, splats at the contact
+                    // A spell can also send a damage event. Only melee contacts
+                    // use the wielded weapon, so casts never double-flash.
+                    if (e.kind == SimEvent::Kind::Hit && e.amount > 0 && !e.parried && !e.blocked &&
+                        (e.attack == AttackKind::Light || e.attack == AttackKind::Heavy ||
+                         e.attack == AttackKind::AirLight || e.attack == AttackKind::AirHeavy)) {
+                        if (const auto* source = here->sim.find(e.a)) {
+                            const ItemDef* item = source->isPlayer() ? static_cast<const Player&>(*source).wielded()
+                                : &gItems.get(gItems.find(static_cast<const Npc&>(*source).weaponItem));
+                            if (const auto* look = item ? weaponFx.find(item->heldModel) : nullptr)
+                                if (const auto* el = elements.find(look->element))
+                                    elements.impact(*el, e.at, e.dir, gParticles, true);
+                        }
+                    }
                     // spells (sim/SpellSystem.h): their particles by stage (spells.toml look)
                     if (e.kind == SimEvent::Kind::Spell)
                         if (const spell::Def* sd = gSpells.at(e.spell)) {
+                            // An area delivers one Tick at its centre, even on a miss.
+                            if (e.stage == SpellSystem::Hit ||
+                                (e.stage == SpellSystem::Tick && sd->delivery == spell::Delivery::Area))
+                                if (const auto* el = elements.find(sd->school))
+                                    elements.impact(*el, e.at, e.dir, gParticles, false);
                             switch (e.stage) {
                             case SpellSystem::Cast:   gParticles.burst(sd->look.cast, e.at, e.dir); break;
                             case SpellSystem::Hit:    gParticles.burst(sd->look.hit, e.at, e.dir, 1.0f, 1.2f); break;
@@ -5812,6 +5916,8 @@ int main() {
                             if (gd->shape == ground::Shape::Ring && gd->shake > 0.0f && glm::length(e.at - player.position) < gd->shakeReach) gCamShake.add(gd->shake);
                     if (e.kind == SimEvent::Kind::GroundActed)  // one went off: a circle shakes as it acts; its bolt, its particles
                         if (const ground::Def* gd = gGroundEffects.at(e.ground)) {
+                            if (const auto* el = elements.byEmitter(gd->actParticles))
+                                elements.impact(*el, e.at, {0,1,0}, gParticles, false);
                             if (gd->shake > 0.0f && glm::length(e.at - player.position) < gd->shakeReach) gCamShake.add(gd->shake);
                             if (gd->bolt || gd->pillar) { GroundBolt b; b.pillar = gd->pillar; b.at = e.at; b.color = gd->color; b.radius = e.amount; b.seed = (uint32_t)(e.at.x * 131.0f + e.at.z * 977.0f) | 1u; groundBolts.push_back(b); }
                             if (!gd->actParticles.empty())

@@ -222,7 +222,7 @@ void main() {
     // ambient occlusion: the sky's light and the floor light less in creases
     // and hollows (the sun too, a little: it's soft light, not a shadow)
     float ao = uAO == 1 ? vAO : 1.0;
-    vec3 lit = uSkyLight * skyTint * sky * facing * mix(1.0, ao, 0.8) + block * mix(1.0, shade, 0.5) * mix(1.0, ao, 0.5) + uAmbient * ao;
+    vec3 lit = uSkyLight * skyTint * sky * facing * mix(1.0, ao, 0.8) + block * mix(1.0, shade, 0.5) * mix(1.0, ao, 0.5) + uAmbient * ao + elementLight(vWorld);
 
     rgb *= lit;
     if (uGroundPaint == 1) rgb = paintShade(rgb, sunVis * max(dot(nl, uLightDir), 0.0) * sky);

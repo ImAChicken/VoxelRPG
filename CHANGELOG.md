@@ -5,6 +5,25 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-20 (Codex) — Ordinary nights gain layered blue distance haze,
+  drifting moonlit clouds and shooting stars. See Sky.h, aerial.glsl and
+  docs/rendering/overview.md. Check midnight and noon in third person.
+- 2026-12-20 (Codex) — Closing a slice closes its pocket worlds. The starter
+  gate skips subworlds, including stale save entries. See Realm.h, Portals.cpp,
+  RealmServer.h and portal_test for manual close, expiry and reload.
+- 2026-12-19 (Codex) — Fantasy nights, moonlit water and fireflies.
+  Shared fire, frost and shock impacts light nearby surfaces and characters.
+  See docs/rendering/weapon-effects.md, elements.toml, Sky.h and hit_test.
+- 2026-12-19 (Codex) — Legendary weapon effects follow the held model.
+  Storm arcs, Inferno embers, Rimeheart mist and tinted trails use
+  weapon_fx.toml and render/WeaponEffects.h. See docs/engine/combat.md
+  for authoring and hit_test for profile and emitter checks.
+
+- 2026-12-19 (Codex) — Rimeheart Staff in Test Play and kit weapons.
+  Frostbind leads into Ice Lance or Glacier Break. Retimed Heaven Sweep
+  on both staffs so peak speed lands during contact. See docs/engine/combat.md,
+  tools/gen_held_models.py, hit_test, ground_effect_test and icon_test.
+
 - 2026-12-19 (Claude) — A second golden pole, the Flame Tyrant and the
   Inferno Blade (Eddie: "For the landmark, I want another golden pole ...
   create a purple sky and but keep the red mist veil. This boss should use

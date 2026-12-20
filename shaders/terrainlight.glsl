@@ -79,3 +79,16 @@ float sunLight(vec3 p) {
     }
     return v * cloudLight(p.xz);
 }
+
+// At most eight close, transient lights. xyz position, w inverse radius squared.
+uniform int uPoolCount;
+uniform vec4 uPoolCenter[8], uPoolColor[8];
+vec3 elementLight(vec3 p) {
+    vec3 sum = vec3(0);
+    for (int i = 0; i < uPoolCount; ++i) {
+        vec3 delta = p - uPoolCenter[i].xyz;
+        float f = max(0.0, 1.0 - dot(delta, delta) * uPoolCenter[i].w);
+        sum += uPoolColor[i].rgb * (f * f);
+    }
+    return min(sum, vec3(1.5));
+}

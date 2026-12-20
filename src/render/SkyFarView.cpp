@@ -96,6 +96,7 @@ auto SkyFarView::draw(const glm::mat4& view, float fovDeg, float aspect, glm::ve
         v3("uSkyLight", fl.sky.skyLight); v3("uAmbient", fl.sky.ambient);
         v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
         f1("uFogDensity", fl.fogDensity); f1("uNight", fl.sky.night);
+        f1("uFantasyNight", fl.fantasyNight);
         v3("uLightDir", fl.sky.lightDir());
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, maskTex);

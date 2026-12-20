@@ -105,7 +105,7 @@ void main() {
     float sunVis = sunLight(vWorld + n * 0.5);
     float facing = 0.62 * mix(0.82, 1.0, sunVis) + 0.38 * max(dot(n, uLightDir), 0.0) * sunVis;
     float up = 0.8 + 0.2 * clamp(n.y, -1.0, 1.0);
-    vec3 lit = uSkyLight * skyTint * sky * facing * mix(1.0, up, 0.35) + block * mix(1.0, up, 0.5) + uAmbient;
+    vec3 lit = uSkyLight * skyTint * sky * facing * mix(1.0, up, 0.35) + block * mix(1.0, up, 0.5) + uAmbient + elementLight(vWorld);
 
     vec3 rgb = color.rgb * tone * lit;
     vec3 viewDir = normalize(vWorld - uCamPos);

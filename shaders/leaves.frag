@@ -85,7 +85,7 @@ void main() {
     // light through the leaves, looking toward the sun
     float through = pow(max(dot(viewDir, uSunDir), 0.0), 5.0) * sunVis * (1.0 - uNight) * 0.55;
     vec3 base = vTint * (0.55 + 0.75 * tex.r);
-    vec3 lit = uSkyLight * sky * (facing * inside + through) + blockCurve(L.rgb) + uAmbient;
+    vec3 lit = uSkyLight * sky * (facing * inside + through) + blockCurve(L.rgb) + uAmbient + elementLight(vWorld);
     vec3 rgb = base * lit;
     if (uVegetationShader == 1) {
         vec3 ramp = canopyLight(n, uLightDir, sunVis, vDepth, tex.r);

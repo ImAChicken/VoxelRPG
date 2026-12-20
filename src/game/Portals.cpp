@@ -104,9 +104,18 @@ auto PortalDirector::tick(float dt, GameSession& s, Player& p, bool portalsOn, c
         // the clocks
         for (const auto& e : realm.tick(dt)) {
             if (e.kind == realm::Realm::Event::Kind::Warning) { if (e.id == realm.here || !inInstance()) say(e.text); continue; }
-            // closed: out of it, then it goes
-            if (e.id == realm.here) {
-                if (!e.withParent && closeHere && closeHere(e.id)) { say(e.text + "."); return; }   // (its parent gone: home, the main world)
+            // A simultaneous expiry belongs to its highest closing ancestor,
+            // even if the pocket comes first in the save.
+            const auto* closing = realm.find(e.id);
+            if (closing && !closing->parent.empty()) {
+                const auto* parent = realm.find(closing->parent);
+                if (parent && parent->left <= 0) continue;
+            }
+            if (!realm.find(e.id)) continue; // already removed with its parent
+            if (realm.contains(e.id, realm.here)) {
+                // Delay deletion of the entire branch until arrival home.
+                // A pocket expiring alone can still return to its live source.
+                if (e.id == realm.here && !e.withParent && closeHere && closeHere(e.id)) { say(e.text + "."); return; }   // (its parent gone: home, the main world)
                 say(e.text + ". You're pulled back out."); goHome(e.id); return;
             }
             removeInstance(e.id);
@@ -312,6 +321,9 @@ auto PortalDirector::choose(int i) -> std::string {
         std::string a = options[(size_t)i].action, out;
         menuOpen = false;
         if (a.rfind("open:", 0) == 0) {
+            const auto* target = realm::gDungeonKinds.find(a.substr(5));
+            if (target && (!target->menu || target->type == WorldType::Pocket))
+                return "That world cannot be opened from a gate.";
             std::random_device rd;
             uint64_t seed = ((uint64_t)rd() << 32) ^ rd();
             std::string why;

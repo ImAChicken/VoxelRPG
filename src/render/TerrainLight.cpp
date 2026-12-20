@@ -193,6 +193,13 @@ auto terrainlight::bindUniforms(GLuint prog, const Map* map, int sunShading, int
 }
 
 auto terrainlight::bindFrame(GLuint prog) -> void {
+    const auto& pools = gFrameLight.pools;
+    glUniform1i(uniformLoc(prog, "uPoolCount"), pools.count);
+    if (pools.count) {
+        glUniform4fv(uniformLoc(prog, "uPoolCenter"), pools.count, &pools.centers[0].x);
+        glUniform4fv(uniformLoc(prog, "uPoolColor"), pools.count, &pools.colors[0].x);
+    }
+    glUniform1f(uniformLoc(prog, "uFantasyNight"), gFrameLight.fantasyNight);
     gShadows.bindUniforms(prog);                      // (the sun's shadow maps: render/Shadows.h)
     double now = glfwGetTime();
     wind::Now w = wind::at(now);

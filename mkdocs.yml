@@ -69,6 +69,7 @@ nav:
       - Overview: rendering/overview.md
       - Trees: rendering/trees.md
       - Grass and the painted ground: rendering/grass-and-ground.md
+      - Weapon effects: rendering/weapon-effects.md
       - Level of detail: rendering/lod.md
   - Data:
       - Registries: data/registries.md

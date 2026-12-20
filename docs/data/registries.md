@@ -33,6 +33,8 @@ reference for the format. This page says what each file is for.
 | `movesets.toml` | how each kind of weapon fights: attacks, combos, steps, hit windows (the martial staff's among them) | [combat](../engine/combat.md) |
 | `spells.toml` | spells, built from parts (no code for a new spell); each costs mana (`cost.mana`, [combat](../engine/combat.md#mana)) | `game/Spells.h`, `sim/SpellSystem.h` |
 | `loot.toml` | what containers hold before anyone looks | `game/LootTables.h` |
+| `weapon_fx.toml` | held model colors, anchors, emitters, arcs and element | `render/WeaponEffects.h` |
+| `elements.toml` | school colors, local light, impact bursts and debris | `render/ElementEffects.h` |
 | `particles.toml` | particle bursts, fired by id (`particle <id>` in the console to try one) | `render/Particles.h` |
 | `outline.toml` | glows and flashes on a character's outline | `render/OutlineFx.h` |
 

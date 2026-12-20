@@ -241,3 +241,14 @@ reach_height = 48
 unavoidable = true
 effects = { damage = 16, poise = 22, knock = 8, react = "flinch" }
 look = { color = [1.0, 0.42, 0.10], mark = true, pillar = true, particles = "spell_fire_tick", act = "spell_fire_hit", shake = 0.12, shake_reach = 45 }
+
+[[effect]]
+id = "rime_fracture"
+shape = "circle"
+radius = 5
+telegraph = 0.38
+trigger = "once"
+touches = "enemies"
+ground_only = true
+effects = { damage = 12, poise = 22, knock = 4, react = "flinch" }
+look = { color = [0.38, 0.86, 1.0], mark = true, pillar = true, particles = "spell_frost_tick", act = "spell_frost_hit", shake = 0.12, shake_reach = 55 }
