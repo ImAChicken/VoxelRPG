@@ -5,6 +5,8 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-21 (Codex) — Added Ranger sweep hair, pointed ears, gloves, folded boots and a three-arrow quiver to Archer and the creator. See docs/engine/avatars.md and hair_test.
+- 2026-12-21 (Codex) — Archer uses the blue Ranger tunic with a cloth hem and shoulder strap. Updated the fit, boot colors and wardrobe notes. Covered by hair_test and npc_test.
 - 2026-12-21 (Codex) — Added Archer, Maris, Teo and Inez to creator presets and registered their NPC looks. See docs/engine/avatars.md, hair_test and npc_test.
 - 2026-12-21 (Codex) — Softer distant wave reflections and bluer Caribbean water. Added reef lighting, fish schools, coral colors and palm and banana hammer pieces. Grass rows and mesh-only changes reuse work. See flat_test and the Caribbean rendering notes.
 - 2026-12-21 (Codex) — Caribbean atmosphere. Ocean depth colors, foam, warm reflections, reef patches, wind on cloth, gulls, butterflies and four synthesized ambience loops. World settings can turn the presentation off. See docs/world/caribbean.md.

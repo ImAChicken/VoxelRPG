@@ -453,7 +453,7 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
     const auto& s=a.style;
     const std::string fringe=profile?profile->fringe:"";
     const std::string backStyle=profile?profile->back:"";
-    const bool bob=s.cut==1 || backStyle=="bob", sweep=s.cut==2 || fringe=="sweep";
+    const bool bob=s.cut==1 || backStyle=="bob", sweep=s.cut==14 || s.cut==2 || fringe=="sweep";
     const auto* cap=b.find(AvatarPart::Cap,"");
     float top=0.60f, depth=0.8f, width=0.42f;
     if (cap) for (auto& v:cap->v) {
@@ -476,7 +476,7 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
     }
     const bool waves=s.cut==13;
     const bool highPart=s.cut==11 || waves, curls=s.cut==12;
-    const bool shortCut=s.cut>=5 && !highPart;
+    const bool shortCut=s.cut>=5 && s.cut<=12 && !highPart;
     if (shortCut) {
         rx-=0.047f;
         rz-=0.042f;
@@ -503,7 +503,7 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
             y=glm::mix(y,glm::mix(cy*.72f,edge,(k-4)*.25f),recede);
             radius-=.045f*recede;
         }
-        if (shortCut && k>6) {
+        if ((shortCut || s.cut==14) && k>6) {
             // Close taper above the ears, dropping toward the nape.
             float edge=glm::mix(-0.29f,0.032f,glm::smoothstep(-0.94f,-0.14f,f));
             edge=glm::mix(edge,0.31f,glm::smoothstep(0.31f,0.73f,f));
@@ -559,6 +559,12 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
                 }
                 if (backStyle=="bowl") y-=0.057f*tip;
             }
+            if(s.cut==14 && row>=5) {
+                float part=.5f*(ends[i]+ends[i+1]);
+                float taper=row==6?.93f:.25f;
+                x=glm::mix(x,part+.21f*(1-part*part),taper);
+                y-=taper*(i==3?.16f:i%2?.093f:.035f);
+            }
             float arc=x*1.04f;
             return P({rx*reach[row]*std::sin(arc),y,rz*reach[row]*std::cos(arc)-depth*0.5f+0.014f});
         };
@@ -602,7 +608,8 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
             int k=sample/steps;
             int ink=tint;
             if (tint==Base && s.dye==2 && k>=3) ink=Accent;
-            if (e>=2) ink=ink==Accent?AccentDark:ink==Second?SecondDark:Shade;
+            if (s.cut==14 && !profile && path[0].z<-.6f && e>=2) ink=e==2?Base:(k==1?Light:Half);
+            else if (e>=2) ink=ink==Accent?AccentDark:ink==Second?SecondDark:Shade;
             else if (e==1 && ink==Base) ink=k==1?shine:Half;
             size_t begin=mesh.v.size();
             quad(edge(sample,e),edge(sample+1,e),edge(sample+1,(e+1)%4),edge(sample,(e+1)%4),ink);
@@ -619,6 +626,34 @@ void AvatarPieces::haircut(const AvatarBase& b,const Appearance& a,V origin,floa
             }
         }
     };
+    if (s.cut==14) {
+        // Guide the two cheek locks separately from the tied bundle.
+        auto chain=[&](V a,V m,V e) {
+            int bone=AJ_COUNT+2*int(locks.size());
+            locks.push_back({P(a),P(m),P(e)});
+            return bone;
+        };
+        for(float d:{-1.f,1.f}) {
+            V a(d*.33f,.31f,-.11f), m(d*.449f,-.14f,-.05f), e(d*.421f,d>0?-.82f:-.74f,.14f);
+            int bone=chain(a,m,e);
+            lock({a,{d*.41f,.14f,-.04f},m,{d*.46f,-.48f,.045f},e},
+                 {1,0,-d*.46f},.092f,Base,bone);
+            lock({a,{d*.44f,.23f,-.17f},{d*.48f,.10f,-.18f},
+                  {d*.49f,-.06f,-.16f},{d*.55f,-.24f,-.12f}}, {1,0,-d},.072f,Half,-1);
+        }
+        V tie(0,.24f,-depth-.06f), bend(.092f,-.06f,-depth-.42f), tip(.16f,-.71f,-depth-.64f);
+        int bone=chain(tie,bend,tip);
+        joint=AJ_HEAD;
+        band(P(tie),V(0,-.36f,-1),scale*.116f,scale*.108f,scale*.13f,1);
+        for(int k=-1;k<=1;k++) {
+            V off(.093f*k,0,.025f*k*k);
+            lock({tie+off*.55f,tie+off+V(.025f,-.06f,-.18f),bend+off,
+                  glm::mix(bend,tip,.55f)+off,tip+off+V(.02f,.12f*k*k,.065f*k)},
+                  {1,0,.21f*k},.115f,k==1?Half:Base,bone);
+        }
+        joint=AJ_HEAD;
+        return;
+    }
     if (shortCut) {
         // Broad crown panels. Each fringe tip has an authored height and sweep
         // in face widths and radians. The side panels continue around the nape.
@@ -1023,6 +1058,11 @@ AvatarPieces::AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Ap
                         s.tie,RGB(glm::mix(V(s.tie),V(255),.046f)),s.trousers,RGB(V(s.trousers)*.72f),RGB(V(s.coat)*.29f)})
                 palette.px.insert(palette.px.end(),{c.r,c.g,c.b,255});
         }
+        const int earTint=int(palette.px.size()/4);
+        if (!profile && s.ears) {
+            for(RGB c:{a.skin,RGB(V(a.skin)*V(.82f,.6f,.57f))})
+                palette.px.insert(palette.px.end(),{c.r,c.g,c.b,255});
+        }
         int tintStart=int(palette.px.size()/4);
         RGB beard=s.facialTone(a.hair);
         if (!profile && !s.mask && ((s.beard3D && s.beard) || (s.moustache3D && s.moustache)))
@@ -1196,6 +1236,18 @@ AvatarPieces::AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Ap
             if (s.crest==2 || s.crest==3)
                 blade(head(d*0.18f,0.39f,-0.28f),head(d*0.34f,0.57f,-0.23f),
                       head(d*0.45f,0.85f,-0.32f),V(scale*0.105f,0,0),s.crest==2?Base:Metal,s.crest==2?Accent:Dark);
+            if (s.ears) {
+                joint=AJ_HEAD;
+                V upper=head(d*.38f,.055f,-.23f), lower=head(d*.39f,-.15f,-.235f);
+                V tip=head(d*(s.ears==1?.63f:.79f),s.ears==1?.09f:.19f,-.40f);
+                V ridge=head(d*.53f,.045f,-.19f), inner=head(d*.506f,-.053f,-.198f);
+                triangle(upper,ridge,tip,earTint);
+                triangle(upper,lower,ridge,earTint);
+                triangle(lower,inner,ridge,earTint+1);
+                triangle(inner,tip,ridge,earTint+1);
+                triangle(lower,tip,inner,earTint);
+                triangle(upper,tip,lower,earTint);
+            }
             if (s.earrings && (s.earrings==1 || (s.earrings==2)==(sign>0)))
                 blade(head(d*0.405f,-0.11f,-0.21f),head(d*0.45f,-0.22f,-0.17f),
                       head(d*0.45f,-0.36f,-0.16f),V(scale*0.042f,0,0),Trim,Metal);
@@ -1304,7 +1356,7 @@ AvatarPieces::AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Ap
                 }
                 for (size_t i=first;i<mesh.v.size();i++)
                     if (mesh.v[i].y<mid.y) mesh.v[i].bone[0]++;
-            } else if (s.wings) {
+            } else if (s.wings==1 || s.wings==2) {
                 joint=AJ_SPINE3;
                 float d=left?1.f:-1.f;
                 V root=j[joint]+V(d*0.055f,0,-0.125f);
@@ -1312,6 +1364,76 @@ AvatarPieces::AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Ap
                     blade(root,root+V(d*0.29f,0.11f-i*0.095f,-0.135f),
                           root+V(d*(0.53f-i*0.061f),0.38f-i*0.245f,-0.22f),
                           V(0,0.068f,0),s.wings==1?Metal:Fabric,i==0?Trim:Dark);
+            }
+        }
+        // Faceted leather sections in rest space, rigid to their attachment joint.
+        auto section=[&](V a,V b,float r,float end,int color,int sides=10) {
+            V axis=glm::normalize(b-a);
+            V x=glm::normalize(glm::cross(axis,std::abs(axis.z)>.92f?V(0,1,0):V(0,0,1)));
+            V z=glm::cross(axis,x);
+            auto radial=[&](int i) { float t=i*6.2831853f/sides; return x*std::cos(t)+z*std::sin(t); };
+            for(int i=0;i<sides;i++) {
+                V u=radial(i),v=radial(i+1);
+                quad(a+r*u,a+r*v,b+end*v,b+end*u,color);
+            }
+        };
+        if (s.wings==4) {
+            joint=AJ_SPINE3;
+            V top=j[AJ_CLAV_R]+V(-.142f,.085f,-.211f);
+            V base=j[AJ_SPINE1]+V(.128f,-.082f,-.196f);
+            V axis=glm::normalize(top-base), across=glm::normalize(V(axis.y,-axis.x,0));
+            section(base,top,.057f,.082f,Accent);
+            for(float u:{.22f,.74f}) {
+                V p=glm::mix(base,top,u);
+                float r=glm::mix(.057f,.082f,u)+.004f;
+                // The case stands off the back on two leather loops.
+                V mount=glm::mix(p,j[AJ_SPINE2],.35f);
+                mount.z=-.066f;
+                section(p,mount,.024f,.032f,AccentDark,6);
+                section(p,p+axis*.024f,r,r+.001f,AccentDark);
+                section(p,p+axis*.005f,r+.001f,r+.001f,Metal);
+            }
+            section(base-axis*.012f,base+axis*.03f,.061f,.064f,AccentDark);
+            section(top-axis*.046f,top,.086f,.086f,AccentDark);
+            section(top-axis*.013f,top,.087f,.087f,Metal);
+            section(top,top-axis*.025f,.086f,.001f,AccentDark);
+            section(base-axis*.012f,base,.061f,.001f,AccentDark);
+            for(int i=-1;i<=1;i++) {
+                V root=top+across*(i*.041f), dir=glm::normalize(axis+across*(i*.105f));
+                V end=root+dir*(.225f-.038f*i*i);
+                section(root-dir*.045f,end,.006f,.006f,Metal,6);
+                for(float side:{-1.f,1.f}) {
+                    V wing=side*across*.023f;
+                    quad(end-dir*.112f,end-dir*.029f,end+wing,end-dir*.084f+wing,side<0?Trim:Fabric);
+                }
+            }
+        }
+        if (s.gloves) {
+            // Follow the actual hand surface, retaining the wrist blend.
+            if(auto body=b.find(AvatarPart::Body,"")) {
+                for(size_t i=0;i+2<body->idx.size();i+=3) {
+                    bool glove=false;
+                    for(int k=0;k<3;k++) {
+                        auto bone=body->v[body->idx[i+k]].bone[0];
+                        glove|=bone==AJ_HAND_L || bone==AJ_HAND_R;
+                    }
+                    if(!glove) continue;
+                    for(int k=0;k<3;k++) {
+                        auto v=body->v[body->idx[i+k]];
+                        V p=avatarMove(b,shape,{v.x,v.y,v.z},v.bone,v.weight)+V(v.nx,v.ny,v.nz)*(.003f/127.f);
+                        v.x=p.x; v.y=p.y; v.z=p.z; v.hide=0;
+                        v.u=uint16_t((Accent+.5f)*65535/palette.w); v.v=32767;
+                        mesh.idx.push_back(uint32_t(mesh.v.size())); mesh.v.push_back(v);
+                    }
+                }
+            }
+            for(bool left:{false,true}) {
+                joint=left?AJ_LARM_L:AJ_LARM_R;
+                V wrist=j[left?AJ_HAND_L:AJ_HAND_R], fore=j[joint]-wrist;
+                float r=shape.kArm*(b.male?.049f:.043f);
+                section(wrist-.03f*fore,wrist+.36f*fore,r,r*1.22f,AccentDark);
+                section(wrist+.04f*fore,wrist+.31f*fore,r*1.09f,r*1.25f,Accent);
+                section(wrist+.29f*fore,wrist+.36f*fore,r*1.27f,r*1.29f,Metal);
             }
         }
         garmentBegin=mesh.v.size();
@@ -1769,7 +1891,8 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 for(int i=0;i<=N;i++) {
                     float a=i*tau/N;
                     if(t<0) row[i].y+=.014f*std::cos(4*a)*(-t/.30f);
-                    if(t>.92f) row[i]=V(.088f*std::sin(a),neck+.01f-.048f*std::pow(std::max(0.f,std::cos(a)),8.f),.085f*std::cos(a));
+                    if(t==.92f) row[i].y+=.037f;
+                    if(t>.92f) row[i]=V(.088f*std::sin(a),neck+.035f-.038f*std::pow(std::max(0.f,std::cos(a)),8.f),.085f*std::cos(a));
                 }
                 return row;
             };
@@ -1780,20 +1903,33 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 Ring next=tunic(t);
                 for(int i=0;i<N;i++) {
                     int edge=std::min(i,N-1-i);
-                    int tint=t<-.26f || t>.95f ? Trim : edge==5 ? Dark : Fabric;
+                    int tint=t<-.26f ? Trim : edge==5 ? Dark : Fabric;
                     if(t>.09f && t<=.20f) tint=t==.18f ? (edge==0?Metal:Accent) : AccentDark;
-                    if((t==.92f && edge==1)||(t==.81f && edge==0)||(t==-.24f && edge==0)) tint=Trim;
+                    if(t==1.f || (t==.92f && edge<3)) {
+                        auto line=[&](int k,float h) {
+                            V p=glm::mix(prev[k],next[k],h);
+                            return p+glm::normalize(V(p.x,.08f,p.z))*.004f;
+                        };
+                        float from=t==1.f?.72f:.18f+.18f*edge;
+                        quad(line(i,from),line(i+1,from),line(i+1,from+.14f),line(i,from+.14f),Trim);
+                    }
                     quad(prev[i],prev[i+1],next[i+1],next[i],tint);
+                    // Stitched chevrons follow the front panels and their skin weights.
+                    if((t==-.14f && edge<4) || (t==.70f && edge<2)) {
+                        auto stitch=[&](int n,float f){ return glm::mix(prev[n],next[n],f)+V(0,0,.003f); };
+                        float l=i%2?.19f:.68f, r=.87f-l;
+                        quad(stitch(i,l),stitch(i+1,r),stitch(i+1,r+.16f),stitch(i,l+.16f),Trim);
+                    }
                 }
-                if(t>.20f) {
+                if(t>.20f && t<=.92f) {
                     auto point=[&](const Ring& row,float f) {
                         f+=N;
                         int k=int(f);
                         V p=glm::mix(row[k%N],row[(k+1)%N],f-k);
-                        p.z+=.012f;
+                        p.z+=.022f;
                         return p;
                     };
-                    float v=glm::mix(-4.f,3.7f,(t-.20f)/.80f);
+                    float v=glm::mix(-4.f,3.7f,(t-.20f)/.72f);
                     quad(point(prev,u-.58f),point(prev,u+.58f),point(next,v+.58f),point(next,v-.58f),t==.70f?Metal:Accent);
                     u=v;
                 }
@@ -1928,7 +2064,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
             float f=std::atan2(q.x,q.z)*segments/tau;
             if (f<0) f+=segments;
             f-=0.5f;
-            if (!skirt) f=glm::clamp(f,0.f,float(segments-1));
+            if (!skirt && !ranger) f=glm::clamp(f,0.f,float(segments-1));
             int sector=(int)std::floor(f);
             int amount=(int)std::round(255*influence*(1-thigh));
             if (!skirt) q.weight[1]=(uint8_t)((255-amount)*blend);
@@ -2115,6 +2251,8 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
 
         for (int i=0;i<12;i++) {
             auto panel=[&](float a0,float a1,float r0,float r1,int tint) {
+                if (shin && cut==6) tint=a0<.1f?Metal:a0>=.64f?AccentDark:Accent;
+                if (ranger && shin && cut==5) tint=tint==Trim?Metal:tint==Dark?AccentDark:Accent;
                 quad(point(i,a0,r0),point(i,a1,r1),point(i+1,a1,r1),point(i+1,a0,r0),tint);
             };
             bool metal=cut==2;
@@ -2140,6 +2278,12 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 panel(0.29f,0.37f,1.06f,1.22f,Trim);
                 panel(0.37f,0.68f,1.22f,1.13f,Dark);
                 panel(0.68f,0.76f,1.13f,1.01f,Fabric);
+            }
+            if (cut==6) {
+                panel(-.08f,.07f,1.21f,1.19f,Accent);
+                panel(.07f,.105f,1.19f,1.18f,Metal);
+                panel(.105f,.13f,1.18f,1.07f,AccentDark);
+                panel(.72f,.78f,1.07f,1.07f,i==0 || i==11?Metal:Accent);
             }
             if (cut==5 && i==0) {
                 for (float t:{0.16f,0.33f,0.50f}) for (int sign:{-1,1}) {
@@ -2173,11 +2317,11 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
     for (bool left:{false,true}) {
         int arm=left?AJ_UARM_L:AJ_UARM_R, leg=left?AJ_THIGH_L:AJ_THIGH_R;
         float r=shape.kArm*(b.male?0.068f:0.057f);
-        if (ranger) tube(arm,-.17f,.70f,r*1.20f,1);
+        if (ranger) tube(arm,-.18f,.67f,r*1.03f,1);
         if (s.outer<4 && s.arms==2) tube(arm,-0.14f,0.44f,r*1.24f,2);
         if (s.outer<4 && (s.arms==3 || (s.arms==1 && left))) sleeve(arm,r);
         if (s.lower==2) tube(leg,0.34f,0.90f,shape.kLeg*0.092f,4);
-        if (!sweats && s.gaiters) tube(leg+1,0.25f,a.avShoes==2?0.81f:0.93f,shape.kLeg*0.065f,s.gaiters==1?5:2);
+        if (!sweats && s.gaiters) tube(leg+1,0.25f,a.avShoes==2?0.81f:0.93f,shape.kLeg*0.065f,s.gaiters==3?6:s.gaiters==1?5:2);
     }
     if ((s.outer>=4 && !ranger) || s.lower==3 || s.lower==4) {
         // Row zero retains the existing gear swatches and their normalized U.

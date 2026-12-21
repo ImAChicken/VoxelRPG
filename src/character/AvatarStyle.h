@@ -18,7 +18,7 @@ struct AvatarStyle {
     int bellyDepth=0, browAngle=0, browWeight=0, beardLength=0, customBeard=0;
     glm::u8vec3 beardColour{0,0,0};
     glm::u8vec3 facialTone(glm::u8vec3 hair) const { return customBeard ? beardColour : hair; }
-    int hairline=0, temples=0;
+    int hairline=0, temples=0, ears=0, gloves=0;
     std::array<int,3> tintOn{};
     std::array<glm::u8vec3,3> tintRGB{{{55,37,32},{186,115,79},{235,191,143}}};
     // Move only the front hairline, with a separate falloff at the temples.
@@ -45,7 +45,7 @@ struct AvatarStyle {
                         bellyDepth,browAngle,browWeight,beardLength,customBeard,beardColour.r,beardColour.g,beardColour.b);
     }
     bool operator==(const AvatarStyle& o) const {
-        return hairline==o.hairline && temples==o.temples && tintOn==o.tintOn && tintRGB==o.tintRGB &&
+        return ears==o.ears && gloves==o.gloves && hairline==o.hairline && temples==o.temples && tintOn==o.tintOn && tintRGB==o.tintRGB &&
                choices()==o.choices() && coat==o.coat && trousers==o.trousers && shirt==o.shirt && tie==o.tie &&
                 rightLegColour==o.rightLegColour && iris==o.iris && accent==o.accent && second==o.second &&
                ink==o.ink && cloth==o.cloth && trim==o.trim && metal==o.metal;
@@ -58,7 +58,7 @@ struct AvatarStyle {
             out << ' ' << tintOn[i];
             for (int j=0;j<3;j++) out << ' ' << int(tintRGB[i][j]);
         }
-        out << '\n';
+        out << ' ' << ears << ' ' << gloves << '\n';
     }
     void read(const std::string& value) {
         std::istringstream in(value);
@@ -67,11 +67,11 @@ struct AvatarStyle {
         take(pupil,3); take(mood,5); take(browLift,4); take(dye,5); take(locks,4);
         take(fringe,3); take(crest,3); take(collar,3); take(belt,2);
         take(wristL,3); take(wristR,3); take(cuffL,3); take(cuffR,3);
-        take(fabric,3); take(pattern,4); take(shine,1); take(wings,3); take(earrings,3);
+        take(fabric,3); take(pattern,4); take(shine,1); take(wings,4); take(earrings,3);
         take(gaze,4); take(irisSize,2); take(lips,2); take(browWidth,2);
         take(markX,4); take(markY,4); take(mask,2);
         take(sleevesL,2); take(sleevesR,2); take(extension,3); take(rightLeg,7);
-        take(outer,6); take(arms,3); take(lower,5); take(gaiters,2); take(cut,13);
+        take(outer,6); take(arms,3); take(lower,5); take(gaiters,3); take(cut,14);
         take(suit,1); take(jacket,2); take(noTie,1); take(irisDesign,8);
         take(moustache,3); take(beard,5); take(glasses,3); take(moustache3D,1); take(beard3D,2);
         for (int* field : {&jawWidth,&chinShape,&cheekFill,&noseSize,&eyeSpacing,&bellyDepth}) {
@@ -91,5 +91,6 @@ struct AvatarStyle {
                 if (in>>channel) tintRGB[i][j]=static_cast<unsigned char>(std::clamp(channel,0,255));
             }
         }
+        take(ears,2); take(gloves,1);
     }
 };

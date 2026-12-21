@@ -157,7 +157,7 @@ int main() {
         check(valid && count==29,base.id+": library geometry, weights and head extremes");
         check(motion,base.id+": simulated library chains remain finite");
     }
-    for (int mode:{0,4,5,6,7,8,9,10,11,12,13}) {
+    for (int mode:{0,4,5,6,7,8,9,10,11,12,13,14}) {
         AvatarStyle hair; hair.cut=mode; hair.fringe=2; hair.extension=3;
         std::ostringstream stream; hair.write(stream);
         AvatarStyle saved; saved.read(stream.str().substr(11));
@@ -219,13 +219,13 @@ int main() {
     parsed.read(fields.str().substr(std::string("look_style=").size()));
     check(all==parsed && parsed.gaze==4 && parsed.extension==2, "style fields round trip in order");
     parsed.read("0");
-    check(!parsed.hairline && !parsed.temples && !parsed.tintOn[0] && !parsed.tintOn[1] && !parsed.tintOn[2],
+    check(!parsed.ears && !parsed.gloves && !parsed.hairline && !parsed.temples && !parsed.tintOn[0] && !parsed.tintOn[1] && !parsed.tintOn[2],
           "old presets retain authored hair and colours");
     check(!parsed.customBeard && !parsed.browAngle && !parsed.bellyDepth && !parsed.beardLength,"legacy grooming defaults");
     std::string invalid;
     for (int i=0;i<34;i++) invalid+="0 ";
     malformed.read(invalid+"90 -1 98 55");
-    check(malformed.outer==6 && malformed.arms==0 && malformed.lower==5 && malformed.gaiters==2,
+    check(malformed.outer==6 && malformed.arms==0 && malformed.lower==5 && malformed.gaiters==3,
           "new wardrobe fields clamp independently");
     bool layered=true;
     for (int i=0;i<n;i++) {
@@ -235,9 +235,9 @@ int main() {
         std::vector<GearLook> kit;
         for (const char* name:{"helmet","cuirass","gauntlets","greaves","boots","pack"}) kit.push_back({name});
         Appearance original=a;
-        original.style.cut=3; original.style.suit=1; original.avShoes=1; original.style.wings=2;
+        original.style.cut=3; original.style.suit=1; original.avShoes=1; original.style.wings=4; original.style.gloves=1; original.style.ears=2; original.style.gaiters=3;
         auto resolved=avatarOutfit(original,kit);
-        check(!resolved.style.cut && !resolved.style.suit && !resolved.avShoes && !resolved.style.wings &&
+        check(!resolved.style.cut && !resolved.style.suit && !resolved.avShoes && !resolved.style.wings && !resolved.style.gloves && !resolved.style.ears && !resolved.style.gaiters &&
               avatarOutfit(original,{})==original,b.id+": equipment masks only occupied cosmetics");
         CharacterModel dressedModel=CharacterModel::build(a);
         avatarFitModel(b,shape,dressedModel,0);
@@ -334,10 +334,10 @@ int main() {
         check(AvatarPieces(b,shape,tailored).mesh.v.size()==fitted.mesh.v.size(),
               b.id+": sleeves cover wrist and arm gear");
         bool cuts=true;
-        for (int cut:{1,2,3,5,6,7,8,9,10,11,12,13}) {
+        for (int cut:{1,2,3,5,6,7,8,9,10,11,12,13,14}) {
             tailored.style.cut=cut;
             AvatarPieces hair(b,shape,tailored);
-            cuts &= hair.locks.size()==(cut<=3 || cut==11 || cut==13?4u:0u) && hair.mesh.v.size()>fitted.mesh.v.size()+500;
+            cuts &= hair.locks.size()==(cut==14?3u:cut<=3 || cut==11 || cut==13?4u:0u) && hair.mesh.v.size()>fitted.mesh.v.size()+500;
             auto maxBone=AJ_COUNT+2*hair.locks.size()+hair.cloth.points.size();
             bool sways=hair.bindFringe((int)maxBone);
             if (cut<=3) cuts &= sways;
@@ -621,7 +621,7 @@ int main() {
         check(sculpted,b.id+": sculpted facial hair is head bound and preserves speech pixels");
         bool isolated=true;
         for (int* slot:{&a.style.outer,&a.style.arms,&a.style.lower,&a.style.gaiters}) {
-            int count=slot==&a.style.outer?6:slot==&a.style.lower?5:slot==&a.style.gaiters?2:3;
+            int count=slot==&a.style.outer?6:slot==&a.style.lower?5:slot==&a.style.gaiters?3:3;
             for (int option=1;option<=count;option++) {
                 *slot=option;
                 AvatarPieces single(b,shape,a);
@@ -827,6 +827,11 @@ int main() {
     check(layered, "optional layers, independent iris, dyes and moving extensions on every base");
     for (const auto& item : samples.list) {
         const Appearance& sample=item.second;
+        if(item.first=="Archer") {
+            auto& style=sample.style;
+            check(style.cut==14 && style.ears==2 && style.gloves==1 && style.wings==4 &&
+                  style.gaiters==3 && style.outer==6,"Archer wearable choices");
+        }
         std::stringstream text;
         sample.write(text);
         Appearance copy;

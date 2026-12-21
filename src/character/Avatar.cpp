@@ -701,12 +701,12 @@ Appearance avatarOutfit(Appearance a,const std::vector<GearLook>& gear) {
     for (const auto& item:gear) {
         const auto& id=item.shape;
         if (item.hidesHair()) {
-            s.cut=s.fringe=s.locks=s.extension=s.crest=s.earrings=0;
+            s.cut=s.fringe=s.locks=s.extension=s.crest=s.earrings=s.ears=0;
         } else if (id=="jerkin" || id=="mail" || id=="cuirass") {
             s.suit=s.outer=s.arms=s.sleevesL=s.sleevesR=s.collar=s.belt=0;
             a.avTop=0;
         } else if (id=="gauntlets") {
-            s.wristL=s.wristR=s.sleevesL=s.sleevesR=0;
+            s.gloves=s.wristL=s.wristR=s.sleevesL=s.sleevesR=0;
         } else if (id=="greaves") {
             s.gaiters=s.cuffL=s.cuffR=s.lower=0;
             a.avWarmers=a.avBottom=0;

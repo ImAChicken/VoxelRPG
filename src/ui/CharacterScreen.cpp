@@ -297,7 +297,7 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
         } else if (part==2) {
             edit.avEyes=source.avEyes; edit.avBrows=source.avBrows; edit.avMouth=source.avMouth;
             edit.eyes=source.eyes; edit.makeup=source.makeup; edit.makeupOn=source.makeupOn; edit.eyeHeight=source.eyeHeight;
-            d.jawWidth=s.jawWidth; d.chinShape=s.chinShape; d.cheekFill=s.cheekFill;
+            d.ears=s.ears; d.jawWidth=s.jawWidth; d.chinShape=s.chinShape; d.cheekFill=s.cheekFill;
             d.noseSize=s.noseSize; d.eyeSpacing=s.eyeSpacing;
             d.gaze=s.gaze; d.irisSize=s.irisSize; d.irisDesign=s.irisDesign; d.browWidth=s.browWidth; d.lips=s.lips;
             d.moustache=s.moustache; d.beard=s.beard; d.moustache3D=s.moustache3D; d.beard3D=s.beard3D; d.glasses=s.glasses;
@@ -314,7 +314,7 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
             edit.avShoes=source.avShoes;
             d.suit=s.suit; d.jacket=s.jacket; d.noTie=s.noTie;
             d.coat=s.coat; d.shirt=s.shirt; d.trousers=s.trousers; d.tie=s.tie;
-            d.outer=s.outer; d.arms=s.arms; d.lower=s.lower; d.gaiters=s.gaiters;
+            d.outer=s.outer; d.arms=s.arms; d.lower=s.lower; d.gaiters=s.gaiters; d.gloves=s.gloves;
             d.rightLeg=s.rightLeg; d.rightLegColour=s.rightLegColour;
             d.mask=s.mask; d.sleevesL=s.sleevesL; d.sleevesR=s.sleevesR;
             d.collar=s.collar; d.belt=s.belt; d.earrings=s.earrings; d.wings=s.wings;
@@ -340,7 +340,7 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             label(ui,"Left eye"); swatches(ui,gPalettes.eyes,s.iris);
             label(ui,"Mark ink"); swatches(ui,gPalettes.cloth,s.ink);
         } else if (stylePage==1) {
-            avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains","High part","Curls","Waves"},s.cut);
+            avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains","High part","Curls","Waves","Ranger sweep"},s.cut);
             avStep(ui,"Hair dye",{"Solid","Split","Tips","Roots","Front","Streaks"},s.dye);
             avStep(ui,"Side locks",{"None","Short","Long","Left","Right"},s.locks);
             if (s.cut==0 || s.cut==4) avStep(ui,"Fringe",{"None","Blunt","Swept","Split"},s.fringe);
@@ -352,9 +352,10 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
         } else if (stylePage==2) {
             avStep(ui,"Mask",{"None","Band","Vent"},s.mask);
             avStep(ui,"Collar",{"None","Ribbon","Studded","Metal"},s.collar);
+            avStep(ui,"Ears",{"Natural","Pointed","Long pointed"},s.ears);
             avStep(ui,"Earrings",{"None","Both","Left","Right"},s.earrings);
             avStep(ui,"Belt",{"None","Classic","Studded"},s.belt);
-            avStep(ui,"Back",{"None","Silver wings","Cloth wings","Split mantle"},s.wings);
+            avStep(ui,"Back",{"None","Silver wings","Cloth wings","Split mantle","Quiver"},s.wings);
             if (button(ui,linked?"Unlink sides":"Link sides",cx,y,cw,30)) {
                 linked=!linked;
                 if (linked) { s.wristR=s.wristL; s.cuffR=s.cuffL; s.sleevesR=s.sleevesL; }
@@ -401,7 +402,8 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             avStep(ui,"Outerwear",{"None","Crop moto","Sun plate","Bomber","Sailor crop","Harbor shirt","Ranger tunic"},s.outer);
             avStep(ui,"Arms",{"None","Solo bolero","Pauldrons","Puff sleeves"},s.arms);
             avStep(ui,"Lower",{"None","Box pleats","Cargo","Sailor skirt","Trail shorts","Sweatpants"},s.lower);
-            avStep(ui,"Boot tops",{"None","Laced","Greaves"},s.gaiters);
+            avStep(ui,"Gloves",{"None","Leather"},s.gloves);
+            avStep(ui,"Boot tops",{"None","Laced","Greaves","Leather boots"},s.gaiters);
             label(ui,"Fabric"); swatches(ui,gPalettes.cloth,s.cloth);
             label(ui,"Trim"); swatches(ui,gPalettes.cloth,s.trim);
             label(ui,"Metal"); swatches(ui,gPalettes.cloth,s.metal);
@@ -577,7 +579,7 @@ auto CharacterScreen::avHairTab(UIRenderer& ui) -> void {
             return;
         }
         avStep(ui,"Preview wind",{"Still","Breeze","Gusts"},previewWind);
-        avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains","High part","Curls","Waves"},edit.style.cut);
+        avStep(ui,"Cut",{"Library","Kite bob","Tide sweep","Reed fall","Original","Crew fade","Rough crop","Side part","Quiff","Hawk","Curtains","High part","Curls","Waves","Ranger sweep"},edit.style.cut);
         if (edit.style.cut==0 || edit.style.cut==4) {
             const std::vector<int> ids = gAvatars.hairChoices(gAvatars.base(edit.avatar));
             std::vector<const char*> h; int sel = -1;

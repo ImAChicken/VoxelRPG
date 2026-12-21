@@ -100,8 +100,8 @@ look_bottomc=42 73 101
 
 [Archer]
 look_v=3
-look_avatar=2 28 3 1 1 6 3 1 0 0 4 0 0 1 0
-look_style=2 0 0 0 0 1 0 0 0 0 2 0 0 0 3 1 0 0 1 0 0 0 1 0 0 0 1 0 0 0 2 0 0 0 6 0 0 1 2 0 0 0 1
+look_avatar=2 28 3 1 1 6 3 0 0 0 2 0 0 0 0
+look_style=2 0 0 0 0 1 0 0 0 0 2 0 0 0 0 0 0 0 1 0 0 4 1 0 0 0 1 0 0 0 0 0 0 0 6 0 0 3 14 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 55 37 32 0 186 115 79 0 235 191 143 2 1
 look_skin=244 190 145
 look_hairc=232 173 72
 look_eyes=32 155 217
@@ -110,7 +110,7 @@ look_avcloth=12 144 211
 look_avtrim=199 246 249
 look_avaccent=122 66 38
 look_avmetal=235 172 73
-look_bottomc=218 193 148
+look_bottomc=238 220 170
 look_legc=218 193 148
 
 [Maris - reef guide]

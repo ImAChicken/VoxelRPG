@@ -499,9 +499,24 @@ Presets reads public looks from data/avatars/looks.txt. The NPC appearance regis
 
 | Creator | NPC look | Outfit |
 | --- | --- | --- |
-| Archer | coast_archer | Forest green harbor shirt, cargo trousers, single gauntlet |
+| Archer | coast_archer | Ranger sweep, long pointed ears, blue tunic, leather gloves, folded boot tops and quiver |
 | Maris - reef guide | coast_reef_guide | Turquoise sailor crop, coral trim, trail shorts |
 | Teo - dockwright | coast_dockwright | Rust shirt, cargo trousers, laced boots |
 | Inez - innkeeper | coast_innkeeper | Plum shirt, gold trim, teal sailor skirt |
 
 These are appearance choices only. A village may use the look IDs independently of equipment, schedules and housing. No residents spawn from a look record alone. Run hair_test for creator round trips and npc_test for registry resolution.
+
+### Ranger tunic
+
+Choose Outerwear > Ranger tunic in the creator. Archer pairs the tunic with ankle boots and leather boot tops. The front chevrons follow the torso and hem weights. The cross-body strap, buckle and hem are part of the garment. Weapons and shields remain equipment.
+
+Outerwear value 6 uses ranger_tunic in data/registry/clothing.toml. AvatarPieces fits bands around the torso and shares spine weights with the diagonal strap. The closed hem uses twelve cloth drivers. Fabric controls the body, trim controls the edging, accent colors the harness, quiver, gloves and leather boot tops, and metal colors the buckles. Test front and angled views for exposed shoulders and check hair_test and npc_test after changing the fit.
+
+### Archer customization
+
+- Hair > Cut > Ranger sweep uses separate motion guides for two tapered side locks and the short tied tail. The cap and bangs stay attached to the head.
+- Design > Trim > Ears selects natural, pointed or long pointed ears. Skin color drives the outer facets and inner fold. A hair-covering helmet hides the tips. Face-only preset loads include ears.
+- Design > Trim > Back > Quiver displays a leather case with three fletched arrows on the upper spine. The arrows are cosmetic. Equipping a pack hides the quiver. It does not grant a bow or ammunition.
+- Design > Layers includes Leather gloves and Leather boots under Boot tops. Gloves use the hand mesh and wrist weights. Boot tops use the leather material in clothing.toml and pair with ankle boots. Gauntlets and equipped boots override these cosmetics until removed.
+
+Ranger sweep uses cut 14, quiver uses Back 4 and leather boot tops use gaiters 3. Ear length and gloves follow the existing tint groups at the end of look_style. Missing fields read as zero. Keep the old field order when adding new options. Run hair_test and npc_test from the repository root. Check a front view, both shoulders, the back and a running pose.
