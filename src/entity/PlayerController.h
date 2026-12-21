@@ -138,6 +138,7 @@ private:
     float     prevEye      = Human::eyeStand;
     float     stepOffset   = 0.0f;
     float     cameraBack   = 0.0f;   // current third-person distance
+    float underCam = 0.0f;           // how far the third-person camera has gone under the water with the head (0..1)
     static constexpr float RIDE_BACK = 18.0f;     // further back while riding an ATV
     static constexpr float RIDE_RAISE = 7.0f;     // … and higher
 

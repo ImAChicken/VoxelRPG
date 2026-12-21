@@ -58,6 +58,7 @@ struct GameSettings {
     int groundStyle   = 1;   // 0 blocky (cubes), 1 smooth: one skin over the ground blocks (render/SmoothMesher.h)
     int glassStyle    = 1;   // 0 plain cubes, 1 panes: one see-through sheet, tinting what's behind
     int waterFalls    = 1;   // a waterfall's face (with Water look: Toon): 0 plain, 1 falling (white streaks running down it, spray at its foot)
+    int underwater    = 1;   // the view under the water: 0 plain, 1 drawn (the web overhead, blue with distance, light shafts: render/Underwater.h)
     int bodyFoam      = 1;   // where bodies meet the water: 0 nothing, 1 white foam round their waterline (render/WaterMask.h)
     int vegetationShader = 0; // 0 classic, 1 anime foliage
     int coastalAtmosphere = 1;
@@ -212,6 +213,7 @@ struct GameSettings {
         waterLook     = std::clamp(waterLook, 0, 2);
         waterFalls    = std::clamp(waterFalls, 0, 1);
         bodyFoam      = std::clamp(bodyFoam, 0, 1);
+        underwater    = std::clamp(underwater, 0, 1);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
         skyWalls      = std::clamp(skyWalls, 0, 1);
         autosave      = std::clamp(autosave, 0, 1);
@@ -243,7 +245,7 @@ struct GameSettings {
         f(shadowStyle,   0, 0, 2);  f(shadowFar,     1, 1, 0);  f(shadowTrees, 1, 1, 0);
         f(nearLeafCubes, 1, 1, 1);  f(cardDensity,   1, 1, 0);  f(cardReach,   0, 3, 3);
         f(crownDetail,   1, 1, 0);  f(farTrees,      1, 1, 1);  f(farForest,   0, 2, 2);
-        f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(coastalAtmosphere,0,1,1); f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);
+        f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(coastalAtmosphere,0,1,1); f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);  f(underwater,  0, 1, 1);
         f(glowStyle,     0, 1, 1);  f(aoStyle,       0, 1, 1);  f(cloudShadows, 0, 0, 1);
         f(skyFarView,    1, 2, 2);  f(particles,     1, 2, 2);  f(grassStyle,  0, 1, 1);   // (Short in both: Eddie, "the short grass setting looks better, should be the default")
         f(grassCards,    0, 1, 1);
@@ -323,6 +325,7 @@ struct GameSettings {
             waterLook     = (int)t["world"]["water_look"].value_or((int64_t)waterLook);
             waterFalls    = (int)t["world"]["water_falls"].value_or((int64_t)waterFalls);
             bodyFoam      = (int)t["world"]["body_foam"].value_or((int64_t)bodyFoam);
+            underwater    = (int)t["world"]["underwater"].value_or((int64_t)underwater);
             skyFarView    = (int)t["world"]["sky_far"].value_or((int64_t)skyFarView);
             skyFarShape   = (int)t["world"]["sky_far_shape"].value_or((int64_t)skyFarShape);
             skyWalls      = (int)t["world"]["sky_walls"].value_or((int64_t)skyWalls);
@@ -423,6 +426,7 @@ struct GameSettings {
           << "coastal_atmosphere = " << coastalAtmosphere << "\n"
           << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)\n"
           << "water_falls = " << waterFalls << "   # a waterfall's face with the toon look: 0 plain, 1 falling (streaks, spray)\n"
+ << "underwater = " << underwater << "   # the view under the water: 0 plain, 1 drawn (blue, light shafts, the web overhead)\n"
           << "body_foam = " << bodyFoam << "   # where bodies meet the water: 0 nothing, 1 white foam round them\n"
           << "plant_slope = " << plantSlope << "   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope\n"
           << "plant_facing = " << plantFacing << "   # plants drawn as pictures: 0 two crossed, 1 one facing you\n"

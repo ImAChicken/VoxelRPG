@@ -2589,7 +2589,16 @@ int main() {
             }
             fl.coastal=gSettings.coastalAtmosphere && dynamic_cast<const CaribbeanGenerator*>(here->gen.get());
             const auto eyeCell=glm::ivec3(glm::floor(camera.position));
-            fl.submerged=fl.coastal && here->world->typeAtVoxel(eyeCell.x,eyeCell.y,eyeCell.z)==BLOCK_WATER;
+            const bool eyeUnder=here->world->typeAtVoxel(eyeCell.x,eyeCell.y,eyeCell.z)==BLOCK_WATER;
+            fl.underwater=false;
+            if (eyeUnder && gSettings.underwater == 1) {      // (render/Underwater.h, drawn at the scene's end)
+                int top = eyeCell.y;
+                while (top < eyeCell.y + 160 && here->world->typeAtVoxel(eyeCell.x, top + 1, eyeCell.z) == BLOCK_WATER) top++;
+                fl.waterOver = (float)(top + 1);
+                fl.waterSky = streamer ? std::max(0.12f, light::skyOf(streamer->lightAt(camera.position.x, fl.waterOver + 0.5f, camera.position.z)) / 15.0f) : 1.0f;
+                fl.underwater = true;
+            }
+            fl.submerged=eyeUnder && (fl.coastal || fl.underwater);
             fl.outdoorLights=here->sim.day.outdoorLights();
             fl.sky = SkyState::at(here->sim.day.time);
             skyRenderer.style = gSettings.skyStyle;          // Settings > Sky (render/SkyBox.h)
@@ -3813,6 +3822,7 @@ int main() {
                     // terrain's map, kept while you're elsewhere: farKept)
                     const FrameLight ownLight = gFrameLight;
                     const auto portalEye=glm::ivec3(glm::floor(vc.position));
+                    gFrameLight.underwater=false;             // (the passes are this side's; the far side fogs itself)
                     gFrameLight.submerged=gSettings.coastalAtmosphere && dynamic_cast<const CaribbeanGenerator*>(fw->gen.get()) &&
                         fw->world->typeAtVoxel(portalEye.x,portalEye.y,portalEye.z)==BLOCK_WATER;
                     if (fw != here) {
@@ -4561,6 +4571,7 @@ int main() {
                 gpuTimers.mark("glass");
             }
         }
+        if (gFrameLight.underwater) { glr->drawUnderwater(); gpuTimers.mark("under water"); }
         if (hands.hammerActive && !hands.previewBoxes.empty() && rules.worldInteraction) {
             // a blueprint or a building to copy: every piece, and the whole
             glm::vec3 col = build.mode == HammerMode::Copy ? glm::vec3(1.0f, 0.85f, 0.3f)

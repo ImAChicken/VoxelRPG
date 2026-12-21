@@ -204,6 +204,27 @@ auto PlayerController::updateCamera(const Player& player, Camera& camera,
                  (1.0f - std::exp(-10.0f * frameDt));
 
         camera.position = pivot - camera.front * cameraBack;
+
+        // The head under the water: the camera goes under with it, so you see the swimmer and not the water's top over
+        // them (Eddie, 2026-12-21: "we need an underwater view"); eased, and back up as the head comes out
+        const bool sunk = player.waterDepth > 0.0f && eyes.y < player.waterTop - 1.0f;
+        underCam += ((sunk ? 1.0f : 0.0f) - underCam) * (1.0f - std::exp(-12.0f * frameDt));
+        if (underCam > 0.01f && player.waterDepth > 0.0f) {
+            glm::vec3 want = camera.position;
+            want.y = glm::mix(want.y, std::min(want.y, player.waterTop - 1.5f), underCam);
+            // lowered, a bank may be in the way, or the water may end (a pool standing over lower ground): only as
+            // far from the eyes as the water goes
+            const glm::vec3 to = want - eyes;
+            const float len = glm::length(to);
+            if (physics && sunk && len > 0.1f)
+                for (float t = 0.5f; t < len + 1.0f; t += 0.5f) {
+                    const glm::ivec3 c(glm::floor(eyes + to / len * t));
+                    if (physics->blockAt(c.x, c.y, c.z) == BLOCK_WATER) continue;
+                    want = eyes + to / len * std::max(0.5f, std::min(len, t - 1.0f));
+                    break;
+                }
+            camera.position = want;
+        }
     }
 
 auto PlayerController::reset(const Player& player) -> void {

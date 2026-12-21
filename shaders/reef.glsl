@@ -1,6 +1,8 @@
 // Caribbean shoreline, shared by voxel and surface-net terrain.
+// uSubmerged: 1 the eye's under water and each surface fogs itself; 2 the screen passes do it (render/Underwater.h)
+uniform int uSubmerged;
 vec3 reefLight(vec3 base, float up, float sunlight) {
-    if(uCoastal==0 || vDist>=96.0 || vWorld.y>162.0 || vWorld.y<138.0) return base;
+    if(uCoastal==0 || uSubmerged==2 || vDist>=96.0 || vWorld.y>162.0 || vWorld.y<138.0) return base;
     float weight=(1.0-smoothstep(56.0,96.0,vDist))*max(up,0.0);
     float depth=160.0-vWorld.y;
     float wet=smoothstep(-2.0,0.0,depth);
@@ -15,9 +17,8 @@ vec3 reefLight(vec3 base, float up, float sunlight) {
     return base;
 }
 
-uniform int uSubmerged;
 vec3 reefFog(vec3 base) {
-    if(uSubmerged==0) return base;
+    if(uSubmerged!=1) return base;
     vec3 transmission=exp(-vec3(0.085,0.043,0.031)*vDist);
     return mix(vec3(0.012,0.28,0.54)*uSkyLight,base,transmission);
 }

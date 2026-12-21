@@ -26,9 +26,21 @@ While swimming:
   `FLOAT_DEPTH` (74% of its height) under the surface, so the head and shoulders are out. Let go and it sinks at
   `SINK_SPEED`, down to the bottom. Holding it from below brings it back up at `RISE_SPEED`.
 - **Strokes** go at `SWIM_SPEED` (16 vox/s), or `SWIM_SPRINT` (24) when sprinting. Walking is 30.
-- **No attacks, rolls, dodges or jumps.** An attack under way when the body goes in is dropped.
-- **Climbing out:** afloat, with jump held, swim into a bank no higher than `CLIMB_OUT` (5 voxels) over the water,
-  and the body is lifted up onto it. `Human::climbedOut` keeps it out of the swim until it lands, or falls back.
+- **Fighting is the air's set** (Eddie: "make the swimming combat set the same as the air combat set. Limited moves.
+  More expected outcomes"), its clock at `SWIM_ATTACK_RATE` (0.6). Light is the weapon's air lights and their chain,
+  without the lift they give in a jump. Heavy is its plunge. Spells go as they would in the air. An NPC's heavy is
+  a light instead, so it doesn't dive to the bottom.
+- **A plunge slows and stops in water deep enough** (Eddie). From a jump it goes in at full speed; once the water's
+  over the chest it drops to a third every `PLUNGE_DRAG` (12) voxels, and under `PLUNGE_STOP` (12 vox/s) it's over,
+  with no slam: about 37 voxels under the surface. Begun afloat it starts at `SWIM_PLUNGE` (60) and goes about 19
+  down. If it reaches the bottom first, it slams as on land; so shallow water changes nothing. The same for every
+  weapon's plunge.
+- **No rolls, dodges, guards or jumps.**
+- **Getting out: swim at it** (Eddie: "there's no easy transition out of the water"). When a bank or a step stops the
+  body (it gets less than half as far as it meant to), it's lifted up onto it, jump held or not. Afloat, that's
+  anything up to `CLIMB_OUT` (5 voxels) over the water. Under the surface it's a step of up to `STEP_OUT` (4).
+  Standing on the bottom it also walks up single-voxel ledges as on land, so a sloping shore is just walked out of.
+  `Human::climbedOut` keeps it out of the swim until it lands, or falls back.
 - **NPCs and beasts keep afloat on their own**, since they have no button to hold.
 
 It stays swimming a little shallower than it started (2.5 voxels), until it stands on the bottom, so it doesn't
@@ -40,7 +52,8 @@ All the numbers are at the top of `Human` (`src/entity/Human.h`, "Swimming").
 
 - **Clips:** `anim_map.toml [locomotion]` `swim_idle` (`Swim_Idle_Loop`, treading water) and `swim`
   (`Swim_Fwd_Loop`), blended by speed in `CharacterAnimator::clipTargets`. The clips' root lies low, so
-  `swim_lift` (inches) raises the drawn body. Without it the body would be hidden under the water.
+  `swim_lift` (inches) raises the drawn body. Without it the body would be hidden under the water. An attack's clip
+  stands upright, so `swim_swing_lift` raises that one until the blade clears the surface.
 - **Foam where the body meets the water** (Eddie: "The intersection between the player and water surface should
   be traced and a white foam should fill that part of the waters surface and a bit out from the player"). Each
   frame, after the bodies are drawn, every body standing or swimming in water within 30 voxels of the camera is drawn
@@ -58,6 +71,28 @@ All the numbers are at the top of `Human` (`src/entity/Human.h`, "Swimming").
 - Settings > World > **Water foam** turns it off (`Settings::bodyFoam`, settings.toml `body_foam`).
 - Going in from a fall throws a splash (particles.toml `water_splash`, from `fx::Particles::watch`).
 
+## Under the water
+
+Eddie: "we need an underwater view as well. We should be able to see the same surface texture with a few additional
+shader passes to make it look underwater". It's on in any water, whenever the eye is under the surface
+(`FrameLight::underwater`, set in main.cpp).
+
+- **The surface from below** is chunk.frag's (`uSubmerged` 2): the same web of foam as from above (`wvBlobs`, on the
+  same clock and flow), with the sky and the shore showing through it overhead, and the foam round anyone up there.
+  It writes its depth, so the blue stops at it. This needs Water: Waves.
+- **Then the screen passes** (`render/Underwater.h`), once everything's drawn:
+  1. Light shafts at a quarter of the size (`under_rays.frag`): 12 points along each line of sight, each followed back
+     up toward the sun to the surface, where the same web is read. So the shafts hang from the pattern you see.
+  2. The shafts blurred, across then up (`under_blur.frag`).
+  3. The last (`underwater.frag`): a slow wobble, the web's light moving over the bottom and anyone's back, some of
+     the baked light given back (it fades fast in water), blue thickening with distance, then the shafts.
+- **The camera** goes under with the head in third person, and stays inside the water
+  (`PlayerController::updateCamera`). A ray that starts in water passes through water
+  (`VoxelPhysics::raycast`), so you aim at the bottom, not at the water round your eye; from above it still hits the
+  surface, for fishing.
+- Settings > World > **Under water** has the plain way (`Settings::underwater`; the CPU preset uses it). Plain, only the
+  Caribbean's own simpler fog is left ([Caribbean](../world/caribbean.md)).
+
 ## Multiplayer
 
 The held jump button goes up with the player's input (`HumanIntent::jumpHeld`, bit 32768 of the input flags, protocol
@@ -71,8 +106,11 @@ clips and foam, with nothing more on the wire.
 
 - sinking without the button, floating up with it
 - the stroke speed
-- no jump or attack in the water
-- climbing out onto the bank
+- no jump in the water; the air lights and their chain, slower than in the air, without a lift
+- the plunge: spent in deep water, from the air and from afloat; slamming on a bottom in reach and in the shallows
+- an NPC's heavy in the water is a cut
+- aiming through the water from inside it, and at the surface from above
+- climbing out: with jump held, without it, at a slant, up a sloping shore afloat and along the bottom
 - wading speed
 - an NPC floating up on its own
 - the held button on the wire
@@ -82,5 +120,4 @@ Test scripts can hold the button with `float 1` (and `float 0`).
 ## Still to come
 
 - Breath and drowning: under the water, nothing runs out yet.
-- An underwater look for the camera.
 - Swimming sounds.

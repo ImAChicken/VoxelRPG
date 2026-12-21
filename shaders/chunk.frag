@@ -458,6 +458,37 @@ void main() {
             vec3 inward=normalize(vec3(tilt.x*vWaveAmp,-1.0,tilt.y*vWaveAmp));
             vec3 ray=refract(viewDir,inward,1.333);
             float window=smoothstep(0.0,0.36,ray.y);
+            if(uSubmerged==2) {
+                // The same web as from above (Eddie, 2026-12-21: "see the same surface texture"), carried by the
+                // same flow in two phases: white lines on a bright blue, the sky through it overhead. The screen
+                // passes add the water between (render/Underwater.h)
+                vec2 fl=texture(uFlow,(vLocal.xz*0.5+1.0)/66.0).rg;
+                float pA=fract(uTime/8.0), pB=fract(uTime/8.0+0.5);
+                float share=length(fl)>0.001 ? abs(2.0*pA-1.0) : 0.0;
+                vec2 cA=(vWorld.xz-(share>0.0 ? fl*pA*72.0 : fl*0.0))/7.0;
+                float ca=length(fwidth(vWorld.xz))/7.0;
+                float gap=0.02+ca*0.3, aw=max(ca*0.7,0.012);
+                float web=0.0, web2=0.0;
+                if(uWaterLook>=1) {
+                    web=1.0-smoothstep(-aw,aw,wvBlobs(cA,uTime,gap));
+                    web2=1.0-smoothstep(-aw,aw*2.0,wvBlobs(cA*1.35+vec2(31.3,17.1),uTime*1.3,0.03+ca*0.4));
+                    if(share>0.0) web=mix(web,1.0-smoothstep(-aw,aw,wvBlobs((vWorld.xz-fl*pB*72.0+vec2(13.7,7.1))/7.0,uTime,gap)),share);
+                    float fine=1.0-smoothstep(0.2,0.55,ca);
+                    web*=fine; web2*=fine;
+                }
+                if(uBodyFoamRect.w>0.5) {                              // the foam round whoever's at the surface
+                    vec2 fuv=(vWorld.xz-uBodyFoamRect.xy)*uBodyFoamRect.z; fuv.y=1.0-fuv.y;
+                    if(all(greaterThan(fuv,vec2(0.0))) && all(lessThan(fuv,vec2(1.0))))
+                        web=max(web,smoothstep(0.25,0.45,textureLod(uBodyFoam,fuv,2.0).a*2.2+textureLod(uBodyFoam,fuv,3.3).a*3.0));
+                }
+                vec3 day=uSkyLight*max(sky,0.12);
+                vec3 blue=mix(vec3(0.03,0.30,0.46),vec3(0.20,0.66,0.80),window)*day;
+                blue*=1.0+0.22*web2;
+                float sunSpot=pow(max(dot(length(ray)>0.0 ? ray : viewDir,uSunDir),0.0),48.0)*(1.0-uNight);
+                vec3 c=mix(blue,vec3(0.90,0.98,1.0)*day,web*0.85)+uSkyLight*sunSpot*0.7*sky;
+                outColor=vec4(corruptVeil(c),max(web,1.0-0.45*window));
+                return;
+            }
             vec3 ceiling=mix(vec3(0.01,0.26,0.48)*uSkyLight,
                              fogColor(ray)*0.74+vec3(0.01,0.11,0.14)*uSkyLight,window);
             outColor=vec4(reefFog(ceiling),1.0-0.55*window);

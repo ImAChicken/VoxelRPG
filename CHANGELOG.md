@@ -5,6 +5,16 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-21 (Claude) — Swimming, finished off (Eddie: "there's no easy transition out of the water. We also need to
+  be able to swing weapons in the water. Maybe at a slower rate. Naturally, we need an underwater view as well").
+  Swimming at a bank or a step climbs it, jump held or not, and a sloping shore walks out. While
+  swimming you fight with the air's moves at 0.6 of their speed (Eddie: "the same as the air combat set. Limited moves.
+  More expected outcomes"): air lights and the plunge, which slows and stops in deep water, or slams if it reaches the
+  bottom first. Under the surface: the same web of foam seen from below with the sky through
+  it, then screen passes for light shafts, the web's light on the bottom, blue with distance and a slow wobble
+  (render/Underwater.h; Settings > World > Under water), in any water. The third-person camera goes under with the
+  head, and aiming from inside water goes through it (it used to pick the water round your eye, with a black outline
+  across the screen). docs/engine/swimming.md. Test: `swim_test`.
 - 2026-12-21 (Claude) — Swimming (Eddie: "I think players should have to hold a in order not to sink", and "white foam
   on the surface of the water around where the player intersects the surface"). In water over the chest the body
   swims: holding jump keeps it afloat, letting go sinks it, the strokes are slower than walking, and pushing into a

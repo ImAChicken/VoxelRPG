@@ -30,6 +30,7 @@ guard_shield  = "Idle_Shield_Loop"   # guarding with a shield in the off hand
 swim_idle     = "Swim_Idle_Loop"     # treading water (deep water: hold jump to stay afloat; physics/VoxelPhysics swimTick)
 swim          = "Swim_Fwd_Loop"      # strokes, blended in by speed
 swim_lift     = 52.0                 # inches: the body raised in the swim clips (their root lies low: under the water without it)
+swim_swing_lift = 22.0               # inches: an attack swung in the water, raised so the blade clears it
 
 # Hit reactions (character/CharacterAnimator.h). The simulation picks
 # the reaction (game/CombatHits.h); these say how it looks. Every hit

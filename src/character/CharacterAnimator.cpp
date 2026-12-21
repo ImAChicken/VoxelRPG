@@ -321,6 +321,8 @@ auto CharacterAnimator::update(const CharacterModel& model, const AnimInput& in,
                 recover = std::max(in.attack->activeEnd, d - glm::mix(0.12f, 0.23f, glm::smoothstep(0.0f, 12.0f, speed)));
             float w = ss(0.0f, 0.06f, in.attackT) * (1.0f - ss(std::min(recover, d - 0.001f), d, in.attackT));
             for (int b = 0; b < BONE_COUNT; b++) if (gAnims.drives(b)) shown.rot[b] = blendRot(shown.rot[b], a[b], w);
+            // a swing in deep water: the standing clip raised, so the blade clears the surface
+            if (in.swimming) shown.rootOffset.y += (*map_).swimSwingLift * w;
         } else if (in.attack) {
             float drop = 0.0f;
             shown.heldTurn = 0.0f;

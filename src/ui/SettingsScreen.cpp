@@ -118,6 +118,8 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
               "With Waves: toon water has a web of foam, shores and a crisp glint.");
     addChoice("Waterfalls", &gSettings.waterFalls, { "Plain", "Falling" },
               "With toon water: white streaks run down waterfalls, with spray at their foot.");
+    addChoice("Under water", &gSettings.underwater, { "Plain", "Drawn" },
+              "Below the surface: blue with distance, shafts of light, the foam overhead.");
     addChoice("Water foam", &gSettings.bodyFoam, { "Off", "On" },
               "White foam round anyone standing or swimming in water, where they meet it.");
     heading("Sky");

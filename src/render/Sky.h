@@ -312,7 +312,9 @@ namespace terrainlight { class Map; }
 // Lighting values shared by every shader this frame
 struct FrameLight {
     bool coastal = false;
-    bool submerged = false;
+    bool submerged = false;        // the eye's under water
+    bool underwater = false;       // … and the screen passes draw it (render/Underwater.h); else each surface fogs itself
+    float waterOver = 0.0f, waterSky = 1.0f;   // … the surface over the eye (world y), the sky's light there (0..1)
     bool outdoorLights = false;
     fx::LightPools pools;
     float fantasyNight = 0.f;

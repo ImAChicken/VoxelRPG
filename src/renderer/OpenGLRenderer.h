@@ -1,4 +1,5 @@
 #pragma once
+#include "render/Underwater.h"
 #include "IRenderer.h"
 #include <glad/glad.h>
 #include "render/UniformCache.h"
@@ -186,6 +187,9 @@ public:
     int depthCopyW = 0, depthCopyH = 0;
     bool depthCopyOk = true;              // (false if the copy can't be made here: the water's plain edge)
     bool copySceneDepth();
+    // The eye under the water: the screen passes over the scene so far (render/Underwater.h)
+    UnderwaterPass under;
+    void drawUnderwater();
     // ── Grass blades round the camera (render/GrassField.h; Settings > Grass) ──
     // One draw: an instance a blade, made on the card from the field's map.
     // 'tint': the grass block's colour (its top tile's average)

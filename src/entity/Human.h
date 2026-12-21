@@ -121,7 +121,12 @@ public:
     static constexpr float SWIM_SPRINT  = 24.0f;
     static constexpr float SINK_SPEED   = 7.0f;    // not holding the button: down this fast
     static constexpr float RISE_SPEED   = 14.0f;   // holding it, under the surface: up this fast
-    static constexpr float CLIMB_OUT    = 5.0f;    // a bank up to this high over the water: climbed out onto
+    static constexpr float CLIMB_OUT    = 5.0f;    // a bank up to this high over the water: climbed out onto (swimming into it)
+    static constexpr float STEP_OUT     = 4.0f;    // under the surface, a step up to this high: climbed onto
+    static constexpr float SWIM_PLUNGE  = 60.0f;   // a plunge begun in the water: down this fast (from the air: combat::PLUNGE_SPEED)
+    static constexpr float PLUNGE_DRAG  = 12.0f;   // … its speed down to a third every this many voxels of water
+    static constexpr float PLUNGE_STOP  = 12.0f;   // … and slower than this it's over
+    static constexpr float SWIM_ATTACK_RATE = 0.6f; // a swing's clock in the water (Eddie: "Maybe at a slower rate")
     static constexpr float JUMP_HEIGHT        = 15.0f;
     static constexpr float DOUBLE_JUMP_HEIGHT = 20.0f;  // 35 total from the peak
     static constexpr float DOUBLE_JUMP_FREEZE = 0.15f;

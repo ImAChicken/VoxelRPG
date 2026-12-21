@@ -170,7 +170,7 @@ auto OpenGLRenderer::frameUniforms(GLuint p) -> void {
             v3("uSkyLight", fl.sky.skyLight); v3("uLightDir", fl.sky.lightDir()); v3("uAmbient", fl.sky.ambient);
             v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
             f1("uFogDensity", fl.fogDensity); f1("uSeamStart", fl.seamStart); f1("uSeamEnd", fl.seamEnd);
-            glUniform1i(uniformLoc(p, "uSubmerged"), fl.submerged ? 1 : 0);
+            glUniform1i(uniformLoc(p, "uSubmerged"), fl.submerged ? (fl.underwater ? 2 : 1) : 0);
             glUniform1i(uniformLoc(p, "uCoastal"), fl.coastal ? 1 : 0);
             glUniform1i(uniformLoc(p, "uOutdoorLights"), fl.outdoorLights ? 1 : 0);
             f1("uSeamHaze", fl.seamHaze); f1("uNight", fl.sky.night);
@@ -853,6 +853,7 @@ auto OpenGLRenderer::beginWater() -> void {
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
+        if (gFrameLight.underwater) glDepthMask(GL_TRUE);     // (from below: the water's blue stops at the surface, render/Underwater.h)
         if(gFrameLight.submerged && gSettings.waterStyle==2) glDisable(GL_CULL_FACE);
         else glEnable(GL_CULL_FACE);
     }
@@ -864,6 +865,19 @@ auto OpenGLRenderer::drawWater(const ChunkMesh& mesh, glm::vec3 origin, GLuint l
         bindSection(origin, lightTex, canopyTex, flowTex, tintTex);
         mesh.drawWater();
         stats.water += (int)mesh.waterVertices(); stats.calls++;
+    }
+
+auto OpenGLRenderer::drawUnderwater() -> void {
+        if (!copySceneDepth()) return;                     // (can't read the depth here: left as it is)
+        const FrameLight& fl = gFrameLight;
+        const wind::Now w = wind::at(glfwGetTime());
+        UnderwaterPass::Look k;
+        k.invViewProj = glm::inverse(projMatrix * viewMatrix);
+        k.cam = cameraPos; k.lightDir = fl.sky.lightDir(); k.skyLight = fl.sky.skyLight;
+        k.wind = glm::vec3(w.dir.x, w.dir.y, w.strength);
+        k.time = (float)std::fmod(glfwGetTime(), 3600.0);  // (the surface's own clock: frameUniforms)
+        k.surface = fl.waterOver; k.sky = fl.waterSky;
+        under.draw(depthCopyTex, k);
     }
 
 auto OpenGLRenderer::beginPanes() -> void {

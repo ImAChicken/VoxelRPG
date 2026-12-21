@@ -144,7 +144,12 @@ auto VoxelPhysics::moveHuman(Human& h, const HumanIntent& intent,
             HumanIntent sw = in;
             if (!h.isPlayer() && !h.dead()) sw.jumpHeld = true;      // NPCs and beasts keep afloat on their own
             swimTick(h, sw, dt);
-            combat::advanceAttack(h, dt);
+            // (swings drag through the water; the air's combos go on even with the feet on the bottom, where only a
+            // plunge that got there counts as landed)
+            const bool stands = h.grounded;
+            if (h.attack.kind != AttackKind::AirHeavy) h.grounded = false;
+            combat::advanceAttack(h, dt * Human::SWIM_ATTACK_RATE);
+            h.grounded = stands;
             combat::regainStamina(h, dt);
             combat::regainPoise(h, dt);
             return;
@@ -554,12 +559,15 @@ auto VoxelPhysics::raycast(glm::vec3 origin,
             }
         }
 
+        // from inside water, water doesn't stop it (else an eye under the surface aims at its own water, and the
+        // third-person camera is pulled into the head); from outside, its surface does
+        const bool inWater = waterAt(cell.x, cell.y, cell.z);
         float     t = 0.0f;
         glm::vec3 normal(0.0f);
         while (t <= maxDist) {
             uint16_t id = world->typeAtVoxel(
                 cell.x, cell.y, cell.z);
-            if (id != BLOCK_AIR) {
+            if (id != BLOCK_AIR && !(inWater && id < swimmable.size() && swimmable[id])) {
                 result.hit      = true;
                 result.blockPos = cell;
                 result.blockID  = id;
@@ -1070,7 +1078,7 @@ auto VoxelPhysics::probeWater(Human& h) const -> void {
             if (!waterAt(x, y - 1, z)) { h.swimming = false; return; }
             y--;
         }
-        const int top = feet + (int)std::ceil(h.standHeight) + 4;
+        const int top = feet + 200;                          // (a deep lake's: the camera and the light go by it)
         while (y < top && waterAt(x, y + 1, z)) y++;
         if (y + 1 >= top) {                                  // under it all the way up: deep under
             h.waterTop = (float)top;
@@ -1084,8 +1092,7 @@ auto VoxelPhysics::probeWater(Human& h) const -> void {
     }
 
 auto VoxelPhysics::swimTick(Human& h, const HumanIntent& in, float dt) -> void {
-        // nothing of the land's carries into the water
-        if (h.attack.active()) h.attack = AttackState();
+        // (an attack under way goes on in the water, a plunge from the air too: it slows, below)
         h.move = Human::Move::None; h.moveTimer = 0.0f;
         h.freeze = Human::Freeze::None;
         h.crouching = false; h.height = h.standHeight;
@@ -1107,19 +1114,53 @@ auto VoxelPhysics::swimTick(Human& h, const HumanIntent& in, float dt) -> void {
         } else {
             vy += (-Human::SINK_SPEED - vy) * std::min(1.0f, dt * 2.0f);
         }
+        // a plunge (its slam not landed yet): it hangs, then drives down, slowing by how far it has come through the
+        // water (Eddie, 2026-12-21: it "should slow then stop if it goes deep enough in water"). In from the air it
+        // keeps the speed it had; begun afloat it starts at SWIM_PLUNGE. Under PLUNGE_STOP it's spent, with no slam;
+        // on the bottom before that, it slams as on land (advanceAttack)
+        if (h.attack.kind == AttackKind::AirHeavy && !h.attack.landed) {
+            vh = glm::vec2(0.0f);
+            if (!h.attack.plunging) vy = 0.0f;
+            else {
+                const float was = -h.velocity.y;
+                const float v = was < 1.0f ? Human::SWIM_PLUNGE : was * std::exp(-was * dt / Human::PLUNGE_DRAG);
+                vy = -v;
+                if (v < Human::PLUNGE_STOP) h.attack = AttackState();
+            }
+        }
         h.velocity = glm::vec3(vh.x, vy, vh.y);
 
-        const glm::vec2 before = vh;
-        h.grounded = false;
-        moveAndCollide(h, h.velocity * dt);
+        // attacks in the water are the air's (Eddie: "make the swimming combat set the same as the air combat set.
+        // Limited moves. More expected outcomes"): light the air lights, heavy the plunge, spells as cast in the air;
+        // their clock runs at SWIM_ATTACK_RATE (moveHuman). NPCs only cut: a plunge would take them to the bottom
+        if (in.attackLight || in.attackHeavy || in.useItem || in.special) {
+            HumanIntent at = in;
+            if (!h.isPlayer() && at.attackHeavy) { at.attackHeavy = false; at.attackLight = true; }
+            const glm::vec3 v = h.velocity; const bool g = h.grounded;
+            h.grounded = false;
+            combat::startAttack(h, at);
+            h.grounded = g;
+            h.velocity = h.attack.kind == AttackKind::AirHeavy && !h.attack.landed && !h.attack.plunging ? glm::vec3(0.0f) : v;   // (no lurch up out of the water)
+        }
+        if (h.attack.active()) h.attack.held = h.attack.kind == AttackKind::Cast ? (in.castHeld || in.heavyHeld) : in.heavyHeld;
 
-        // climbing out: afloat, the button held, pushing into a bank that's low enough
+        // (on the bottom it stays grounded, so it steps up a ledge as it would on land)
+        const glm::vec3 from = h.position;
+        moveAndCollide(h, h.velocity * dt);
+        if (h.grounded && !supported(h.position, h.height, h.radius())) h.grounded = false;     // (off a ledge down there)
+
+        // climbing out (Eddie: "there's no easy transition out of the water"): swimming into a bank or a step,
+        // getting less than half as far as it meant to. Afloat: anything up to CLIMB_OUT over the water; under it,
+        // only a step it could walk up (STEP_OUT)
+        const float meant = glm::dot(vh, wish) * dt;
+        const float got = glm::dot(glm::vec2(h.position.x - from.x, h.position.z - from.z), wish);
+        const bool blocked = glm::length(wish) > 0.1f && meant > 1e-4f && got < meant * 0.5f;
         const bool afloat = h.position.y > floatY - 1.5f;
-        const bool blocked = glm::length(wish) > 0.1f && glm::length(glm::vec2(h.velocity.x, h.velocity.z)) < glm::length(before) * 0.5f;
-        if (in.jumpHeld && afloat && blocked) {
+        if (blocked) {
             const glm::vec2 ahead = glm::vec2(h.position.x, h.position.z) + wish * (h.radius() + 1.0f);
             const int ax = (int)std::floor(ahead.x), az = (int)std::floor(ahead.y);
-            const int hi = (int)std::floor(h.waterTop + Human::CLIMB_OUT), lo = (int)std::floor(h.position.y);
+            const int hi = afloat ? (int)std::floor(h.waterTop + Human::CLIMB_OUT) : (int)std::floor(h.position.y + Human::STEP_OUT);
+            const int lo = (int)std::floor(h.position.y);
             for (int y = hi; y >= lo; y--) {
                 if (!isSolid(ax, y, az)) continue;
                 // the bank's top, with room to stand on it
