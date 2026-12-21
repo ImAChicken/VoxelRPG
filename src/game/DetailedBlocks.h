@@ -21,6 +21,7 @@
 
 struct DetailedBlock {
     std::string block;          // blocks.toml name
+    std::string pattern;        // built-in grayscale pattern, tinted from blocks.toml
     std::string image;          // in data/textures/sunichawa/SeamlessPack1/
     std::string like;           // the block whose tile stands in without the picture
     glm::vec2   span{ 12.0f };  // voxels the picture covers (across, up)
@@ -47,6 +48,7 @@ struct DetailedBlocks {
                     if (!d) continue;
                     DetailedBlock b;
                     b.block = (*d)["block"].value_or(std::string());
+                    b.pattern = (*d)["pattern"].value_or(std::string());
                     b.image = (*d)["image"].value_or(std::string());
                     b.like  = (*d)["like"].value_or(std::string());
                     if (auto* sp = (*d)["span"].as_array(); sp && sp->size() == 2)

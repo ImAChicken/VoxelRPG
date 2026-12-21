@@ -5,6 +5,9 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-20 (Codex) — Settings > Light > Light bake selects Classic or Architectural. Architectural bakes downlights, window daylight and stronger neon with half-cell wall blocking. New Amber Streetlight in the Caribbean hammer group. Streetlights and new pier lanterns follow each world clock from 18:00 until 06:00 in both light modes. See docs/world/caribbean.md and glass_test.
+- 2026-12-20 (Codex) — Hammer Signs tab with saved lettering, tube and board finishes, two sizes and placement preview. New plan walls and rooms keep at least two voxels. Coastal shells pair exterior paint with interior plaster. Guest desks, kitchen counters and market shelves in the Caribbean kit and new villages. See docs/world/caribbean.md.
+- 2026-12-20 (Codex) — Caribbean village paving, lanterns, benches, planters, shutters, rails, awnings and varied roofs. Original grayscale patterns use the detailed building shaders and registry colors. Connected cyan and pink neon signs use registry RGB and matching hammer blocks. Flat paving now culls duplicate terrain tops during meshing. See docs/world/caribbean.md, flat_test and smooth_test.
 - 2026-12-20 (Claude) — The way home from a server, seamless, and the character's Join page (Eddie:
   "Seemless way home. Whether on a server or home, there needs to be a list of available worlds and
   instances per save. The join server tab should allow a connection to a new server or open your home

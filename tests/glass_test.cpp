@@ -10,6 +10,7 @@
 
 using namespace testworld;
 
+#include "world/DayClock.h"
 int main() {
     if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
     const uint16_t STONE = gRegistry.getIDByName("stone"), RED = gRegistry.getIDByName("stained_glass_red");
@@ -125,6 +126,65 @@ int main() {
         check(facing, "  across the wall (face 8, in the wall's plane)");
     }
 
+    {
+        auto modern=light::LightTable::build(gRegistry,0,true);
+        auto lamp=gRegistry.getIDByName("downlight_amber");
+        auto neon=gRegistry.getIDByName("neon_pink");
+        light::ColumnLight baked;
+        auto bake=[&](const light::LightTable& mode) {
+            col[1]=RleData::build(raw.data());
+            light::Baker::bake(nine,mode,0,0,baked);
+        };
+        auto value=[&](int x,int y,int z) {
+            const auto& section=baked.sections[1];
+            return section.uniform?section.value:section.cells[at(x,y,z)];
+        };
+        std::fill(raw.begin(),raw.end(),BLOCK_AIR);
+        set(64,32,64,lamp);
+        DayClock clock;
+        clock.set(0.25f);
+        check(!clock.outdoorLights(),"outdoor lamps switch off at sunrise");
+        clock.set(0.75f);
+        check(clock.outdoorLights(),"outdoor lamps switch on at sunset");
+        set(32,32,32,gRegistry.getIDByName("pier_amber"));
+        set(96,32,96,gRegistry.getIDByName("lamp_amber"));
+        for(bool mode:{false,true}){
+            bake(*light::LightTable::build(gRegistry,0,mode,false));
+            check(baked.scheduled && !light::rOf(value(64,12,64)) && !light::rOf(value(32,30,32))
+                  && light::rOf(value(96,30,96))>0,"day disables posts and pier lanterns only");
+        }
+        bake(*modern);
+        check(light::rOf(value(32,30,32))>0,"pier lantern shines at night");
+        check(light::rOf(value(64,12,64))>=12 && light::gOf(value(64,12,64))>light::bOf(value(64,12,64)),
+              "warm pool reaches the road");
+        check(!light::rOf(value(64,34,64)) && !light::rOf(value(72,28,64)) &&
+              light::rOf(value(72,12,64))>0 && !light::rOf(value(84,12,64)),
+              "the cone widens below the post and leaves the sky dark");
+        bake(*table);
+        check(light::rOf(value(64,34,64))>0, "classic uses the original lamp flood");
+        for(int x=50;x<80;x++) for(int z=50;z<80;z++) for(int y=21;y<=22;y++) set(x,y,z,STONE);
+        bake(*modern);
+        check(!light::rOf(value(64,12,64)), "offset two-voxel balcony blocks the cone");
+        std::fill(raw.begin(),raw.end(),BLOCK_AIR);
+        for(int y=0;y<50;y++) for(int z=10;z<110;z++) for(int x=63;x<=64;x++) set(x,y,z,STONE);
+        set(60,20,60,neon);
+        bake(*modern);
+        check(light::rOf(value(58,20,60))>light::bOf(value(58,20,60)) && !light::rOf(value(66,20,60)),
+              "pink neon stays on one side of a wall split across cells");
+        std::fill(raw.begin(),raw.end(),BLOCK_AIR);
+        for(int x=40;x<80;x++) for(int z=30;z<80;z++) for(int y=0;y<36;y++)
+            if(x<42||x>=78||z<32||z>=78||y>=34) set(x,y,z,STONE);
+        for(int z=46;z<56;z++) for(int y=16;y<26;y++) {
+            set(40,y,z,RED); set(41,y,z,BLOCK_AIR);
+        }
+        bake(*modern);
+        auto& tint=baked.sections[1].tint;
+        check(light::skyOf(value(54,14,50))>=10 && !tint.empty() &&
+              light::rOf(tint[at(54,14,50)])>light::gOf(tint[at(54,14,50)]),
+              "daylight reaches inside through the red pane and keeps its tint");
+        check(light::skyOf(value(54,14,70))<light::skyOf(value(54,14,50)),
+              "the unbroken wall beside the window stays shaded");
+    }
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");
     return failures ? 1 : 0;
 }

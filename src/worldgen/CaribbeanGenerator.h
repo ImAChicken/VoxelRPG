@@ -7,6 +7,33 @@ class CaribbeanGenerator final : public TerrainGenerator {
     int mid;
     float phase;
     ::trees::Places palms;
+    const uint16_t flagstone=gRegistry.getIDByName("pale_flagstone");
+    const uint16_t edging=gRegistry.getIDByName("cobble_paving");
+    const uint16_t boards=gRegistry.getIDByName("weathered_boards");
+
+    // Baked into the surface so paths never obstruct a doorway or raise a lot.
+    uint16_t promenade(int x,int z,uint16_t ground) const {
+        if(x < -365 || x>365 || z < -112 || z>110) return ground;
+        float radius=std::hypot(float(x-GATE_X),float(z-GATE_Z));
+        if(radius<=29) return BLOCK_PLANKS;
+        if(radius<43) return radius<32 || radius>40 ? edging : flagstone;
+        int dist=999;
+        auto lane=[&](int at,int low,int high,int along,int across){
+            if(along>=low && along<=high) dist=std::min(dist,std::abs(at-across));
+        };
+        lane(-84,-196,196,x,z);
+        lane(-14,-199,200,x,z);
+        lane(44,-195,202,x,z);
+        for(int u : {-193,-67,0,57,191}) lane(u,-85,45,z,x);
+        for(int u : {-78,77,-155,6,160}) lane(u,-112,-82,z,x);
+        for(int u : {-96,-10,77}) lane(u,-28,-14,z,x);
+        for(int u : {-38,30,121}) lane(u,36,45,z,x);
+        for(int u : {-294,295}) lane(u,2,16,z,x);
+        lane(16,-350,-188,x,z); lane(16,188,350,x,z);
+        if(dist<=7) return dist>5 ? edging : flagstone;
+        if(z>=44 && x>=48 && x<64) return boards;
+        return ground;
+    }
     GradedRoads paths;
     uint16_t dirtPath=gRegistry.getIDByName("dirt_path");
     uint16_t limestone=gRegistry.getIDByName("limestone");
@@ -166,9 +193,10 @@ public:
         c.top=c.ground>167 ? BLOCK_GRASS : BLOCK_SAND;
         if (resort() && c.ground>167) c.eco=island::CaribbeanMountain;
         c.sub=c.top==BLOCK_GRASS ? BLOCK_DIRT : BLOCK_SAND;
-        if (resort() && std::hypot(float(wx-mid-GATE_X),float(wz-mid-GATE_Z))<=29) c.top=BLOCK_PLANKS;
+        if (resort() && c.ground==164) c.top=promenade(wx-mid,wz-mid,c.top);
         if (dock(wx-mid,wz-mid)) {
             c.deckY=163;
+            if(resort()) c.deck=boards;
             if ((wx-mid)%12==0 && (wz-mid)%12==0) { c.ground=164; c.top=c.sub=c.deep=BLOCK_PLANKS; }
         }
         return c;
@@ -253,6 +281,15 @@ public:
         for (int x : {-165,-63,21,119,154}) put(x,-48,"palm");
         for (int x : {-175,-94,70,154}) put(x,10,"palm");
         if (resort()) {
+            for(int x : {-181,-82,-52,14,72,167}) {
+                put(x,-6,"post");
+                put(x,(x==-52 || x==14) ? 37 : 32,"post");
+            }
+            for(int x : {-178,-97,-50,16,107,166}) put(x,-76,"bench");
+            for(int x : {-179,-94,-47,22,100,168}) put(x,-69,"planter");
+            for(int x : {-323,-254,245,333}) put(x,6,"lantern");
+            put(-166,40,"bench"); put(-115,40,"bench");
+            put(48,112,"lantern"); put(59,112,"lantern");
             for (int x : {-215,-61,93}) put(x,-168,"apartment");
             put(-356,-55,"hotel"); put(234,-55,"hotel");
             for(int x : {-350,-309,-261,243,289,343}) {

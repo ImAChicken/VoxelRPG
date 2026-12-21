@@ -116,6 +116,7 @@ struct GameSettings {
     int fishingRelaxed = 0;  // 0 normal, 1 relaxed: bites hook themselves, a wider arc, a faster catch bar, no drain when you let go (game/Fishing.h)
     int fishingEighths = 0;  // 0 the arc follows the stick with weight, 1 it snaps to eighths of the pool
     int rumble    = 2;       // 0 off, 1 light, 2 full: the controller shakes on hits (input/Rumble.h)
+    int architecturalLight = 1;
     int lightCurve = 1;      // 0 classic, 1 gentle: how torch light fades with distance (the shaders' blockCurve)
     int particles = 2;       // 0 off, 1 fewer, 2 all: sparks, dust and splats (render/Particles.h)
     int sunShading = 1;      // 0 plain, 1 terrain: ground lit by the land's slope toward the sun (render/TerrainLight.h)
@@ -148,7 +149,7 @@ struct GameSettings {
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
-        rumble = 2; particles = 2; lightCurve = 1; occlusion = 1; renderScale = 0; sunShading = 1; terrainShadows = 1; cloudShadows = 0; cameraShake = 1.0f; damageNumbers = 1; hitPhysics = 1;
+        rumble = 2; particles = 2; architecturalLight = 1; lightCurve = 1; occlusion = 1; renderScale = 0; sunShading = 1; terrainShadows = 1; cloudShadows = 0; cameraShake = 1.0f; damageNumbers = 1; hitPhysics = 1;
         masterVolume = 0.8f; effectsVolume = 1.0f; voiceVolume = 1.0f; ambienceVolume = 0.7f; musicVolume = 0.8f; playerVolume = 0.6f; soundWalls = 1;
     }
 
@@ -219,6 +220,7 @@ struct GameSettings {
         damageNumbers = std::clamp(damageNumbers, 0, 1);
         hitPhysics    = std::clamp(hitPhysics, 0, 2);
         particles     = std::clamp(particles, 0, 2);
+        architecturalLight = std::clamp(architecturalLight,0,1);
         lightCurve    = std::clamp(lightCurve, 0, 1);
         occlusion     = std::clamp(occlusion, 0, 1);
         renderScale   = std::clamp(renderScale, 0, 4);
@@ -327,6 +329,7 @@ struct GameSettings {
             padGlyphs     = (int)t["controls"]["pad_glyphs"].value_or((int64_t)padGlyphs);
             hitPhysics    = (int)t["game"]["hit_physics"].value_or((int64_t)hitPhysics);
             particles     = (int)t["game"]["particles"].value_or((int64_t)particles);
+            architecturalLight = (int)t["game"]["architectural_light"].value_or((int64_t)architecturalLight);
             lightCurve    = (int)t["game"]["light_fade"].value_or((int64_t)lightCurve);
             occlusion     = (int)t["view"]["occlusion"].value_or((int64_t)occlusion);
             renderScale   = (int)t["view"]["render_scale"].value_or((int64_t)renderScale);
@@ -430,6 +433,7 @@ struct GameSettings {
           << "chase_jump = " << chaseJump << "   # 0 off, 1 on: a jump just after a launch leaps after the body\n"
           << "hit_physics = " << hitPhysics << "   # 0 off, 1 light, 2 full: how much a hit that doesn't knock you down shakes the body\n"
           << "particles = " << particles << "   # 0 off, 1 fewer, 2 all: sparks, dust and splats\n"
+          << "architectural_light = " << architecturalLight << "\n"
           << "light_fade = " << lightCurve << "   # 0 classic (squared), 1 gentle: how torch light fades\n\n"
           << "[sound]\n"
           << "master   = " << masterVolume << "   # 0 - 1\n"

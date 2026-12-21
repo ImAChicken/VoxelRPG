@@ -521,7 +521,7 @@ int main() {
     distantLights.init();
     uint32_t      memorySeen = 0;
     // (w: the world it's for; under a course's stones, 120 voxels of open air and it's day again)
-    auto lightTable = [&](const GameSession* w) { return light::LightTable::build(gRegistry, w && w->course() ? 60 : 0); };
+    auto lightTable = [&](const GameSession* w) { return light::LightTable::build(gRegistry, w && w->course() ? 60 : 0, gSettings.architecturalLight!=0, w && w->sim.day.outdoorLights()); };
 
     // ── Screens ───────────────────────────────────────────
     MainMenuScreen  mainMenu(window);
@@ -2570,6 +2570,7 @@ int main() {
                 auto it = npcBodies.find(npc->uuid);
                 if (it != npcBodies.end()) heldLight(*npc, it->second.get(), npc->position);
             }
+            fl.outdoorLights=here->sim.day.outdoorLights();
             fl.sky = SkyState::at(here->sim.day.time);
             skyRenderer.style = gSettings.skyStyle;          // Settings > Sky (render/SkyBox.h)
             skyRenderer.tint(fl.sky);
@@ -3710,6 +3711,7 @@ int main() {
                     const FrameLight ownLight = gFrameLight;
                     if (fw != here) {
                         gFrameLight.pools.count = 0;
+                        gFrameLight.outdoorLights=fw->sim.day.outdoorLights();
                         gFrameLight.sky = SkyState::at(fw->sim.day.time);
                         gFrameLight.fantasyNight = gFrameLight.sky.night;
                         gFrameLight.corruptA = gFrameLight.corruptB = gFrameLight.lawn = glm::vec4(0.0f);   // (that world's own: not this one's corruption)
@@ -5372,6 +5374,11 @@ int main() {
             if (here->plans && !remote) here->plans->refreshAll();   // (a server's: the server's to make)
         } else if (w == "buildmenu") {             // buildmenu: open the hammer's menu (as a right click would)
             hands.wantBuildMenu = true;
+            std::string page;
+            if(ls>>page && page=="signs") {
+                build.sizes["coast_sign"]=PieceSpec::parse("out=sea_view;in=neon_cyan");
+                buildMenu.openSigns();
+            }
         } else if (w == "buildgroup") {            // buildgroup <group>: the build menu's piece filter (wall, floor, roof …; screenshots)
             std::string g; ls >> g; build.group = g;
         } else if (w == "camat") {                 // camat <x> <y> <z> | camat off: the camera held there (screenshots)
@@ -5739,6 +5746,9 @@ int main() {
             }
         }
 
+        if(streamer && here) streamer->updateLightMode(gSettings.architecturalLight!=0,here->sim.day.outdoorLights());
+        for(auto& entry:farStreamers) if(entry.second) if(auto* w=worlds.get(entry.first))
+            entry.second->updateLightMode(gSettings.architecturalLight!=0,w->sim.day.outdoorLights());
         charRenderer.paintedAvatars = gSettings.avatarLight != 0;
         if (!scriptLines.empty()) runScript();
 

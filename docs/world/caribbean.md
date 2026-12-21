@@ -21,3 +21,35 @@ GradedRoads.h shares the vertical slices’ corner smoothing, grade limit and se
 ## Shops
 
 The island is the economy hub, kept behind the starter gate: a counter in each shop building (structures.toml `fittings`), and `portal reset caribbean` to grow it again after a generator change. See [The economy hub](economy-hub.md).
+
+## Promenade and building materials
+
+The pavilion has a ring of flagstone. Edged paths link the shops, lodging, trailheads and pier at ground level. Under Builder’s Hammer > Pieces > Caribbean, the Harbor Bench, Flower Box, Pier Lantern, Louvered Shutter, Striped Awning and Balcony Rail rotate independently. Automatic shop counters and the portal still belong to world generation.
+
+Building textures > Detailed uses the existing detail color and height arrays. Surface depth controls the relief. CoastalPatterns.h generates grayscale limewash, boards, pantiles, thatch and paving at load. The renderer calculates height before tinting with the block color in data/registry/blocks.toml. To recolor limewash edit lagoon_paint, hibiscus_paint or mango_paint and restart. Plain tiles use the same paint palette. The optional external pack takes precedence for existing materials with an image entry. New paints work independently of it.
+
+A fresh Caribbean world displays the entire layout. Existing saved buildings retain their placed voxels. Back up any kept hub before regenerating it.
+
+Smooth terrain skips duplicate flat tops on flush opaque paving during mesh generation. Sloped contacts retain their terrain skirts. This also applies to player builds when sections remesh.
+
+The Coastal hammer pieces Cyan Neon and Pink Neon join matching neighbors on each face. Edit neon_cyan and neon_pink in blocks.toml, then restart. color is tube RGB (0–1), light is emitted RGB (0–15). A new neon_ block needs its own atlas swatch and face map. Regenerate a fresh village to see new signs.
+
+## Custom signs and room fittings
+
+Right-click the build hammer and choose Signs. Click the keypad to enter 1–12 letters, digits or spaces. Select Cyan or Pink, Regular or Large, then Timber, Lagoon, Hibiscus, Mango or Plaster for the backboard. Preview in world equips the panel for the usual rotation, nudging and placement controls. Each placed panel keeps its own design. Change the draft and place another to vary the signs. The original shop fascia is part of each building.
+
+The coast_sign piece uses the existing structure spec and save/network format. For this piece only, out stores lowercase text with underscores for spaces, in stores the tube block, h is scale 1–2 and w selects backing 0–4. The RGB values of each shared tube material still come from blocks.toml.
+
+Pieces > Caribbean also includes Guest Desk, Kitchen Counter and Market Shelf. These are decorative. New villages use the same models under hotel and apartment windows and in shops. Existing worlds can place the pieces manually.
+
+Enclosed walls keep at least two voxels for separate finishes and light blocking. Shops and lodging have plaster inside and colored outer walls. Windows and doorways pass through both layers. The hammer and plan manager enforce a minimum thickness of two on new walls and rooms. Saved wall geometry is unchanged.
+
+## Lighting
+
+Settings > Light > Light bake selects Architectural (default) or Classic. Switching asks the active and portal worlds to rebake. Allow the streaming queue to finish. Light fade, shadows, ground blocks, leaf cubes and trunk options remain independent. For older hardware or comparisons select Classic. It keeps the original five-of-eight blocking threshold, original neon strength and omnidirectional lamp spread.
+
+The Caribbean hammer group includes Amber Streetlight. New village streets use it, while the pier keeps its lanterns. Existing worlds can add posts manually. The downlight_amber voxel aims down from the bracket. Architectural traces a warm cone up to 28 voxels down into the existing two-voxel RGB volume during a bake. Opaque cells intercept it, tinted panes filter it, and nearby lamps combine by channel maximum. The cone is static lighting, so moving actors do not cast shadows into it.
+
+Architectural blocks light at four opaque voxels per cell so a wall split between cells still blocks. This can darken thin overhangs too. Glass with a clear line to nearby open sky projects a short downward patch of sky light, tinted by the glass. This approximation follows sky color and brightness through the day and night. The angle is fixed. Neon RGB emission is boosted by 50 percent in this mode. No extra per-frame light pass is needed.
+
+Streetlights and new pier lanterns (downlight_amber and pier_amber) turn on at 18:00 and off at 06:00 in each world's local game time, in both light modes. The normal clock controls this even during a sky override. The light grid records fixtures in its neighbor margin too, so sunrise and sunset refresh nearby columns without rebuilding their meshes. The visible bulb changes immediately and the baked pool updates as workers finish. Ordinary lamp_amber, signs and indoor fixtures remain independent. Old saves with ordinary amber lantern voxels keep their original behavior until the lantern is replaced.

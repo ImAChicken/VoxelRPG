@@ -170,6 +170,7 @@ auto OpenGLRenderer::frameUniforms(GLuint p) -> void {
             v3("uSkyLight", fl.sky.skyLight); v3("uLightDir", fl.sky.lightDir()); v3("uAmbient", fl.sky.ambient);
             v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
             f1("uFogDensity", fl.fogDensity); f1("uSeamStart", fl.seamStart); f1("uSeamEnd", fl.seamEnd);
+            glUniform1i(uniformLoc(p, "uOutdoorLights"), fl.outdoorLights ? 1 : 0);
             f1("uSeamHaze", fl.seamHaze); f1("uNight", fl.sky.night);
             fl.corruptUniforms([&](const char* n) { return uniformLoc(p, n); });   // (shaders/corrupt.glsl: world/Corruption.h)
             // plants: off-grid, rounded light and wind (render/Wind.h), or plain

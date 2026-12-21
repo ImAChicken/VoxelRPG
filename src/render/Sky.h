@@ -311,6 +311,7 @@ private:
 namespace terrainlight { class Map; }
 // Lighting values shared by every shader this frame
 struct FrameLight {
+    bool outdoorLights = false;
     fx::LightPools pools;
     float fantasyNight = 0.f;
     const terrainlight::Map* terrain = nullptr;   // the land's sun and shade (render/TerrainLight.h), or none

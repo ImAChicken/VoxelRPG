@@ -122,6 +122,18 @@ inline bool onShore(const At& at, int x, int y, int z) {
     if (at(x, y + 1, z) != 0) return false;
     return at(x + 1, y, z) == WATER_CELL || at(x - 1, y, z) == WATER_CELL || at(x, y, z + 1) == WATER_CELL || at(x, y, z - 1) == WATER_CELL;
 }
+// A flat crossing puts all four surface-net vertices exactly on the
+// corners of the block top. Keep non-planar skirts at walls and slopes.
+template<class Density>
+inline bool flatBlockTop(int x, int y, int z, const Density& sample) {
+    constexpr int plane = (2 * R + 1) * (2 * R + 1);
+    for (int i = x - 1; i <= x + 1; ++i)
+    for (int j = z - 1; j <= z + 1; ++j)
+        if (sample(i, y, j) != (R + 1) * plane || sample(i, y + 1, j) != R * plane)
+            return false;
+    return true;
+}
+
 inline float holdIn(float d) {
     if (d > ISO) return d;
     return std::min((float)FULL, ISO + 1.0f + 0.6f * (ISO - d));
@@ -499,6 +511,11 @@ public:
                 if (in.x < 0 || in.y < 0 || in.z < 0 || in.x >= D || in.y >= D || in.z >= D) continue;
                 const uint16_t mat = groundAt(in.x, in.y, in.z);
                 if (!mat) continue;
+                // The opaque cube already owns this face. Skip even vertex allocation.
+                if (a == 1 && s0 && raw(x, y, z) != mat && isSolid(raw(x, y, z)) &&
+                    !isSolid(raw(x, y + 1, z)) &&
+                    flatBlockTop(x, y, z, [&](int i, int j, int k) { return density(i, j, k); }))
+                    continue;
                 const int b = (a + 1) % 3, c = (a + 2) % 3;
                 int32_t v[4]; bool ok = true;
                 for (int k = 0; k < 4; k++) {
@@ -577,7 +594,7 @@ inline bool groundQuads(const SolidFn& solid, const SmoothFn& smoothAt, const Wa
         // drawn as skin? (the mesher's rule: the inside voxel smooth ground, or
         // air the averaging filled with smooth ground beside or under it)
         bool ok = false;
-        if (solid(qx, k, qz)) ok = smoothAt(qx, k, qz) || (solid(qx, k - 1, qz) && smoothAt(qx, k - 1, qz));   // (a block's bottom course on ground: skinned)
+        if (solid(qx, k, qz)) ok = smoothAt(qx, k, qz) || (solid(qx, k - 1, qz) && smoothAt(qx, k - 1, qz));   // bottom course can close a gap
         else {
             for (int dy = 1; dy <= 3 && !ok; dy++) {
                 if (!solid(qx, k - dy, qz)) continue;
@@ -589,6 +606,7 @@ inline bool groundQuads(const SolidFn& solid, const SmoothFn& smoothAt, const Wa
         }
         // skin with a cube block sitting on it is hidden inside the block (its
         // skirt): the ground there is the block's top, not this
+        if (ok && S[qx - X0][k - Y0][qz - Z0] == 1 && flatBlockTop(qx, k, qz, dens)) ok = false;
         if (ok && solid(qx, k + 1, qz) && !smoothAt(qx, k + 1, qz)) ok = false;
         if (!ok) continue;
         // the quad's 4 vertices: cubes (qx-1 .. qx, k, qz-1 .. qz), in the mesher's order

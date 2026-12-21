@@ -92,7 +92,7 @@ auto PlanManager::addWall(glm::ivec2 a, glm::ivec2 b, int groundY, int height, i
         w.a = local(*p, a); w.b = local(*p, b);
         w.level = level;
         w.height = ownHeight(*p, level, height);
-        w.thick = std::clamp(thick, 1, 7);
+        w.thick = std::clamp(thick, 2, 7);
         for (const plan::Wall& o : p->walls) if (o.level == w.level && o.sameAs(w)) { undo.pop_back(); return p->id; }   // already there
         p->walls.push_back(w);
         rebuild(*p);
@@ -122,7 +122,7 @@ auto PlanManager::addRoom(glm::ivec2 a, glm::ivec2 b, int groundY, int height, i
             w.a = local(*p, c[i]); w.b = local(*p, c[(i + 1) % 4]);
             w.level = level;
             w.height = ownHeight(*p, level, height);
-            w.thick = std::clamp(thick, 1, 7);
+            w.thick = std::clamp(thick, 2, 7);
             bool dup = false;
             for (const plan::Wall& o : p->walls) dup = dup || (o.level == w.level && o.sameAs(w));
             if (!dup) p->walls.push_back(w);

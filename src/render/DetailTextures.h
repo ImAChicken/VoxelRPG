@@ -9,6 +9,8 @@
 // lightest few percent, is a good height (the outlines the grooves). A
 // picture that's missing leaves its block drawn with its `like` tile.
 #include <glad/glad.h>
+#include "CoastalPatterns.h"
+#include "../voxel/VoxelRegistry.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -89,7 +91,7 @@ struct DetailTextures {
         if (dir.empty()) {
             std::cout << "Detailed blocks: the Sunichawa pack isn't under " << root
                       << " (looked 3 folders deep for " << (gDetailed.list.empty() ? std::string("its pictures") : gDetailed.list.front().image)
-                      << "); the hammer's detailed materials draw with plain tiles. BUILDING.txt says where it goes\n";
+                      << "); using built-in patterns and plain tiles. BUILDING.txt says where it goes\n";
             dir = root + "/SeamlessPack1";
         } else if (dir != root + "/SeamlessPack1") {
             std::cout << "Detailed blocks: the pack found at " << dir << "\n";
@@ -98,23 +100,30 @@ struct DetailTextures {
         if (heightId) { glDeleteTextures(1, &heightId); heightId = 0; }
         layers = std::max(1, (int)gDetailed.list.size());
         std::vector<unsigned char> color((size_t)SIZE * SIZE * 4 * layers, 128), height((size_t)SIZE * SIZE * layers, 128);
-        int got = 0, missing = 0;
+        int got = 0, generated = 0, missing = 0;
         for (size_t k = 0; k < gDetailed.list.size(); k++) {
             DetailedBlock& b = gDetailed.list[k];
             b.loaded = false;
             const std::string path = dir + "/" + b.image;
             int w = 0, h = 0, ch = 0;
-            unsigned char* px = std::filesystem::exists(path) ? stbi_load(path.c_str(), &w, &h, &ch, 4) : nullptr;
-            if (!px) { missing++; continue; }
-            const std::vector<unsigned char> c = scale(px, w, h);
+            unsigned char* px = !b.image.empty() && std::filesystem::exists(path) ? stbi_load(path.c_str(), &w, &h, &ch, 4) : nullptr;
+            auto c = px ? scale(px,w,h) : coastfinish::tile(b.pattern,SIZE);
+            const bool builtin = px==nullptr;
             stbi_image_free(px);
+            if(c.empty()) { missing++; continue; }
+            // Derive relief from neutral values before applying the palette.
             const std::vector<unsigned char> hh = heights(c);
+            if(builtin) {
+                ++generated;
+                const auto& block=gRegistry.get(gRegistry.getIDByName(b.block));
+                coastfinish::tint(c,block.color);
+            }
             std::copy(c.begin(), c.end(), color.begin() + (ptrdiff_t)(k * SIZE * SIZE * 4));
             std::copy(hh.begin(), hh.end(), height.begin() + (ptrdiff_t)(k * SIZE * SIZE));
             b.loaded = true;
             got++;
         }
-        if (got) std::cout << "Detailed blocks: " << got << " pictures from " << dir << "\n";
+        if (got) std::cout << "Detailed blocks: " << generated << " built-in, " << got-generated << " external pictures" << "\n";
         if (missing) std::cout << "Detailed blocks: " << missing << " pictures not in " << dir
                                << " (drawn with their 'like' tiles; BUILDING.txt says where the pack goes)\n";
         auto upload = [&](GLuint& id, GLenum fmt, GLenum src, const std::vector<unsigned char>& data) {

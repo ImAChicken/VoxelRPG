@@ -221,6 +221,7 @@ auto WorldStreamer::uploadLight(Slot& s, int cx, int cz, const light::ColumnLigh
             glBindTexture(GL_TEXTURE_2D, 0);
         }
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        s.scheduled = L.scheduled;
         s.hasLight = true;
         ColumnInfo ci;
         ci.emitters = L.emitters;

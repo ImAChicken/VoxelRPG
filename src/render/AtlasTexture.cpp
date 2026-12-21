@@ -1,6 +1,7 @@
 // AtlasTexture.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "AtlasTexture.h"
+#include "../voxel/VoxelRegistry.h"
 #include <algorithm>
 
 auto AtlasTexture::load(const std::string& path, int tileSize, int cols) -> bool {
@@ -24,13 +25,16 @@ auto AtlasTexture::load(const std::string& path, int tileSize, int cols) -> bool
         const auto pack = std::filesystem::path(path).parent_path().filename().string();
         if ((pack=="default" || pack=="jrpg" || pack=="darktest") &&
             cols==16 && width==16*tileSize && height==16*tileSize) {
-            const int paint[][3]={{45,190,187},{240,91,137},{255,181,60}};
+            const char* names[]={"lagoon_paint","hibiscus_paint","mango_paint","neon_cyan","neon_pink"};
+            int paint[5][3]{};
+            for (int n=0;n<5;n++) for (int c=0;c<3;c++)
+                paint[n][c]=int(255*gRegistry.get(gRegistry.getIDByName(names[n])).color[c]);
             for(int j=0;j<tileSize;j++) for(int i=0;i<tileSize;i++){
                 const int src=4*((14*tileSize+j)*width+3*tileSize+i);
                 const int grain=(int(data[src])+int(data[src+1])+int(data[src+2])-540)/13;
-                for(int n=0;n<3;n++){
+                for(int n=0;n<5;n++){
                     const int dest=4*((15*tileSize+j)*width+(9+n)*tileSize+i);
-                    for(int c=0;c<3;c++) data[dest+c]=(unsigned char)std::clamp(paint[n][c]+grain,0,255);
+                    for(int c=0;c<3;c++) data[dest+c]=(unsigned char)std::clamp(paint[n][c]+(n<3?grain:0),0,255);
                     data[dest+3]=255;
                 }
             }

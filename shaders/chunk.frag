@@ -414,6 +414,19 @@ void main() {
     if (vGlow > 0.5) lit = vec3(1.15);           // glowing blocks show at full brightness
 
     vec3 rgb = color.rgb * lit * reliefShade;
+    if (vGlow >= 2.0) {
+        int links = int(vGlow) - 2;
+        vec2 p = fract(vFacePos) - 0.5;
+        bool alongX = (links & (p.x < 0.0 ? 1 : 2)) != 0;
+        bool alongY = (links & (p.y < 0.0 ? 4 : 8)) != 0;
+        float d = length(p);
+        if (alongX) d = min(d, abs(p.y));
+        if (alongY) d = min(d, abs(p.x));
+        float aa = clamp(length(fwidth(vFacePos)), 0.025, 0.35);
+        float tube = 1.0 - smoothstep(0.18-aa, 0.18+aa, d);
+        rgb = vec3(0.035,0.021,0.05) + color.rgb * (tube + 0.7*exp(-6.0*d))
+              + vec3(0.63) * (1.0-smoothstep(0.045,0.08+aa,d));
+    }
     rgb += waterGlint * lit;                     // light on the moving water
     vec3 viewDir = normalize(vWorld - uCamPos);
     float alpha = color.a;

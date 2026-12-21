@@ -81,7 +81,7 @@ int main() {
     std::printf("the detailed blocks (hand-painted, in the hammer)\n");
     {
         gDetailed.ensureLoaded();
-        check(gDetailed.list.size() == 24, "24 listed (" + std::to_string(gDetailed.list.size()) + ")");
+        check(gDetailed.list.size() == 27, "27 listed (" + std::to_string(gDetailed.list.size()) + ")");
         {   // the pack found however it was unzipped (detailPackDir): as BUILDING.txt says, inside an extra
             // folder (Windows' Extract All), without its top folder; and not at all
             namespace fs = std::filesystem;
@@ -107,12 +107,13 @@ int main() {
             if (!id) { blocks = false; std::printf("    no block %s\n", d.block.c_str()); continue; }
             const ItemDef& it = gItems.get(gItems.itemForBlock(id));
             items &= it.is(IC_BLOCK) && it.is(IC_DETAILED);
-            likes &= gRegistry.getIDByName(d.like) != 0 && gDetailed.find(d.like) < 0;
+            likes &= gRegistry.getIDByName(d.like) != 0 && (gDetailed.find(d.like) < 0 ||
+                (d.like == d.block && d.image.empty() && d.pattern == "limewash"));
             names &= gDetailed.find(d.block) >= 0;
         }
         check(blocks, "each is a block");
         check(items, "each block's item: placeable, in the Detailed Blocks tab (IC_DETAILED)");
-        check(likes, "each stands in for an existing block without its picture");
+        check(likes, "each uses a plain fallback or its own untextured limewash color");
         int plainBlocks = 0;
         for (uint16_t i : gItems.inCategory(IC_BLOCK)) plainBlocks += !gItems.get(i).is(IC_DETAILED);
         check(plainBlocks > 100, "the old blocks are still in Blocks (" + std::to_string(plainBlocks) + ")");
@@ -139,6 +140,24 @@ int main() {
         }
     }
 
+    {
+        auto id=gStructures.find("coast_sign");
+        auto* placed=sm.place(id,A+glm::ivec3(0,30,0),1,EditSource::Command,0,
+                              "out=sea_view;in=neon_pink;h=2;w=3");
+        ed.flush();
+        const std::string spec=placed?placed->spec:"";
+        std::stringstream saved;
+        sm.write(saved);
+        sm.read(saved);
+        bool restored=false;
+        sm.forEachInstance([&](const StructureInstance& piece){
+            if(piece.type!=id) return;
+            auto& shape=gStructures.shape(id,piece.spec,0,piece.rot);
+            restored=!spec.empty() && piece.spec==spec && shape.size==glm::ivec3(2,12,96)
+                && std::count(shape.data.begin(),shape.data.end(),gRegistry.getIDByName("mango_paint"))==96*12;
+        });
+        check(restored,"a rotated custom neon sign survives structure save and reload");
+    }
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
     return failures ? 1 : 0;
 }

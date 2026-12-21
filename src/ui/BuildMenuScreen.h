@@ -41,9 +41,10 @@ public:
 
     void setContext(Player* p, BuildTool* b) {
         player = p; build = b;
-        tab = (b && b->mode == HammerMode::Plan) ? 3 : (b && b->mode != HammerMode::Piece) ? 2 : (tab == 1 ? 1 : 0);
+        tab = (b && b->mode == HammerMode::Plan) ? 3 : (b && b->mode != HammerMode::Piece) ? 2 : (tab == 1 || tab == 4 ? tab : 0);
     }
 
+    void openSigns() { tab=4; }
     void onEnter() override {
         mouseDown = mousePrev = true;      // ignore the opening click
         rightDown = rightPrev = true;

@@ -71,6 +71,20 @@ int main() {
         return std::shared_ptr<const BlockRenderTable>(t);
     }();
     auto cubeT = BlockRenderTable::build(gRegistry, packs, true, false);
+    {
+        const auto cyan = gRegistry.getIDByName("neon_cyan"), pink = gRegistry.getIDByName("neon_pink");
+        auto sign = [&](int x, int y, int z) -> uint16_t {
+            if (y != 30 || z != 10 || x < -1 || x > 1) return BLOCK_AIR;
+            return x == 1 ? pink : cyan;
+        };
+        auto m = meshAt(0, 0, 0, sign, cubeT);
+        int joined = 0, isolated = 0;
+        for (auto i = m.faceStart[0]; i < m.faceStart[1]; ++i) {
+            joined += m.vertices[i].pad0 == 7;
+            isolated += m.vertices[i].pad0 == 3;
+        }
+        check(joined == 6 && isolated == 6, "neon connects across the section boundary and stops at a different color");
+    }
 
     std::printf("flat ground\n");
     {
@@ -86,6 +100,13 @@ int main() {
         int aoLo = 255;
         for (const SmoothVertex& v : m.smooth.verts) aoLo = std::min(aoLo, (int)v.ao);
         check(aoLo >= 250, "  open flat ground: no occlusion (" + std::to_string(aoLo) + " of 255)");
+        // Flush paving touches the section boundary and continues into the halo.
+        auto paved = [&](int x, int y, int z) -> uint16_t {
+            return y == 39 && x < 8 && z >= 10 && z < 26 ? BRICK : flat(x, y, z);
+        };
+        ChunkMeshData path = meshAt(0, 0, 0, paved, smoothT);
+        check(topFaces(path) > 0 && path.smooth.idx.size() + 8 * 16 * 6 == m.smooth.idx.size(),
+              "flush pavement keeps cube tops and removes exactly 256 duplicate terrain triangles");
         ChunkMeshData c = meshAt(0, 0, 0, flat, cubeT);
         check(c.smooth.empty() && topFaces(c) > 0, "Ground: Blocks: cubes as before, no skin");
     }

@@ -31,6 +31,7 @@ out      float vDist;          // distance from the camera
 out      vec3  vLocal;         // position in the section, voxels (for the light texture)
 out      vec3  vWorld;
 flat out vec3  vNormal;
+uniform int uOutdoorLights;
 flat out float vGlow;          // 1 for blocks that give off light: drawn at full brightness
 out      vec2  vSpriteUV;      // sprites: position in the picture, in tiles (0 = top left)
 flat out float vSprite;        // 1 for sprite quads (flowers, reeds)
@@ -223,14 +224,15 @@ void main() {
 
     vTile  = vec2(aTile.xy);
     vShade = FACE_SHADE[min(face, 5u)];
-    vGlow  = float(aTile.z & 1u);
+    // Glow + bit 1 marks connected neon. Bits 2..5 encode left/right/up/down.
+    vGlow = aTile.z == 33u ? float(uOutdoorLights) : (aTile.z & 3u) == 3u ? 2.0 + float((aTile.z >> 2u) & 15u) : float(aTile.z & 1u);
     const vec3 NORMALS[6] = vec3[6](vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1), vec3(-1,0,0), vec3(1,0,0));
     vNormal = NORMALS[min(face, 5u)];
     vLocal = local;
 
     // the water's top: moved by the waves (less toward the shore; along the
     // current on a river), kept under the rim at its crests
-    if (uWaterStyle == 2 && face == 0u && (aTile.z & 2u) != 0u) {
+    if (uWaterStyle == 2 && face == 0u && (aTile.z & 3u) == 2u) {
         vWave = 1.0;
         vCalm = float((aTile.z >> 4) & 3u) / 3.0;
         vDepthW = float((aTile.z >> 2) & 3u) / 3.0;

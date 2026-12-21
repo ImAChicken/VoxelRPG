@@ -27,7 +27,7 @@
 // reach. So each column's light stands on its own and can be
 // baked on any worker thread in any order.
 //
-// Cells: a cell blocks light if most of its voxels do (5 of 8);
+// Cells block at 5 of 8 opaque voxels in Classic, 4 in Architectural;
 // otherwise it passes light, dimmed by the dimmest voxel in it
 // (leaves, water). It glows with the brightest voxel in it.
 //
@@ -85,6 +85,7 @@ inline uint16_t through(uint16_t a, uint16_t b) {
 struct Emitter { int x, y, z; uint8_t r, g, b; };
 
 struct ColumnLight {
+    bool scheduled = false; // a timed fixture in this column or its bake margin
     std::array<SectionLight, SECTIONS> sections;
     std::vector<Emitter> emitters;    // in this column only
     // Low-res copy for the far view: the top voxel of each 4 × 4
@@ -123,8 +124,11 @@ struct LightTable {
     std::vector<uint16_t> filter;     // window glass: what of each colour gets through (CLEAR: all)
     // Land floating far over other land doesn't leave it in the dark: after this many open cells under something, the
     // sky is whole again (0: never, so a tall cave stays dark). Set for a pocket whose course hangs over its island
+    bool outdoorLights = true;
+    bool architectural = false;
+    std::vector<uint8_t> fixtures; // 1 downlight, 2 pane, 3 timed lantern
     int skyGap = 0;
-    static std::shared_ptr<const LightTable> build(const VoxelRegistry& reg, int skyGap = 0);
+    static std::shared_ptr<const LightTable> build(const VoxelRegistry& reg, int skyGap = 0, bool architectural = false, bool outdoorLights = true);
 };
 
 // The nine columns around the one being baked: [dz+1][dx+1]

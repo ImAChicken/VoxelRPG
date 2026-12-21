@@ -167,6 +167,18 @@ public:
     const std::unordered_map<int, ColumnInfo>& columnInfo() const { return info; }
     uint32_t columnInfoVersion() const { return infoVersion; }
 
+    void updateLightMode(bool architectural, bool outdoorLights) {
+        if (!lightTable || (lightTable->architectural==architectural && lightTable->outdoorLights==outdoorLights)) return;
+        auto next=light::LightTable::build(gRegistry,lightTable->skyGap,architectural,outdoorLights);
+        const bool all=lightTable->architectural!=architectural;
+        lightTable=std::move(next);
+        // A running job may contain a newly placed lamp. Discard stale
+        // results through the normal version check, retaining pending edits.
+        for (Slot& s:slots) if (s.meshing || (s.hasLight && (all || s.scheduled))) {
+            ++s.version;
+            s.needLight=true;
+        }
+    }
     void setLightTable(std::shared_ptr<const light::LightTable> t) {
         lightTable = std::move(t);
         for (Slot& s : slots) { s.version++; s.needMask = 0xFF; s.needLight = true; }
@@ -220,6 +232,7 @@ private:
         uint32_t  version   = 0;      // bumped on every change
         // light (main thread copy)
         bool      hasLight  = false;
+        bool      scheduled = false;
         bool      needLight = true;
         GLuint    lightTex[SECTIONS] = {};
         GLuint    tintTex[SECTIONS] = {};

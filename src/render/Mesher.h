@@ -97,6 +97,8 @@ struct BlockRenderInfo {
     uint8_t tileY[6] = {0,0,0,0,0,0};
     bool    opaque   = false;   // completely hides what is behind it
     bool    cutout   = false;   // has see-through pixels (leaves)
+    bool    scheduled = false;
+    bool    neon     = false;
     bool    glow     = false;   // gives off light: drawn at full brightness
     bool    sprite   = false;   // crossed flat pictures (flowers, reeds), not a cube
     bool    pane     = false;   // one see-through sheet through the voxel (window glass)
@@ -161,6 +163,8 @@ struct BlockRenderTable {
             info.opaque = (def.opacity == VoxelOpacity::Full);
             info.cutout = (def.opacity == VoxelOpacity::Partial);
             info.glow   = def.glows();
+            info.scheduled = def.name=="downlight_amber" || def.name=="pier_amber";
+            info.neon = def.name.rfind("neon_", 0) == 0 && info.glow;
             info.sprite  = def.sprite;
             info.spriteW = def.spriteWidth;
             info.pane    = def.pane && panes;
@@ -789,6 +793,27 @@ private:
                 uint16_t id = mask[j * DIM + i];
                 if (id == 0) { i++; continue; }
 
+                // Neon needs a connection mask per visible cell. Its four
+                // neighbors come from the padded volume, including across sections.
+                const BlockRenderInfo& cell = table.get(id);
+                if (cell.neon) {
+                    int p[3]; p[n]=slice; p[u]=i; p[v]=j;
+                    const int right = n == 0 ? 2 : 0, down = n == 1 ? 2 : 1;
+                    auto joins = [&](int axis, int step) {
+                        p[axis] += step;
+                        bool match = s.vol[(size_t)pidx(p[0],p[1],p[2])] == id;
+                        p[axis] -= step;
+                        return match;
+                    };
+                    const int dx = face == 3 || face == 5 ? -1 : 1;
+                    const int dy = n == 1 ? 1 : -1;
+                    const int links = int(joins(right,-dx)) | (joins(right,dx)<<1) |
+                                      (joins(down,-dy)<<2) | (joins(down,dy)<<3);
+                    emitQuad(opaqueOut,n,u,v,sign,face,slice,i,j,1,1,
+                             cell.tileX[face],cell.tileY[face],uint8_t(3 | (links<<2)));
+                    mask[j * DIM + i++] = 0;
+                    continue;
+                }
                 // Grow along u
                 int w = 1;
                 while (i + w < DIM &&
@@ -819,7 +844,7 @@ private:
                          n, u, v, sign, face,
                          slice, i, j, w, h,
                          ftx, fty,
-                         (uint8_t)((info.glow ? 1 : 0) | (info.cutout ? 128 : 0) | (info.card >= 0 ? 64 : 0)));   // (bit 7: leaves, bit 6: under cards: Settings > Leaves)
+                         (uint8_t)((info.scheduled ? 33 : info.glow ? 1 : 0) | (info.cutout ? 128 : 0) | (info.card >= 0 ? 64 : 0)));   // (bit 7: leaves, bit 6: under cards: Settings > Leaves)
 
                 // Mark the merged area as done
                 for (int jj = j; jj < j + h; jj++)

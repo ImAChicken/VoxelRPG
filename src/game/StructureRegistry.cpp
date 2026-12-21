@@ -107,7 +107,56 @@ auto StructureRegistry::resolve(const StructureType& t, const PieceSpec& over) c
         return p;
     }
 
+// Neon panels use the same normalized piece text on clients, servers and saves.
+// out holds the lettering, in the tube material, h the scale and w the backing.
+static PieceSpec panelSpec(const PieceSpec& raw) {
+    PieceSpec p;
+    for (char c : raw.outside) {
+        if (p.outside.size() >= 12) break;
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') p.outside += c;
+    }
+    if (p.outside.find_first_not_of('_') == std::string::npos) p.outside = "open";
+    p.inside = raw.inside == "neon_pink" ? "neon_pink" : "neon_cyan";
+    p.h = std::clamp(raw.h,1,2);
+    p.w = std::clamp(raw.w,0,4);
+    return p;
+}
+
+static VoxelVolume panelModel(const PieceSpec& raw) {
+    const auto p = panelSpec(raw);
+    static const char* backing[] = {"dark_planks","lagoon_paint","hibiscus_paint","mango_paint","white_plaster"};
+    static const char alphabet[] = "abcdefghijklmnopqrstuvwxyz0123456789_";
+    // Five 5-bit scanlines per glyph. Adjacent cells form continuous tubing.
+    static constexpr int rows[][5] = {
+        {31,17,31,17,17},{30,18,31,17,31},{31,16,16,16,31},{30,19,17,19,30},
+        {31,16,30,16,31},{31,16,30,16,16},{31,16,23,17,31},{17,17,31,17,17},
+        {31,4,4,4,31},{31,1,1,17,31},{19,22,28,22,19},{16,16,16,16,31},
+        {31,21,21,17,17},{17,25,31,19,17},{31,17,17,17,31},{31,17,31,16,16},
+        {31,17,21,31,3},{30,18,30,22,19},{31,16,31,1,31},{31,4,4,4,4},
+        {17,17,17,17,31},{17,17,17,27,14},{17,17,21,21,31},{17,27,14,27,17},
+        {17,17,31,4,4},{31,3,14,24,31},
+        {31,17,17,17,31},{12,4,4,4,14},{31,1,31,16,31},{31,1,15,1,31},
+        {17,17,31,1,1},{31,16,31,1,31},{31,16,31,17,31},{31,1,1,1,1},
+        {31,17,31,17,31},{31,17,31,1,31},{0,0,0,0,0}
+    };
+    const int scale=p.h, width=(int(p.outside.size())*6-1)*scale+2;
+    VoxelVolume v;
+    v.resize({width,5*scale+2,2});
+    const auto board=gRegistry.getIDByName(backing[p.w]), tube=gRegistry.getIDByName(p.inside);
+    for(int x=0;x<width;x++) for(int y=0;y<v.size.y;y++) v.set(x,y,0,board);
+    for(int x=0;x<width-2;x++) {
+        int col=x/scale;
+        if(col%6==5) continue;
+        auto glyph=std::strchr(alphabet,p.outside[col/6])-alphabet;
+        for(int y=0;y<5*scale;y++)
+            if(rows[glyph][4-y/scale] & (16>>(col%6))) v.set(x+1,y+1,1,tube);
+    }
+    v.anchor={0,0,0};
+    return v;
+}
+
 auto StructureRegistry::normalize(const StructureType& t, const PieceSpec& over) const -> std::string {
+        if (t.name=="coast_sign") return panelSpec(over).text();
         if (t.model.empty() || over.empty()) return "";
         PieceSpec full = resolve(t, over), def = resolve(t, PieceSpec());
         PieceSpec d;
@@ -128,13 +177,13 @@ auto StructureRegistry::normalize(const StructureType& t, const PieceSpec& over)
 
 auto StructureRegistry::shape(uint16_t type, const std::string& spec, int state, int rot) const -> const VoxelVolume& {
         const StructureType& t = types[type < types.size() ? type : 0];
-        if (spec.empty() || t.model.empty() || !t.shapes[0][0]) return t.shape(state, rot);
+        if (spec.empty() || (t.model.empty() && t.name!="coast_sign") || !t.shapes[0][0]) return t.shape(state, rot);
         std::lock_guard<std::mutex> g(cacheLock);
         std::string key = std::to_string(type) + "|" + spec;
         auto it = madeShapes.find(key);
         if (it == madeShapes.end()) {
             Shapes sh;
-            std::vector<VoxelVolume> base = make(t, resolve(t, PieceSpec::parse(spec)));
+            std::vector<VoxelVolume> base = t.name=="coast_sign" ? std::vector<VoxelVolume>{panelModel(PieceSpec::parse(spec))} : make(t, resolve(t, PieceSpec::parse(spec)));
             sh.states = (int)base.size();
             for (int st = 0; st < sh.states; st++)
                 for (int r = 0; r < 4; r++) sh.v[st][r] = std::make_shared<const VoxelVolume>(base[st].rotatedY(r));
@@ -145,6 +194,12 @@ auto StructureRegistry::shape(uint16_t type, const std::string& spec, int state,
     }
 
 auto StructureRegistry::costOf(const StructureType& t, const std::string& spec) const -> std::vector<std::pair<uint16_t, int>> {
+        if (t.name=="coast_sign") {
+            auto cost=t.cost;
+            const auto& v=shape(t.id,spec,0,0);
+            for(auto& entry:cost) entry.second=(v.size.x*v.size.y+23)/24;
+            return cost;
+        }
         if (spec.empty() || t.model.empty()) return t.cost;
         PieceSpec def = resolve(t, PieceSpec()), p = resolve(t, PieceSpec::parse(spec));
         auto size = [](const PieceSpec& s) { return (double)std::max(1, s.w) * std::max(1, s.h) * std::max(1, s.d); };
@@ -328,7 +383,7 @@ VoxelVolume coastalModel(const std::string& name) {
     auto id=[](const char* block){ return gRegistry.getIDByName(block); };
     const auto wood=id("timber_beam"), deck=id("oak_boards"), trim=id("white_plaster"),
                aqua=id("lagoon_paint"), pink=id("hibiscus_paint"), gold=id("mango_paint"),
-               glow=id("lamp_white"), glass=id("glass"), straw=id("straw_thatch");
+               glass=id("glass"), straw=id("straw_thatch");
     const std::string key=name.substr(6);
     const bool inn=key=="inn", bar=key=="bar";
     const int W=inn?48:bar?44:40, D=bar?38:34;
@@ -337,6 +392,100 @@ VoxelVolume coastalModel(const std::string& name) {
         for(int j=y;j<y+h;j++) for(int k=z;k<z+d;k++) for(int i=x;i<x+w;i++)
             v.set(i,j,k,mat);
     };
+    auto shutter=[&](int x,int y,int z,uint16_t color) {
+        box(x,y,z,4,11,1,color);
+        for(int j=1;j<11;j+=2) box(x,y+j,z+1,4,1,1,color);
+    };
+    auto awning=[&](int x,int y,int z,int width,uint16_t color) {
+        for(int k=0;k<7;k++) for(int i=0;i<width;i++){
+            auto cloth=(i/3)%2?trim:color;
+            box(x+i,y+4-k/2,z+k,1,2,1,cloth);
+            if(k==6 && i%3==1) box(x+i,y,z+k,1,1,1,cloth);
+        }
+    };
+    auto rail=[&](int x,int y,int z) {
+        for(int k=0;k<=12;k+=3) box(x+k,y,z,1,7,1,trim);
+        box(x,y+7,z,13,1,1,wood);
+    };
+    auto furnishing=[&](int x,int y,int z,bool desk,uint16_t paint) {
+        if(desk) {
+            for(int i:{0,8}) box(x+i,y,z,1,7,4,wood);
+            box(x,y+7,z,9,1,4,deck);
+            box(x+1,y+8,z+1,1,3,1,wood);
+            box(x,y+11,z,3,2,3,id("lamp_amber"));
+        } else {
+            box(x,y,z,9,7,4,wood);
+            box(x,y+7,z,9,1,4,trim);
+            box(x+1,y+7,z,3,1,3,id("dark_planks"));
+            box(x+2,y+8,z+3,1,3,1,trim);
+            box(x+2,y+10,z+2,1,1,1,trim);
+            for(int i:{5,7}) box(x+i,y+8,z+1,1,1,2,id("dark_planks"));
+            for(int i:{0,3,6}) box(x+i,y+1,z,2,5,1,paint);
+        }
+    };
+    auto displayShelf=[&](int x,int y,int z){
+        for(int i:{0,9}) box(x,y,z+i,4,16,1,wood);
+        for(int h:{1,7,13}) {
+            box(x,y+h,z,4,1,10,deck);
+            for(int i:{1,4,7}) box(x+1,y+h+1,z+i,2,2+(i+h)%3,2,i==1?aqua:i==4?gold:pink);
+        }
+    };
+    if(key=="desk" || key=="kitchen" || key=="shelf") {
+        if(key=="shelf") { v.resize({4,18,10}); displayShelf(0,0,0); }
+        else { v.resize({9,key=="desk"?13:11,4}); furnishing(0,0,0,key=="desk",aqua); }
+        v.anchor={0,0,0};
+        return v;
+    }
+    if(key=="post") {
+        v.resize({5,27,5});
+        box(0,0,0,3,4,3,wood);
+        box(0,4,0,2,21,2,wood);
+        box(0,24,0,4,2,2,wood);
+        box(3,24,1,2,1,3,wood);
+        box(2,23,2,3,1,3,aqua);
+        box(3,24,3,1,1,1,aqua);
+        v.set(3,22,3,id("downlight_amber"));
+        v.anchor={0,0,0};
+        return v;
+    }
+    if(key=="sign") return panelModel({});
+    if(key=="neon_cyan" || key=="neon_pink") {
+        v.resize({1,1,1}); v.set(0,0,0,id(key.c_str())); v.anchor={0,0,0};
+        return v;
+    }
+    if(key=="bench" || key=="planter" || key=="lantern" || key=="shutter" || key=="awning" || key=="rail") {
+        if(key=="bench"){
+            v.resize({15,12,6});
+            for(int x:{1,12}) {
+                box(x,0,0,2,12,1,wood); box(x,0,4,2,5,2,wood);
+            }
+            box(0,5,0,15,1,6,deck);
+            for(int y:{7,10}) box(0,y,0,15,2,1,aqua);
+        } else if(key=="planter"){
+            v.resize({11,10,5});
+            box(1,0,1,9,4,3,deck); box(0,4,0,11,1,5,trim);
+            box(1,5,1,9,2,3,BLOCK_LEAVES);
+            for(int x:{1,4,7}) {
+                int h=7+x%3;
+                box(x,h-1,2,1,1,1,BLOCK_LEAVES);
+                box(x,h,1,2,1,2,x==4?gold:pink);
+            }
+        } else if(key=="lantern"){
+            v.resize({5,27,5});
+            box(1,0,1,3,4,3,wood); box(2,4,2,1,15,1,wood);
+            box(0,19,0,5,1,5,wood); box(1,20,1,3,4,3,id("pier_amber"));
+            for(int i:{1,3}) for(int j:{1,3}) box(i,20,j,1,4,1,wood);
+            box(0,24,0,5,1,5,aqua); box(1,25,1,3,1,3,aqua); v.set(2,26,2,wood);
+        } else if(key=="shutter") {
+            v.resize({4,11,2}); shutter(0,0,0,aqua);
+        } else if(key=="rail") {
+            v.resize({13,8,1}); rail(0,0,0);
+        } else {
+            v.resize({15,6,7}); awning(0,0,0,15,pink);
+        }
+        v.anchor={0,0,0};
+        return v;
+    }
     if(key=="pavilion") {
         // Open centre keeps the arch, footing and both arrival lanes independent of build order.
         v.resize({65,55,65});
@@ -359,9 +508,23 @@ VoxelVolume coastalModel(const std::string& name) {
         v.anchor={0,0,0};
         return v;
     }
+    // Paired gables with contrasting fascia and a ventilated attic grille.
+    auto gable=[&](int left,int base,int width,int depth,int rise,uint16_t roofMat,uint16_t wall) {
+        for(int x=0;x<width;x++) {
+            int h=2*rise*std::min(x,width-1-x)/width;
+            if(h) {
+                box(left+x,base,2,1,h,2,wall);
+                box(left+x,base,depth-4,1,h,2,wall);
+            }
+            box(left+x,base+h,0,1,2,depth,roofMat);
+            box(left+x,base+h,depth-1,1,1,1,trim);
+        }
+        if(rise>=8) for(int j=0;j<3;j++)
+            box(left+width/2-4+j,base+j*2,depth-2,8-j*2,1,1,wood);
+    };
     if(key=="hotel" || key=="apartment") {
         const bool hotel=key=="hotel";
-        v.resize({122,68,58});
+        v.resize({122,73,58});
         for(int floor=0;floor<2;floor++){
             int y=1+28*floor;
             box(0,y-1,0,122,1,45,deck);
@@ -369,12 +532,19 @@ VoxelVolume coastalModel(const std::string& name) {
                 int x=n*24;
                 auto paint=hotel?(n%2?aqua:trim):(n%2?gold:pink);
                 box(x,y,0,2,27,31,trim);
-                box(x+2,y,0,22,27,2,paint);
+                box(x+2,y,0,22,27,1,paint);
+                box(x+2,y,1,22,27,1,trim);
                 box(x+6,y+8,0,12,10,2,glass);
-                box(x+2,y,29,22,27,2,paint);
+                box(x+2,y,29,22,27,1,trim);
+                box(x+2,y,30,22,27,1,paint);
                 box(x+12,y,29,12,27,2,BLOCK_AIR); // standard doorway_4 with a 27-voxel wall
                 box(x+3,y+8,29,9,10,2,glass);
                 box(x+2,y+7,31,11,1,2,trim);
+                shutter(x+1,y+8,31,hotel?gold:aqua);
+                box(x+5,y+8,31,6,1,2,wood);
+                box(x+5,y+9,31,6,1,1,BLOCK_LEAVES);
+                box(x+7,y+10,31,2,1,1,hotel?pink:gold);
+                furnishing(x+2,y,25,hotel,paint);
                 box(x+10,y+26,14,3,1,3,id("lamp_amber"));
                 box(x,y,42,2,27,2,trim);
                 for(int z=0;z<6;z++) box(x+2,y+23-z/2,31+z,11,2,1,(z+n)%2?trim:paint);
@@ -397,9 +567,13 @@ VoxelVolume coastalModel(const std::string& name) {
         box(0,56,0,122,2,45,trim);
         if (hotel) {
             for(int i=0;i<10;i++) box(i,58+i,i,122-2*i,1,45-2*i,straw);
+            for(int x:{0,48,96}) gable(x,58,26,45,14,id("blue_shingles"),trim);
         } else {
             for(int z : {0,43}) box(0,58,z,122,3,2,pink);
             for(int x : {0,120}) box(x,58,0,2,3,45,pink);
+            for(int x : {0,73}) gable(x,60,49,45,11,id("red_shingles"),gold);
+            for(int x : {51,59,67}) box(x,58,41,2,6,2,trim);
+            box(49,64,39,24,1,5,wood);
         }
         v.anchor={0,0,0};
         return v;
@@ -443,19 +617,22 @@ VoxelVolume coastalModel(const std::string& name) {
         }
     } else {
         const int roof=inn?58:30;
-        v.resize({W,roof+(bar?21:3),D});
+        v.resize({W,roof+(bar?21:16),D});
         auto paint=inn||key=="fish"||key=="repairs"?aqua:key=="cafe"?gold:pink;
         // Open centre aisle, glazed sides, counter windows and a shaded veranda.
         box(2,0,2,W-4,1,D-2,deck);
         for(int level=0;level<(inn?2:1);level++){
             int y=level*28+1;
-            box(2,y,2,W-4,28,2,paint);
+            box(2,y,2,W-4,28,1,paint);
+            box(2,y,3,W-4,28,1,trim);
             for(int x:{2,W-4}){
                 box(x,y,4,2,28,D-13,paint);
+                box(x==2?3:x,y,4,1,28,D-13,trim);
                 for(int z:{7,17}) box(x,y+8,z,2,10,7,glass);
                 box(x,y,D-4,2,28,2,trim);
             }
-            box(2,y,D-9,W-4,28,2,paint);
+            box(2,y,D-9,W-4,28,1,trim);
+            box(2,y,D-8,W-4,28,1,paint);
             for(int x:{5,W-14}) {
                 box(x,y+8,D-9,9,10,2,level||inn?glass:BLOCK_AIR);
                 box(x-1,y+7,D-7,11,1,3,trim);
@@ -468,25 +645,53 @@ VoxelVolume coastalModel(const std::string& name) {
                 box(7,28,5,24,2,8,BLOCK_AIR);
                 for(int i=0;i<28;i++) box(34-i,1+i,5,1,1,8,deck);
             }
-            if(level) for(int x=3;x<W-3;x+=3) box(x,y,D-3,1,7,1,trim);
-            if(level) box(2,y+7,D-3,W-4,1,1,trim);
+            if(level) {
+                for(int x:{3,16,29}) rail(x,y,D-3);
+                box(41,y+7,D-3,5,1,1,wood);
+            }
+            for(int x:{2,W-6}) shutter(x,y+8,D-7,paint==aqua?gold:aqua);
         }
-        for(int z=0;z<7;z++) for(int x=2;x<W-2;x++)
-            box(x,23-z/2,D-7+z,1,2,1,(x/3)%2?trim:(paint==pink?pink:aqua));
+        if(!inn) displayShelf(4,1,13);
+        awning(2,19,D-7,W-4,paint==pink?pink:aqua);
         box(0,roof-1,0,W,3,D,bar?straw:deck);
         if(bar) for(int i=1;i<=17;i++)
             box(i,roof+i+1,i,W-2*i,2,D-2*i,straw);
-        // Backlit 3 by 5 lettering on the fascia above the veranda.
+        else if(key=="store" || key=="cafe") {
+            for(int x:{0,W-2}) box(x,roof+2,0,2,3,D,paint);
+            box(0,roof+2,D-2,W,3,2,paint);
+            box(0,roof+5,D-3,W,1,3,trim);
+            if(key=="cafe") for(int i=0;i<6;i++) box(3+i*6,roof+2,3,2,4,16,wood);
+        } else if(inn) {
+            for(int i=0;i<12;i++) box(i,roof+2+i,i,W-2*i,1,D-2*i,id("blue_shingles"));
+        } else {
+            gable(0,roof+2,W,D,key=="ice"?13:8,id(key=="fish"?"blue_shingles":"red_shingles"),paint);
+        }
+        const auto neon=id(bar || key=="ice" || key=="store" ? "neon_pink" : "neon_cyan");
         const std::string label=inn?"OCEAN VIEW":bar?"HULA BAR":key=="ice"?"ICE":key=="fish"?"FISH":
                                 key=="repairs"?"REPAIRS":key=="store"?"STORE":"CAFE";
         const char* letters="ABCEFHILNOPRSTUVW";
-        const int glyph[]={0x2bed,0x6bae,0x7927,0x79e7,0x79e4,0x5bed,0x7497,0x4927,0x5ffd,
-                            0x7b6f,0x7be4,0x6bad,0x79cf,0x7492,0x5b6f,0x5b6a,0x5bfd};
-        int start=(W-int(label.size())*4)/2;
-        box(start-1,roof-7,D-2,int(label.size())*4+1,7,1,id("dark_planks"));
+        const int glyph[]={0x7bed,0x7bef,0x7927,0x79e7,0x79e4,0x5bed,0x7497,0x4927,0x5ffd,
+                            0x7b6f,0x7be4,0x7bac,0x79cf,0x7492,0x5b6f,0x5b6a,0x5bfd};
+        // Stair-step diagonals stay connected on the four-way tube grid.
+        auto wide=[](char ch)->const char* {
+            if(ch=='W') return "10001" "10001" "10101" "10101" "11111";
+            if(ch=='N') return "10001" "11001" "11111" "10011" "10001";
+            if(ch=='V') return "10001" "10001" "10001" "11011" "01110";
+            if(ch=='R') return "11110" "10010" "11110" "10110" "10011";
+            return nullptr;
+        };
+        int width=0;
+        for(char ch:label) width+=wide(ch)?6:4;
+        int start=(W-width)/2;
+        box(start-1,roof-7,D-2,width+1,7,1,id("dark_planks"));
         for(char ch:label){
+            if(auto rows=wide(ch)) {
+                for(int j=0;j<25;j++) if(rows[j]=='1') v.set(start+j%5,roof-2-j/5,D-1,neon);
+                start+=6;
+                continue;
+            }
             if(auto p=std::strchr(letters,ch)) for(int j=0;j<15;j++)
-                if(glyph[p-letters] & (1<<(14-j))) v.set(start+j%3,roof-2-j/3,D-1,glow);
+                if(glyph[p-letters] & (1<<(14-j))) v.set(start+j%3,roof-2-j/3,D-1,neon);
             start+=4;
         }
     }

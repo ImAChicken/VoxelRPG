@@ -11,6 +11,7 @@
 #   block    the block (blocks.toml), its item in the dev menu's Detailed Blocks tab
 #   image    the picture, in data/textures/sunichawa/SeamlessPack1/
 #   like     an existing block it stands in for without the picture (its tile)
+#   pattern  optional original grayscale material when image is absent, tinted by block color
 #   span     voxels the picture covers [across, up] (12 = 4 ft; the tall wall strips 12 x 36)
 #   depth    how deep its grooves (0..1; Surface depth)
 
@@ -51,6 +52,7 @@ depth = 1.0
 
 [[detailed]]
 block = "pale_flagstone"
+pattern = "paving"
 image = "Brick_Pavement/Brick_3_2.png"
 like  = "stone_bricks"
 span  = [12, 12]
@@ -100,6 +102,7 @@ depth = 0.45
 
 [[detailed]]
 block = "white_plaster"
+pattern = "limewash"
 image = "ThinWall/Wall_K02.png"
 like  = "plaster"
 span  = [12, 36]
@@ -107,6 +110,7 @@ depth = 0.45
 
 [[detailed]]
 block = "weathered_boards"
+pattern = "boards"
 image = "WoodenPlank/WoodPlank04.png"
 like  = "planks"
 span  = [12, 12]
@@ -114,6 +118,7 @@ depth = 0.8
 
 [[detailed]]
 block = "oak_boards"
+pattern = "boards"
 image = "WoodenPlank/WoodPlank06.png"
 like  = "planks"
 span  = [12, 12]
@@ -135,6 +140,7 @@ depth = 0.8
 
 [[detailed]]
 block = "red_shingles"
+pattern = "pantiles"
 image = "Roof/Roof_1.png"
 like  = "roof_tiles"
 span  = [12, 12]
@@ -142,6 +148,7 @@ depth = 1.0
 
 [[detailed]]
 block = "blue_shingles"
+pattern = "pantiles"
 image = "Roof/Roof_2.png"
 like  = "roof_tiles"
 span  = [12, 12]
@@ -156,6 +163,7 @@ depth = 1.0
 
 [[detailed]]
 block = "straw_thatch"
+pattern = "reed"
 image = "Roof/Thatch_2.png"
 like  = "thatch"
 span  = [12, 12]
@@ -170,6 +178,7 @@ depth = 1.0
 
 [[detailed]]
 block = "cobble_paving"
+pattern = "paving"
 image = "Brick_Pavement/Cobblestone_1_2.png"
 like  = "cobblestone"
 span  = [12, 12]
@@ -181,3 +190,26 @@ image = "Stone_Cliff/Cliff11.png"
 like  = "cobblestone"
 span  = [12, 12]
 depth = 1.0
+
+# Original grayscale limewash. Color comes from blocks.toml.
+
+[[detailed]]
+block = "lagoon_paint"
+pattern = "limewash"
+like = "lagoon_paint"
+span = [16, 16]
+depth = 0.22
+
+[[detailed]]
+block = "hibiscus_paint"
+pattern = "limewash"
+like = "hibiscus_paint"
+span = [16, 16]
+depth = 0.22
+
+[[detailed]]
+block = "mango_paint"
+pattern = "limewash"
+like = "mango_paint"
+span = [16, 16]
+depth = 0.22

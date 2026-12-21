@@ -2214,3 +2214,120 @@ part = "coast_pavilion"
 menu = true
 block = "planks"
 cost = { planks = 90 }
+
+[[structure]]
+name = "coast_bench"
+display = "Harbor Bench"
+part = "coast_bench"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 8 }
+
+[[structure]]
+name = "coast_planter"
+display = "Flower Box"
+part = "coast_planter"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 5 }
+
+[[structure]]
+name = "coast_lantern"
+display = "Pier Lantern"
+part = "coast_lantern"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 10 }
+
+[[structure]]
+name = "coast_shutter"
+display = "Louvered Shutter"
+part = "coast_shutter"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 4 }
+
+[[structure]]
+name = "coast_awning"
+display = "Striped Awning"
+part = "coast_awning"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 7 }
+
+[[structure]]
+name = "coast_rail"
+display = "Balcony Rail"
+part = "coast_rail"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 6 }
+
+[[structure]]
+name = "coast_neon_cyan"
+display = "Cyan Neon"
+part = "coast_neon_cyan"
+kind = "build"
+block = "neon_cyan"
+menu = true
+cost = { neon_cyan = 1 }
+
+[[structure]]
+name = "coast_neon_pink"
+display = "Pink Neon"
+part = "coast_neon_pink"
+kind = "build"
+block = "neon_pink"
+menu = true
+cost = { neon_pink = 1 }
+
+[[structure]]
+name = "coast_sign"
+display = "Neon Sign"
+part = "coast_sign"
+kind = "build"
+block = "dark_planks"
+menu = true
+cost = { planks = 1 }
+
+[[structure]]
+name = "coast_desk"
+display = "Guest Desk"
+part = "coast_desk"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 10 }
+
+[[structure]]
+name = "coast_kitchen"
+display = "Kitchen Counter"
+part = "coast_kitchen"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 10 }
+
+[[structure]]
+name = "coast_shelf"
+display = "Market Shelf"
+part = "coast_shelf"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 10 }
+
+[[structure]]
+name = "coast_post"
+display = "Amber Streetlight"
+part = "coast_post"
+kind = "build"
+block = "planks"
+menu = true
+cost = { planks = 10, downlight_amber = 1 }

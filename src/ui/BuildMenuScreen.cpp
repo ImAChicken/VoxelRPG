@@ -20,9 +20,9 @@ auto BuildMenuScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         drawPanel(ui, px, py, pw, ph);
 
         // tabs
-        const char* tabs[4] = { "Pieces", "Palettes", "Blueprints", "Build" };
+        const char* tabs[5] = { "Pieces", "Palettes", "Blueprints", "Build", "Signs" };
         float tx = px + 16;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             float tw = (float)ui.textWidth(tabs[i], 2) + 30, ty = py + 12;
             bool hov = hovered(tx, ty, tw, 34);
             ui.drawRect(tx, ty, tw, 34, tab == i ? theme.bgHover : theme.inputBg);
@@ -33,16 +33,57 @@ auto BuildMenuScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         }
         bool survival = player->mode == GameMode::Survival;
         ui.drawText(!gStructures.costsEnabled ? "building is free for now" : survival ? "costs come from your inventory" : "Test Play: free",
-                    tx + 20, py + 22, theme.textDim, 2);
+                    tx + 10, py + 24, theme.textDim, 1);
 
         float top = py + 56, bottom = py + ph - 30;
         if (tab == 0)      piecesTab(ui, px, top, pw, bottom);
         else if (tab == 1) palettesTab(ui, px, top, pw, bottom);
         else if (tab == 2) blueprintsTab(ui, px, top, pw, bottom);
+        else if (tab == 4) {
+            const auto type=gStructures.find("coast_sign");
+            auto& p=build->sizes["coast_sign"];
+            const float x=px+24, w=pw-48, step=std::min(42.f,(bottom-top-86)/8);
+            auto button=[&](int row,int col,int count,const std::string& label,bool selected=false) {
+                float bx=x+w*col/count, by=top+row*step, bw=w/count-4;
+                bool hot=hovered(bx,by,bw,step-3);
+                ui.drawRect(bx,by,bw,step-3,hot||selected?theme.bgHover:theme.inputBg);
+                ui.drawBorder(bx,by,bw,step-3,selected?theme.accent:theme.border,1);
+                ui.drawTextCentered(label,bx,by,bw,step-3,hot?theme.textHover:theme.text,step<28?1:2);
+                return hot&&clicked();
+            };
+            std::string label=p.outside;
+            for(char& c:label) c=c=='_'?' ':char(std::toupper((unsigned char)c));
+            ui.drawText("Sign   "+label+"_",x,top+4,theme.accent,2);
+            const std::string keys="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            for(int k=0;k<36;k++)
+                if(button(1+k/12,k%12,12,keys.substr(k,1)) && p.outside.size()<12)
+                    p.outside+=char(std::tolower((unsigned char)keys[k]));
+            if(button(4,0,3,"Space")&&p.outside.size()<12) p.outside+='_';
+            if(button(4,1,3,"Backspace")&&!p.outside.empty()) p.outside.pop_back();
+            if(button(4,2,3,"Clear")) p.outside.clear();
+            if(button(5,0,4,"Cyan",p.inside!="neon_pink")) p.inside="neon_cyan";
+            if(button(5,1,4,"Pink",p.inside=="neon_pink")) p.inside="neon_pink";
+            if(button(5,2,4,"Regular",p.h!=2)) p.h=1;
+            if(button(5,3,4,"Large",p.h==2)) p.h=2;
+            const char* boards[]={"Timber","Lagoon","Hibiscus","Mango","Plaster"};
+            for(int k=0;k<5;k++) if(button(6,k,5,boards[k],p.w==k)) p.w=k;
+            if(type && p.outside.find_first_not_of('_')!=std::string::npos) {
+                if(button(7,0,1,"Preview in world")) { build->select(type); result=ScreenResult::CloseMenu; }
+                const auto& v=gStructures.shape(type,build->specFor(*gStructures.get(type)),0,0);
+                float unit=std::min({9.f,w/v.size.x,(bottom-top-step*8)/v.size.y});
+                for(int i=0;i<v.size.x;i++) for(int j=0;j<v.size.y;j++) {
+                    auto b=v.at(i,j,1);
+                    const auto& c=gRegistry.get(b?b:v.at(i,j,0)).color;
+                    float rgb[4]={255*c[0],255*c[1],255*c[2],255};
+                    ui.drawRect(x+i*unit,top+8*step+(v.size.y-1-j)*unit,unit,unit,rgb);
+                }
+            }
+        }
         else               buildTab(ui, px, top, pw, bottom);
 
         keytext::draw(ui, tab == 0 ? "{click} to choose   {rotate_piece} turns it   {nudge} {nudge_up} {nudge_down} fine-tune"
                         : tab == 1 ? "{click} a palette to equip it: walls, posts and doors you place take it   < > change a block"
+                        : tab == 4 ? "Choose up to 12 letters or numbers, a tube color and a backing"
                         : tab == 2 ? "{click} a blueprint to place it   {rotate_piece} turns it   {nudge} fine-tune"
                                    : "{click} a tool, then drag in the world   {undo} undoes   {build_camera}: the build camera",
                       px + 16, py + ph - 22, theme.textDim, 1, theme.accent);
@@ -185,6 +226,7 @@ auto BuildMenuScreen::piecesTab(UIRenderer& ui, float px, float top, float pw, f
             ui.drawText(sizeText + "   " + t->costText(gStructures.costsEnabled), x + 56, y + 32,
                         canPay ? theme.textDim : RED, 1);
             if (hov && clicked()) {
+                if(t->name=="coast_sign") { tab=4; return; }
                 build->select(t->id);
                 result = ScreenResult::CloseMenu;
             }
@@ -464,7 +506,7 @@ auto BuildMenuScreen::buildTab(UIRenderer& ui, float px, float top, float pw, fl
         } else {
             stepper("Foundation height", std::to_string(build->planFloor) + " vox", build->planFloor, 1, 1, plan::MAX_FLOOR);
             stepper("Wall height", std::to_string(build->planWallH / 3) + " ft", build->planWallH, 3, 6, plan::MAX_WALL_H);
-            stepper("Wall thickness", std::to_string(build->planThick) + " vox", build->planThick, 1, 1, 7);
+            stepper("Wall thickness", std::to_string(build->planThick) + " vox", build->planThick, 1, 2, 7);
             stepper("Pillar size", std::to_string(build->planPillar) + " vox", build->planPillar, 1, 1, 15);
             {
                 bool hov = hovered(x + 300, y, 184, 30);

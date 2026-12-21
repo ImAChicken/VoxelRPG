@@ -378,6 +378,16 @@ int main() {
         check(blk(win.lo() - 1, win.sill + win.height + 3, 1) != BLOCK_AIR, "  the wall across still stands above the frame");
     }
 
+    {
+        auto inspect = [&](uint32_t key, size_t count) {
+            const auto* p=plans.get(key);
+            if(!p || p->walls.size()!=count) return false;
+            for(const auto& wall:p->walls) if(wall.thick<2) return false;
+            return true;
+        };
+        check(inspect(plans.addWall({30,60},{60,60},GROUND,24,1,""),1),"thin wall requests keep both paint faces");
+        check(inspect(plans.addRoom({90,60},{120,90},GROUND,24,1,""),4),"room walls keep both paint faces");
+    }
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");
     return failures ? 1 : 0;
 }

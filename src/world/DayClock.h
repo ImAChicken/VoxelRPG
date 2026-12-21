@@ -12,6 +12,7 @@ struct DayClock {
     // which day it is (0 the world's first): crops count days by it
     // (game/Farms.h); a new one starts at midnight
     int   day = 0;
+    bool outdoorLights() const { return time >= 0.75f || time < 0.25f; }
     void update(float dt) {
         if (frozen || dayLengthSeconds <= 0) return;
         float t = time + dt / dayLengthSeconds;

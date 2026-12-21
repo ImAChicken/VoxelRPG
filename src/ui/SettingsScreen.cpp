@@ -172,6 +172,8 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
     addChoice("Cloud shadows", &gSettings.cloudShadows, { "Off", "On" },
               "Drifting cloud shade on the ground.");
     heading("Lamps and torches");
+    addChoice("Light bake", &gSettings.architecturalLight, { "Classic", "Architectural" },
+              "Architectural adds downward post lights, window daylight and stronger wall blocking.");
     addChoice("Light fade", &gSettings.lightCurve, { "Classic", "Gentle" },
               "How torch and lamp light fades with distance.");
 

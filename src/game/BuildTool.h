@@ -126,6 +126,7 @@ struct BuildTool {
 
     // What the chosen piece is placed with (normalized)
     std::string specFor(const StructureType& t) const {
+        if (t.name=="coast_sign") { auto it=sizes.find(t.name); return gStructures.normalize(t,it==sizes.end()?PieceSpec{}:it->second); }
         if (!t.sizable()) return "";
         PieceSpec p;
         auto it = sizes.find(t.name);
@@ -182,6 +183,7 @@ struct BuildTool {
             std::istringstream l(value); int t = 0; std::string pp;
             int rd = 0;
             l >> t >> planFloor >> planWallH >> planThick >> pp >> planPillar >> rd;
+            planThick = std::clamp(planThick, 2, 7);
             if (l >> planFill >> planOpenW >> planOpenH >> planSill) {
                 planFill = std::clamp(planFill, 0, 2);
                 planOpenW = std::clamp(planOpenW, 2, 60); planOpenH = std::clamp(planOpenH, 2, 80); planSill = std::clamp(planSill, 0, 60);

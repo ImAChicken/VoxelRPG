@@ -2,6 +2,8 @@
 // a level field of the chosen block, and trees, plants and decor
 // each only when switched on. Run from the repo root.
 #include "TestWorld.h"
+#include "game/DetailedBlocks.h"
+#include "render/CoastalPatterns.h"
 #include "game/StructureRegistry.h"
 #include "worldgen/WorldType.h"
 #include "world/WorldSaveManager.h"
@@ -32,6 +34,44 @@ int main() {
         check(spawn.y == g->getSurfaceY(spawn.x,spawn.z) && spawn.y > g->seaLevel(), "dry beach spawn");
         check(g->column(0,0).waterLevel == 160 && g->column(0,0).ground < 160, "open sea");
         bool ok = true;
+        gDetailed.ensureLoaded();
+        bool patterns=true;
+        int generated=0;
+        for(const auto& block:gDetailed.list) if(!block.pattern.empty()) {
+            ++generated;
+            const auto px=coastfinish::tile(block.pattern,64);
+            if(px.size()!=64*64*4 || !gRegistry.getIDByName(block.block)) patterns=false;
+            for(size_t i=0;i<px.size();i+=4)
+                if(px[i]!=px[i+1] || px[i]!=px[i+2] || px[i+3]!=255) patterns=false;
+        }
+        check(patterns && generated>=11,"neutral building patterns independent of external art");
+        std::vector<unsigned char> swatch={184,184,184,255,92,92,92,255};
+        const float turquoise[3]={0.f,.8f,.6f};
+        coastfinish::tint(swatch,turquoise);
+        check(swatch[0]==0 && swatch[1]==204 && swatch[2]==153 && swatch[3]==255 &&
+              swatch[5]==102 && swatch[6]==77,"independent tint channels preserve grayscale shading");
+        auto sign=gStructures.find("coast_sign");
+        if(auto* t=gStructures.get(sign)){
+            auto spec=gStructures.normalize(*t,PieceSpec::parse("out=hotel_42;in=neon_pink;h=2;w=2"));
+            auto& v=gStructures.shape(sign,spec,0,0);
+            check(v.size==glm::ivec3(96,12,2) && v.at(0,0,0)==gRegistry.getIDByName("hibiscus_paint") &&
+                std::count(v.data.begin(),v.data.end(),gRegistry.getIDByName("neon_pink"))>0 &&
+                gStructures.normalize(*t,PieceSpec::parse(spec))==spec &&
+                gStructures.shape(sign,spec,0,1).size==glm::ivec3(2,12,96),"custom sign material, lettering, rotation and saved spec");
+        } else check(false,"sign registered");
+        bool kit=true;
+        for(const char* key : {"bench","planter","lantern","rail","awning","shutter","neon_cyan","neon_pink","desk","kitchen","shelf","post"}) {
+            auto* piece=gStructures.get(gStructures.find(std::string("coast_")+key));
+            if(!piece || !piece->inBuildMenu || piece->group!="coast") { kit=false; continue; }
+            for(int r=0;r<4;r++) {
+                const auto& model=piece->shape(0,r);
+                if(std::none_of(model.data.begin(),model.data.end(),[](auto b){return b!=BLOCK_AIR;})) kit=false;
+            }
+        }
+        check(kit,"six individual Caribbean hammer pieces rotate");
+        check(g->column(2048+57,2048+75).top==gRegistry.getIDByName("weathered_boards") &&
+              g->column(2048-132,2048+48).top==gRegistry.getIDByName("pale_flagstone") &&
+              g->column(2048+8,2048-14).ground==164,"pier walk and pavilion paving stay flush");
         int shops = 0, residents=0, guests=0, pavilions=0;
         glm::ivec3 gate(0);
         int axis=-1;
@@ -146,6 +186,10 @@ int main() {
                             if(dx && z<2 && jamb.at(dx+x,y,z)!=BLOCK_AIR) ok=false;
                         }
                     };
+                    if(v.at(p.x,p.y+7,25)==BLOCK_AIR) ok=false;
+                    auto plaster=gRegistry.getIDByName("white_plaster");
+                    if(v.at(p.x,p.y+20,1)!=plaster || v.at(p.x,p.y+20,29)!=plaster ||
+                       v.at(p.x,p.y+20,0)==BLOCK_AIR || v.at(p.x,p.y+20,30)==BLOCK_AIR) ok=false;
                     clear(jamb,0);
                     clear(gStructures.shape(door,"",0,0),1);
                     clear(gStructures.shape(door,"",1,0),1);
@@ -161,6 +205,11 @@ int main() {
                 continue;
             }
             shops++;
+            auto plaster=gRegistry.getIDByName("white_plaster");
+            for(auto pair : {std::pair<int,int>{2,3}, {v.size.x-3,v.size.x-4}})
+                if(v.at(pair.first,21,11)==BLOCK_AIR || v.at(pair.second,21,11)!=plaster) ok=false;
+            if(v.at(8,21,3)!=plaster || v.at(8,21,2)==BLOCK_AIR ||
+               v.at(8,21,v.size.z-9)!=plaster || v.at(8,21,v.size.z-8)==BLOCK_AIR) ok=false;
             if (lot.name=="coast_inn") {
                 bool stairs=true;
                 for(int i=0;i<28;i++) {
