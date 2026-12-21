@@ -127,6 +127,8 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
               "In the sky world: the distant islands.");
     addChoice("Sky far shape", &gSettings.skyFarShape, { "Blocky", "Smooth" },
               "In the sky world: the distant islands' shape.");
+    addChoice("Sky walls", &gSettings.skyWalls, { "Plain", "Sky" },
+              "The walls round floating rooms: plain blocks, or open sky.");
 
     // ── Nature: grass, plants, trees ──────────────────────
     page("Nature");

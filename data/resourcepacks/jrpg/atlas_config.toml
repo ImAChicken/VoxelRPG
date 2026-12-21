@@ -1152,3 +1152,11 @@ name    = "reef_blue"
 top     = [8, 4]
 side    = [8, 4]
 bottom  = [8, 4]
+
+# The sky wall (structures in a pocket's sky rooms, worldgen/PocketArena.h): drawn as the sky behind it,
+# this tile only with Settings > Sky walls: Plain. Its tile marks it for the shaders: give it no other block
+[[face_map]]
+name    = "sky_wall"
+top     = [15, 14]
+side    = [15, 14]
+bottom  = [15, 14]

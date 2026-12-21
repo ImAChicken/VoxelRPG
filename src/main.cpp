@@ -1373,6 +1373,7 @@ int main() {
             SkyFarView::BlockLook& L = (*looks)[id];
             L.color = glr->tileAverage(info.tileX[FACE_TOP], info.tileY[FACE_TOP]);
             L.kind = d.isFluid() ? 2 : (d.isPlant() || d.sprite || d.opacity == VoxelOpacity::None) ? 0 : 1;
+            if (d.name == "sky_wall" && gSettings.skyWalls == 1) L.kind = 0;   // (drawn as the sky: nothing from afar)
             L.glow = d.glows() && L.kind == 1;
         }
         if (here->corruption.pocket)                          // (a pocket's lawn: as paint.glsl grassAt turns its grass)
@@ -1839,6 +1840,8 @@ int main() {
         corruptRise = std::min(1.0f, corruptRise + dt / CORRUPT_RISE_S);
         if (!pocketDrop.empty()) { const std::string id = pocketDrop; pocketDrop.clear(); portals.removeInstance(id); }
         corruption::State& c = here->corruption;
+        for (const std::string& n : here->notices) say(n);                  // (the sky rooms' waves: GameSession::tickArena)
+        here->notices.clear();
         if (c.pocket) {
             if (worldAlive(c.world)) worlds.open(c.world, portals.realm.dev);   // (the world it came from: kept, to go back to; once
                                                                             //  it's closed, so is this: Realm::tick)
@@ -2644,6 +2647,15 @@ int main() {
             }
             const auto look = [&]() {
                 using namespace encounterSky;
+                if (const pocket::Course* k = here->course()) {     // (a sky room or the duel's: its own, portals.toml arena / duel)
+                    const realm::DungeonKind& pk = realm::gDungeonKinds.pocket(cs.kind);
+                    for (int s = 0; s < 2; s++) {
+                        const pocket::Arena& set = s ? k->duel : k->arena;
+                        const auto& rooms = s ? pk.duel : pk.arena;
+                        const int ri = set.roomAt(player.position);
+                        if (ri >= 0 && ri < (int)rooms.size()) return Registry::named(rooms[(size_t)ri].sky);
+                    }
+                }
                 if (red > 0.0f) {                                // (a pocket's own sky by its id, else every pole's)
                     auto it = rules.triggers.find(cs.kind);
                     return it != rules.triggers.end() ? it->second : Registry::lookup(rules.triggers, "golden_pole");
@@ -2686,6 +2698,9 @@ int main() {
             glm::mat4 v = glr->getViewMatrix();
             v[3] = glm::vec4(0, 0, 0, 1);
             skyRenderer.draw(skyProj * v, gFrameLight.sky);
+            // the sky walls show it (shaders/chunk.frag): only in a world with sky rooms, so no copy anywhere else
+            const pocket::Course* rooms = here->course();
+            glr->copySky(gSettings.skyWalls == 1 && rooms && (rooms->arena.on || rooms->duel.on));
         }
         // remembered ground and lights from the chunks baked
         // since last frame
@@ -4831,7 +4846,8 @@ int main() {
             } else if (a[0] == "corrupt") {
                 // portal corrupt: touch the golden pole here (world/Corruption.h); corrupt tp: stand by it first;
                 // corrupt state: where it's at; corrupt door / far / end: in the fountain's pocket, to its door, the far
-                // island, the course's end. A 2 at the end: the second pole (Slice 2's rare landmark), 1 the big lake's, 3 the fountain (landmark 3), 4 (tp only) the Mushroom King's clearing;
+                // island, the course's end; corrupt rooms / room n / won: the sky rooms' door, into one, the one fought won;
+                // corrupt duel [in] / won duel: the third door's duel, the same; corrupt open [rooms|duel]: a door opened or shut. A 2 at the end: the second pole (Slice 2's rare landmark), 1 the big lake's, 3 the fountain (landmark 3), 4 (tp only) the Mushroom King's clearing;
                 // without one, tp and an unbuilt pole mean the first, touching the nearest that stands
                 glm::ivec3 pole(0); bool found = false;
                 const int which = a.size() > 1 && (a.back() == "1" || a.back() == "2" || a.back() == "3" || a.back() == "4") ? a.back()[0] - '0' : 0;
@@ -4868,13 +4884,48 @@ int main() {
                     return;
                 }
                 if (a.size() > 1 && a[1] == "open") {                     // (the fountain's pocket: its door opened or shut, from anywhere)
-                    if (!here->course()) { say("no door here (the fountain's pocket has one)"); return; }
+                    const pocket::Course* k = here->course();
+                    if (!k) { say("no door here (the fountain's pocket has one)"); return; }
+                    const bool second = a.size() > 2 && a[2] == "rooms", third = a.size() > 2 && a[2] == "duel";   // (`open rooms` / `open duel`: those doors)
+                    if (second && !k->arena.on) { say("no sky rooms here"); return; }
+                    if (third && !k->duel.on) { say("no duel here"); return; }
+                    const glm::vec3 want(second ? k->arena.door : third ? k->duel.door : k->door);
                     uint32_t id = 0;
+                    float best = 1e9f;
                     here->structs->forEachInstance([&](const StructureInstance& si) {
-                        if (const StructureType* t = gStructures.get(si.type); t && t->name == "dark_framed_door") id = si.id; });
+                        const StructureType* t = gStructures.get(si.type);
+                        const float l = glm::length(glm::vec3(si.origin) - want);
+                        if (t && t->name == "dark_framed_door" && l < best) { best = l; id = si.id; } });
                     StructureInstance* d = here->structs->get(id);
                     const std::string why = d ? here->structs->toggleDoor(*d, EditSource::Command, nullptr) : "its door isn't there yet";
                     say(why.empty() ? (d->state ? "the door opens" : "the door shuts") : why);
+                    return;
+                }
+                if (a.size() > 1 && (a[1] == "rooms" || a[1] == "room" || a[1] == "won" || a[1] == "duel")) {   // the sky rooms / the duel: to the door, into a room, the one fought won
+                    const pocket::Course* k = here->course();
+                    const bool isDuel = a[1] == "duel" || (a.size() > 2 && a[2] == "duel");
+                    if (!k || !(isDuel ? k->duel.on : k->arena.on)) { say(isDuel ? "no duel here (the fountain's pocket has one)" : "no sky rooms here (the fountain's pocket has them)"); return; }
+                    const pocket::Arena& ar = isDuel ? k->duel : k->arena;
+                    int& won = isDuel ? here->corruption.duel : here->corruption.arena;
+                    auto& runs = isDuel ? here->duelRuns : here->arenaRuns;
+                    const glm::vec3 f((float)ar.dir.x, 0.0f, (float)ar.dir.y);
+                    if (a[1] == "won") {
+                        won = std::min(ar.rooms, won + 1);
+                        here->sim.npcs().removeIf([&](const Npc& n) { return ar.roomAt(n.position) >= 0; });
+                        if (won - 1 < (int)runs.size()) runs[(size_t)won - 1] = GameSession::ArenaRun();
+                        here->corruption.save(here->info.getWorldPath());
+                        say((isDuel ? "the duel: " : "sky room ") + std::to_string(won) + " of " + std::to_string(ar.rooms) + " won");
+                        return;
+                    }
+                    const int n = a[1] == "room" ? std::clamp(a.size() > 2 ? std::atoi(a[2].c_str()) - 1 : 0, 0, ar.rooms - 1)
+                                : isDuel && a.size() > 2 && a[2] == "in" ? 0 : -1;
+                    player.position = n < 0 ? glm::vec3(ar.door) - f * 14.0f + glm::vec3(0.5f, 1.0f, 0.5f)
+                                            : glm::vec3(ar.entry(n)) + f * 4.0f + glm::vec3(0.5f, 1.0f, 0.5f);
+                    player.velocity = glm::vec3(0.0f);
+                    player.facing = f;
+                    say((n < 0 ? std::string(isDuel ? "the duel's door" : "the sky rooms' door") : (isDuel ? "the duel's room" : "sky room " + std::to_string(n + 1))) + ": " +
+                        std::to_string((int)player.position.x) + " " + std::to_string((int)player.position.y) + " " + std::to_string((int)player.position.z) + ", " +
+                        std::to_string(won) + " of " + std::to_string(ar.rooms) + " won");
                     return;
                 }
                 if (a.size() > 1 && (a[1] == "door" || a[1] == "far" || a[1] == "end")) {

@@ -17,6 +17,9 @@
 #include "../src/worldgen/SliceChart2.h"
 #include "../src/game/StructureRegistry.h"
 #include "../src/world/Decorations.h"
+#include "../src/game/ItemRegistry.h"
+#include "../src/npc/NpcTypes.h"
+#include "../src/worldgen/PocketGenerator.h"
 #include <cstdio>
 #include <filesystem>
 #include <set>
@@ -287,6 +290,84 @@ int main() {
             CHECK(o->typeAt(e.x % VOXEL_DIM, e.y, e.z % VOXEL_DIM) != BLOCK_AIR && o->typeAt(e.x % VOXEL_DIM, e.y + 4, e.z % VOXEL_DIM) == BLOCK_AIR &&
                   o->typeAt(e.x % VOXEL_DIM, (int)centre.y + 120, e.z % VOXEL_DIM) == BLOCK_AIR, "  the end hangs in the sky over the fountain");
             CHECK(k.inLane(centre, k.door.x, k.door.z) && !k.inLane(centre, (int)centre.x - k.dir.x * 60, (int)centre.z - k.dir.y * 60), "  the lane goes the door's way only");
+        }
+    }
+
+    // ── the fountain's second door: its sky rooms (worldgen/PocketArena.h) on every slice map ──
+    {
+        const realm::DungeonKind& kind = realm::gDungeonKinds.pocket("fountain_pocket");
+        CHECK(kind.arenaDistance > 0 && kind.arena.size() == 3, "the fountain's pocket has sky rooms (%d)", (int)kind.arena.size());
+        CHECK(kind.duelDistance > 0 && kind.duel.size() == 1 && kind.duel[0].waves.size() == 1 && kind.duel[0].waves[0].size() == 1, "and a duel: one room, one champion");
+        gItems.load(gRegistry, "data/registry/items.toml");
+        gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml");
+        for (const auto& room : kind.arena) for (const auto& wave : room.waves) for (const std::string& id : wave)
+            CHECK(gNpcTypes.find(id) != nullptr, "  its fights are npcs.toml's ('%s')", id.c_str());
+        for (const std::string& p : kind.arenaPrizes) CHECK(gItems.find(p) != 0, "  its prizes are items ('%s')", p.c_str());
+        for (const auto& room : kind.duel) for (const auto& wave : room.waves) for (const std::string& id : wave)
+            CHECK(gNpcTypes.find(id) != nullptr && gNpcTypes.find(id)->boss, "  the duel's champion is a boss ('%s')", id.c_str());
+        for (const std::string& p : kind.duelPrizes) CHECK(gItems.find(p) != 0, "  the duel's prizes are items ('%s')", p.c_str());
+        const uint16_t SKY = gRegistry.getIDByName("sky_wall");
+        CHECK(SKY != 0 && !(gRegistry.get(SKY).flags & VF_DESTRUCTIBLE), "a sky wall block, one that can't be broken");
+        for (int version = 1; version <= 2; version++) for (uint64_t seed : { 1ull, 4ull, 7ull, 42ull }) {
+            SliceGenerator g(seed, SliceGenerator::SIZE_CHUNKS, version);
+            glm::vec3 centre(0.0f);
+            for (const SliceGenerator::Site& site : g.placeSites()) if (SliceGenerator::isFountain(site)) centre = glm::vec3(site.at) + glm::vec3(0.5f, 0.0f, 0.5f);
+            const float reach = kind.radius + kind.rim;
+            pocket::Course k = pocket::Course::choose(g, centre, reach, SliceGenerator::SIZE_CHUNKS * VOXEL_DIM, kind.courseDistance, kind.courseRise, 5);
+            k.arena = pocket::Arena::choose(g, centre, reach, SliceGenerator::SIZE_CHUNKS * VOXEL_DIM, kind.arenaDistance, (int)kind.arena.size(), 9, k.dir);
+            k.duel = pocket::Arena::choose(g, centre, reach, SliceGenerator::SIZE_CHUNKS * VOXEL_DIM, kind.duelDistance, (int)kind.duel.size(), 11, k.dir,
+                                           k.arena.dir, 'D');
+            CHECK(k.duel.on && k.duel.rooms == 1 && k.duel.dir != k.dir && k.duel.dir != k.arena.dir,
+                  "slice %d seed %d: the duel, a third way out (%d %d)", version, (int)seed, k.duel.dir.x, k.duel.dir.y);
+            {
+                pocket::Course both; both.read(k.text());
+                CHECK(both.duel.on && both.duel.tag == 'D' && both.duel.door == k.duel.door && both.arena.on && both.arena.tag == 'A', "  both room sets from its text");
+                float clear = 1e9f;
+                for (int i = 0; i < k.arena.rooms; i++) clear = std::min(clear, glm::length(glm::vec2((float)(k.arena.room(i).x - k.duel.room(0).x), (float)(k.arena.room(i).z - k.duel.room(0).z))));
+                CHECK(clear > 300.0f, "  the duel's room well apart from the sky rooms (%.0f)", clear);
+            }
+            const pocket::Arena& a = k.arena;
+            CHECK(a.on && a.dir != k.dir && a.rooms == 3, "slice %d seed %d: room for the sky rooms, another way out (%d %d, the far island's %d %d)",
+                  version, (int)seed, a.dir.x, a.dir.y, k.dir.x, k.dir.y);
+            if (!a.on) continue;
+            pocket::Course again; again.read(k.text());
+            CHECK(again.arena.on && again.arena.door == a.door && again.arena.rooms == a.rooms && again.arena.room(2) == a.room(2), "  the same from its text");
+            float apart = 1e9f;                                   // (well clear of the island, the far island and its stones)
+            for (int i = 0; i < a.rooms; i++) {
+                apart = std::min(apart, glm::length(glm::vec2(a.room(i).x - centre.x, a.room(i).z - centre.z)) - reach);
+                for (const pocket::Stone& s : k.list) apart = std::min(apart, glm::length(glm::vec2(a.room(i).x - s.at.x, a.room(i).z - s.at.z)) - s.r - 50.0f);
+            }
+            CHECK(apart > 100.0f, "  the rooms keep clear of everything else (%.0f)", apart);
+            CHECK(a.roomAt(glm::vec3(a.room(1)) + glm::vec3(0.5f, 1.0f, 0.5f)) == 1 && a.roomAt(glm::vec3(a.door)) == -1 && a.roomAt(centre) == -1, "  which room you're in");
+            if (seed != 4) continue;
+            // a room as the pocket makes it: a floor, sky walls all round, an arch at each end, open over it
+            PocketGenerator pg(1, SliceGenerator::SIZE_CHUNKS);
+            pg.setCourse(k.text());
+            int floors = 0, walls = 0, gaps = 0, arches = 0;
+            for (int i = 0; i < a.rooms; i++) {
+                const glm::ivec3 m = a.room(i);
+                auto at = [&](glm::ivec3 p) {
+                    ChunkPtr c = pg.generateChunk(p.x / VOXEL_DIM, p.z / VOXEL_DIM);
+                    return c->typeAt(((p.x % VOXEL_DIM) + VOXEL_DIM) % VOXEL_DIM, p.y, ((p.z % VOXEL_DIM) + VOXEL_DIM) % VOXEL_DIM);
+                };
+                floors += at(m - glm::ivec3(0, 1, 0)) != BLOCK_AIR && at(m + glm::ivec3(6, 0, 0)) == BLOCK_AIR && at(m + glm::ivec3(6, pocket::Arena::WALL_H + 2, 0)) == BLOCK_AIR;
+                for (int s = 0; s < 4; s++) {                     // the walls: every side, the whole way up, sky wall all through
+                    const glm::ivec3 side = s == 0 ? glm::ivec3(pocket::Arena::HALF, 0, 5) : s == 1 ? glm::ivec3(-pocket::Arena::HALF - 1, 0, -9)
+                                          : s == 2 ? glm::ivec3(12, 0, pocket::Arena::HALF + 1) : glm::ivec3(-3, 0, -pocket::Arena::HALF - 2);
+                    for (int y = 0; y < pocket::Arena::WALL_H; y += 5) (at(m + side + glm::ivec3(0, y, 0)) == SKY ? walls : gaps)++;
+                }
+                for (glm::ivec3 e : { a.entry(i), a.exit(i) })
+                    arches += at(e + glm::ivec3(0, pocket::Course::OPEN_H, 0)) != BLOCK_AIR && at(e + glm::ivec3(0, 3, 0)) == BLOCK_AIR;
+            }
+            CHECK(floors == a.rooms, "  every room has a floor and is open to the sky (%d of %d)", floors, a.rooms);
+            CHECK(walls > 0 && gaps == 0, "  walled round in sky walls (%d gaps)", gaps);
+            CHECK(arches == 2 * a.rooms, "  with an arch at each end (%d of %d)", arches, 2 * a.rooms);
+            ChunkPtr d = g.generateChunk(a.door.x / VOXEL_DIM, a.door.z / VOXEL_DIM);
+            k.stampDoor(*d, a.door.x / VOXEL_DIM, a.door.z / VOXEL_DIM, g);
+            const int dx = a.door.x % VOXEL_DIM, dz = a.door.z % VOXEL_DIM;
+            CHECK(d->typeAt(dx, a.door.y - 1, dz) != BLOCK_AIR && d->typeAt(dx, a.door.y + 3, dz) == BLOCK_AIR && d->typeAt(dx, a.door.y + pocket::Course::OPEN_H, dz) != BLOCK_AIR,
+                  "  the second door's arch on its platform");
+            CHECK(k.inLane(centre, a.door.x, a.door.z), "  its lane cleared too");
         }
     }
 

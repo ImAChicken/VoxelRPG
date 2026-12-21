@@ -168,6 +168,7 @@ set(CORE_SOURCES
     src/worldgen/BiomeCollapse.cpp
     src/worldgen/IslandGenerator.cpp
     src/worldgen/PocketCourse.cpp
+    src/worldgen/PocketArena.cpp
     src/worldgen/SkyGenerator.cpp
     src/worldgen/SliceChart.cpp
     src/worldgen/SliceChart2.cpp

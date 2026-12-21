@@ -10,7 +10,8 @@
 // floats in a red sky. Its chunks line up voxel for voxel with the world
 // it came from, so crossing between the two is near seamless.
 // What it can have besides: a far island and a course of stones
-// (worldgen/PocketCourse.h), made here from world.vxrp `course=`.
+// (worldgen/PocketCourse.h) and a second door's sky rooms (worldgen/PocketArena.h),
+// made here from world.vxrp `course=`.
 #include "../chunk/TerrainGenerator.h"
 #include "PocketCourse.h"
 
@@ -24,12 +25,19 @@ public:
         TerrainColumn c;
         c.ground = 1; c.floor = 1; c.subDepth = 0; c.top = BLOCK_AIR; c.sub = BLOCK_AIR; c.deep = BLOCK_AIR;
         course.column(wx, wz, c);
+        course.arena.column(wx, wz, c);
+        course.duel.column(wx, wz, c);
         return c;
     }
     int getSurfaceY(int wx, int wz) const override { const TerrainColumn c = column(wx, wz); return c.ground > c.floor ? c.ground : 0; }
-    // the far island's arch, the door's other end
-    int partsTop(int cx, int cz) const override { return archIn(cx, cz) ? course.arrive.y + pocket::Course::OPEN_H + 5 : 0; }
+    // the far island's arch, the door's other end; the sky rooms' walls, pillars and arches (PocketArena.h)
+    int partsTop(int cx, int cz) const override {
+        return std::max({ archIn(cx, cz) ? course.arrive.y + pocket::Course::OPEN_H + 5 : 0, course.arena.partsIn(cx, cz) ? course.arena.partsTop() : 0,
+                          course.duel.partsIn(cx, cz) ? course.duel.partsTop() : 0 });
+    }
     void carveSection(uint16_t* vox, int x0, int z0, int y0, const std::vector<TerrainColumn>&) const override {
+        if (course.arena.partsIn(x0 / VOXEL_DIM, z0 / VOXEL_DIM)) course.arena.parts(vox, x0, z0, y0);
+        if (course.duel.partsIn(x0 / VOXEL_DIM, z0 / VOXEL_DIM)) course.duel.parts(vox, x0, z0, y0);
         if (!archIn(x0 / VOXEL_DIM, z0 / VOXEL_DIM)) return;
         course.arch(course.arrive, [&](glm::ivec3 p, uint16_t id) {
             if (p.x >= x0 && p.x < x0 + VOXEL_DIM && p.z >= z0 && p.z < z0 + VOXEL_DIM && p.y >= y0 && p.y < y0 + VOXEL_DIM)

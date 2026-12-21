@@ -11,6 +11,11 @@ using Rules = std::unordered_map<std::string, Look>;
 struct Registry {
     Rules triggers, npcs, instances;
 
+    // a value's look ("red_moon" ...; anything else, "world")
+    static Look named(const std::string& value) {
+        return value == "red_moon" ? Look::RedMoon : value == "purple_moon" ? Look::PurpleMoon : value == "night" ? Look::Night
+             : value == "day" ? Look::Day : Look::World;
+    }
     static Look lookup(const Rules& rules, const std::string& key) {
         auto it = rules.find(key);
         return it == rules.end() ? Look::World : it->second;

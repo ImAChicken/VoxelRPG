@@ -68,7 +68,8 @@ rare landmark already had its stone post keeps the post: open a new one.
 Activating means a pocket island will be created like with our boss fights. No
 sky effect change this time. The grass should turn a bright green in the circle
 like neighborhood grass.") The first step of the spell shrine (ROADMAP "The
-spell shrine"). Its first door leads to [a far island](#the-far-island-and-its-course).
+spell shrine"). Its first door leads to [a far island](#the-far-island-and-its-course), its second to [the sky
+rooms](#the-sky-rooms), its third to [the duel](#the-duel).
 
 It stands on landmark 3 of both Vertical Slices (SliceGenerator
 `FOUNTAIN_LANDMARK`, structures.toml `shrine_fountain`) and works as a pole
@@ -119,7 +120,7 @@ should go high up above the original one.")
   original so you can drop down"). Step off and you land on the island, unhurt.
   It has a glowing obelisk and a prize floating over a plinth: one of
   portals.toml `course_prizes`, put there once ([dropped items](../engine/dropped-items.md)).
-  The list is a placeholder. The fountain isn't used up by taking it yet.
+  Taking it wins the pocket ([choosing a door](#choosing-a-door)).
 - **Light under it.** In a pocket with a course, 120 voxels of open air under
   something and the ground is in full daylight again (`LightTable::skyGap`).
   Without this the end would leave the fountain in the dark.
@@ -142,11 +143,86 @@ F6 rereads it). Left out, each is the golden pole's:
 |---|---|
 | `course_distance` | how far out the far island is, at least (voxels; 0: no island, no door) |
 | `course_rise`, `course_prizes` | how high its stones climb, and the items one of which waits at the end |
+| `arena_distance`, `arena`, `arena_prizes` | its [sky rooms](#the-sky-rooms) |
+| `duel_distance`, `duel`, `duel_prizes` | its [duel](#the-duel) |
 | `clearing` | how far round the middle its trees, bushes and stones are cleared (0: none) |
 | `blood` | 0 to 1: how red all the ground turns |
 | `lawn = ["#base", "#tip"]` | its grass turned these colours |
 | `ring`, `mist`, `mist_night` | the ring's glow, the wall of mist by day and night |
 | `say_touch`, `say_busy`, `say_cold`, `say_end`, `say_gone`, `say_fall` | what's said at each step |
+
+### The sky rooms
+
+(Claude, 2026-12-21; Eddie: "We originally discussed having 3 challenge doors. We already have 1. Put a second one in
+another cardinal direction. This should be a door into another sub world with the floating dungeon rooms with skyboxes
+as we discussed. These can be a set of combat challenges with a prize at the end.")
+
+- **The second door** stands at the island's edge, facing another of the four ways out than the far island's
+  (`pocket::Arena::choose`). It has the same paved platform, arch and cleared lane, and is shut until opened. Open,
+  it's a portal into the first room.
+- **The rooms** float far out that way, 1100 voxels past the door and then one every 420, each a little higher. A
+  room is a paved floor 64 voxels across on a hanging rock, with a lamp on each of four pillars and an arch at each
+  end. It's walled round in [sky walls](dungeons.md#skybox-blocks), 56 voxels high, so it seems to float alone in open
+  sky and nothing beyond it shows: not the island, not the other rooms. Each room has its own sky while you're in it
+  (portals.toml `arena`: the first at night, the second under the red moon, the third the purple).
+- **The fights.** Walk in and the first wave comes, in the far half of the room. Beat a wave and the next comes a
+  breath later. Beat the last and the far arch becomes a portal to the next room. What's said ("Room 1 of 3",
+  "Wave 2 of 3") goes to everyone in the pocket. If everyone leaves (or dies) part way, the room's fighters go and it
+  starts again next time. Rooms won stay won, and their arches stay open (corruption.dat `arena`).
+- **The end.** Winning the last room puts its prize on a plinth in the middle (one of portals.toml `arena_prizes`,
+  once: corruption.dat `arena_prize`; taking it wins the pocket). It also opens the room's far arch home:
+  you come out of the second door's arch on the island, on its outer side, heading out.
+- Every portal here keeps your heading (they all face the way out), so what you see through one has the sky of
+  where you stand.
+
+The rooms are made by the pocket's generator from the same `course=` line as the far island (its `A ...` part:
+worldgen/PocketArena.h), so a server, its clients and the far view agree. GameSession `tickArena` runs them: the door,
+the portals (kinds `arena_in`, `arena0`, `arena1` ...), the waves and the prize. A pocket made before this has no second
+door: open the fountain in a new slice.
+
+To try it, in the pocket: console `portal corrupt rooms` (to the second door), `open rooms` (opens or shuts it),
+`room <n>` (into room n), `won` (the room being fought, won).
+
+| Key (portals.toml) | What |
+|---|---|
+| `arena_distance` | from the second door to the first room's middle (voxels; 0: no second door) |
+| `arena` | the rooms in order, at most 6: `{ sky = "night", waves = ["slime slime", "mushnub mushnub"] }`, each wave a list of npcs.toml ids fought together. The number of rooms is fixed when the pocket is made; the waves can change any time (F6) |
+| `arena_prizes` | the items one of which waits in the last room |
+
+### The duel
+
+(Claude, 2026-12-21; Eddie chose "A duel" for the third door.)
+
+- **The third door** stands at the island's edge facing a third way out, not the far island's or the sky rooms'
+  (`pocket::Arena::choose` with both left out). It's the same arch and platform. Open, it's a portal into one sky
+  room 900 voxels out, built like the [sky rooms](#the-sky-rooms) and under the purple moon.
+- **The champion** (npcs.toml `fountain_champion`) steps forward as you come in: sword and shield, plate armour,
+  650 health, a boss's health bar, faster at half health (`style = "boss"`, `phase`). Leave, or die, and it goes; it's
+  there again next time.
+- **Beat it** and the prize waits on the plinth in the middle (one of portals.toml `duel_prizes`, once; taking it wins),
+  and the far arch leads home, out of the third door's arch on the island.
+
+The duel is a set of rooms like the sky rooms (`pocket::Arena`, tag `D` in the `course=` line; the sky rooms are `A`),
+run by the same code (`GameSession::tickRooms`), with its own state (corruption.dat `duel`, `duel_prize`) and portals
+(`duel_in`, `duel0`). Its keys are the arena's: `duel_distance`, `duel` (its one room, one wave of one champion; more
+rooms or more fighters work too), `duel_prizes`. Console, in the pocket: `portal corrupt duel` (to its door), `open
+duel`, `duel in` (into its room), `won duel`.
+
+### Choosing a door
+
+(Claude, 2026-12-21: the three doors as first planned, the door you pick is your challenge.)
+
+- **What each offers.** Come within 24 voxels of a door and you're told what waits beyond it ("Beyond this door:
+  Martial Staff."): the one item of its list it will give (portals.toml `course_prizes`, `arena_prizes`,
+  `duel_prizes`, picked by the pocket's seed), the same item its end puts out.
+- **Opening one chooses it.** The first door opened is the pocket's choice (corruption.dat `chosen`: 1 the far
+  island, 2 the sky rooms, 3 the duel). Open another and it shuts itself again: "This door is sealed. You chose
+  another." The chosen door can be opened and shut as you like.
+- **Taking its gift wins.** When the chosen challenge's prize is picked up (`GameSession::giftTaken`, which follows
+  the treasure by its record id: a treasure hovers 8 voxels over where it's put), the pocket is won: "The fountain's
+  gift is yours. The garden fades...", and 3 s later it closes and you're home, the fountain spent (like a beaten
+  pole: it's a `State::finish` with the phase Done). Leaving any other way, before that, the fountain can be used again.
+- Its words are portals.toml `say_offer`, `say_chosen`, `say_sealed`, `say_won`.
 
 ## Golden pole sequence
 

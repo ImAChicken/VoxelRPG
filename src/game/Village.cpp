@@ -189,12 +189,16 @@ auto village::plan(const ChunkManager& w, const BlueprintLibrary& lib, glm::ivec
     }
 
     // Buildings along each road and lane, both sides, fronts to it
+    // (a church that didn't fit by the square: each road gives it a few tries before its other buildings, until
+    // it's placed; with four roads out of the square, lanes off the first often leave no room that deep)
+    const Blueprint* churchWant = churchBp;
     int churchTries = 0;
     if (!pool.empty())
         for (const Road& r : p.roads) {
             glm::ivec2 d = glm::sign(r.b - r.a);                // along the road
             int len = std::max(std::abs(r.b.x - r.a.x), std::abs(r.b.y - r.a.y));
             if (len < 30) continue;                             // the church's short way
+            churchBp = churchWant; churchTries = 0;
             for (int side = -1; side <= 1; side += 2) {
                 glm::ivec2 n(-d.y * side, d.x * side);         // out from the road, to this side
                 // the way a building here faces: back toward the road
@@ -202,10 +206,10 @@ auto village::plan(const ChunkManager& w, const BlueprintLibrary& lib, glm::ivec
                 int along = 6;
                 int tries = 0;
                 while (along < len - 8 && tries++ < 40) {
-                    // a church that didn't fit by the square tries along the
-                    // first road a few times, then is left out (it used to
-                    // keep the place of every other building: a village of
-                    // one square where the church never fitted)
+                    // a church that didn't fit by the square tries a few places
+                    // along each road, then the road's other buildings go on
+                    // (it used to keep the place of every other building: a
+                    // village of one square where the church never fitted)
                     if (churchBp && ++churchTries > 6) churchBp = nullptr;
                     const Blueprint* bp = churchBp ? churchBp : pick();
                     if (!bp) break;
@@ -229,7 +233,7 @@ auto village::plan(const ChunkManager& w, const BlueprintLibrary& lib, glm::ivec
                         p.lots.push_back(l);
                         taken.push_back({ lo, hi });
                         along += alongSize + o.gap + rnd(6);
-                        if (bp == churchBp) churchBp = nullptr;
+                        if (bp == churchBp) churchBp = churchWant = nullptr;
                     } else along += 6;
                 }
             }

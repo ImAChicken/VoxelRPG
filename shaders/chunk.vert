@@ -16,6 +16,8 @@ uniform vec3 uCamPos;          // for the distance haze
 // each plant a little off its grid spot, lit as a rounded clump,
 // swaying in the wind (render/Wind.h: uWind = way x, z, strength)
 uniform int   uPlantStyle;
+uniform int   uShadowPass;
+uniform vec2  uSkyTile;       // the sky wall's tile (OpenGLRenderer; -1 none)
 uniform int   uPlantFacing;    // Settings > Plant pictures: 1 one picture turned to face you, not two crossed (past the painted plants)
 uniform float uGrassLift;          // the eye over the ground past standing height (OpenGLRenderer grassLift): grass distances count it
 uniform float uPlantReach;     // (as chunk.frag: the painted plants this near; 0 none)
@@ -294,4 +296,6 @@ void main() {
                      float((e >> 4) & 1u) * (float((e >> 5) & 1u) * 2.0 - 1.0));
     world += grow * (0.002 + vDist * 0.0007);
     gl_Position = uProjection * uView * vec4(world, 1.0);
+    // a sky wall (blocks.toml sky_wall) casts no sun shadow: light comes through it as under an open sky
+    if (uShadowPass == 1 && vec2(aTile.xy) == uSkyTile) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 }

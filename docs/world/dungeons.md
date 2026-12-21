@@ -268,6 +268,16 @@ they're the core of the gameplay loop. Drops and loot come later.
 
 ### Skybox blocks
 
+- **built (Claude, 2026-12-21), the first part:** the sky wall, blocks.toml `sky_wall`, walls the fountain pocket's
+  [sky rooms](corruption.md#the-sky-rooms). Each frame the sky drawn behind the world is copied
+  (`OpenGLRenderer::copySky`, texture unit 23), and chunk.frag draws a sky wall's faces with that copy at the same
+  pixel, so a wall of them is open sky and hides whatever is beyond. The block's tile marks it for the shaders
+  (`uSkyTile`: atlas tile 15, 14 in every pack, used by no other block). Light comes through it as under open sky
+  (`light_pass = "clear"`), and it casts no sun shadow (chunk.vert drops it from the shadow pass). It can't be broken,
+  and the far view leaves it out. Settings > Sky walls: Plain draws its tile (pale blue blocks) instead. The copy is
+  only made in a world with sky rooms; anywhere else a sky wall draws its tile. Not built yet: skies as data
+  (`skies.toml`), a wall showing another sky than the world's (a room's own sky now comes from changing the
+  world's while you're in it: encounter skies), a sky wall as a light source in the bake.
 - **decided (idea to build):** a room can seem to be a floating island
   with sky all round it, using a *skybox block*: a block whose faces
   draw the sky (the same sky as the world's, by the direction you look

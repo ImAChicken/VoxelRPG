@@ -506,9 +506,16 @@ auto PortalDirector::touchPole(GameSession& s, glm::ivec3 origin, bool* began) -
             return glm::length(c.centre - centre) < 2.0f ? k->sayBusy : "It stirs, but something else holds this land.";
         if (!k || !realm.loaded()) return "Nothing happens (no " + pocket + " in portals.toml).";
         std::string why;
-        const pocket::Course course = k->courseDistance > 0
+        pocket::Course course = k->courseDistance > 0
             ? pocket::Course::choose(*s.gen, centre, k->radius + k->rim, s.world->sizeX() * VOXEL_DIM, k->courseDistance, k->courseRise,
                                      (uint32_t)(origin.x * 31 + origin.z)) : pocket::Course();
+        if (course.on && k->arenaDistance > 0)                 // the second door, another way out (PocketArena.h)
+            course.arena = pocket::Arena::choose(*s.gen, centre, k->radius + k->rim, s.world->sizeX() * VOXEL_DIM, k->arenaDistance,
+                                                 (int)k->arena.size(), (uint32_t)(origin.x * 17 + origin.z * 5), course.dir);
+        if (course.on && k->duelDistance > 0)                  // the third door, the duel, a way out of its own again
+            course.duel = pocket::Arena::choose(*s.gen, centre, k->radius + k->rim, s.world->sizeX() * VOXEL_DIM, k->duelDistance,
+                                                (int)k->duel.size(), (uint32_t)(origin.x * 7 + origin.z * 13), course.dir,
+                                                course.arena.on ? course.arena.dir : glm::ivec2(0), 'D');
         realm::Instance* inst = realm.create(k->id, 0, &why, s.world->sizeX(), instanceOfWorld(s.name()), course.text());   // (it closes with this one)
         if (!inst) return "Nothing happens: " + why;
         corruption::State st;

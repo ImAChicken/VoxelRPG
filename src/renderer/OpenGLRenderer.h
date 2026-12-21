@@ -398,6 +398,10 @@ public:
         return fixed[std::clamp(setting, 0, 4)];
     }
     void beginScene(float scale, bool timeIt);
+    // The sky walls (blocks.toml sky_wall): the sky just drawn, copied for chunk.frag to show on their faces
+    // (unit 23). Call after the sky, before the world; on: Settings > Sky walls is Sky and this world has them
+    // (with it off, or not called this frame, they draw their tile)
+    void copySky(bool on);
     void endScene();
     float sceneMs() const { return lastSceneMs; }
 
@@ -437,6 +441,9 @@ private:
     int         grassCardLayers = 0;
     GLuint      grassTileBuf = 0, grassTileTex = 0;   // the blade tiles drawn this frame (drawGrass), unit 22
     GLint       paintClass[256] = {};         // each atlas tile's painted material (setGroundPaint)                 // the field's map (RGBA32F: top, flags, its world x, z)
+    GLuint      skyCopyTex = 0, skyCopyFbo = 0;   // copySky: the sky behind the world this frame
+    int         skyCopyW = 0, skyCopyH = 0;
+    bool        skyWalls = false;
     Shader      depthShader;                  // the sun's maps, solid cubes: chunk.vert + shaders/shadow.frag (depth only)
     GLint       dLocOrigin = -1;
     GLint       kLocOrigin = -1, kLocProjection = -1;

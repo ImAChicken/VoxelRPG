@@ -31,6 +31,11 @@ std::string State::text() const {
       << "instance " << (instance.empty() ? "-" : instance) << "\nworld " << (world.empty() ? "-" : world) << "\n"
       << "boss " << (boss.empty() ? "-" : boss) << " " << (int)bossSpawned << "\n";
     if (prize) f << "prize 1\n";
+    if (arena) f << "arena " << arena << "\n";
+    if (arenaPrize) f << "arena_prize 1\n";
+    if (duel) f << "duel " << duel << "\n";
+    if (chosen) f << "chosen " << chosen << "\n";
+    if (duelPrize) f << "duel_prize 1\n";
     if (again) f << "again 1\n";
     for (const glm::vec3& p : spent) f << "spent " << p.x << " " << p.y << " " << p.z << "\n";
     return f.str();
@@ -91,6 +96,11 @@ void State::read(const std::string& text) {
         else if (k == "world") world = word(ls);
         else if (k == "boss") { boss = word(ls); int b = 0; ls >> b; bossSpawned = b != 0; }
         else if (k == "prize") { int b = 0; ls >> b; prize = b != 0; }
+        else if (k == "arena") ls >> arena;
+        else if (k == "arena_prize") { int b = 0; ls >> b; arenaPrize = b != 0; }
+        else if (k == "duel") ls >> duel;
+        else if (k == "chosen") ls >> chosen;
+        else if (k == "duel_prize") { int b = 0; ls >> b; duelPrize = b != 0; }
         else if (k == "again") { int b = 0; ls >> b; again = b != 0; }
         else if (k == "spent") { glm::vec3 p(0.0f); ls >> p.x >> p.y >> p.z; spent.push_back(p); }
     }

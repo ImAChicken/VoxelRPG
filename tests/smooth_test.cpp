@@ -1156,7 +1156,10 @@ int main() {
                 for (const glm::vec3& w : wood) best = std::min(best, glm::length(p - w));
                 worst = std::max(worst, best);
             }
-            check(worst < 1.6f, "  every bark vertex near the wood (furthest " + f1(worst) + " voxels from a log)");
+            // (a thin branch on a diagonal runs between its stair-stepped logs: a vertex on it can be its radius, up to
+            // about 0.8 at the tips, plus half a voxel's diagonal, 0.87, from the nearest log's centre: 1.67; the
+            // furthest were 1.64, at the maple's branch tips. Farther than that is a tube off its wood)
+            check(worst < 1.75f, "  every bark vertex near the wood (furthest " + f1(worst) + " voxels from a log)");
         }
         // chop a log out of the trunk: that rod's logs show as cubes, the rest stay round
         const ChunkMeshData c = meshT(0, world(60, 60, glm::ivec3(60, 44, 60)), placesAt(60, 60), &chChop);

@@ -144,8 +144,8 @@ ground attack). Mana and the cooldown (4 s) are the spell's.
 ## Rimeheart Staff
 
 Use `give ice_staff 1 player`, `kit weapons` or the Test Play kit.
-The two-handed staff shares the Martial Staff's five-strike chain,
-running vault and charged leap. Both use the retimed Heaven Sweep
+The two-handed staff shares the Martial Staff's five-strike chain and its
+heavy branches (below), each in frost, and has its own running vault and leap. Both use the retimed Heaven Sweep
 (0.40–0.59 s contact). The ordinary quarterstaff is still available.
 
 | Input | Effect |
@@ -153,7 +153,12 @@ running vault and charged leap. Both use the retimed Heaven Sweep
 | LT | Frostbind freezes nearby enemies for 1.2 s within 16 voxels. Costs 24 mana with a 6 s cooldown. Follow with light for Ice Lance or heavy for Glacier Break. |
 | Third light | Ice Lance pierces two targets and slows by 35% for 2 s. |
 | Fifth light | Winter Sweep slows nearby enemies by 45% for 2.5 s. |
-| Heavy alone or after any light | Hold to charge Glacier Break. Three ice eruptions advance in a line, plus one per focus pip. Light restarts the chain. |
+| Heavy alone, or after the fourth light | Hold to charge Glacier Break. Three ice eruptions advance in a line, plus one per focus pip. Light restarts the chain; heavy again: Glacial Drive. |
+| Heavy after the first light | Frost Lift launches them, a spike of ice under where they stood. |
+| Heavy after the second light | Frozen Sweep knocks them down in a ring of four eruptions (+1 a pip). |
+| Heavy after the third light, or after Glacier Break | Glacial Drive breaks guards and throws an ice spike ahead. Heavy again: Permafrost. |
+| Heavy after the fifth light, or after Glacial Drive | Permafrost: the staff's shockwave and a ring of six eruptions (+2 a pip). |
+| Running heavy | Ice Vault (tap: an eruption where it lands) or Avalanche (hold: a line of three, +1 a pip). |
 | Air heavy | Ice Shelf creates a landing ring of five eruptions plus one per focus pip. |
 
 The weapon and moveset use `ice_staff`. The attacks inherit martial poses
@@ -194,11 +199,18 @@ attacks `ms_*`), in the style of Black Myth: Wukong's staff:
 | Attack | |
 |---|---|
 | Staff Strike, Backswing, Low Strike, Whirl, Heaven Sweep | the five-strike light chain; the Whirl hits twice, the Sweep stumbles them. Each builds focus |
-| Smash | the heavy, from standing or any strike: the Smash stance. Raised high and brought straight down; hold to charge; it spends the focus the strikes built, the staff growing with every pip |
+| Smash | the heavy from standing, or after the Whirl: the Smash stance. Raised high and brought straight down; hold to charge; it spends the focus the strikes built, the staff growing with every pip. Heavy again: Pole Drive |
+| Rising Staff | heavy after the Staff Strike: launches them (jump after it and keep hitting) |
+| Leg Sweep | heavy after the Backswing: low and wide, knocks down |
+| Pole Drive | heavy after the Low Strike or the Smash: breaks guards. Heavy again: Staff Quake |
+| Staff Quake | heavy after the Heaven Sweep or Pole Drive: a shockwave all round knocks everyone near down (ground_effects.toml `staff_quake`, a smaller Earthshaker) |
 | Vaulting Strike, Leaping Smash | running, tap or hold heavy |
 | Air Strike, plunge | in the air |
 
-Only the Smash stance for now; Wukong's Pillar and Thrust stances, the staff
+Each heavy after a light is its own, as the sword's and the hammer's are (Claude, 2026-12-21; Eddie: "as complete
+as the sword and hammer"); heavies from a stand chain Smash, Pole Drive, Staff Quake. The new moves use the
+hammer's and sword's clips (anim_map.toml `ms_rising`, `ms_sweep`, `ms_drive`, `ms_quake`), each hit window at its
+clip's measured strike. Only the Smash stance for now; Wukong's Pillar and Thrust stances, the staff
 spin and spells for staves are in ROADMAP.md.
 
 ## Air attacks

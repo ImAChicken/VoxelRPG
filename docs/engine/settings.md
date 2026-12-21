@@ -22,6 +22,12 @@ now grouped under headings rather than in one long Graphics list.
 
 Light → Lamps and torches has two independent controls. Light bake selects Classic or Architectural (game.architectural_light, 0 or 1). Light fade changes the shader response (game.light_fade). For a low-cost comparison start with Classic and keep the same time of day. Ground and tree geometry are separate choices. See [baked lighting](../rendering/baked-lighting.md).
 
+## Sky walls
+
+World > Sky > **Sky walls** (`sky_walls` in settings.toml `[world]`): the walls round a pocket's sky rooms
+([corruption](../world/corruption.md#the-sky-rooms)) drawn as the sky behind them (Sky, the default), or as plain
+pale blue blocks (Plain). Plain also stops the copy of the sky each frame (`OpenGLRenderer::copySky`).
+
 ## The graphics preset
 
 The **Graphics preset** row (CPU (low), Recommended, Real-time light, Custom) heads every graphics tab. It's the same

@@ -978,7 +978,7 @@ run_heavy_charged = "ms_leap"
 [[attack]]
 id = "ms_strike1"
 display = "Staff Strike"
-desc = "A quick sideways strike. Light: the backswing; heavy, any time: the Smash."
+desc = "A quick sideways strike. Light: the backswing; heavy: Rising Staff."
 pose = "ms_strike1"
 duration = 0.48
 active = [0.16, 0.26]
@@ -996,12 +996,12 @@ step = 6
 combo_from = 0.28
 cancel_from = 0.30
 next_light = "ms_strike2"
-next_heavy = "ms_smash"
+next_heavy = "ms_rising"
 
 [[attack]]
 id = "ms_strike2"
 display = "Backswing"
-desc = "Back the other way. Light: the low strike; heavy: the Smash."
+desc = "Back the other way. Light: the low strike; heavy: Leg Sweep."
 pose = "ms_strike2"
 duration = 0.48
 active = [0.14, 0.25]
@@ -1019,12 +1019,12 @@ step = 6
 combo_from = 0.28
 cancel_from = 0.30
 next_light = "ms_strike3"
-next_heavy = "ms_smash"
+next_heavy = "ms_sweep"
 
 [[attack]]
 id = "ms_strike3"
 display = "Low Strike"
-desc = "In at their legs. Light: the whirl; heavy: the Smash."
+desc = "In at their legs. Light: the whirl; heavy: Pole Drive."
 pose = "ms_strike3"
 duration = 0.52
 active = [0.18, 0.30]
@@ -1042,7 +1042,7 @@ step = 7
 combo_from = 0.32
 cancel_from = 0.34
 next_light = "ms_strike4"
-next_heavy = "ms_smash"
+next_heavy = "ms_drive"
 
 [[attack]]
 id = "ms_strike4"
@@ -1072,7 +1072,7 @@ next_heavy = "ms_smash"
 [[attack]]
 id = "ms_strike5"
 display = "Heaven Sweep"
-desc = "A great sweep that ends the chain and drives them back. Heavy: the Smash."
+desc = "A great sweep that ends the chain and drives them back. Heavy: Staff Quake."
 pose = "ms_strike5"
 duration = 0.95
 active = [0.40, 0.59]
@@ -1091,7 +1091,7 @@ step = 7
 combo_from = 0.70
 cancel_from = 0.74
 armor_from = 0.30
-next_heavy = "ms_smash"
+next_heavy = "ms_quake"
 
 # The Smash stance (Black Myth: Wukong's): the staff raised high and brought straight down.
 # Hold to charge; the focus the strikes built goes into it, and the staff grows with it
@@ -1099,7 +1099,7 @@ next_heavy = "ms_smash"
 [[attack]]
 id = "ms_smash"
 display = "Smash"
-desc = "The staff raised high and brought straight down. Hold to charge. Spends your focus: each pip hits harder and grows the staff."
+desc = "The staff raised high and brought straight down. Hold to charge. Spends your focus: each pip hits harder and grows the staff. Heavy again: Pole Drive."
 pose = "ms_smash"
 duration = 1.40
 active = [0.55, 0.68]
@@ -1123,6 +1123,7 @@ combo_from = 0.80
 cancel_from = 1.05
 armor_from = 0.20
 next_light = "ms_strike1"
+next_heavy = "ms_drive"
 
 [[attack]]
 id = "ms_vault"
@@ -1241,6 +1242,105 @@ armor_from = 0.0
 # full draw makes the flinch a stumble. A dodge cancels the draw
 # (cancel_from = 0). A rolling body the arrow passes through; a
 # guard facing it stops it; the world keeps it stuck a while.
+# The staff's heavy branches (Claude, 2026-12-21; Eddie: "as complete as the sword and hammer"): a heavy after each
+# light is its own move, as the sword's and hammer's are. Strike > Rising Staff (launches), Backswing > Leg Sweep
+# (knocks down), Low Strike > Pole Drive (breaks guards), Whirl > the Smash, Heaven Sweep > Staff Quake (a shockwave).
+# Heavy from a stand: the Smash (charges) > Pole Drive > Staff Quake. Each active window is its clip's strike times
+# its duration (anim_map.toml [attacks]).
+[[attack]]
+id = "ms_rising"
+display = "Rising Staff"
+desc = "The staff's end swept up under them: throws them into the air. Jump after it and keep hitting."
+pose = "ms_rising"
+duration = 0.90
+active = [0.16, 0.39]
+react = "launch"
+damage = 1.25
+poise = 20
+stamina = 18
+reach = 15
+arc = [-30, 30]
+band = [0, 18]
+knock = 22
+lift = 0.85
+lunge = 10
+lunge_time = [0.02, 0.3]
+step = 6
+cancel_from = 0.42
+armor_from = 0.05
+
+[[attack]]
+id = "ms_sweep"
+display = "Leg Sweep"
+desc = "Low and wide round your feet: takes their legs out from under them."
+pose = "ms_sweep"
+duration = 0.80
+active = [0.36, 0.48]
+react = "knockdown"
+damage = 1.1
+poise = 30
+stamina = 18
+reach = 16
+arc = [-100, 100]
+band = [0, 9]
+knock = 14
+lift = 0.15
+knockdown = true
+lunge = 8
+lunge_time = [0.1, 0.45]
+step = 5
+cancel_from = 0.55
+armor_from = 0.15
+
+[[attack]]
+id = "ms_drive"
+display = "Pole Drive"
+desc = "Both hands behind the staff, driven down through their guard. Heavy again: Staff Quake."
+pose = "ms_drive"
+duration = 1.00
+active = [0.62, 0.81]
+react = "stumble"
+damage = 1.7
+poise = 34
+stamina = 22
+reach = 17
+arc = [-20, 20]
+band = [0, 18]
+knock = 26
+lift = 0.18
+lunge = 14
+lunge_time = [0.3, 0.8]
+step = 10
+guard_crush = 1.8
+combo_from = 0.84
+cancel_from = 0.86
+armor_from = 0.2
+next_heavy = "ms_quake"
+
+[[attack]]
+id = "ms_quake"
+display = "Staff Quake"
+desc = "Leap and drive the staff into the ground: a shockwave all round knocks everyone near off their feet."
+pose = "ms_quake"
+duration = 1.40
+active = [0.28, 0.36]
+react = "knockdown"
+damage = 1.8
+poise = 50
+stamina = 30
+reach = 12
+arc = [-30, 30]
+band = [-2, 14]
+knock = 26
+lift = 0.28
+knockdown = true
+step = 3
+lunge_time = [0.1, 0.3]
+cancel_from = 1.0
+armor_from = 0.0
+guard_crush = 2.0
+ground_effects = [{ id = "staff_quake" }]
+
 [[moveset]]
 id = "bow"
 ref_weight = 1.0
@@ -2357,33 +2457,33 @@ light = ["rim_1", "rim_2", "rim_3", "rim_4", "rim_5"]
 heavy = "rim_smash"
 air_light = "rim_air"
 air_heavy = "rim_drop"
-run_heavy = "ms_vault"
-run_heavy_charged = "ms_leap"
+run_heavy = "rim_vault"
+run_heavy_charged = "rim_leap"
 
 [[attack]]
 id = "rim_1"
 like = "ms_strike1"
 display = "Rime Tap"
-desc = "Open the five-strike chain."
+desc = "Open the five-strike chain. Heavy: Frost Lift."
 next_light = "rim_2"
-next_heavy = "rim_smash"
+next_heavy = "rim_rising"
 
 [[attack]]
 id = "rim_2"
 like = "ms_strike2"
 display = "Cold Return"
-desc = "Reverse the staff. Light fires Ice Lance."
+desc = "Reverse the staff. Light fires Ice Lance; heavy: Frozen Sweep."
 next_light = "rim_3"
-next_heavy = "rim_smash"
+next_heavy = "rim_sweep"
 
 [[attack]]
 id = "rim_3"
 like = "ms_strike3"
 display = "Ice Lance"
-desc = "Pierce enemies in a line and slow them."
+desc = "Pierce enemies in a line and slow them. Heavy: Glacial Drive."
 next_light = "rim_4"
 cast_spell = "rime_lance"
-next_heavy = "rim_smash"
+next_heavy = "rim_drive"
 
 [[attack]]
 id = "rim_4"
@@ -2397,19 +2497,20 @@ next_heavy = "rim_smash"
 id = "rim_5"
 like = "ms_strike5"
 display = "Winter Sweep"
-desc = "Send a slowing pulse around you. Heavy follows with a smash."
+desc = "Send a slowing pulse around you. Heavy: Permafrost."
 cast_spell = "rime_pulse"
-next_heavy = "rim_smash"
+next_heavy = "rim_quake"
 
 [[attack]]
 id = "rim_smash"
 like = "ms_smash"
 display = "Glacier Break"
-desc = "Charge a smash. A line of ice erupts ahead, extending with focus."
+desc = "Charge a smash. A line of ice erupts ahead, extending with focus. Heavy again: Glacial Drive."
 ground_effects = [
   { id = "rime_fracture", count = 3, per_pip = 1, spread = 7, spacing = 9, stagger = 0.12, pattern = "line" },
 ]
 next_light = "rim_1"
+next_heavy = "rim_drive"
 
 [[attack]]
 id = "rim_air"
@@ -2432,3 +2533,47 @@ desc = "Land in a ring of ice. Focus adds more eruptions."
 ground_effects = [
   { id = "rime_fracture", count = 5, per_pip = 1, spread = 12, pattern = "ring" },
 ]
+
+# The ice staff's own heavies (Claude, 2026-12-21): the staff's, with frost. Its running moves are its own too.
+[[attack]]
+id = "rim_rising"
+like = "ms_rising"
+display = "Frost Lift"
+desc = "Swept up into the air, and a spike of ice under them where they stood."
+ground_effects = [{ id = "rime_fracture", count = 1, spread = 0, spacing = 12, pattern = "line" }]
+
+[[attack]]
+id = "rim_sweep"
+like = "ms_sweep"
+display = "Frozen Sweep"
+desc = "Their legs taken out on ice: a ring of frost round you as they fall."
+ground_effects = [{ id = "rime_fracture", count = 4, per_pip = 1, spread = 9, pattern = "ring" }]
+
+[[attack]]
+id = "rim_drive"
+like = "ms_drive"
+display = "Glacial Drive"
+desc = "Driven through their guard, an ice spike thrown on ahead. Heavy again: Permafrost."
+cast_spell = "ice_spike"
+next_heavy = "rim_quake"
+
+[[attack]]
+id = "rim_quake"
+like = "ms_quake"
+display = "Permafrost"
+desc = "The staff into the ground: the shockwave, and ice erupting in a ring round you. Focus adds more."
+ground_effects = [{ id = "staff_quake" }, { id = "rime_fracture", count = 6, per_pip = 2, spread = 14, pattern = "ring", stagger = 0.06 }]
+
+[[attack]]
+id = "rim_vault"
+like = "ms_vault"
+display = "Ice Vault"
+desc = "Running, tap heavy: drive in with the staff's end, ice bursting where it lands."
+ground_effects = [{ id = "rime_fracture", count = 1, spread = 0, spacing = 10, pattern = "line" }]
+
+[[attack]]
+id = "rim_leap"
+like = "ms_leap"
+display = "Avalanche"
+desc = "Running, hold heavy to charge as you go; let go to leap and bring the staff down in a line of ice."
+ground_effects = [{ id = "rime_fracture", count = 3, per_pip = 1, spread = 7, spacing = 9, stagger = 0.1, pattern = "line" }]

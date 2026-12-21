@@ -9,6 +9,42 @@ the roadmap.
 - 2026-12-21 (Codex) — Softer distant wave reflections and bluer Caribbean water. Added reef lighting, fish schools, coral colors and palm and banana hammer pieces. Grass rows and mesh-only changes reuse work. See flat_test and the Caribbean rendering notes.
 - 2026-12-21 (Codex) — Caribbean atmosphere. Ocean depth colors, foam, warm reflections, reef patches, wind on cloth, gulls, butterflies and four synthesized ambience loops. World settings can turn the presentation off. See docs/world/caribbean.md.
 - 2026-12-21 (Codex) — Documented baked lighting, clock changes, cube fallbacks, pavement culling, Caribbean generator order, fishing zones and saved lots. Linked the guides from the shared handoff and docs index.
+- 2026-12-21 (Claude) — The three tests that kept failing fixed (Eddie: "Fix the three failing tests").
+  `blueprint_test`: a four-road village had no church: it tried only six places along the first road, all too close
+  to its lanes (the church is 120 voxels deep), and gave up. Now each road gives it a few tries before its other
+  buildings until it's placed (game/Village.cpp). `villager_test`: "Who lives here?" names four at most (as it's
+  meant to, Dialogue.h); the check expected all ten. `smooth_test`: a thin branch on a diagonal runs between its
+  stair-stepped logs, so a bark vertex can be about 1.67 voxels from a log's centre; the limit was 1.6 and the
+  maple's tips were 1.64. The limit is now 1.75, with why in the test; nothing was drawn wrong.
+- 2026-12-21 (Claude) — The staffs' movesets completed (Eddie: "Martial staff moveset is incomplete. Needs to be as
+  complete as the sword and hammer. Same goes for the ice staff."). Every heavy used to be the Smash; now each light's
+  heavy is its own, as the sword's and hammer's are: Rising Staff (launches), Leg Sweep (knocks down), Pole Drive
+  (breaks guards), the Smash, Staff Quake (a shockwave, ground_effects.toml `staff_quake`), and heavies from a stand
+  chain Smash, Pole Drive, Staff Quake. The Rimeheart Staff has them in frost (Frost Lift, Frozen Sweep, Glacial
+  Drive throwing an ice spike, Permafrost) and its own running moves (Ice Vault, Avalanche). docs/engine/combat.md.
+  Tests: `combat_test` (every branch of both), `hit_test`, `ground_effect_test`.
+- 2026-12-21 (Claude) — The fountain finished (Eddie: "Do 1"): choosing a door. Coming near a door tells you its
+  gift; the first door opened is your choice and the others shut themselves again; taking the chosen challenge's
+  prize wins the pocket: it closes a moment later and the fountain is spent. The duel's prizes are no longer the
+  bosses' own weapons (now the Martial Staff and three spellbooks). portals.toml `say_offer`, `say_chosen`,
+  `say_sealed`, `say_won`; corruption.dat `chosen`. docs/world/corruption.md "Choosing a door". Test: `net_test`.
+- 2026-12-21 (Claude) — The fountain's third door: a duel (Eddie: "Fountains 3rd door do it", then chose "A duel").
+  A third arch on the pocket's edge, a way out of its own, opens on one sky room under the purple moon with a
+  champion in it (npcs.toml `fountain_champion`: sword and shield, a boss's health bar, faster at half health). Beat
+  it and its prize waits on the plinth (portals.toml `duel_prizes`, placeholders) and the arch leads home. The sky
+  rooms' code now runs any set of rooms (`GameSession::tickRooms`; the duel is tag `D` in the `course=` line).
+  docs/world/corruption.md "The duel". Tests: `corruption_test`, `net_test`.
+- 2026-12-21 (Claude) — The fountain's second door: sky rooms of fights (Eddie: "Put a second one in another
+  cardinal direction. This should be a door into another sub world with the floating dungeon rooms with skyboxes as
+  we discussed. These can be a set of combat challenges with a prize at the end"). A second arch on the fountain
+  pocket's edge, another way out than the far island's, opens onto three rooms floating far out in the same pocket:
+  paved floors on hanging rock, lamp pillars, an arch at each end, walled in sky walls. Each has its own sky (night,
+  red moon, purple moon) and three waves (slimes and mushnubs, wolves, bandits; portals.toml `arena`). Win a room and
+  its far arch opens on the next; the last's prize waits on a plinth and its arch leads home. Leave a room half
+  fought and it starts again. The sky wall (blocks.toml `sky_wall`) is the first skybox block: its faces draw the
+  sky behind the world, copied each frame (`OpenGLRenderer::copySky`); Settings > Sky walls: Plain draws pale blue
+  blocks. worldgen/PocketArena.h, `GameSession::tickArena`; docs/world/corruption.md "The sky rooms",
+  docs/world/dungeons.md "Skybox blocks". Tests: `corruption_test`, `net_test`.
 - 2026-12-21 (Claude) — Ground effects, step 2: the spell zones moved onto them (Eddie: "Do 4"). Every area, wall
   and rune spell is now a ground effect `spell:<id>`, made from its spells.toml entry when ground_effects.toml loads:
   an area a circle acting every so often for its duration (once with none), a wall's effects a strip across the way,

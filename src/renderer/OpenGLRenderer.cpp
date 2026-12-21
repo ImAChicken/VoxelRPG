@@ -235,6 +235,13 @@ auto OpenGLRenderer::frameUniforms(GLuint p) -> void {
             glUniform1i(uniformLoc(p, "uTint"), 4);
             glUniform1i(uniformLoc(p, "uPanePass"), 0);
             glUniform1i(uniformLoc(p, "uShadowPass"), 0);
+            {   // the sky walls (copySky): their tile marks them
+                const FaceUV sw = gResourcePacks.getFaceUV("sky_wall");
+                const bool known = gRegistry.getIDByName("sky_wall") != 0;
+                glUniform2f(uniformLoc(p, "uSkyTile"), known ? (float)sw.sideX : -1.0f, known ? (float)sw.sideY : -1.0f);
+                glUniform1i(uniformLoc(p, "uSkyWalls"), skyWalls ? 1 : 0);
+                glUniform1i(uniformLoc(p, "uSkyCopy"), 23);
+            }
             // the water's look (Settings > Water look): toon layers; the scene's
             // depth only in the world's own water pass (beginWater)
             glUniform1i(uniformLoc(p, "uWaterLook"), gSettings.waterLook);
@@ -979,6 +986,35 @@ auto OpenGLRenderer::beginScene(float scale, bool timeIt) -> void {
         glViewport(0, 0, sw, sh);
         glClearColor(FOG_COLOR.r, FOG_COLOR.g, FOG_COLOR.b, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    }
+
+auto OpenGLRenderer::copySky(bool on) -> void {
+        skyWalls = on;
+        if (!on) return;
+        GLint vp[4] = { 0, 0, 0, 0 }, from = 0;
+        glGetIntegerv(GL_VIEWPORT, vp);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &from);
+        const int w = vp[0] + vp[2], h = vp[1] + vp[3];
+        if (w <= 0 || h <= 0) { skyWalls = false; return; }
+        if (!skyCopyTex || skyCopyW < w || skyCopyH < h) {
+            if (!skyCopyTex) glGenTextures(1, &skyCopyTex);
+            skyCopyW = std::max(w, skyCopyW); skyCopyH = std::max(h, skyCopyH);
+            glBindTexture(GL_TEXTURE_2D, skyCopyTex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, skyCopyW, skyCopyH, 0, GL_RGBA, GL_FLOAT, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            if (!skyCopyFbo) glGenFramebuffers(1, &skyCopyFbo);
+            glBindFramebuffer(GL_FRAMEBUFFER, skyCopyFbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, skyCopyTex, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)from);
+        }
+        // (a blit, not a copy: it also resolves a multisampled window)
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)from);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, skyCopyFbo);
+        glBlitFramebuffer(vp[0], vp[1], w, h, vp[0], vp[1], w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)from);
+        glActiveTexture(GL_TEXTURE23); glBindTexture(GL_TEXTURE_2D, skyCopyTex); glActiveTexture(GL_TEXTURE0);
     }
 
 auto OpenGLRenderer::endScene() -> void {

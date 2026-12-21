@@ -63,6 +63,7 @@ plant_slope = 1   # plants on the smooth ground lit by its slope: 0 straight up,
 plant_facing = 1   # plants drawn as pictures: 0 two crossed, 1 one facing you
 sky_far = 2   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full
 sky_far_shape = 1   # their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)
+sky_walls = 1   # the walls round a pocket's sky rooms: 0 plain blocks, 1 drawn as the sky behind them
 roofs  = 1   # 0 plain voxels, 1 smooth: sloped, with courses and overhanging eaves
 sun_shading = 1   # 0 plain, 1 terrain: hillsides lit by their slope to the sun
 terrain_shadows = 1   # 0 off, 1 on: hills shade what's behind them from the sun

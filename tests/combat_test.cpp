@@ -179,6 +179,24 @@ int main() {
             auto ids = chainOf({false, false, true}, a, b);
             check(join(ids) == "sword_light1 sword_light2 sword_cleave", "L L H: Cleave (" + join(ids) + ")");
         }
+        // the staffs branch as the sword does (Eddie, 2026-12-21: "as complete as the sword and hammer")
+        for (const char* set : { "martial_staff", "ice_staff" }) {
+            const Moveset* st = gMovesets.find(set);
+            const bool ice = std::string(set) == "ice_staff";
+            const std::string p = ice ? "rim_" : "ms_";
+            const std::string s = ice ? "rim_" : "ms_strike";
+            auto staffChain = [&](std::vector<bool> h) {
+                Human a, b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -9}, -F); b.health = b.maxHealth = 1000.0f;
+                a.moveset = st; a.weaponWeight = st ? st->refWeight : 1.0f;
+                return st ? join(chainOf(h, a, b)) : std::string("no moveset");
+            };
+            check(staffChain({false, true}) == s + "1 " + p + "rising", std::string(set) + ": L H launches (" + staffChain({false, true}) + ")");
+            check(staffChain({false, false, true}) == s + "1 " + s + "2 " + p + "sweep", std::string(set) + ": L L H the sweep (" + staffChain({false, false, true}) + ")");
+            check(staffChain({false, false, false, true}) == s + "1 " + s + "2 " + s + "3 " + p + "drive", std::string(set) + ": L L L H the drive");
+            check(staffChain({false, false, false, false, false, true}) == s + "1 " + s + "2 " + s + "3 " + s + "4 " + s + "5 " + p + "quake",
+                  std::string(set) + ": five lights then H the quake (" + staffChain({false, false, false, false, false, true}) + ")");
+            check(staffChain({true, true, true}) == p + "smash " + p + "drive " + p + "quake", std::string(set) + ": H H H smash, drive, quake (" + staffChain({true, true, true}) + ")");
+        }
         {
             Human a, b; stand(a, {0, 0, 0}, F); stand(b, {0, 0, -8}, -F); b.health = b.maxHealth = 1000.0f;
             auto ids = chainOf({true, true, true}, a, b);

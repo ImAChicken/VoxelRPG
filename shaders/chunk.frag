@@ -88,6 +88,9 @@ uniform sampler2DArray uDetailH;
 uniform vec4  uDetailSpan[64];        // each layer: voxels it covers (across, up), its depth, -
 uniform int   uTexFilter;
 uniform int   uShadowPass;
+uniform vec2  uSkyTile;               // the sky wall's tile (-1: none)
+uniform int   uSkyWalls;              // Settings > Sky walls this frame: 1 the sky (uSkyCopy, unit 23), 0 its tile
+uniform sampler2D uSkyCopy;
 uniform int   uAtlasCols;
 uniform int   uPaintClass[256];   // each atlas tile's painted class (OpenGLRenderer::setGroundPaint: 6 grass plant, 8 + c a flower of colour c),
                                   // bits 8+ its tint (Settings > Block colours): 1 grass top, 2 grass side, 3 leaves, 4 water
@@ -184,6 +187,14 @@ vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.
 
 #include "reef.glsl"
 void main() {
+    // a sky wall (blocks.toml sky_wall; docs/world/dungeons.md "Skybox blocks"): the sky drawn behind the world
+    // this frame, copied before the world (OpenGLRenderer::copySky), so a wall of them is open sky going on
+    // for ever and hides what's past it. Settings > Sky walls: Plain draws its tile (uSkyWalls 0)
+    if (uSkyWalls == 1 && vSprite < 0.5 && vTile == uSkyTile && uShadowPass == 0) {
+        outColor = vec4(texelFetch(uSkyCopy, ivec2(gl_FragCoord.xy), 0).rgb, 1.0);
+        outFilter = vec4(0.0);
+        return;
+    }
     vec2 facePos = vFacePos;
     float waterGlint = 0.0;
     if (uWaterStyle == 1 && vSprite < 0.5 && (vTile == uWaterTiles.xy || vTile == uWaterTiles.zw)) {

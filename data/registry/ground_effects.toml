@@ -43,6 +43,18 @@ ends = { grown = true }
 look = { particles = "quake_dust", shake = 0.45, shake_reach = 90 }
 
 [[effect]]
+id = "staff_quake"           # the staffs' Staff Quake / Permafrost: a smaller earthshaker (ms_quake)
+shape = "ring"
+grow = { from = 0, to = 16, speed = 55 }
+arc = 180
+trigger = "front"
+touches = "enemies"
+ground_only = true
+effects = { damage = 10, poise = 35, knock = 20, react = "knockdown" }
+ends = { grown = true }
+look = { particles = "quake_dust", shake = 0.3, shake_reach = 60 }
+
+[[effect]]
 id = "greatsword_slam"       # the greatsword's overhead slam: the blade, then a shockwave ahead (gs_slam)
 shape = "ring"
 grow = { from = 0, to = 56, speed = 75 }

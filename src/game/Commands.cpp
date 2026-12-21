@@ -909,9 +909,9 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
     reg.add("portalgun", "portalgun [oneway|twoway|clear]",
         "the portal gun (dev_portal_gun; game/PortalGun.h): its ends; one way (only blue opens) or two way; take them away",
         [](C& c, const Args& a) { if (c.portalGun) c.portalGun(a); else c.log("no world open"); });
-    reg.add("portal", "portal [open <dungeon>|connect <id|home>|disconnect|server <address>|walk <n>|walk close|home|close|reset <kept world>|go|time <minutes>|tp|corrupt [tp|state|win] [1|2|3]|door|open|far|end]",
+    reg.add("portal", "portal [open <dungeon>|connect <id|home>|disconnect|server <address>|walk <n>|walk close|home|close|reset <kept world>|go|time <minutes>|tp|corrupt [tp|state|win] [1|2|3]|door|open [rooms|duel]|far|end|rooms|room <n>|won [duel]|duel [in]]",
         "the realm's gates and instances (game/Portals.h): what's open; open one onto this gate (crypt); connect this gate to an open world or home; disconnect it; server: ask another game's server for its worlds (the gate's menu lists them), walk n: open onto world n for 45 s, walk close: shut it; close it; reset: a kept world (caribbean) wiped, grown again next trip; go through now; set its clock; tp to the gate; "
-        "corrupt: touch the golden pole (world/Corruption.h), tp: stand by it, state: how it's going, win: its pocket's boss falls (testing); 2 at the end: the second pole, 3: the fountain",
+        "corrupt: touch the golden pole (world/Corruption.h), tp: stand by it, state: how it's going, win: its pocket's boss falls (testing); 2 at the end: the second pole, 3: the fountain; in the fountain's pocket: door / far / end the far island, open (rooms) a door, rooms / room n / won the sky rooms (worldgen/PocketArena.h), duel / duel in / won duel the duel",
         [](C& c, const Args& a) { if (c.portal) c.portal(a); else c.log("no portals here"); });
     reg.add("character", "character [<name> | world | list]",
         "dev: who plays this world (game/Characters.h): one of your characters (saved and reopened as them), world: the world's own player again, list: every character",

@@ -108,6 +108,8 @@ std::string Course::text() const {
     if (!on) return "";
     std::ostringstream o;
     o << "2 " << dir.x << " " << dir.y << " " << door.x << " " << door.y << " " << door.z << " " << distance << " " << back << " " << rise << " " << seed;
+    if (arena.on) o << " " << arena.text();
+    if (duel.on) o << " " << duel.text();
     return o.str();
 }
 
@@ -118,6 +120,18 @@ bool Course::read(const std::string& t) {
     const bool ok = (bool)(in >> v >> dir.x >> dir.y >> door.x >> door.y >> door.z >> distance >> back >> rise >> seed);
     if (!ok || v != 2 || std::abs(dir.x) + std::abs(dir.y) != 1 || distance < 100 || distance > 6000 || back < 0 || back > 2000 || rise < 0) { *this = Course(); return false; }
     build();
+    // then the room sets, each a tag and its numbers: "A ..." the sky rooms, "D ..." the duel
+    std::string word, part;
+    auto take = [&]() {
+        Arena r;
+        if (!part.empty() && r.read(part)) (r.tag == 'D' ? duel : arena) = r;
+        part.clear();
+    };
+    while (in >> word) {
+        if (word == "A" || word == "D") take();
+        part += (part.empty() ? "" : " ") + word;
+    }
+    take();
     return true;
 }
 
@@ -176,7 +190,7 @@ void Course::column(int wx, int wz, TerrainColumn& c) const {
     }
 }
 
-void Course::arch(glm::ivec3 at, const std::function<void(glm::ivec3, uint16_t)>& put) const {
+void Course::archAt(glm::ivec2 dir, glm::ivec3 at, const std::function<void(glm::ivec3, uint16_t)>& put) {
     static const uint16_t L = idOr("limestone", BLOCK_STONE), D = idOr("limestone_dark", BLOCK_STONE), G = idOr("lamp_white", BLOCK_STONE);
     const glm::ivec3 f(dir.x, 0, dir.y), r(-dir.y, 0, dir.x);        // the way out, and across
     for (int a = -OPEN_W / 2 - POST; a < OPEN_W / 2 + POST; a++)
@@ -190,8 +204,14 @@ void Course::arch(glm::ivec3 at, const std::function<void(glm::ivec3, uint16_t)>
 }
 
 void Course::stampDoor(Chunk& chunk, int cx, int cz, const TerrainGenerator& land) const {
+    if (on) stampDoorAt(dir, door, chunk, cx, cz, land);
+    arena.stampDoor(chunk, cx, cz, land);
+    duel.stampDoor(chunk, cx, cz, land);
+}
+
+void Course::stampDoorAt(glm::ivec2 dir, glm::ivec3 door, Chunk& chunk, int cx, int cz, const TerrainGenerator& land) {
     const int D = VOXEL_DIM, x0 = cx * D, z0 = cz * D;
-    if (!on || door.x + BLEND < x0 || door.x - BLEND >= x0 + D || door.z + BLEND < z0 || door.z - BLEND >= z0 + D) return;
+    if (door.x + BLEND < x0 || door.x - BLEND >= x0 + D || door.z + BLEND < z0 || door.z - BLEND >= z0 + D) return;
     static const uint16_t PAVE = idOr("limestone", BLOCK_STONE), EDGE = idOr("stone_bricks", BLOCK_STONE);
     for (int x = std::max(x0, door.x - BLEND); x <= std::min(x0 + D - 1, door.x + BLEND); x++)
         for (int z = std::max(z0, door.z - BLEND); z <= std::min(z0 + D - 1, door.z + BLEND); z++) {
@@ -208,7 +228,7 @@ void Course::stampDoor(Chunk& chunk, int cx, int cz, const TerrainGenerator& lan
             for (int y = top; y < std::max(top, was.ground) + (paved ? OPEN_H + 24 : 3); y++)
                 if (chunk.typeAt(x - x0, y, z - z0) != BLOCK_AIR) chunk.setBlock(x - x0, y, z - z0, BLOCK_AIR);
         }
-    arch(door, [&](glm::ivec3 p, uint16_t id) {
+    archAt(dir, door, [&](glm::ivec3 p, uint16_t id) {
         if (p.x >= x0 && p.x < x0 + D && p.z >= z0 && p.z < z0 + D) chunk.setBlock(p.x - x0, p.y, p.z - z0, id);
     });
     chunk.compress();
@@ -241,7 +261,10 @@ void Course::stampStones(Chunk& chunk, int cx, int cz) const {
 }
 
 bool Course::inLane(glm::vec3 centre, int x, int z) const {
-    if (!on) return false;
+    return (on && laneHas(dir, centre, x, z)) || arena.inLane(centre, x, z) || duel.inLane(centre, x, z);
+}
+
+bool Course::laneHas(glm::ivec2 dir, glm::vec3 centre, int x, int z) {
     const glm::vec2 d((float)x + 0.5f - centre.x, (float)z + 0.5f - centre.z);
     const float along = d.x * (float)dir.x + d.y * (float)dir.y, across = std::fabs(d.x * (float)dir.y - d.y * (float)dir.x);
     return along > 0.0f && across < LANE + LANE_WIDENS * along;

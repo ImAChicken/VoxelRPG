@@ -120,15 +120,24 @@ Slice world")
     the choice. The next parts are rooms in the same pocket world, far from the island and walled in skybox blocks, each
     with its own sky, reached by the seamless portals there are (world/PortalLinks.h). Winning gives the offering and
     closes the pocket; dying respawns outside, the doors locked as they were.
-  - **What's missing:** skybox blocks are only designed (docs/world/dungeons.md "Skybox blocks"), not built. The
-    doors have no lock. A won challenge ends the pocket by setting its state Done (then the fountain is spent).
+  - **What's missing:** the doors have no lock (all of them open at once). A won challenge ends the pocket by setting
+    its state Done (then the fountain is spent). Skybox blocks are built as the sky wall, showing the world's own sky
+    (docs/world/dungeons.md "Skybox blocks": skies as data and a wall showing another sky are still to come).
   - **Built: one door** (Eddie: "let's just do one door for now"): a far island in the same pocket, through a portal, and
     a course of stones climbing back to end over the fountain, with a prize (docs/world/corruption.md "The far island and
     its course").
-  - **Next:** what winning really gives (portals.toml `course_prizes` is a placeholder list) and the fountain spent once
-    it's won. Then the other doors and their locks; skybox blocks only when a door needs a room hidden from the rest.
+  - **Built: the second door** (2026-12-21): sky rooms of fights, three waves a room, a prize at the end
+    (docs/world/corruption.md "The sky rooms").
+  - **Built: the third door** (2026-12-21, Eddie chose a duel): one sky room, one champion (docs/world/corruption.md
+    "The duel").
+  - **Built: choosing a door** (2026-12-21): each door names its gift, opening one seals the other two, and taking
+    the gift wins the pocket and spends the fountain (docs/world/corruption.md "Choosing a door").
+  - **Next:** whether the prize lists are the right rewards once played (portals.toml `course_prizes`, `arena_prizes`,
+    `duel_prizes`).
+  - Check: a play through the sky rooms and the duel (too easy / too hard: portals.toml `arena` waves, npcs.toml
+    `fountain_champion`); whether a room's sky
+    switching as you step through its arch looks right.
   - Check: a play through the jumps (too easy / too hard: portals.toml `course_*`, PocketCourse.cpp `ask`).
-  - To decide: what each challenge is (proposed: one door waves of mobs, one a duel, one a timed run).
 - **built** The miniboss clearing (CHANGELOG, 2026-12-20): the Mushroom King at landmark 4, his prize floating where
   he falls. Check: a fight with him (too hard / too easy, how the moves feel: npcs.toml `[[npc.swings]]`); whether
   Call the Mushnubs is the right prize.

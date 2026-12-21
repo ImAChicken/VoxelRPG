@@ -102,6 +102,7 @@ struct GameSettings {
     int skyStyle      = 1;   // the sky: 0 a gradient, 1 painted (Kenney's skyboxes, art/skyboxes; render/SkyBox.h)
     int skyFarView    = 2;   // the sky world's distant islands (render/SkyFarView.h): 0 off, 1 tops only, 2 full
     int skyFarShape   = 1;   // … their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)
+    int skyWalls      = 1;   // the sky walls round a pocket's sky rooms (blocks.toml sky_wall): 0 their plain tile, 1 the sky behind them
     int roofStyle     = 1;   // 0 plain voxels, 1 smooth: one sloped surface with courses and overhanging eaves
 
     // Saving: ordinary worlds save themselves every few minutes
@@ -146,7 +147,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1; avatarLight = 1; runeGlow = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; grassDistant = 1; groundPaint = 1; blockTint = 1; relief = 1; detailBlocks = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; vegetationShader = 0; plantFacing = 1; coastalAtmosphere = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; grassDistant = 1; groundPaint = 1; blockTint = 1; relief = 1; detailBlocks = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; vegetationShader = 0; plantFacing = 1; coastalAtmosphere = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1; skyWalls = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -210,6 +211,7 @@ struct GameSettings {
         waterLook     = std::clamp(waterLook, 0, 2);
         waterFalls    = std::clamp(waterFalls, 0, 1);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
+        skyWalls      = std::clamp(skyWalls, 0, 1);
         autosave      = std::clamp(autosave, 0, 1);
         controlHints  = std::clamp(controlHints, 0, 1);
         rumble        = std::clamp(rumble, 0, 2);
@@ -320,6 +322,7 @@ struct GameSettings {
             waterFalls    = (int)t["world"]["water_falls"].value_or((int64_t)waterFalls);
             skyFarView    = (int)t["world"]["sky_far"].value_or((int64_t)skyFarView);
             skyFarShape   = (int)t["world"]["sky_far_shape"].value_or((int64_t)skyFarShape);
+            skyWalls      = (int)t["world"]["sky_walls"].value_or((int64_t)skyWalls);
             autosave      = (int)t["game"]["autosave"].value_or((int64_t)autosave);
             controlHints  = (int)t["game"]["control_hints"].value_or((int64_t)controlHints);
             rumble        = (int)t["game"]["rumble"].value_or((int64_t)rumble);
@@ -421,6 +424,7 @@ struct GameSettings {
           << "plant_facing = " << plantFacing << "   # plants drawn as pictures: 0 two crossed, 1 one facing you\n"
           << "sky_far = " << skyFarView << "   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full\n"
           << "sky_far_shape = " << skyFarShape << "   # their shape: 0 blocky (coarse cubes), 1 smooth (surface nets)\n"
+          << "sky_walls = " << skyWalls << "   # the walls round a pocket's sky rooms: 0 plain blocks, 1 drawn as the sky behind them\n"
           << "roofs  = " << roofStyle << "   # 0 plain voxels, 1 smooth: sloped, with courses and overhanging eaves\n"
           << "sun_shading = " << sunShading << "   # 0 plain, 1 terrain: hillsides lit by their slope to the sun\n"
           << "terrain_shadows = " << terrainShadows << "   # 0 off, 1 on: hills shade what's behind them from the sun\n"

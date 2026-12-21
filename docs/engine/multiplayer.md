@@ -223,6 +223,7 @@ it came from (`respawnOptions`, `corruption::wayOut`). When the boss falls the p
 | Portals, gates and instances | yes, through `RealmServer` (see [Dungeons](../world/dungeons.md)) |
 | The golden pole: the spread, the pocket world, its boss, back home | yes (2026-12-18) |
 | The fountain's far island: its door, portal, stones, falls and prize | yes (2026-12-20) |
+| The fountain's sky rooms and duel: the second and third doors, the waves, the portals on, the prize (`GameSession::tickArena` on the server; what it says goes out as notices) | yes (2026-12-21) |
 | Dropped items: seen by everyone, taken by whoever gets there first ([Dropped items](dropped-items.md)) | yes (2026-12-20); felled logs still aren't |
 | Dropping from your pack, eating from the inventory (Op::Drop, Op::Eat) | yes (2026-12-20): the server does it |
 | Talking to NPCs, trading with a shopkeeper, searching a body's pack | yes (2026-12-17) |

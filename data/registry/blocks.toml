@@ -2369,3 +2369,18 @@ opacity = "full"
 flags = ["solid", "destructible"]
 on_destroy = 0
 color = [0.15,0.34,0.88]
+
+# The sky wall (Claude, 2026-12-21; docs/world/dungeons.md "Skybox blocks"): the walls round a pocket's sky
+# rooms (worldgen/PocketArena.h). Its faces draw the sky behind them, so a wall of it looks like open sky going
+# on for ever, and light comes through it as under an open sky. Settings > Sky walls: Plain draws its tile
+# instead. It can't be broken. Its tile marks it for the shaders (OpenGLRenderer uSkyTile): give that tile no other block
+[[block]]
+id = 211
+name = "sky_wall"
+material = "stone"
+hardness = 1
+opacity = "full"
+light_pass = "clear"
+flags = ["solid"]
+on_destroy = 0
+color = [0.62, 0.78, 0.95]

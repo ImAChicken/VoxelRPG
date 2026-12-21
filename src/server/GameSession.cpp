@@ -1091,40 +1091,22 @@ auto GameSession::tickCourse(float dt) -> void {
                 if (!world->isColumnLoaded(at.x + d.x, at.z + d.y)) return false;
             return true;
         };
-        auto standing = [&](uint16_t type, glm::ivec3 origin) {
-            const StructureInstance* found = nullptr;
-            structs->forEachInstance([&](const StructureInstance& si) { if (si.type == type && si.origin == origin) found = &si; });
-            return found;
-        };
         // the prize, waiting over the end's plinth (once: corruption.dat)
         const auto& prizes = realm::gDungeonKinds.pocket(corruption.kind).coursePrizes;
         if (!corruption.prize && ground && !ground->mirrored && !prizes.empty() && loaded(glm::ivec3(k->prize))) {
             const std::string& name = prizes[k->seed % prizes.size()];
-            if (const uint16_t item = gItems.find(name)) ground->drop(item, 1, k->prize, glm::vec3(0.0f), "treasure");
+            if (const uint16_t item = gItems.find(name)) { ground->drop(item, 1, k->prize, glm::vec3(0.0f), "treasure"); giftId[1] = ground->all().back().id; }
             else std::cerr << "portals.toml course_prizes: no item '" << name << "'\n";
             corruption.prize = true;
             corruption.save(info.getWorldPath());
         }
+        if (corruption.prize) giftTaken(1, k->prize);
         // the door, in the arch's opening on the fountain's side, swinging away from you
-        const uint16_t type = gStructures.find("dark_framed_door");
-        if (!type || !loaded(k->door)) return;
+        const StructureInstance* d = archDoor(k->door, k->dir);
+        const bool chosenOpen = doorChoice(1, d, k->door, realm::gDungeonKinds.pocket(corruption.kind).coursePrizes, k->seed);
         const glm::ivec3 f(k->dir.x, 0, k->dir.y), r(-k->dir.y, 0, k->dir.x);
-        const glm::ivec3 a = k->door - f - r * (Course::OPEN_W / 2), b = k->door - f + r * (Course::OPEN_W / 2 - 1);
-        const glm::ivec3 lo = glm::min(a, b), size = glm::abs(a - b) + glm::ivec3(1, Course::OPEN_H, 1);
-        int rot = -1;
-        glm::ivec3 origin(0);
-        for (int q = 0; q < 4 && rot < 0; q++) {
-            const VoxelVolume& shut = gStructures.shape(type, "", 0, q);
-            const VoxelVolume& open = gStructures.shape(type, "", 1, q);
-            if (shut.size != size) continue;
-            const glm::ivec3 o = lo + shut.anchor, mid2 = (o - open.anchor) * 2 + open.size - k->door * 2;
-            if (mid2.x * f.x + mid2.z * f.z > 0) { rot = q; origin = o; }
-        }
-        if (rot < 0) return;
-        const StructureInstance* d = standing(type, origin);
-        if (!d) d = structs->place(type, origin, rot, EditSource::Script, 0);
         // through it to the far island, while it stands open
-        const bool isOpen = d && d->state == 1, linked = portals.findKind("course") != nullptr;
+        const bool isOpen = chosenOpen, linked = portals.findKind("course") != nullptr;
         if (isOpen && !linked) {
             // the middle of the opening (an even number of voxels across), on a face of the arch's middle layer
             auto face = [&](glm::ivec3 at, float out) {
@@ -1138,12 +1120,203 @@ auto GameSession::tickCourse(float dt) -> void {
         } else if (!isOpen && linked) portals.removeKind("course");
     }
 
+auto GameSession::archDoor(glm::ivec3 door, glm::ivec2 dir) -> const StructureInstance* {
+        using pocket::Course;
+        const uint16_t type = gStructures.find("dark_framed_door");
+        if (!type || !structs || !world) return nullptr;
+        for (glm::ivec2 d : { glm::ivec2(0, 0), glm::ivec2(16, 0), glm::ivec2(-16, 0), glm::ivec2(0, 16), glm::ivec2(0, -16) })
+            if (!world->isColumnLoaded(door.x + d.x, door.z + d.y)) return nullptr;
+        const glm::ivec3 f(dir.x, 0, dir.y), r(-dir.y, 0, dir.x);
+        const glm::ivec3 a = door - f - r * (Course::OPEN_W / 2), b = door - f + r * (Course::OPEN_W / 2 - 1);
+        const glm::ivec3 lo = glm::min(a, b), size = glm::abs(a - b) + glm::ivec3(1, Course::OPEN_H, 1);
+        int rot = -1;
+        glm::ivec3 origin(0);
+        for (int q = 0; q < 4 && rot < 0; q++) {
+            const VoxelVolume& shut = gStructures.shape(type, "", 0, q);
+            const VoxelVolume& open = gStructures.shape(type, "", 1, q);
+            if (shut.size != size) continue;
+            const glm::ivec3 o = lo + shut.anchor, mid2 = (o - open.anchor) * 2 + open.size - door * 2;
+            if (mid2.x * f.x + mid2.z * f.z > 0) { rot = q; origin = o; }
+        }
+        if (rot < 0) return nullptr;
+        const StructureInstance* found = nullptr;
+        structs->forEachInstance([&](const StructureInstance& si) { if (si.type == type && si.origin == origin) found = &si; });
+        return found ? found : structs->place(type, origin, rot, EditSource::Script, 0);
+    }
+
+// ── The fountain's doors: offered, chosen, won ────────────
+auto GameSession::doorChoice(int which, const StructureInstance* d, glm::ivec3 at, const std::vector<std::string>& prizes, uint32_t seed) -> bool {
+        if (!d) return false;
+        corruption::State& c = corruption;
+        const realm::DungeonKind& kind = realm::gDungeonKinds.pocket(c.kind);
+        // its offering, said once as someone comes near it (the door is the choice: Eddie, 2026-12-20)
+        if (!prizes.empty() && std::find(offered.begin(), offered.end(), which) == offered.end())
+            for (auto& pp : sim.players())
+                if (!pp->dead() && glm::length(pp->position - glm::vec3(at)) < 24.0f) {
+                    offered.push_back(which);
+                    const uint16_t item = gItems.find(prizes[seed % prizes.size()]);
+                    if (item) notices.push_back(kind.sayOffer + gItems.get(item).displayName + ".");
+                    break;
+                }
+        if (d->state != 1) return false;
+        if (c.chosen == 0) {                                          // the first opened: chosen
+            c.chosen = which;
+            c.save(info.getWorldPath());
+            notices.push_back(kind.sayChosen);
+            return true;
+        }
+        if (c.chosen == which) return true;
+        if (StructureInstance* m = structs->get(d->id)) structs->toggleDoor(*m, EditSource::Script, nullptr);   // (another: shut again)
+        notices.push_back(kind.saySealed);
+        return false;
+    }
+
+auto GameSession::giftTaken(int which, glm::vec3 at) -> void {
+        corruption::State& c = corruption;
+        if (std::find(gifted.begin(), gifted.end(), which) != gifted.end()) return;
+        if (c.phase != corruption::Phase::Open || !ground || ground->mirrored || !world || !world->isColumnLoaded((int)std::floor(at.x), (int)std::floor(at.z))) return;
+        // still waiting? Known by its record (a treasure hovers well over where it was put); loaded from the save, the
+        // treasure over that spot is taken to be it
+        uint32_t& mine = giftId[which];
+        for (const GroundItems::Item& it : ground->all()) {
+            if (mine && it.id == mine) return;
+            const glm::vec3 off = it.pos - at;
+            if (!mine && drops::gDropKinds.at(it.kind).id == "treasure" && glm::length(glm::vec2(off.x, off.z)) < 6.0f && off.y > -4.0f && off.y < 16.0f) {
+                mine = it.id;
+                return;
+            }
+        }
+        gifted.push_back(which);
+        c.phase = corruption::Phase::Done;                            // won: what began it is spent (State::finish)
+        c.save(info.getWorldPath());
+        notices.push_back(realm::gDungeonKinds.pocket(c.kind).sayWon);
+        pocketWin = 3.0f;
+    }
+
+// ── A pocket's sky rooms and its duel (worldgen/PocketArena.h) ─
+auto GameSession::tickArena(float dt) -> void {
+        const pocket::Course* k = course();
+        if (!k || !structs || !world || (ground && ground->mirrored)) return;
+        for (ArenaRun& run : arenaRuns) run.wait = std::max(0.0f, run.wait - dt);
+        for (ArenaRun& run : duelRuns) run.wait = std::max(0.0f, run.wait - dt);
+        arenaCheck -= dt;
+        if (arenaCheck > 0.0f) return;
+        const float step = 0.1f - arenaCheck;
+        arenaCheck = 0.1f;
+        if (k->arena.on) tickRooms(k->arena, false, step);
+        if (k->duel.on) tickRooms(k->duel, true, step);
+    }
+
+auto GameSession::tickRooms(const pocket::Arena& a, bool isDuel, float step) -> void {
+        using pocket::Course;
+        corruption::State& c = corruption;
+        const realm::DungeonKind& kind = realm::gDungeonKinds.pocket(c.kind);
+        // the set's own: its fights and prizes (portals.toml arena / duel), what's won, its runs, its portals' names
+        const std::vector<realm::DungeonKind::ArenaRoom>& sets = isDuel ? kind.duel : kind.arena;
+        const std::vector<std::string>& prizes = isDuel ? kind.duelPrizes : kind.arenaPrizes;
+        int& won = isDuel ? c.duel : c.arena;
+        bool& prized = isDuel ? c.duelPrize : c.arenaPrize;
+        std::vector<ArenaRun>& runs = isDuel ? duelRuns : arenaRuns;
+        const std::string name = isDuel ? "duel" : "arena";
+        runs.resize((size_t)a.rooms);
+        const glm::ivec3 f(a.dir.x, 0, a.dir.y), r(-a.dir.y, 0, a.dir.x);
+        // a face of an arch's opening, as the far island's door (every portal here keeps your heading: along f)
+        auto face = [&](glm::ivec3 at, float out) {
+            return glm::vec3(at) + glm::vec3(0.5f, (float)Course::OPEN_H * 0.5f, 0.5f) - glm::vec3(r) * 0.5f + glm::vec3(f) * out;
+        };
+        auto link = [&](const std::string& kindName, bool want, glm::ivec3 from, glm::ivec3 to, bool toBack) {
+            const bool there = portals.findKind(kindName) != nullptr;
+            if (want && !there) {
+                PortalEnd A, B;
+                A.centre = face(from, -0.5f); A.normal = -glm::vec3(f);
+                B.centre = face(to, toBack ? 1.5f : 0.5f); B.normal = glm::vec3(f);
+                A.half = B.half = glm::vec2((float)Course::OPEN_W, (float)Course::OPEN_H) * 0.5f;
+                portals.add(A, B, true, kindName);
+            } else if (!want && there) portals.removeKind(kindName);
+        };
+        // the door on the island: open, it's a way into the first room
+        const StructureInstance* d = archDoor(a.door, a.dir);
+        link(name + "_in", doorChoice(isDuel ? 3 : 2, d, a.door, prizes, a.seed), a.door, a.entry(0), false);
+        // each room won: its far arch to the next, the last's home to the door's arch (its outer face)
+        auto fightsOf = [&](int i) -> const realm::DungeonKind::ArenaRoom* { return i < (int)sets.size() ? &sets[(size_t)i] : nullptr; };
+        while (won < a.rooms && !fightsOf(won)) won++;                    // (portals.toml has fewer rooms than were made: the rest are open)
+        for (int i = 0; i < a.rooms; i++)
+            link(name + std::to_string(i), i < won, a.exit(i), i + 1 < a.rooms ? a.entry(i + 1) : a.door, i + 1 >= a.rooms);
+        // the prize, once the last is won
+        if (won >= a.rooms && !prized && ground && world->isColumnLoaded((int)a.prize().x, (int)a.prize().z)) {
+            if (!prizes.empty()) {
+                const std::string& item = prizes[a.seed % prizes.size()];
+                if (const uint16_t id = gItems.find(item)) { ground->drop(id, 1, a.prize(), glm::vec3(0.0f), "treasure"); giftId[isDuel ? 3 : 2] = ground->all().back().id; }
+                else std::cerr << "portals.toml " << name << "_prizes: no item '" << item << "'\n";
+            }
+            prized = true;
+            c.save(info.getWorldPath());
+        }
+        if (prized) giftTaken(isDuel ? 3 : 2, a.prize());
+        if (won >= a.rooms) return;
+        // the room being fought for
+        const int at = won;
+        const realm::DungeonKind::ArenaRoom& fights = *fightsOf(at);
+        ArenaRun& run = runs[(size_t)at];
+        bool someone = false;
+        for (auto& pp : sim.players()) someone = someone || (!pp->dead() && pp->rules().hasBody && a.roomAt(pp->position) == at);
+        auto living = [&](EntityId id) {
+            for (auto& n : sim.npcs().all()) if (n->uuid == id) return !n->dead();
+            return false;
+        };
+        run.alive.erase(std::remove_if(run.alive.begin(), run.alive.end(), [&](EntityId id) { return !living(id); }), run.alive.end());
+        auto spawnWave = [&](int w) {
+            const auto& wave = fights.waves[(size_t)w];
+            for (size_t i = 0; i < wave.size(); i++)
+                if (Npc* n = sim.npcs().spawn(wave[i], a.spawnAt(at, (int)i, (int)wave.size()), -glm::vec3(f), a.seed + (uint32_t)(at * 100 + w * 10 + (int)i)))
+                    run.alive.push_back(n->uuid);
+                else std::cerr << "portals.toml " << name << ": no npc '" << wave[i] << "'\n";
+            if (fights.waves.size() > 1) notices.push_back("Wave " + std::to_string(w + 1) + " of " + std::to_string(fights.waves.size()) + ".");
+        };
+        if (run.wave < 0) {                                          // (waiting for someone to come in)
+            if (someone) {
+                run.wave = 0; run.empty = 0.0f;
+                notices.push_back(isDuel ? std::string("A champion steps forward. Beat it to win.")
+                                         : "Room " + std::to_string(at + 1) + " of " + std::to_string(a.rooms) + ". Win it to go on.");
+                spawnWave(0);
+            }
+            return;
+        }
+        if (!someone) {                                              // everyone gone (left, fallen): it starts again next time
+            run.empty += step;
+            if (run.empty > 6.0f) {
+                const std::vector<EntityId> gone = run.alive;
+                sim.npcs().removeIf([&](const Npc& n) { return std::find(gone.begin(), gone.end(), n.uuid) != gone.end(); });
+                run = ArenaRun();
+            }
+            return;
+        }
+        run.empty = 0.0f;
+        if (!run.alive.empty()) return;
+        if (run.wave + 1 < (int)fights.waves.size()) {               // the next wave, a breath after
+            if (!run.resting) { run.resting = true; run.wait = 2.5f; return; }
+            if (run.wait > 0.0f) return;
+            run.resting = false;
+            spawnWave(++run.wave);
+            return;
+        }
+        won = at + 1;
+        c.save(info.getWorldPath());
+        run = ArenaRun();
+        notices.push_back(isDuel ? "The champion falls. Its prize waits, and the arch leads home."
+                        : won >= a.rooms ? "The last room is won. Its prize waits, and the arch leads home."
+                                         : "The room is won. The far arch opens.");
+    }
+
 auto GameSession::tickCorruption(float dt) -> void {
         corruption::State& c = corruption;
         if (c.pocket) {
+            if (pocketWin > 0.0f && (pocketWin -= dt) <= 0.0f)        // (a door's gift taken: closing, a moment after)
+                finishInstance(realm::gDungeonKinds.pocket(c.kind).sayEnd);
             // the boss, once its ground is here (portals.toml boss)
             if (c.phase != corruption::Phase::Open || !world || !physics) return;
             tickCourse(dt);
+            tickArena(dt);
             if (!c.bossSpawned && !c.boss.empty()) {
                 const glm::vec3 at = c.centre + glm::vec3(0.0f, 0.0f, 40.0f);
                 if (!world->isLoaded((int)std::floor(at.x / VOXEL_DIM), (int)std::floor(at.z / VOXEL_DIM))) return;

@@ -582,8 +582,12 @@ private:
             corruption::State& c = s->corruption;
             if (!s->world) continue;
             if (c.pocket) {
-                for (const PortalLink& l : s->portals.links)     // (its door: the far island's ground there before you step through)
-                    if (l.kind == "course") { worlds.watch(s->name(), l.a.centre); worlds.watch(s->name(), l.b.centre); }
+                for (const PortalLink& l : s->portals.links)     // (its doors: the far island's ground or the sky rooms' there before you step through)
+                    if (l.kind == "course" || l.kind.rfind("arena", 0) == 0 || l.kind.rfind("duel", 0) == 0) { worlds.watch(s->name(), l.a.centre); worlds.watch(s->name(), l.b.centre); }
+                if (!s->notices.empty()) {                        // (the sky rooms' waves: GameSession::tickArena)
+                    if (ServerHost* h = hostOf(s)) for (const std::string& n : s->notices) h->tell(n);
+                    s->notices.clear();
+                }
                 // off the island's edge: falling past the deepest its underside goes below where you last stood
                 for (auto& pp : s->sim.players()) {
                     Player& p = *pp;

@@ -23,6 +23,7 @@
 // All of it follows from a short text (world.vxrp `course=`), so a server,
 // its clients and the far view (render/SkyFarView.h) make the same one from
 // PocketGenerator. No GL.
+#include "PocketArena.h"
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <functional>
@@ -61,6 +62,8 @@ struct Course {
     std::vector<Stone> list;    // [0] the far island, the stones, the end island last
     glm::ivec3 arrive{ 0 };     // the far island's arch (as 'door')
     glm::vec3  prize{ 0.0f };   // over the end's plinth: what's won waits here
+    Arena      arena;           // the second door's sky rooms (worldgen/PocketArena.h; in the same text)
+    Arena      duel;            // the third door's duel: one room, tag 'D'
 
     void build();
     std::string text() const;
@@ -79,8 +82,12 @@ struct Course {
 
     // A column of the sky (PocketGenerator)
     void column(int wx, int wz, TerrainColumn& c) const;
-    // An arch standing at 'at': every block of it (the opening left out)
-    void arch(glm::ivec3 at, const std::function<void(glm::ivec3, uint16_t)>& put) const;
+    // An arch standing at 'at': every block of it (the opening left out); facing along 'dir' (archAt)
+    void arch(glm::ivec3 at, const std::function<void(glm::ivec3, uint16_t)>& put) const { archAt(dir, at, put); }
+    static void archAt(glm::ivec2 dir, glm::ivec3 at, const std::function<void(glm::ivec3, uint16_t)>& put);
+    // a door's platform and arch (stampDoor), its lane (inLane), for any door: the sky rooms' too
+    static void stampDoorAt(glm::ivec2 dir, glm::ivec3 door, Chunk& chunk, int cx, int cz, const TerrainGenerator& land);
+    static bool laneHas(glm::ivec2 dir, glm::vec3 centre, int x, int z);
     // Onto a chunk copied for the pocket: the platform (levelled into the land round it) and the door's arch
     void stampDoor(Chunk& chunk, int cx, int cz, const TerrainGenerator& land) const;
     // ... and the stones that hang over the island, the end among them (a copied chunk isn't made by the pocket's

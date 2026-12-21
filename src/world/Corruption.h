@@ -56,6 +56,11 @@ struct State {
     std::string boss;                    // (a pocket) the NPC type fought there
     bool        bossSpawned = false;     // (a pocket)
     bool        prize = false;           // (a pocket with a course) what waits at its end has been put there
+    int         arena = 0;               // (a pocket with sky rooms: worldgen/PocketArena.h) how many of them are won
+    bool        arenaPrize = false;      // ... and what waits in the last has been put there
+    int         chosen = 0;              // (a pocket with doors) the door chosen: 0 none yet, 1 the far island, 2 the sky rooms, 3 the duel
+    int         duel = 0;                // (the duel: its room won, 0 or 1) and its prize put there
+    bool        duelPrize = false;
     bool        again = false;           // (Done) left without being won (the fountain): what began it isn't spent
     std::vector<glm::vec3> spent;        // the poles beaten here before this one (a world can have several, one at a time)
 

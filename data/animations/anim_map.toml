@@ -151,6 +151,10 @@ ms_smash        = { clip = "Sword_Heavy_D",   strike = [0.24, 0.30] }
 ms_vault        = { clip = "Sword_Dash",      strike = [0.16, 0.24] }
 ms_leap         = { clip = "Sword_Heavy_A",   strike = [0.50, 0.75], rec = "Sword_Heavy_A_Rec" }
 ms_air          = { clip = "Sword_Aerial_A",  strike = [0.45, 0.70], rec = "Sword_Aerial_A_Rec" }
+ms_rising       = { clip = "Sword_UpperCut",    strike = [0.18, 0.43] }   # (the staff's heavies after each light, as the hammer's)
+ms_sweep        = { clip = "Sword_Light_C",     strike = [0.45, 0.60], rec = "Sword_Light_C_Rec" }
+ms_drive        = { clip = "Sword_Heavy_C",     strike = [0.62, 0.81], rec = "Sword_Heavy_C_Rec" }
+ms_quake        = { clip = "Sword_GroundPound", strike = [0.22, 0.29] }
 # the second air swings (the first ones are their poses' Sword_Aerial_A)
 ms_air2         = { clip = "Sword_Aerial_B",  strike = [0.40, 0.65] }
 wh_air2         = { clip = "Sword_Aerial_B",  strike = [0.40, 0.65] }

@@ -338,9 +338,10 @@ int main() {
             all = all && clean(dialogue::say(*smith, t, 12.0f, w.sim.npcs(), rng));
         check(all, "a villager answers every question (" + dialogue::say(*smith, Topic::About, 12.0f, w.sim.npcs(), rng) + ")");
         std::string people = dialogue::say(*smith, Topic::People, 12.0f, w.sim.npcs(), rng);
-        bool named = true;
-        for (Npc* f : folk) if (f != smith) named = named && people.find(f->name.substr(0, f->name.find(' '))) != std::string::npos;
-        check(named, "who lives here: " + people);
+        // (the answer names four at most: Dialogue.h Topic::People; each one a villager here)
+        int named = 0, others = 0;
+        for (Npc* f : folk) if (f != smith) { others++; named += people.find(f->name.substr(0, f->name.find(' '))) != std::string::npos; }
+        check(named >= std::min(4, others), "who lives here: " + std::to_string(named) + " of " + std::to_string(others) + " named, " + people);
         // a roaming band near: the news
         Npc* b = w.sim.npcs().spawn("bandit", smith->position + glm::vec3(0, 0, -150.0f), glm::vec3(0, 0, 1));
         b->roamGroup = 77;

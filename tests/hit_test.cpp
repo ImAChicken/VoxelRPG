@@ -319,8 +319,11 @@ int main() {
     {
         const Moveset* ms = gMovesets.find("martial_staff");
         bool chain = ms && ms->light.size() == 5 && ms->heavy && ms->heavy->id == "ms_smash" && ms->runHeavy && ms->runHeavyCharged;
-        for (size_t i = 0; chain && i < ms->light.size(); i++) chain = ms->light[i]->nextHeavy == ms->heavy && gAnimMap.attackClip(gAnimMap.attackKey(ms->light[i]->id, ms->light[i]->pose)) >= 0;
-        check(chain, "the martial staff: five strikes, each one's heavy the Smash, each with its clip");
+        // each strike's heavy its own (Rising Staff, Leg Sweep, Pole Drive, the Smash, Staff Quake), as the sword's are
+        static const char* HEAVIES[5] = { "ms_rising", "ms_sweep", "ms_drive", "ms_smash", "ms_quake" };
+        for (size_t i = 0; chain && i < ms->light.size(); i++) chain = ms->light[i]->nextHeavy && ms->light[i]->nextHeavy->id == HEAVIES[i] &&
+                                                                       gAnimMap.attackClip(gAnimMap.attackKey(HEAVIES[i], ms->light[i]->nextHeavy->pose)) >= 0 && gAnimMap.attackClip(gAnimMap.attackKey(ms->light[i]->id, ms->light[i]->pose)) >= 0;
+        check(chain, "the martial staff: five strikes, each with its own heavy, each with its clip");
         {
             // every weapon's air set plays clips (Sword_Aerial_A / _B, the plunge on Sword_GroundPound)
             bool all = true; std::string missing;

@@ -420,9 +420,9 @@ int main() {
         check(staff && item.twoHanded && gHeldModels.find(item.heldModel), "Rimeheart model and grip");
         bool chain = m && m->light.size() == 5 && m->heavy;
         for (int i = 0; chain && i < 5; ++i)
-            chain = m->light[i] && m->light[i]->nextHeavy == m->heavy &&
+            chain = m->light[i] && m->light[i]->nextHeavy && (i == 3 ? m->light[i]->nextHeavy == m->heavy : m->light[i]->nextHeavy->id.rfind("rim_", 0) == 0) &&
                     (i == 4 || m->light[i]->nextLight == m->light[i+1]);
-        check(chain, "all five strikes link to Glacier Break");
+        check(chain, "five strikes, the whirl's heavy Glacier Break, the others' each the staff's own, in frost");
         user.inventory.add(staff, 1);
         user.inventory.equipFrom(user.inventory.find(staff), EquipSlot::Weapon1);
         user.combatStance = true;

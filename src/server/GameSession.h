@@ -340,6 +340,28 @@ public:
         return g && g->course.on ? &g->course : nullptr;
     }
     void tickCourse(float dt);
+    // ... and its second door's sky rooms (worldgen/PocketArena.h): the door, the portals from room to room as each
+    // is won, the fights (portals.toml `arena`), started when someone comes in and put back when everyone's gone,
+    // and the prize in the last
+    void tickArena(float dt);
+    struct ArenaRun { int wave = -1; float wait = 0.0f, empty = 0.0f; bool resting = false; std::vector<EntityId> alive; };
+    std::vector<ArenaRun> arenaRuns, duelRuns;
+    // one set of rooms (the sky rooms, or the duel's one: isDuel), every 0.1 s
+    void tickRooms(const pocket::Arena& a, bool isDuel, float step);
+    float arenaCheck = 0.0f;
+    // The fountain's doors (docs/world/corruption.md "Choosing a door"): door 'which' (1 the far island, 2 the sky
+    // rooms, 3 the duel) standing at 'at'. Its offering (one of 'prizes', by 'seed') said as someone first comes near;
+    // the first opened is chosen and any other opened is shut again. True: it stands open (and may)
+    bool doorChoice(int which, const StructureInstance* d, glm::ivec3 at, const std::vector<std::string>& prizes, uint32_t seed);
+    // A door's gift taken from where it waited ('at'): the pocket's won. It closes a moment later, the fountain spent
+    void giftTaken(int which, glm::vec3 at);
+    uint32_t giftId[4] = { 0, 0, 0, 0 };                   // (each door's gift's GroundItems record, by door: 0 not known yet)
+    std::vector<int> offered, gifted;                      // (the doors whose offering has been said, whose gift was taken)
+    float pocketWin = -1.0f;                               // (won: s until it closes)
+    // What's said to everyone in this world (the sky rooms' waves): main.cpp and RealmServer take them
+    std::vector<std::string> notices;
+    // the door in an arch at 'door' facing 'dir' (PocketCourse.h), put there if it isn't; null until its ground's here
+    const StructureInstance* archDoor(glm::ivec3 door, glm::ivec2 dir);
     pocket::Course corruptCourse;                          // (the spread's: what beginCorruption was given)
     std::unordered_map<EntityId, std::pair<int, float>> courseStood;   // (the stone each player last stood by, and how high)
     float courseCheck = 0.0f;

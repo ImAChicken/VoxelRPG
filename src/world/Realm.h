@@ -69,6 +69,16 @@ struct DungeonKind {
     // a far island and a course of stones climbing from it (worldgen/PocketCourse.h), through a door: distance 0, none
     int       courseDistance = 0, courseRise = 320;
     std::vector<std::string> coursePrizes;   // (items.toml) one of these waits at its end
+    // a second door to sky rooms of fights (worldgen/PocketArena.h; GameSession::tickArena): how far out the first
+    // is (0: none), and each room's sky (encounter_skies.toml values) and waves, a wave a list of npcs.toml ids
+    struct ArenaRoom { std::string sky; std::vector<std::vector<std::string>> waves; };
+    int       arenaDistance = 0;
+    std::vector<ArenaRoom> arena;
+    std::vector<std::string> arenaPrizes;    // one of these waits in the last
+    // a third door to a duel: one such room, its champion (as the arena's; docs/world/corruption.md "The duel")
+    int       duelDistance = 0;
+    std::vector<ArenaRoom> duel;
+    std::vector<std::string> duelPrizes;
     // how it looks and what's said (the fountain's is green and white: Eddie, 2026-12-20); the defaults are the golden pole's
     float     blood = 1.0f;                                        // how red all its ground turns (0: not at all)
     bool      lawn = false;                                        // its grass turned these colours instead: the base, the tip
@@ -81,6 +91,11 @@ struct DungeonKind {
     std::string sayEnd   = "The corruption breaks. ";
     std::string sayGone  = "The red has gone from the ground.";
     std::string sayFall  = "You fell from the island into the red.";
+    // a pocket with doors (the fountain's): what a door offers, choosing one, the others sealed, its gift taken
+    std::string sayOffer = "Beyond this door: ";
+    std::string sayChosen = "You chose this door. The others are sealed.";
+    std::string saySealed = "This door is sealed. You chose another.";
+    std::string sayWon = "The gift is yours.";
     bool menu = true;             // offered on a gate's menu (false: opened some other way, the pocket by its pole)
     bool persistent = false;      // a kept world: no clock, never deleted when its gate closes (portal reset deletes it)
     bool respawnPortal = true;    // going in or out sets your portal respawn (false: the pocket; dying in it brings you
@@ -117,6 +132,30 @@ public:
                     if (const toml::array* a = (*d)["course_prizes"].as_array())
                         for (const auto& n : *a) if (auto s = n.value<std::string>()) k.coursePrizes.push_back(*s);
                     k.courseRise = std::clamp((*d)["course_rise"].value_or(k.courseRise), 0, 800);
+                    // the sky rooms and the duel: how far, the rooms (each a sky and waves), the prizes
+                    auto rooms = [&](const char* key, int& distance, std::vector<DungeonKind::ArenaRoom>& list, std::vector<std::string>& prizes) {
+                        const std::string K(key);
+                        distance = std::clamp((*d)[K + "_distance"].value_or(distance), 0, 4000);
+                        if (distance) distance = std::max(distance, 400);
+                        if (const toml::array* a = (*d)[K].as_array())
+                            for (const auto& n : *a) if (const toml::table* rt = n.as_table()) {
+                                DungeonKind::ArenaRoom room;
+                                room.sky = (*rt)["sky"].value_or(std::string("world"));
+                                if (const toml::array* w = (*rt)["waves"].as_array())
+                                    for (const auto& wv : *w) if (auto line = wv.value<std::string>()) {    // "slime slime mushnub"
+                                        std::istringstream ws(*line);
+                                        std::vector<std::string> wave;
+                                        for (std::string id; ws >> id;) wave.push_back(id);
+                                        if (!wave.empty()) room.waves.push_back(wave);
+                                    }
+                                if (!room.waves.empty() && list.size() < 6) list.push_back(room);
+                            }
+                        if (const toml::array* a = (*d)[K + "_prizes"].as_array())
+                            for (const auto& n : *a) if (auto s = n.value<std::string>()) prizes.push_back(*s);
+                        if (list.empty()) distance = 0;
+                    };
+                    rooms("arena", k.arenaDistance, k.arena, k.arenaPrizes);
+                    rooms("duel", k.duelDistance, k.duel, k.duelPrizes);
                     k.boss = (*d)["boss"].value_or(std::string());
                     auto color = [](toml::node_view<toml::node> n, glm::vec3& out) {      // "#rrggbb"
                         const std::string h = n.value_or(std::string());
@@ -129,7 +168,8 @@ public:
                     k.lawn = color((*d)["lawn"][0], k.lawnBase) && color((*d)["lawn"][1], k.lawnTip);
                     color((*d)["ring"], k.ring); color((*d)["mist"], k.mist); color((*d)["mist_night"], k.mistNight);
                     for (auto& [key, words] : { std::pair<const char*, std::string*>{ "say_touch", &k.sayTouch }, { "say_busy", &k.sayBusy },
-                                                { "say_cold", &k.sayCold }, { "say_end", &k.sayEnd }, { "say_gone", &k.sayGone }, { "say_fall", &k.sayFall } })
+                                                { "say_cold", &k.sayCold }, { "say_end", &k.sayEnd }, { "say_gone", &k.sayGone }, { "say_fall", &k.sayFall },
+                                                { "say_offer", &k.sayOffer }, { "say_chosen", &k.sayChosen }, { "say_sealed", &k.saySealed }, { "say_won", &k.sayWon } })
                         *words = (*d)[key].value_or(*words);
                     k.menu = (*d)["menu"].value_or(true);
                     k.respawnPortal = (*d)["respawn_portal"].value_or(true);

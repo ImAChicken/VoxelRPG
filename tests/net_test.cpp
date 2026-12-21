@@ -39,6 +39,7 @@ struct TestClient {
 };
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);           // (unbuffered: a crash still shows how far it got)
     if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
     gStructures.load("data/registry/structures.toml");
     const char* NAME = "_net_test";
@@ -1434,7 +1435,15 @@ int main() {
             check(f != nullptr, "a fountain beside her");
             const glm::ivec3 fo = f ? f->origin : glm::ivec3(0);
             m->sim.day.time = 0.62f;
-            if (auto* fk = const_cast<realm::DungeonKind*>(realm::gDungeonKinds.find("fountain_pocket"))) { fk->courseDistance = 700; fk->courseRise = 200; }   // (this world's small)
+            if (auto* fk = const_cast<realm::DungeonKind*>(realm::gDungeonKinds.find("fountain_pocket"))) {   // (this world's small; two quick rooms)
+                fk->courseDistance = 700; fk->courseRise = 200;
+                fk->arenaDistance = 400;
+                fk->arena = { { "night", { { "slime" }, { "slime", "slime" } } }, { "red_moon", { { "slime" } } } };
+                fk->arenaPrizes = { "ice_staff" };
+                fk->duelDistance = 400;
+                fk->duel = { { "purple_moon", { { "fountain_champion" } } } };
+                fk->duelPrizes = { "book_blink" };
+            }
             touch(fo);
             check(m->corruption.phase == corruption::Phase::Spreading && m->corruption.kind == "fountain_pocket", "  she touches it: the fountain's pocket (" + m->corruption.kind + ")");
             bool openF = false;
@@ -1479,7 +1488,7 @@ int main() {
                     Q->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == door) why = ""; });
                     if (why.empty()) if (StructureInstance* d = Q->structs->get(door)) why = Q->structs->toggleDoor(*d, EditSource::Script, nullptr);
                     serve(60, nullptr, { &C });
-                    check(why.empty() && Q->portals.findKind("course") != nullptr, "  opened: a portal (" + why + ")");
+                    check(why.empty() && Q->portals.findKind("course") != nullptr && Q->corruption.chosen == 1, "  opened: a portal, the door chosen (" + why + ")");
                     check(C.w->realmText.find("link course -") != std::string::npos, "  her game's told of it");
                     const glm::vec3 mid = glm::vec3(k->door) + glm::vec3(0.0f, 8.0f, 0.0f);
                     const PortalLinks::Crossing x = Q->portals.crossed(mid - f * 2.0f, mid + f * 1.0f);
@@ -1512,11 +1521,120 @@ int main() {
                     her.position = top - f * 2.6f; her.resetMotion();
                     serve(60, nullptr, { &C });
                     check(prize != 0 && her.activeInventory().count(prize) == had + 1 && treasure(Q->ground->all()) == 0, "  walked into, it's hers");
+                    check(Q->corruption.phase == corruption::Phase::Done && Q->pocketWin > 0.0f, "  and the pocket's won: closing in a moment");
+                    Q->corruption.phase = corruption::Phase::Open; Q->pocketWin = -1.0f;   // (kept open for the other doors' checks)
                     // then off its edge: down onto the island they left, unhurt
                     her.position = top + glm::vec3(-(float)k->dir.y, 0.0f, (float)k->dir.x) * 60.0f;
                     const bool down = serve(60 * 15, [&] { return !Q->sim.players().empty() && Q->sim.players()[0]->grounded && Q->sim.players()[0]->position.y < (float)k->door.y + 80.0f; }, { &C });
                     if (!down) std::printf("    (at %.0f %.0f %.0f, the end %.0f %.0f %.0f, the door's ground %d, grounded %d, dead %d)\n", her.position.x, her.position.y, her.position.z, top.x, top.y, top.z, k->door.y, (int)her.grounded, (int)her.dead());
                     check(down && !her.dead() && !corruption::strayed(Q->corruption, her.position), "  dropping off it: down on the island, alive");
+                    // the second door: the sky rooms (worldgen/PocketArena.h), won one wave at a time
+                    const pocket::Arena& ar = k->arena;
+                    const auto* cg = dynamic_cast<PocketGenerator*>(C.w->gen.get());
+                    check(ar.on && ar.rooms == 2 && ar.dir != k->dir && cg && cg->course.arena.door == ar.door, "  a second door, another way out, the same in her game");
+                    if (ar.on && ar.rooms == 2) {
+                        const glm::vec3 g((float)ar.dir.x, 0.0f, (float)ar.dir.y);
+                        auto stand = [&](glm::vec3 p) {               // (there, once its ground has loaded)
+                            for (int n = 0; n < 400 && !Q->world->isColumnLoaded((int)p.x, (int)p.z); n++) {
+                                her.position = p; her.velocity = glm::vec3(0.0f);
+                                serve(6, nullptr, { &C }); std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                            }
+                            her.position = p; her.resetMotion();
+                            serve(30, nullptr, { &C });
+                        };
+                        stand(glm::vec3(ar.door) - g * 12.0f + glm::vec3(0.5f, 1.0f, 0.5f));
+                        uint32_t door2 = 0;
+                        for (int n = 0; n < 500 && !door2; n++) {     // (put there once the ground round it has loaded)
+                            Q->structs->forEachInstance([&](const StructureInstance& si) {
+                                if (si.type == dtype && glm::length(glm::vec3(si.origin - ar.door)) < 12.0f) door2 = si.id; });
+                            if (!door2) { serve(6, nullptr, { &C }); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+                        }
+                        std::string why2 = "no door";
+                        if (StructureInstance* d = Q->structs->get(door2)) Q->structs->toggleDoor(*d, EditSource::Script, nullptr);
+                        serve(30, nullptr, { &C });
+                        const StructureInstance* d2 = Q->structs->get(door2);
+                        check(d2 && d2->state == 0 && Q->portals.findKind("arena_in") == nullptr, "  the far island's door chosen: this one won't stay open");
+                        Q->corruption.chosen = 2;                    // (as if it were the one chosen)
+                        if (StructureInstance* d = Q->structs->get(door2)) why2 = Q->structs->toggleDoor(*d, EditSource::Script, nullptr);
+                        serve(30, nullptr, { &C });
+                        const glm::vec3 m2 = glm::vec3(ar.door) + glm::vec3(0.0f, 8.0f, 0.0f);
+                        const PortalLinks::Crossing x2 = Q->portals.crossed(m2 - g * 2.0f, m2 + g * 1.0f);
+                        const glm::vec3 o2 = x2.link ? glm::vec3(x2.through * glm::vec4(m2 + g * 1.0f, 1.0f)) : glm::vec3(0.0f);
+                        check(why2.empty() && x2.link && ar.roomAt(o2 + g * 3.0f - glm::vec3(0.0f, 7.0f, 0.0f)) == 0, "  opened: through it into the first room (" + why2 + ")");
+                        auto slimes = [&](int room) { int n = 0; for (auto& s : Q->sim.npcs().all()) n += !s->dead() && s->typeId == "slime" && ar.roomAt(s->position) == room; return n; };
+                        auto killAll = [&](int room) { for (auto& s : Q->sim.npcs().all()) if (ar.roomAt(s->position) == room) s->health = 0.0f; };
+                        stand(glm::vec3(ar.entry(0)) + g * 4.0f + glm::vec3(0.5f, 1.0f, 0.5f));
+                        const bool w1 = serve(60 * 3, [&] { return slimes(0) == 1; }, { &C });
+                        check(w1 && Q->portals.findKind("arena0") == nullptr, "  in the first room: its first wave (one slime), the far arch shut");
+                        killAll(0);
+                        const bool w2 = serve(60 * 6, [&] { return slimes(0) == 2; }, { &C });
+                        check(w2 && Q->corruption.arena == 0, "  beaten: a breath, then the second (two)");
+                        killAll(0);
+                        const bool won1 = serve(60 * 3, [&] { return Q->corruption.arena == 1 && Q->portals.findKind("arena0") != nullptr; }, { &C });
+                        const glm::vec3 m3 = glm::vec3(ar.exit(0)) + glm::vec3(0.0f, 8.0f, 0.0f);
+                        const PortalLinks::Crossing x3 = Q->portals.crossed(m3 - g * 2.0f, m3 + g * 1.0f);
+                        const glm::vec3 o3 = x3.link ? glm::vec3(x3.through * glm::vec4(m3 + g * 1.0f, 1.0f)) : glm::vec3(0.0f);
+                        check(won1 && x3.link && ar.roomAt(o3 + g * 3.0f - glm::vec3(0.0f, 7.0f, 0.0f)) == 1, "  won: the far arch leads on to the next room");
+                        // leaving a room half fought puts it back as it was
+                        stand(glm::vec3(ar.entry(1)) + g * 4.0f + glm::vec3(0.5f, 1.0f, 0.5f));
+                        const bool w3 = serve(60 * 3, [&] { return slimes(1) == 1; }, { &C });
+                        stand(glm::vec3(ar.door) - g * 12.0f + glm::vec3(0.5f, 1.0f, 0.5f));
+                        serve(60 * 8, nullptr, { &C });
+                        check(w3 && Q->arenaRuns[1].wave < 0 && Q->corruption.arena == 1, "  leaving the next half fought: it starts again next time");
+                        stand(glm::vec3(ar.entry(1)) + g * 4.0f + glm::vec3(0.5f, 1.0f, 0.5f));
+                        const bool w4 = serve(60 * 3, [&] { return slimes(1) == 1; }, { &C });
+                        killAll(1);
+                        auto treasure2 = [&]() { for (const auto& d : Q->ground->all()) if (drops::gDropKinds.at(d.kind).id == "treasure" && glm::length(d.pos - ar.prize()) < 4.0f) return d.item; return (uint16_t)0; };
+                        const bool won2 = serve(60 * 4, [&] { return Q->corruption.arena == 2 && treasure2() != 0; }, { &C });
+                        check(w4 && won2 && gItems.get(treasure2()).name == "ice_staff", "  the last won: its prize on the plinth");
+                        const glm::vec3 m4 = glm::vec3(ar.exit(1)) + glm::vec3(0.0f, 8.0f, 0.0f);
+                        const PortalLinks::Crossing x4 = Q->portals.crossed(m4 - g * 2.0f, m4 + g * 1.0f);
+                        const glm::vec3 o4 = x4.link ? glm::vec3(x4.through * glm::vec4(m4 + g * 1.0f, 1.0f)) : glm::vec3(0.0f);
+                        check(x4.link && glm::length(glm::vec2(o4.x - (float)ar.door.x, o4.z - (float)ar.door.z)) < 5.0f && glm::dot(o4 - glm::vec3(ar.door), g) > 0.0f,
+                              "  and its arch leads home, out of the door's arch on the island");
+                        Q->corruption.load(Q->info.getWorldPath());
+                        check(Q->corruption.arena == 2 && Q->corruption.arenaPrize, "  kept in the pocket's file");
+                    }
+                    // the third door: the duel, one room, one champion
+                    const pocket::Arena& du = k->duel;
+                    check(du.on && du.rooms == 1 && du.dir != k->dir && du.dir != ar.dir && cg && cg->course.duel.door == du.door,
+                          "  a third door, the duel's, a way of its own, the same in her game");
+                    if (du.on) {
+                        const glm::vec3 g((float)du.dir.x, 0.0f, (float)du.dir.y);
+                        auto stand = [&](glm::vec3 p) {
+                            for (int n = 0; n < 400 && !Q->world->isColumnLoaded((int)p.x, (int)p.z); n++) {
+                                her.position = p; her.velocity = glm::vec3(0.0f);
+                                serve(6, nullptr, { &C }); std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                            }
+                            her.position = p; her.resetMotion();
+                            serve(30, nullptr, { &C });
+                        };
+                        stand(glm::vec3(du.door) - g * 12.0f + glm::vec3(0.5f, 1.0f, 0.5f));
+                        uint32_t door3 = 0;
+                        for (int n = 0; n < 500 && !door3; n++) {
+                            Q->structs->forEachInstance([&](const StructureInstance& si) {
+                                if (si.type == dtype && glm::length(glm::vec3(si.origin - du.door)) < 12.0f) door3 = si.id; });
+                            if (!door3) { serve(6, nullptr, { &C }); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+                        }
+                        Q->corruption.chosen = 3;
+                        std::string why3 = "no door";
+                        if (StructureInstance* d = Q->structs->get(door3)) why3 = Q->structs->toggleDoor(*d, EditSource::Script, nullptr);
+                        serve(30, nullptr, { &C });
+                        check(why3.empty() && Q->portals.findKind("duel_in") != nullptr, "  opened: a way into the duel's room (" + why3 + ")");
+                        auto champions = [&]() { int n = 0; for (auto& s : Q->sim.npcs().all()) n += !s->dead() && s->typeId == "fountain_champion" && du.roomAt(s->position) == 0; return n; };
+                        stand(glm::vec3(du.entry(0)) + g * 4.0f + glm::vec3(0.5f, 1.0f, 0.5f));
+                        const bool met = serve(60 * 3, [&] { return champions() == 1; }, { &C });
+                        check(met && Q->portals.findKind("duel0") == nullptr, "  in: the champion steps forward, the way home shut");
+                        for (auto& s : Q->sim.npcs().all()) if (s->typeId == "fountain_champion") s->health = 0.0f;
+                        auto prize3 = [&]() { for (const auto& d : Q->ground->all()) if (drops::gDropKinds.at(d.kind).id == "treasure" && glm::length(d.pos - du.prize()) < 4.0f) return d.item; return (uint16_t)0; };
+                        const bool beat = serve(60 * 4, [&] { return Q->corruption.duel == 1 && prize3() != 0 && Q->portals.findKind("duel0") != nullptr; }, { &C });
+                        check(beat && gItems.get(prize3()).name == "book_blink", "  beaten: its prize on the plinth, and the arch leads home");
+                        check(Q->corruption.arena == 2, "  the sky rooms still won");
+                        her.position = du.prize() - g * 2.6f; her.resetMotion();
+                        serve(60, nullptr, { &C });
+                        check(prize3() == 0 && Q->corruption.phase == corruption::Phase::Done, "  its prize taken: the pocket's won");
+                        Q->corruption.phase = corruption::Phase::Open; Q->pocketWin = -1.0f;
+                    }
                     her.position = glm::vec3(fo) + glm::vec3(0.5f, 1.0f, 0.5f) - f * 14.0f; her.resetMotion();
                     serve(6, nullptr, { &C });
                 }

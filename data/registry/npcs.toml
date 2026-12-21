@@ -442,6 +442,37 @@ aggression = 0.95
 voice = { pitch = 0.04, range = 0.15, size = 1.0, speed = 0.25, breath = 0.7, rough = 0.95, nasal = 0.0, style = "grunty", volume = 1.0 }
 barks = { spot = ["You... will join them..."], hurt = ["Hrrkh!"], die = ["No... rest..."], phase = ["ENOUGH! Rise, my dead!"] }
 
+# The fountain's third door (Claude, 2026-12-21; Eddie chose "A duel"): one sky room, one champion
+# (portals.toml `duel`; docs/world/corruption.md "The duel"). A sword and shield, a boss's health bar,
+# faster at half health. Its prize is the room's (portals.toml duel_prizes), not its own
+[[npc]]
+id = "fountain_champion"
+name = "The Champion"
+faction = "bandits"
+look = "dusk_guard"
+weapon = "iron_sword"
+offhand = "wooden_shield"
+wear = ["plate_cuirass", "iron_gauntlets", "iron_greaves", "leather_boots", "iron_helmet"]
+health = 650
+stamina = 260
+poise = 120
+armor = 2
+boss = true
+states = ["idle", "alert", "combat", "search", "dead"]
+idle = "stand"
+sight = { range = 120, fov = 240 }
+hearing = 2.0
+alert_time = [0.2, 0.4]
+style = "boss"
+phase = 0.5
+phase_speed = 1.3
+read_chance = 0.75
+reaction = 0.22
+turn_speed = 320
+aggression = 0.9
+voice = { pitch = 0.2, range = 0.3, size = 0.75, speed = 0.4, breath = 0.2, rough = 0.4, nasal = 0.1, style = "soft", volume = 1.0 }
+barks = { spot = ["So, a challenger.", "Draw, and let us see."], hurt = ["Good!", "Hngh."], die = ["Well... won."], phase = ["Now I fight in earnest!"] }
+
 # Golden pole encounter. Later thirds currently reuse the opening kit.
 [[npc]]
 id = "storm_summoner"

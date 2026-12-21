@@ -134,10 +134,32 @@ underside = 150
 # no trees, bushes or stones this far round the fountain; the island's edge, out to 416, keeps its own (Eddie, 2026-12-20)
 clearing = 250
 # the door's far island (worldgen/PocketCourse.h): how far out (voxels, at least; 0: no door), how high the stones climb
-# on their way back to end over the fountain, and what waits there (one of these items: placeholders)
+# on their way back to end over the fountain, and what waits there (one of these items).
+# Each door offers one of its list's items (said as you come near it); opening a door chooses it and seals the other
+# two; taking its prize wins the pocket: it closes and the fountain is spent (docs/world/corruption.md "Choosing a door")
 course_distance = 1500
 course_rise = 320
 course_prizes = ["ice_staff", "book_arc_beam", "book_blink", "book_spectral_atv"]
+# the second door's sky rooms (worldgen/PocketArena.h; Eddie, 2026-12-21: "a set of combat challenges with a prize at
+# the end"): another way out from the fountain, the first room this far past the door (voxels; 0: no second door).
+# One room each line, in order: its sky (as encounter_skies.toml: day, night, red_moon, purple_moon, world) and its
+# waves, each a list of npcs.toml ids fought together. Win every wave and the far arch opens on the next room; the
+# last one's leads home. Rooms are made when the pocket is (up to 6); change the waves any time (F6)
+arena_distance = 1100
+arena = [
+    { sky = "night",       waves = ["slime slime slime", "mushnub mushnub slime slime", "mushnub_evolved mushnub mushnub"] },
+    { sky = "red_moon",    waves = ["wolf wolf", "wolf wolf wolf", "wolf_blade wolf wolf"] },
+    { sky = "purple_moon", waves = ["bandit bandit", "bandit bandit_archer bandit_archer", "bandit_brute bandit_captain bandit_archer"] },
+]
+# one of these waits on the plinth in the last room once it's won
+arena_prizes = ["flaming_fist", "book_frost_rune", "book_spore_cloud", "book_firebolt"]
+# the third door's duel (Eddie, 2026-12-21: "A duel"): one sky room, as the arena's, another way out again, and
+# one champion in it. Beat it and the prize waits on the plinth, and its arch leads home. Same keys as the arena's
+duel_distance = 900
+duel = [
+    { sky = "purple_moon", waves = ["fountain_champion"] },
+]
+duel_prizes = ["quarterstaff", "book_shocking_grasp", "book_spark_fan", "book_mending"]
 blood = 0.0
 lawn = ["#3F9E2C", "#84DE48"]
 ring = "#C8FFD0"
@@ -149,6 +171,10 @@ say_cold = "The water is still. It has given what it had."
 say_end = "The water stills. "
 say_gone = "The bright green has gone from the grass."
 say_fall = "You fell from the island into the sky."
+say_offer = "Beyond this door: "
+say_chosen = "You chose this door. The others are sealed."
+say_sealed = "This door is sealed. You chose another."
+say_won = "The fountain's gift is yours. The garden fades..."
 
 # The Caribbean island (worldgen/CaribbeanGenerator.h), the economy hub with its shops
 # (traders.toml): one island kept for good, not a trip (Eddie, 2026-12-20). Its folder,
