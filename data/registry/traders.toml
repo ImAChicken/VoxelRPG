@@ -41,3 +41,128 @@ stock = [
   { item = "leather_boots" },
   { item = "wooden_shield" },
 ]
+
+# ── The Caribbean island's shops (the economy hub: Eddie, 2026-12-20) ──
+# Each is a counter (structures.toml shop_counter_{m}) inside one of the island's buildings
+# (its `fittings`). Each shop buys its own trade's goods at full price; the general store
+# takes anything, for half. buys: fish (fish, roasted fish, junk), weapons, gear,
+# spellbooks, food, crops, tools, loot (pelts, bones and the like), catch (the old rule:
+# nearly anything), all, or a list of them (game/Trade.h kindOf).
+# Rewards stay rewards: the boss weapons and the course's and the King's prizes aren't sold.
+
+[[trader]]
+id = "general"
+name = "General Store"
+markup = 1.5
+buys = "all"
+pays = 0.5             # anything, for half: a specialist pays full
+stock = [
+  { item = "bread" },
+  { item = "baked_potato" },
+  { item = "soda" },
+  { item = "watering_can" },
+  { item = "hoe" },
+  { item = "wheat_seeds" },
+  { item = "carrot_seeds" },
+  { item = "seed_potato" },
+  { item = "cabbage_seeds" },
+  { item = "berry_seeds" },
+  { item = "iron_axe" },
+  { item = "iron_pickaxe" },
+  { item = "iron_shovel" },
+  { item = "travel_pack" },
+  { item = "mp3_player" },
+]
+
+[[trader]]
+id = "tackle"
+name = "Tackle Shop"
+markup = 1.5
+buys = "fish"          # fish, roasted fish and junk
+pays = 1.0
+stock = [
+  { item = "fishing_rod" },
+  { item = "cut_bait" },
+  { item = "can_lure" },
+  { item = "grappling_hook" },
+]
+
+[[trader]]
+id = "cafe"
+name = "Mango Cafe"
+markup = 1.5
+buys = ["crops", "food"]   # what you grow and what you cook
+pays = 1.0
+stock = [
+  { item = "bread" },
+  { item = "berry_pie" },
+  { item = "baked_potato" },
+  { item = "carrot_soup" },
+  { item = "vegetable_stew" },
+  { item = "broth" },
+  { item = "simple_fish_stew" },
+  { item = "fish_vegetable_stew" },
+  { item = "hearty_stew" },
+  { item = "roasted_perch" },
+  { item = "roasted_red_snapper" },
+  { item = "roasted_tuna" },
+]
+
+[[trader]]
+id = "bar"
+name = "Hula Bar"
+markup = 1.5
+buys = "none"
+pays = 1.0
+stock = [
+  { item = "beer" },
+  { item = "soda" },
+  { item = "energy_drink" },
+]
+
+[[trader]]
+id = "smith"
+name = "Dockside Smithy"
+markup = 1.5
+buys = ["weapons", "gear", "loot"]   # what the trails drop
+pays = 1.0
+stock = [
+  { item = "wooden_club" },
+  { item = "quarterstaff" },
+  { item = "bone_dagger" },
+  { item = "spear" },
+  { item = "short_bow" },
+  { item = "iron_sword" },
+  { item = "iron_warhammer" },
+  { item = "wooden_shield" },
+  { item = "leather_cap" },
+  { item = "leather_jerkin" },
+  { item = "leather_boots" },
+  { item = "iron_helmet" },
+  { item = "iron_gauntlets" },
+  { item = "iron_greaves" },
+  { item = "chainmail" },
+  { item = "plate_cuirass" },
+]
+
+[[trader]]
+id = "spells"
+name = "Spell Shop"
+markup = 1.5
+buys = "spellbooks"
+pays = 1.0
+stock = [
+  { item = "book_mending" },
+  { item = "book_firebolt" },
+  { item = "book_spark_fan" },
+  { item = "book_shocking_grasp" },
+  { item = "book_bark_skin" },
+  { item = "book_spore_cloud" },
+  { item = "windburst" },
+  { item = "ice_spike" },
+  { item = "book_frost_nova" },
+  { item = "book_frost_rune" },
+  { item = "book_ember_aura" },
+  { item = "book_stone_wall" },
+  { item = "book_rekindle" },
+]

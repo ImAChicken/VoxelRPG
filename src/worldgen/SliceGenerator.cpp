@@ -615,55 +615,15 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
 
 auto SliceGenerator::roadsIn() -> void {
         for (const slice::Road& r : chart.roads) {
-            if (r.pts.size() < 2) continue;
-            // smoothed (Chaikin, twice): the 16-direction steps become curves
-            std::vector<glm::vec2> p;
-            for (const glm::vec2& q : r.pts) p.push_back(slice::Chart::world(q));
-            for (int it = 0; it < 2; it++) {
-                std::vector<glm::vec2> s{ p.front() };
-                for (size_t i = 0; i + 1 < p.size(); i++) { s.push_back(p[i] * 0.75f + p[i + 1] * 0.25f); s.push_back(p[i] * 0.25f + p[i + 1] * 0.75f); }
-                s.push_back(p.back());
-                p.swap(s);
-            }
-            // its height: the ground along it, averaged over about 120 voxels, then no steeper than 1 in 4
-            std::vector<float> y(p.size()), m(p.size());
-            for (size_t i = 0; i < p.size(); i++) y[i] = bedAt(p[i].x, p[i].y);
-            for (size_t i = 0; i < p.size(); i++) {
-                float s = 0, w = 0, along = 0;
-                for (size_t j = i; j > 0 && along < 60.0f; j--) { along += glm::length(p[j] - p[j - 1]); s += y[j - 1]; w += 1; }
-                along = 0;
-                for (size_t j = i; j + 1 < p.size() && along < 60.0f; j++) { along += glm::length(p[j + 1] - p[j]); s += y[j + 1]; w += 1; }
-                m[i] = (s + y[i]) / (w + 1);
-            }
-            for (int pass = 0; pass < 2; pass++) {
-                for (size_t i = 1; i < p.size(); i++) m[i] = std::clamp(m[i], m[i - 1] - glm::length(p[i] - p[i - 1]) * 0.25f, m[i - 1] + glm::length(p[i] - p[i - 1]) * 0.25f);
-                for (size_t i = p.size() - 1; i > 0; i--) m[i - 1] = std::clamp(m[i - 1], m[i] - glm::length(p[i] - p[i - 1]) * 0.25f, m[i] + glm::length(p[i] - p[i - 1]) * 0.25f);
-            }
-            for (size_t i = 0; i + 1 < p.size(); i++) {
-                const int id = (int)segs.size();
-                segs.push_back({ p[i], p[i + 1], m[i], m[i + 1], r.trail ? slice2::TRAIL_HALF : slice::ROAD_HALF });
-                const float reach = slice::ROAD_HALF + ROAD_BANK + 2.0f;
-                const int x0 = (int)std::floor((std::min(p[i].x, p[i + 1].x) - reach) / BUCKET), x1 = (int)std::floor((std::max(p[i].x, p[i + 1].x) + reach) / BUCKET);
-                const int z0 = (int)std::floor((std::min(p[i].y, p[i + 1].y) - reach) / BUCKET), z1 = (int)std::floor((std::max(p[i].y, p[i + 1].y) + reach) / BUCKET);
-                for (int bx = x0; bx <= x1; bx++) for (int bz = z0; bz <= z1; bz++) buckets[key(bx, bz)].push_back(id);
-            }
+            std::vector<glm::vec2> points;
+            for (const auto& q : r.pts) points.push_back(slice::Chart::world(q));
+            roads.add(std::move(points),r.trail ? slice2::TRAIL_HALF : slice::ROAD_HALF,
+                      [&](float x,float z){return bedAt(x,z);});
         }
     }
 
 auto SliceGenerator::roadAt(float wx, float wz, float& y, float* half) const -> float {
-        auto it = buckets.find(key((int)std::floor(wx / BUCKET), (int)std::floor(wz / BUCKET)));
-        if (it == buckets.end()) return 1e9f;
-        float best = 1e9f;
-        const glm::vec2 q(wx, wz);
-        for (int id : it->second) {
-            const Seg& s = segs[(size_t)id];
-            const glm::vec2 ab = s.b - s.a;
-            const float L2 = glm::dot(ab, ab);
-            const float t = L2 > 0 ? std::clamp(glm::dot(q - s.a, ab) / L2, 0.0f, 1.0f) : 0.0f;
-            const float d = glm::length(q - (s.a + ab * t));
-            if (d < best) { best = d; y = s.ya + (s.yb - s.ya) * t; if (half) *half = s.half; }
-        }
-        return best;
+        return roads.at(wx,wz,y,half);
     }
 
 auto SliceGenerator::riverAt(float wx, float wz, float& y, glm::vec2* dir) const -> float {

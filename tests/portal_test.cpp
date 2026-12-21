@@ -72,12 +72,14 @@ int main() {
             PortalDirector trips;
             auto& r = trips.realm;
             r.load(NAME, false);
-            auto open = [&](const std::string& kind, const std::string& parent) {
+            auto open = [&](const std::string& kind, const std::string& parent, bool gate = false) {
                 auto* made = r.create(kind, 42, nullptr, 32, parent);
                 check(made != nullptr, "test instance " + kind);
-                return made ? made->id : std::string();
+                const std::string id = made ? made->id : std::string();
+                if (gate) r.connect(realm::Realm::MAIN, id);      // (opened at the starter gate: paired with it)
+                return id;
             };
-            const auto slice = open("vertical_slice_2", "");
+            const auto slice = open("vertical_slice_2", "", true);
             const auto red = open("corrupted_pocket", slice);
             const auto purple = open("ember_pocket", slice);
             const auto nested = open("corrupted_pocket", red);
@@ -93,13 +95,13 @@ int main() {
             r.remove(unrelated);
             r.load(NAME, false);
             check(!r.gateInstance() && r.instances.empty(), "starter gate stays dark after reload");
-            const auto again = open("vertical_slice_2", "");
+            const auto again = open("vertical_slice_2", "", true);
             const auto pocket = open("corrupted_pocket", again);
             check(r.gateInstance() && r.gateInstance()->id == again, "reopened gate leads to the slice");
             r.here = pocket;
             check(!r.remove(again), "cannot delete the occupied branch before travel");
-            r.find(again)->left = 0.01f;
-            r.find(pocket)->left = 0.01f;
+            r.find(again)->left = 0.01f; r.find(again)->cleared = true;    // (both counting: their clocks wait otherwise, paired and lived in)
+            r.find(pocket)->left = 0.01f; r.find(pocket)->cleared = true;
             std::reverse(r.instances.begin(), r.instances.end());
             bool sentBack = false;
             trips.closeHere = [&](const std::string&){ sentBack = true; return true; };
@@ -180,17 +182,24 @@ int main() {
         check(session.world->typeAtVoxel((int)at.x, (int)at.y, (int)at.z) == BLOCK_AIR &&
               session.world->typeAtVoxel((int)at.x, (int)at.y - 1, (int)at.z) != BLOCK_AIR, "  you arrive standing in front of it");
         check(!P.travel.pending, "  and don't go straight back");
-        std::string clk = P.timerText();
-        check(clk.find("Undead Crypt") != std::string::npos && (clk.find("59:") != std::string::npos || clk.find("60:00") != std::string::npos), "  the clock: " + clk);
+        check(P.timerText().empty(), "  no clock while you're in it: it waits (and the main gate is paired with it)");
+        {
+            realm::Instance* in = P.realm.current();
+            const float left = in ? in->left : 0.0f;
+            tick(60);
+            check(in && in->left == left, "  a second inside: not a second off it");
+        }
         // the boss falls: a shorter clock
         for (auto& n : sim.npcs().all()) (void)n;
         realm::Instance* in = P.realm.current();
         P.realm.beaten(instId);
         check(in && in->cleared && in->left <= 300.0f, "  the boss beaten: it closes in 5 minutes");
+        const std::string clk = P.timerText();
+        check(clk.find("Undead Crypt") != std::string::npos && clk.find("cleared") != std::string::npos, "  the clock for the HUD, counting now: " + clk);
         // close it early from inside
         P.openMenu();
         int close = -1;
-        for (size_t i = 0; i < P.options.size(); i++) if (P.options[i].action == "close") close = (int)i;
+        for (size_t i = 0; i < P.options.size(); i++) if (P.options[i].action == "close:" + instId) close = (int)i;
         check(close >= 0, "  its gate's menu: close it now");
         P.choose(close);
         check(in && in->closing && in->left <= 30.0f, "  closed: everyone out in 30 s");

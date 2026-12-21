@@ -6,6 +6,8 @@
 #include "ItemIcon.h"
 #include "WorldMap.h"
 #include "../world/WorldSaveManager.h"
+#include "../game/Characters.h"
+#include "../game/ServerWorlds.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -21,6 +23,7 @@ class MainMenuScreen : public UIScreen {
 public:
     MainMenuScreen(GLFWwindow* win) : window(win) {
         scanSaves();
+        scanCharacters();
     }
 
     ScreenResult update(UIRenderer& ui, float dt) override;
@@ -30,6 +33,34 @@ public:
     std::string getJoinName() const { return joinName; }
     // Back on the Join page with a line saying what went wrong
     void showJoinError(const std::string& why) { state = State::Join; joinMessage = why; mousePrevPressed = mousePressed = true; }
+
+    // Select Character (game/Characters.h): the character picked (PlayCharacter: to its home
+    // island; made first when it's new, made = true)
+    std::string getCharacter() const { return charPicked; }
+    bool        getCharacterNew() const { return charMade; }
+    void setTab(int t) { tab = t == 1 ? 1 : 0; state = tab == 0 ? State::Characters : State::Main; scanCharacters(); }   // (scripts)
+
+    // The character's Join page (Eddie, 2026-12-20: "The join server tab should allow a connection to a new server or
+    // open your home worlds as well"): a server's worlds, asked for by main.cpp (takeListRequest, then
+    // setServerWorlds), the busiest first; picked: JoinCharacter (getCharacter, getJoinWorldAddress, getJoinWorld).
+    // The character's home worlds: PlayCharacterAt (getHomeKey: Realm::MAIN or an instance id)
+    std::string takeListRequest() { std::string a; a.swap(cjListWanted); return a; }
+    void setServerWorlds(const std::string& address, const std::vector<serverworlds::Row>& rows, const std::string& message) {
+        cjListAddr = address; cjRows = rows; cjMessage = message; cjListing = false;
+    }
+    std::string getJoinWorldAddress() const { return cjListAddr; }
+    std::string getJoinWorld() const { return cjWorld; }
+    std::string getHomeKey() const { return cjHome; }
+    void showCharJoinError(const std::string& why) { state = State::CharJoin; cjMessage = why; mousePrevPressed = mousePressed = true; }
+    void openCharJoin(const std::string& character) { charPicked = character; enterCharJoin(); }   // (scripts)
+    void askWorldsOf(const std::string& address) { cjAddress = address; cjListWanted = address; cjListing = true; cjRows.clear(); cjListAddr = address; }   // (scripts)
+    // (scripts) pick row n (from 1) of the server's worlds ("world") or the home worlds ("home"), as a click would
+    bool scriptPick(const std::string& kind, int n) {
+        if (kind == "world" && n >= 1 && n <= (int)cjRows.size()) { cjWorld = cjRows[(size_t)n - 1].world; scriptResult = ScreenResult::JoinCharacter; return true; }
+        if (kind == "home" && n >= 1 && n <= (int)cjHomes.size()) { cjHome = cjHomes[(size_t)n - 1].first; scriptResult = ScreenResult::PlayCharacterAt; return true; }
+        return false;
+    }
+    ScreenResult scriptResult = ScreenResult::Continue;
 
     // After NewWorld is returned, caller gets these
     std::string getNewWorldName() const { return worldName; }
@@ -53,7 +84,8 @@ public:
     // Coming back from a world: always start at the main
     // page, not whichever panel was open before
     void onEnter() override {
-        state = State::Main;
+        state = tab == 0 ? State::Characters : State::Main;
+        scanCharacters();
         mousePrevPressed = mousePressed = true;
     }
     std::string getLoadWorldName() const { return selectedWorld; }
@@ -66,10 +98,32 @@ public:
     bool        getNewWorldVillage() const { return !copyFrom && worldType == WorldType::Flat && flat.village; }
 
 private:
-    enum class State { Main, NewWorld, LoadWorld, Join };
+    enum class State { Characters, Main, NewWorld, LoadWorld, Join, CharJoin };
 
     GLFWwindow* window;
-    State       state       = State::Main;
+    State       state       = State::Characters;
+    int         tab         = 0;               // the top tabs: 0 Select Character, 1 World Generator (State::Main)
+
+    // Select Character
+    std::vector<std::string> chars;            // every character (characters::list)
+    int         charSel = -1;                  // the one picked in the list
+    std::string newCharName;                   // Create New's name box
+    bool        charTyping = false, charEnter = false;
+    std::string charMessage;
+    int         deleteArm = -1;                // Delete pressed once on this one: press again to delete
+    std::string charPicked;                    // PlayCharacter's
+    bool        charMade = false;
+    void scanCharacters() {
+        chars = characters::list();
+        if (charSel >= (int)chars.size()) charSel = -1;
+        if (charSel < 0) {                     // the last one played, picked again
+            std::ifstream f("saves/last_character.txt");
+            std::string n; std::getline(f, n);
+            for (int i = 0; i < (int)chars.size(); i++) if (chars[(size_t)i] == n) charSel = i;
+        }
+    }
+    void drawTabs(UIRenderer& ui, const UITheme& theme, float y);
+    ScreenResult drawCharacterPanel(UIRenderer& ui, float px, float py, float pw, const UITheme& theme);
     ScreenResult result     = ScreenResult::Continue;
 
     // New world inputs
@@ -146,6 +200,15 @@ private:
 
     ScreenResult drawJoinPanel(UIRenderer& ui, float px, float py, float pw, const UITheme& theme);
 
+    // The character's Join page (State::CharJoin)
+    std::string cjAddress, cjMessage, cjListWanted, cjListAddr, cjWorld, cjHome;
+    std::vector<serverworlds::Row> cjRows;
+    std::vector<std::string> cjKnown;                                  // saves/servers.txt
+    std::vector<std::pair<std::string, std::string>> cjHomes;          // the character's home worlds: key, label
+    bool cjTyping = true, cjEnter = false, cjListing = false;
+    void enterCharJoin();
+    ScreenResult drawCharJoinPanel(UIRenderer& ui, float px, float py, float pw, const UITheme& theme);
+
     // Button hover states
     int hoveredBtn = -1;
 
@@ -156,6 +219,8 @@ private:
 
     void scanSaves() {
         saves = WorldSaveManager::list(false);
+        // (a character's home island is played from Select Character)
+        saves.erase(std::remove_if(saves.begin(), saves.end(), [](const std::string& s) { return s.rfind("home-", 0) == 0; }), saves.end());
         devSaves = WorldSaveManager::list(true);
     }
 
@@ -1135,6 +1200,18 @@ public:
     // Called by GLFW char callback
     void onChar(unsigned int codepoint) {
         if (codepoint < 32 || codepoint > 126) return;
+        if (state == State::Characters) {
+            if (!charTyping) return;
+            const std::string t = characters::clean(newCharName + (char)codepoint);
+            if (t.size() > newCharName.size()) newCharName = t;
+            else if (codepoint == ' ' && !newCharName.empty() && newCharName.size() < 24) newCharName += ' ';
+            return;
+        }
+        if (state == State::CharJoin) {
+            const bool ok = std::isalnum((int)codepoint) || codepoint == '.' || codepoint == ':' || codepoint == '-';
+            if (ok && cjAddress.size() < 60) cjAddress += (char)codepoint;
+            return;
+        }
         if (state == State::Join) {
             std::string& t = joinField == 0 ? joinAddress : joinName;
             bool ok = joinField == 0 ? (std::isalnum((int)codepoint) || codepoint == '.' || codepoint == ':' || codepoint == '-')
@@ -1148,6 +1225,17 @@ public:
     }
 
     void onKey(int key) {
+        if (state == State::Characters) {
+            if (charTyping && key == GLFW_KEY_BACKSPACE && !newCharName.empty()) newCharName.pop_back();
+            if (key == GLFW_KEY_ENTER) charEnter = true;
+            return;
+        }
+        if (state == State::CharJoin) {
+            if (key == GLFW_KEY_BACKSPACE && !cjAddress.empty()) cjAddress.pop_back();
+            if (key == GLFW_KEY_ENTER) cjEnter = true;
+            if (key == GLFW_KEY_ESCAPE) state = State::Characters;
+            return;
+        }
         if (state == State::Join) {
             std::string& t = joinField == 0 ? joinAddress : joinName;
             if (key == GLFW_KEY_BACKSPACE && !t.empty()) t.pop_back();

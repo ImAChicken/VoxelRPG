@@ -29,7 +29,7 @@ reference for the format. This page says what each file is for.
 | `haircuts.toml` | sculpted hairstyle profiles keyed by avatar mesh name, reloaded by F6 | `character/AvatarPieces.cpp` |
 | `clothing.toml` | cosmetic garment slots, material tags and movement settings ([avatar layers](../engine/avatars.md)) | `character/AvatarPieces.cpp` |
 | `items.toml` | everything that isn't a block (ids 1000 and up; every block is also an item with its own id): tools, weapons, food, fish, prices (`value`) | item registry |
-| `kits.toml` | what a new player starts with | |
+| `kits.toml` | named kits (`items`, `include` of the `kit` command's lists), and `[world]`: which kit a new character gets by world type | [Characters](../engine/characters.md) |
 | `movesets.toml` | how each kind of weapon fights: attacks, combos, steps, hit windows (the martial staff's among them) | [combat](../engine/combat.md) |
 | `spells.toml` | spells, built from parts (no code for a new spell); each costs mana (`cost.mana`, [combat](../engine/combat.md#mana)) | `game/Spells.h`, `sim/SpellSystem.h` |
 | `loot.toml` | what containers hold before anyone looks | `game/LootTables.h` |
@@ -57,7 +57,7 @@ reference for the format. This page says what each file is for.
 | `fish.toml` | fish, junk and chests on the line; which water and biomes they bite in | `game/Fishing.h` |
 | `recipes.toml` | what a station makes: the cooking pot (`pot`), field crafting sat at a fire (`field`: the Can Lure from an empty can, Cut Bait from a small fish); "any" matches an item's `cook_as` or `tags` | `game/Cooking.h` |
 | `crops.toml` | crops grown in farm plots | `world/Farms.h` |
-| `traders.toml` | what a trade menu sells and buys | `game/Trade.h` |
+| `traders.toml` | what a trade menu sells and buys (`buys`: fish, weapons, gear, spellbooks, food, crops, tools, loot, all; [the economy hub](../world/economy-hub.md)) | `game/Trade.h` |
 
 ## The MP3 player
 

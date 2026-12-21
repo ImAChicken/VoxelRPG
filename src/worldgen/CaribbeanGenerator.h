@@ -1,4 +1,5 @@
 #pragma once
+#include "GradedRoads.h"
 #include "../chunk/TerrainGenerator.h"
 
 // South-facing beach. The level apron is reserved for the hammer pieces.
@@ -6,12 +7,48 @@ class CaribbeanGenerator final : public TerrainGenerator {
     int mid;
     float phase;
     ::trees::Places palms;
+    GradedRoads paths;
+    uint16_t dirtPath=gRegistry.getIDByName("dirt_path");
+    uint16_t limestone=gRegistry.getIDByName("limestone");
+    uint16_t darkStone=gRegistry.getIDByName("limestone_dark");
+    static float streamX(float z) { return -68.f+11.f*std::sin(z*.035f); }
+    static int poolLevel(int z) {
+        return z<-478?436:z<-386?380:z<-326?315:z<-275?243:191;
+    }
+    static float streamEdge(int x,int z) {
+        // Pool bulges immediately downstream of the lips. Rounded spring and outlet.
+        float d=std::abs(x-streamX(float(z)))-13.f;
+        for (int lip : {-478,-386,-326,-275,-247}) {
+            if(z<lip) continue;
+            d=std::min(d,std::hypot(x-streamX(float(lip+14)),float(z-lip-14))-21.f);
+        }
+        if(z<-553) d=std::hypot(x-streamX(-553),float(z+553))-10.f;
+        if(z>-232) d=std::hypot(x-streamX(-232),float(z+232))-10.f;
+        return d;
+    }
+    void routes() {
+        // The two gaps in the apartment row lead to the plunge pool and east ridge.
+        auto add=[&](std::vector<glm::vec2> p,float ascent) {
+            paths.add(std::move(p),GradedRoads::TRAIL_HALF,[&](float x,float z) {
+                if(z>=-190) return 164.f;
+                return float(land(mid+int(x),mid+int(z)).ground);
+            },ascent,60.f);
+        };
+        add({{-78,-111},{-78,-160},{-78,-183},{-99,-199},{-130,-218},{-158,-213},{-161,-245},{-130,-250},{-110,-239}},30.f);
+        add({{77,-111},{77,-155},{77,-183},{91,-214},{181,-230},{265,-244},
+             {303,-268},{286,-300},{177,-309},{36,-308},{-3,-334},
+             {21,-367},{158,-383},{297,-385},{325,-419},{290,-448},
+             {150,-454},{27,-446},{-5,-470},{35,-515},{158,-514},
+             {243,-544},{223,-575},{80,-590},{-48,-605},{-124,-644},
+             {-130,-693},{-86,-716},{-38,-699}},410.f);
+    }
     bool resort() const { return mid != 8*VOXEL_DIM; }
 public:
     CaribbeanGenerator(int s, int chunks) : TerrainGenerator(s), mid(chunks*VOXEL_DIM/2), phase((s%997)*0.02f) {
         plantScale = largeScale = landmarkScale = 0;
         if (!resort()) return;
         plantScale = 1.f;
+        routes();
         // Match the palm model voxel for voxel. Separate short limbs allow a cut
         // section to disappear without losing the whole trunk's tube rendering.
         decor::Shape palm;
@@ -60,6 +97,8 @@ public:
         x=i*TREE_CELL+5+int(cellRandom(i,j,1)*(TREE_CELL-10));
         z=j*TREE_CELL+5+int(cellRandom(i,j,2)*(TREE_CELL-10));
         if (cellRandom(i,j,3)>=forestCover(x,z)) return false;
+        float grade=0;
+        if (paths.at(float(x-mid),float(z-mid),grade)<17.f) return false;
         const int ground=getSurfaceY(x,z);
         // Avoid exposed cliffs and keep crowns back from the resort terrace.
         if (ground<182) return false;
@@ -83,7 +122,7 @@ public:
                (x>=64 && x<114 && z>=140 && z<185) ||
                (x>=16 && x<96 && z>=205 && z<217);
     }
-    TerrainColumn column(int wx,int wz) const override {
+    TerrainColumn land(int wx,int wz) const {
         float x=float(wx-mid), z=float(wz-mid);
         // Extend the northern mountain behind the wider beach. Preserve the inlet under the pier.
         if (resort()) {
@@ -110,6 +149,16 @@ public:
             float peak=std::max({0.f,1.f-radius(-16,-152)/148.f,
                             .69f-radius(107,-129)/95.f,.57f-radius(-127,-117)/92.f});
             relief=foot*(57+353*peak+14*std::sin(x*.11f+z*.051f)+9*std::cos(z*.17f));
+            // Shape a broad east shoulder under the traverses so they cross
+            // the slope instead of cutting a sequence of deep parallel trenches.
+            float east=float(wx-mid), north=float(mid-wz);
+            float ramp=std::clamp((north-188)*.82f,0.f,398.f);
+            float across=std::clamp(std::min((east+208)/125.f,(448-east)/140.f),0.f,1.f);
+            float blend=across*std::clamp((820-north)/160.f,0.f,1.f)*std::clamp((north-180)/60.f,0.f,1.f);
+            float shelf=ramp*(1.f+.046f*waves)+std::min(ramp*.15f,9.f)*std::sin(x*.083f+z*.17f);
+            relief+=(shelf/(1+.14f*waves)-relief)*blend*.88f;
+            float cap=std::clamp((100.f-std::hypot(float(wx-mid+38),float(wz-mid+699)))/70.f,0.f,1.f);
+            relief+=(410.f/(1+.14f*waves)-relief)*cap*cap*(3-2*cap);
         }
         TerrainColumn c;
         c.ground=164-int(std::clamp((coast+10)*.36f,0.f,64.f))+int(relief*(1+.14f*waves));
@@ -121,6 +170,66 @@ public:
         if (dock(wx-mid,wz-mid)) {
             c.deckY=163;
             if ((wx-mid)%12==0 && (wz-mid)%12==0) { c.ground=164; c.top=c.sub=c.deep=BLOCK_PLANKS; }
+        }
+        return c;
+    }
+    glm::vec2 flowAt(int wx,int wz) const override {
+        int x=wx-mid,z=wz-mid;
+        if (!resort() || z<-563 || z>-222 || x<-108 || x>-28 || streamEdge(x,z)>0.f) return {};
+        return glm::normalize(glm::vec2(.385f*std::cos(z*.035f),1.f));
+    }
+    TerrainColumn column(int wx,int wz) const override {
+        TerrainColumn c=land(wx,wz);
+        const int x=wx-mid,z=wz-mid;
+        if (!resort() || z>-100) return c;
+        const int raw=c.ground;
+        bool rock=false;
+        if (raw>175) {
+            const int dx=land(wx+4,wz).ground-raw, dz=land(wx,wz+4).ground-raw;
+            rock=dx*dx+dz*dz>=25;
+        }
+        if (x>=-135 && x<=-3 && z>=-593 && z<=-192) {
+            float edge=streamEdge(x,z);
+            int level=poolLevel(z);
+            if (edge<=0.f) {
+                // The lip's full water face meets the next pool. Mesher::findFalls
+                // supplies the existing spray and animated waterfall material.
+                c.waterLevel=level;
+                c.ground=std::min(level-4-int(std::min(7.f,-edge*.45f)),poolLevel(z+1)-2);
+                c.top=darkStone; c.strata=2; c.eco=decor::ECO_NONE;
+                return c;
+            }
+            if (edge<28.f) {
+                float u=edge/28.f;
+                int bank=level+2+int(edge*.5f);
+                // Round the rim beside the plunges. The channel itself retains
+                // a sharp drop so the waterfall mesher sees one continuous lip.
+                for(int lip : {-478,-386,-326,-275}) if(z>=lip && z<lip+14)
+                    bank+=int((poolLevel(lip-1)-level)*(1.f-(z-lip)/14.f));
+                c.ground=int(bank+(raw-bank)*u*u*(3-2*u));
+                rock=true;
+            }
+        }
+        float grade=0.f;
+        float d=paths.at(x+.5f,z+.5f,grade);
+        if (d<GradedRoads::TRAIL_HALF+GradedRoads::BANK) {
+            if(z>=-169) grade=164.f;
+            float bank=std::max(0.f,d-GradedRoads::TRAIL_HALF);
+            float graded=grade+std::clamp(float(c.ground)-grade,-bank,bank);
+            // Fade the cut beyond the walkable strip, including on steep faces.
+            float t=bank/GradedRoads::BANK;
+            c.ground=int(std::round(graded+(c.ground-graded)*t*t*(3-2*t)));
+            if(d<GradedRoads::TRAIL_HALF-.5f+treeNoise.GetNoise(x*20.f,z*20.f)) {
+                c.top=dirtPath; c.sub=BLOCK_DIRT; c.eco=decor::ECO_NONE;
+                return c;
+            }
+            if(std::abs(raw-c.ground)>5) rock=true;
+        }
+        if(rock) {
+            c.strata=2;
+            c.strataOff=int8_t(4*std::sin(x*.012f)+3*std::sin(z*.02f));
+            c.top=((c.ground+c.strataOff)/9)%4==0?darkStone:limestone;
+            c.eco=decor::ECO_NONE;
         }
         return c;
     }

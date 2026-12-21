@@ -33,6 +33,12 @@ What runs where and what works on a server: docs/engine/multiplayer.md. Parts 1 
   pocket on a server with a real game yet (the seamless swap: the watch connection near the circle).
 - **The camera spinning near a gate on a server** (Open issues below): needs seeing in game.
 - A stricter fishing server (rolling the catch itself) if it's ever played with strangers.
+- **Into another game's server, after the first step** (built 2026-12-20: a 45 s seamless way to one of its instances
+  or kept worlds, picked from a list, for the player who opened it; the way home seamless too, and the character's Join
+  page: docs/engine/characters.md). Still to come: the server's main world in the list; others
+  walking the same way (now only the connecting player); taking the old address-only gate path out (`Realm::servers`);
+  a server setting to keep its own copy of characters (Eddie chose taking them as they come for now).
+- **Characters on two machines** (Eddie): walk a new character through a gate onto a friend's server and back.
 
 ## Avatars (built 2026-12-14: CHANGELOG "Avatars"; docs/engine/avatars.md)
 - Keep the body surfaces smooth and the four meshes at their current resolution. Add pixel detail and angular
@@ -336,7 +342,7 @@ controls: Eddie and Claude discussed, not asked for yet), an MP3 player model in
 ### Money
 A **coin** item (stackable). Every item has a fixed `value` (items.toml, `default_value = 1`;
 Eddie, 2026-11-30: "a default price value in the table. We can create dynamic prices later").
-Built: selling at the fish market; the trade menu (buy and sell) at a trade chest (traders.toml). Later: traders that sell (bait, rods), mark-ups / downs,
+Built: selling at the fish market; the trade menu (buy and sell) at a trade chest (traders.toml); the Caribbean island's six shops, each buying its own kind of goods (docs/world/economy-hub.md, 2026-12-20). Later: shopkeepers behind the counters, mark-ups / downs,
 fish value scaling with size, dynamic prices.
 
 ### Registries (draft: formats to settle when building)

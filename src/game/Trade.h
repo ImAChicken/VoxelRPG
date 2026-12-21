@@ -2,6 +2,7 @@
 #include "Market.h"
 #include "ItemRegistry.h"
 #include "Inventory.h"
+#include "Crops.h"
 #include <toml++/toml.hpp>
 #include <algorithm>
 #include <cmath>
@@ -24,14 +25,38 @@ struct Offer { uint16_t item = 0; int price = 0; };
 struct Trader {
     std::string id, name;
     float markup = 1.5f, pays = 1.0f;
-    std::string buys = "catch";          // catch, all, none
+    std::vector<std::string> buys{ "catch" };   // what kinds it takes: kindOf's words, or "all"; empty: nothing
     std::vector<Offer> stock;
 
+    // The kinds a trader can buy by (traders.toml buys): each shop takes its own trade's goods
+    //   catch       what the fish market takes (nearly anything with a price: the first traders' rule)
+    //   fish        fish, roasted fish and junk (market::isCatch)
+    //   weapons     anything you fight with (not tools, spellbooks or shields)
+    //   gear        worn gear and shields
+    //   spellbooks  spellbooks
+    //   food        meals and drinks (raw fish is catch)
+    //   crops       seeds and what they grow
+    //   tools       tools (rods, axes, picks, the grapple, cans)
+    //   loot        what enemies drop that's none of these (pelts, bones, charms)
+    static bool kindOf(const ItemDef& d, const std::string& k) {
+        if (k == "catch") return market::fishMarketBuys(d);
+        if (k == "fish") return market::isCatch(d.id);
+        if (k == "spellbooks") return d.is(IC_SPELLBOOK);
+        if (k == "gear") return d.is(IC_WORN) || d.is(IC_SHIELD);
+        if (k == "weapons") return d.canFight() && !d.is(IC_SPELLBOOK) && !d.is(IC_SHIELD) && d.tool == ToolKind::None;
+        if (k == "crops") return gCrops.bySeed(d.id) || std::any_of(gCrops.crops.begin(), gCrops.crops.end(), [&](const CropDef& c) { return c.produce == d.id; });
+        if (k == "food") return (d.food() || d.drink()) && !market::isCatch(d.id);
+        if (k == "tools") return d.is(IC_TOOL) || d.tool != ToolKind::None;
+        if (k == "loot") {
+            for (const char* o : { "fish", "spellbooks", "gear", "weapons", "crops", "food", "tools" }) if (kindOf(d, o)) return false;
+            return !d.is(IC_BLOCK) && !d.is(IC_DECOR);
+        }
+        return false;
+    }
     // Does it take this from you?
     bool takes(const ItemDef& d) const {
         if (!d.id || d.value <= 0 || d.id == market::coinId() || (d.categories & IC_DEV)) return false;
-        if (buys == "all") return true;
-        if (buys == "catch") return market::fishMarketBuys(d);
+        for (const std::string& k : buys) if (k == "all" || kindOf(d, k)) return true;
         return false;
     }
     // What it pays you for one (at least 1 coin for anything it takes)
@@ -98,7 +123,11 @@ public:
                     tr.name = (*tt)["name"].value_or(tr.id);
                     tr.markup = (float)(*tt)["markup"].value_or(1.5);
                     tr.pays = (float)(*tt)["pays"].value_or(1.0);
-                    tr.buys = (*tt)["buys"].value_or(std::string("catch"));
+                    // buys: one word or a list of them ("none" or []: nothing)
+                    tr.buys.clear();
+                    if (const toml::array* b = (*tt)["buys"].as_array()) { for (const auto& w : *b) if (auto s = w.value<std::string>()) tr.buys.push_back(*s); }
+                    else tr.buys.push_back((*tt)["buys"].value_or(std::string("catch")));
+                    tr.buys.erase(std::remove(tr.buys.begin(), tr.buys.end(), std::string("none")), tr.buys.end());
                     if (auto* st = (*tt)["stock"].as_array())
                         for (auto& s : *st) {
                             auto* so = s.as_table(); if (!so) continue;

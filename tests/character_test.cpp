@@ -1,0 +1,170 @@
+// Characters kept apart from worlds (game/Characters.h), the named kits by world type
+// (game/Kits.h, kits.toml [world]) and gates onto another game's server (world/Realm.h servers).
+// (Claude, 2026-12-20, for Eddie: "I want this to be a bit like terraria. Where the character is
+// saved independent of world"; "We need a starter kit"; "move server joining into the portals")
+// The server's side (Hello's character, taken as it comes) is in net_test.
+#include "TestWorld.h"
+#include "game/Characters.h"
+#include "game/Kits.h"
+#include "game/Portals.h"
+#include "world/Realm.h"
+#include "net/Protocol.h"
+#include "game/ServerWorlds.h"
+#include <cstdio>
+#include <filesystem>
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+
+using namespace testworld;
+namespace fs = std::filesystem;
+
+int main() {
+    if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
+    realm::gDungeonKinds.load();
+    gKits.load("data/registry/kits.toml");
+    std::error_code ec;
+
+    std::printf("names and defaults\n");
+    check(characters::clean("  Ann/../Lee!  ") == "Ann..Lee" || characters::clean("  Ann/../Lee!  ") == "AnnLee", "a name keeps only letters, digits, spaces, - and _");
+    check(characters::clean("  Ann Lee  ") == "Ann Lee", "  spaces inside kept, round it trimmed");
+    check(characters::clean(std::string(40, 'a')).size() == 24, "  24 letters at most");
+    check(characters::homeWorld("Ann Lee") == "home-Ann_Lee", "a character's home island: home-<name>");
+
+    std::printf("a player's lines, split\n");
+    {
+        const std::string lines = "pos=1 2 3\nfacing=0 0 1\nmode=survival\nhealth=80\ninv.i2=iron_sword 1\nbank=coin 5\n"
+                                  "respawn_bonfire=w 1 2 3\nlook=90 0\nlook_hair=3 1\nkit.set=0\naway=1\nspawn=4 5 6\n";
+        std::string mine, place;
+        characters::split(lines, mine, place);
+        check(place.find("pos=") != std::string::npos && place.find("facing=") != std::string::npos && place.find("mode=") != std::string::npos &&
+              place.find("respawn_bonfire=") != std::string::npos && place.find("look=90") != std::string::npos &&
+              place.find("away=") != std::string::npos && place.find("spawn=") != std::string::npos,
+              "where it stands goes with the world (pos, facing, mode, spawn, respawns, camera, away)");
+        check(mine.find("inv.i2=") != std::string::npos && mine.find("bank=") != std::string::npos && mine.find("look_hair=") != std::string::npos &&
+              mine.find("health=") != std::string::npos && mine.find("kit.set=") != std::string::npos && mine.find("pos=") == std::string::npos,
+              "what it carries is the character's (pack, bank, its look, loadouts)");
+    }
+
+    std::printf("the files\n");
+    {
+        const std::string N = "_char_test";
+        characters::remove(N);
+        check(!characters::exists(N) && characters::create(N, "look_hair=3 1\n", "starter") && characters::exists(N), "made, with its look and the kit it's still to be given");
+        check(!characters::create(N, "", "starter"), "  never made twice");
+        check(characters::load(N).find("kit_pending=starter") != std::string::npos, "  kit_pending=starter, until its first arrival");
+        const auto all = characters::list();
+        check(std::find(all.begin(), all.end(), N) != all.end(), "  listed");
+        check(characters::save(N, "inv.i2=iron_axe 1\n") && characters::load(N) == "inv.i2=iron_axe 1\n", "saved whole (written new, then moved over)");
+        int seen = 0;
+        characters::readLines("a=1\r\nb = 2\nnothing\n", [&](const std::string& k, const std::string& v) { seen += (k == "a" && v == "1") + (k == "b " && v == " 2"); });
+        check(seen == 2, "  read line by line (key=value; CR dropped)");
+        check(characters::remove(N) && !characters::exists(N), "deleted");
+    }
+
+    std::printf("kits by world type (kits.toml)\n");
+    {
+        check(gKits.named.count("starter") && gKits.named.count("player") && gKits.named.count("dev"), "every table is a kit by its name");
+        check(gKits.nameFor("valley") == "starter" && gKits.nameFor("slice") == "starter" && gKits.nameFor("starter") == "starter",
+              "every world type gets the starter kit (Eddie: \"All world types should use a starter kit\")");
+        check(gKits.nameFor("flat") == "player" && !gKits.forWorld("flat").empty(), "  but flat worlds keep the building tools ([world] flat)");
+        check(&gKits.forWorld("island") != nullptr && !gKits.forWorld("island").empty(), "  a kit for any type");
+        const auto weapons = Kits::packOf("weapons"), food = Kits::packOf("food"), drinks = Kits::packOf("drinks"), combat = Kits::packOf("combat");
+        check(!weapons.empty() && !drinks.empty() && food.size() <= 4 && combat.size() == food.size() + drinks.size(), "the kit command's lists (packOf), shared with kits.toml's include");
+        Kits k;
+        const std::string tmp = "saves/_kit_test.toml";
+        { std::ofstream f(tmp); f << "[a]\nitems = [\"iron_sword\"]\ninclude = [\"drinks\"]\ninclude_count = 2\n[world]\ndefault = \"a\"\nvalley = \"nope\"\n"; }
+        check(k.load(tmp.c_str()) && k.nameFor("island") == "a" && k.kit("a").size() == 1 + drinks.size() && k.kit("a").back().count == 2,
+              "a kit with include: its items, then the list's (include_count of each)");
+        check(k.kit("nope").empty() && k.forWorld("valley").empty(), "  a [world] row naming no kit gives nothing (and says so)");
+        fs::remove(tmp, ec);
+    }
+
+    std::printf("a gate onto another game's server (Realm servers)\n");
+    {
+        const std::string MAIN = "_char_realm";
+        fs::remove_all("saves/" + MAIN, ec);
+        fs::create_directories("saves/" + MAIN, ec);
+        realm::Realm R;
+        R.load(MAIN, false);
+        check(R.connectServer(realm::Realm::MAIN, "192.168.1.20:27015") && R.serverOf(realm::Realm::MAIN) == "192.168.1.20:27015",
+              "the main gate opens onto an address");
+        check(!R.connectServer(realm::Realm::MAIN, "bad address!") && !R.connectServer("nowhere", "1.2.3.4"), "  not onto something that isn't an address, nor from a world that isn't");
+        realm::Realm R2;
+        R2.load(MAIN, false);
+        check(R2.serverOf(realm::Realm::MAIN) == "192.168.1.20:27015", "  kept in realm.dat (server <world> <address>)");
+        realm::Instance* i = R2.create("caribbean", 7);
+        check(i && R2.connect(realm::Realm::MAIN, "caribbean") && R2.serverOf(realm::Realm::MAIN).empty() && R2.linkOf(realm::Realm::MAIN) == "caribbean",
+              "connecting the gate to a world here takes it off the server");
+        check(R2.connectServer(realm::Realm::MAIN, "10.0.0.5") && R2.linkOf(realm::Realm::MAIN).empty() && R2.linkOf("caribbean").empty(),
+              "  and onto a server takes it off the world (whose gate goes dark too)");
+        R2.disconnect(realm::Realm::MAIN);
+        check(R2.serverOf(realm::Realm::MAIN).empty(), "disconnect: dark");
+
+        PortalDirector P;
+        P.realm.load(MAIN, false);
+        P.serversAllowed = true;
+        P.openMenu();
+        int at = -1;
+        for (int k = 0; k < (int)P.options.size(); k++) if (P.options[(size_t)k].action == "server") at = k;
+        check(at >= 0, "the gate's menu: Connect: a server (where the game can join one)");
+        P.choose(at);
+        check(P.askServer, "  choosing it asks for the address (main.cpp)");
+        PortalDirector Q;
+        Q.realm.load(MAIN, false);
+        Q.openMenu();
+        bool offered = false;
+        for (auto& o : Q.options) offered |= o.action == "server";
+        check(!offered, "  not on a server's own gates (serversAllowed off)");
+        // servers been to (saves/servers.txt; the real file kept and put back)
+        std::string kept; bool hadFile = false;
+        { std::ifstream kf(serverworlds::KNOWN_FILE); if (kf) { hadFile = true; std::stringstream ss; ss << kf.rdbuf(); kept = ss.str(); } }
+        fs::remove(serverworlds::KNOWN_FILE, ec);
+        serverworlds::remember("10.0.0.7"); serverworlds::remember("10.0.0.8"); serverworlds::remember("10.0.0.7");
+        const auto known = serverworlds::known();
+        check(known.size() == 2 && known[0] == "10.0.0.7" && known[1] == "10.0.0.8", "  servers been to: the last used first, once each");
+        P.openMenu();
+        std::string offeredAt;
+        for (size_t i = 0; i < P.options.size(); i++) if (P.options[i].action == "serverat:10.0.0.8") offeredAt = P.options[i].action;
+        check(!offeredAt.empty(), "  the gate's menu offers them");
+        P.options = { { "", "serverat:10.0.0.8" } };
+        P.choose(0);
+        check(P.askServerAt == "10.0.0.8", "  picking one asks for its worlds (main.cpp)");
+        fs::remove(serverworlds::KNOWN_FILE, ec);
+        if (hadFile) { std::ofstream kf(serverworlds::KNOWN_FILE); kf << kept; }
+        check(realm::Realm::validAddress("host-1.example:27561") && !realm::Realm::validAddress("a b") && !realm::Realm::validAddress(""), "  addresses checked");
+        P.realm.connectServer(realm::Realm::MAIN, "10.0.0.5");
+        P.openMenu();
+        check(P.menuLine.find("10.0.0.5") != std::string::npos, "  the menu says where it leads");
+        fs::remove_all("saves/" + MAIN, ec);
+    }
+
+    std::printf("Hello carries the character (protocol %u)\n", proto::VERSION);
+    {
+        proto::Hello h; h.name = "Ann"; h.look = "look_hair=1 1\n"; h.character = "inv.i2=iron_axe 1\nbank=coin 9\n";
+        const auto buf = proto::hello(h);
+        wire::Reader r(buf.data(), buf.size());
+        r.u8();
+        const proto::Hello back = proto::readHello(r);
+        check(r.ok() && back.name == "Ann" && back.character == h.character && back.watch.empty(), "its lines, as they were");
+    }
+
+    std::printf("a server's worlds (Msg::WorldList), the busiest first\n");
+    {
+        const auto rows = serverworlds::parse("world w/instances/crypt-1 1 0 1 Undead Crypt\nworld w/instances/caribbean 3 1 1 Caribbean Island\n"
+                                              "junk\nworld w/instances/vertical_slice 0 1 0 The Vertical Slice\n");
+        check(rows.size() == 3 && rows[0].label == "Caribbean Island" && rows[0].players == 3 && rows[1].label == "Undead Crypt" && rows[2].players == 0,
+              "  three worlds, sorted by players");
+        check(rows.size() == 3 && rows[0].kept && !rows[1].kept && !rows[2].open && serverworlds::rowText(rows[2]).find("not open yet") != std::string::npos,
+              "  kept and open as said");
+        proto::ArriveMsg a; a.character = "inv.i0=bread 2\n"; a.look = "look_hair=3 1\n"; a.at = glm::vec3(1, 2, 3); a.facing = glm::vec3(0, 0, -1);
+        const auto buf = proto::arrive(a);
+        wire::Reader r(buf.data(), buf.size());
+        check((proto::Msg)r.u8() == proto::Msg::Arrive, "  Arrive: its kind");
+        const proto::ArriveMsg b = proto::readArrive(r);
+        check(r.ok() && b.character == a.character && b.look == a.look && b.at == a.at && b.facing == a.facing, "  and its character, look and place, as they were");
+    }
+
+    std::printf("%s\n", failures ? "SOME FAILED" : "all passed");
+    return failures ? 1 : 0;
+}

@@ -149,3 +149,15 @@ say_cold = "The water is still. It has given what it had."
 say_end = "The water stills. "
 say_gone = "The bright green has gone from the grass."
 say_fall = "You fell from the island into the sky."
+
+# The Caribbean island (worldgen/CaribbeanGenerator.h), the economy hub with its shops
+# (traders.toml): one island kept for good, not a trip (Eddie, 2026-12-20). Its folder,
+# instances/caribbean/, stays when the gate closes; opening it again goes back to the same
+# island. While its generator is still changing, "portal reset caribbean" grows it again
+# (land you've been to keeps what it was made with).
+[[dungeon]]
+id = "caribbean"
+name = "Caribbean Island"
+type = "caribbean"
+persistent = true
+close_warn = 30

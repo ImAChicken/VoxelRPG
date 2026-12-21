@@ -49,6 +49,49 @@ int main() {
             std::printf("seed %d dry land %d, mountain %.3f\n",seed,land*36,share);
             check(land*36>1550000 && share>.71f && share<.79f,"large island with three quarters mountain");
         }
+        // Search the actual painted columns rather than the planned centreline.
+        // A walkable route needs a dry, graded strip wide enough for the body.
+        const auto path=gRegistry.getIDByName("dirt_path");
+        auto walk=[&](glm::ivec2 start,glm::ivec2 end) {
+            std::vector<glm::ivec2> queue{start};
+            std::vector<bool> seen(1024*1024);
+            auto col=[&](glm::ivec2 p){return g->column(2048+p.x,2048+p.y);};
+            auto dry=[&](glm::ivec2 p){
+                auto c=col(p);
+                return c.top==path && c.waterLevel<=c.ground && c.eco==decor::ECO_NONE;
+            };
+            if(!dry(start)) return false;
+            for(size_t i=0;i<queue.size();i++) {
+                auto p=queue[i];
+                if(p==end) return true;
+                int y=col(p).ground;
+                for(glm::ivec2 dir : {glm::ivec2(1,0),glm::ivec2(-1,0),glm::ivec2(0,1),glm::ivec2(0,-1)}) {
+                    auto q=p+dir;
+                    if(q.x<-512 || q.x>=512 || q.y>=0 || q.y<=-1024) continue;
+                    int index=-q.y*1024+q.x+512;
+                    if(seen[index] || !dry(q) || std::abs(col(q).ground-y)>1) continue;
+                    seen[index]=true;
+                    if(dry(q+glm::ivec2(3,0)) && dry(q-glm::ivec2(3,0)) &&
+                       dry(q+glm::ivec2(0,3)) && dry(q-glm::ivec2(0,3))) queue.push_back(q);
+                }
+            }
+            return false;
+        };
+        check(walk({77,-111},{-38,-699}) && g->getSurfaceY(2010,1349)==574,"walk from east gap to summit");
+        check(walk({-78,-111},{-110,-239}),"walk from west gap to waterfall overlook");
+        bool terrace=true;
+        for (const auto& lot:g->villageSites()) if(CaribbeanGenerator::lodging(lot.name))
+            for(int x=0;x<122;x++) for(int z=0;z<58;z++)
+                if(g->getSurfaceY(lot.at.x+x,lot.at.y+z)!=164) terrace=false;
+        check(terrace,"trail grading leaves all lodging foundations level");
+        bool falls=true;
+        for(int lip : {-478,-386,-326,-275}) {
+            int x=2048-68+int(11*std::sin(lip*.035f)), z=2048+lip;
+            auto a=g->column(x,z-1), b=g->column(x,z);
+            if(a.waterLevel-b.waterLevel<40 || a.ground>b.waterLevel ||
+               b.ground>=b.waterLevel || g->flowAt(x,z).y<.8f) falls=false;
+        }
+        check(falls,"four flowing water faces extend into receiving pools");
         trees::Places palms;
         g->treesNear(1800,1900,2300,2180,palms);
         check(!palms.empty() && palms.front().sk && palms.front().sk->limbs.size()==14 &&

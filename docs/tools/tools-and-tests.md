@@ -51,7 +51,7 @@ and the `foreach`, and CMake's configure step re-run.
 
 | Area | Tests |
 |---|---|
-| Worlds and generation | `flat_test`, `valley_test` (Valley and Vertical Slice), `slice2_test` (Vertical Slice 2: the same world as its preview, its ground, places and Glimmer portal), `sky_test`, `smooth_test`, `worlds_test`, `trail_test` (the enemies along the slices' trails; `trail_test list` names the trails) |
+| Worlds and generation | `flat_test`, `valley_test` (Valley and Vertical Slice), `slice2_test` (Vertical Slice 2: the same world as its preview, its ground, places and Glimmer portal), `sky_test`, `smooth_test`, `worlds_test`, `trail_test` (the enemies along the slices' trails; `trail_test list` names the trails), `hub_test` (the Caribbean island kept behind the gate, its shops' counters and what each buys) |
 | Characters | `hair_test` (hair that swings, and every avatar base's hair bones; from the repo root) |
 | Rendering data | `impostor_test`, `biome_colors_test`, `icon_test` (also: no block uses a tile a sprite spans), `glass_test` |
 | Building | `build_test`, `parts_test`, `piece_test`, `plan_test`, `blueprint_test`, `village2_test`, `home_test`, `shack_test`, `king_test` (the Mushroom King's clearing in both slices: its ground, its ring, him, his prize) |

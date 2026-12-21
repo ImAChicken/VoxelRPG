@@ -70,6 +70,7 @@ struct CommandContext {
     ChestStore*          chests = nullptr;  // structures' containers (nullptr outside a world)
     const TerrainGenerator* gen = nullptr;  // the world's generator (nullptr outside a world)
     std::function<void(const std::vector<std::string>&)> portal;   // the game's portals (game/Portals.h)
+    std::function<void(const std::vector<std::string>&)> character;   // who plays this world (game/Characters.h; main.cpp)
     WorldSaveManager*    info = nullptr;  // the world's settings (world.vxrp; nullptr outside a world)
     std::function<void(const std::vector<std::string>&)> portalGun;   // the portal gun (game/PortalGun.h)
     PlanManager*         plans = nullptr; // the world's buildings kept as plans (nullptr outside a world)

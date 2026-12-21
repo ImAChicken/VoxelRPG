@@ -1,20 +1,22 @@
 // Portals.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "Portals.h"
+#include "ServerWorlds.h"
 
 auto PortalDirector::wanted(GameSession& s, glm::vec3 me) -> std::vector<Wanted> {
         std::vector<Wanted> out;
         if (!realm.loaded() || travel.pending) return out;
-        if (!inInstance()) {
-            realm::Instance* i = realm.gateInstance();
-            if (i && realm.hasGate && glm::length(me - mainGate().centre()) < PRELOAD) out.push_back({ realm.worldName(*i), glm::vec3(0.0f), true });
-        } else if (const dungeon::Run* r = s.dungeon()) {
-            bool near = (r->hasEntryGate() && glm::length(me - r->entryGate().centre()) < PRELOAD) ||
-                        (r->exitOpen() && glm::length(me - r->exitGateRef().centre()) < PRELOAD);
-            if (near && realm.hasGate) out.push_back({ realm.main, mainGate().arrival(), false });
-        } else if (Gate g; tripGate(s, g) && glm::length(me - g.centre()) < PRELOAD && realm.hasGate) {
-            out.push_back({ realm.main, mainGate().arrival(), false });
-        }
+        const std::string to = realm.linkOf(realm::Realm::keyOf(realm.here));
+        if (to.empty()) return out;
+        bool near = false;
+        if (!inInstance()) near = realm.hasGate && glm::length(me - mainGate().centre()) < PRELOAD;
+        else if (const dungeon::Run* r = s.dungeon())
+            near = (r->hasEntryGate() && glm::length(me - r->entryGate().centre()) < PRELOAD) ||
+                   (r->exitOpen() && glm::length(me - r->exitGateRef().centre()) < PRELOAD);
+        else if (Gate g; tripGate(s, g)) near = glm::length(me - g.centre()) < PRELOAD;
+        if (!near) return out;
+        if (to == realm::Realm::MAIN) { if (realm.hasGate) out.push_back({ realm.main, mainGate().arrival(), false }); }
+        else if (const realm::Instance* i = realm.find(to)) out.push_back({ realm.worldName(*i), glm::vec3(0.0f), true });
         return out;
     }
 
@@ -40,12 +42,17 @@ auto PortalDirector::tickTripGate(GameSession& s, Player& p) -> void {
             return;
         }
         if (seamlessInstance) return;                               // (through it as a portal: syncGates)
-        if (!g.isOpen(*s.world)) {
-            EditBatch b; b.source = EditSource::Script; b.label = "portal opens"; b.undoable = false;
-            g.setOpen(b, *s.world, true);
+        const std::string to = realm.linkOf(realm::Realm::keyOf(realm.here));
+        const std::string srv = realm.serverOf(realm::Realm::keyOf(realm.here));   // (or onto another game's server)
+        const bool open = !to.empty() || !srv.empty();
+        if (g.isOpen(*s.world) != open) {                           // (its veil while it's paired; dark when not)
+            EditBatch b; b.source = EditSource::Script; b.label = open ? "portal opens" : "portal shuts"; b.undoable = false;
+            g.setOpen(b, *s.world, open);
             s.editor->submit(std::move(b));
         }
-        if (cooldown <= 0.0f && !p.dead() && g.touches(p)) goHome("");
+        if (cooldown <= 0.0f && !p.dead() && !to.empty() && g.touches(p)) travelTo(to);
+        else if (!srv.empty() && !g.touches(p)) serverArmed = true;
+        else if (cooldown <= 0.0f && serverArmed && !p.dead() && !srv.empty() && g.touches(p)) { serverTrip = srv; cooldown = 3.0f; serverArmed = false; }
     }
 
 auto PortalDirector::tickMainGate(GameSession& s, bool wanted) -> void {
@@ -82,7 +89,7 @@ auto PortalDirector::tickMainGate(GameSession& s, bool wanted) -> void {
         }
         Gate g = mainGate();
         if (!g.loaded(*s.world)) return;
-        bool open = realm.gateInstance() != nullptr && !seamlessMain;   // (seamless: an open arch, the portal shows the far side)
+        bool open = (realm.gateInstance() != nullptr || !realm.serverOf(realm::Realm::MAIN).empty()) && !seamlessMain;   // (seamless: an open arch, the portal shows the far side)
         if (!realm.gateBuilt || !g.isBuilt(*s.world)) {
             EditBatch b; b.source = EditSource::Script; b.label = "portal gate"; b.undoable = false;
             g.build(b, *s.world, open);
@@ -126,6 +133,8 @@ auto PortalDirector::tick(float dt, GameSession& s, Player& p, bool portalsOn, c
             if (realm.hasGate && realm.gateBuilt && cooldown <= 0.0f && !p.dead() && !seamlessMain) {
                 Gate g = mainGate();
                 if (realm::Instance* i = realm.gateInstance(); i && g.touches(p)) goInto(*i);
+                else if (const std::string srv = realm.serverOf(realm::Realm::MAIN); !srv.empty() && !g.touches(p)) serverArmed = true;
+                else if (!srv.empty() && serverArmed) { serverTrip = srv; cooldown = 3.0f; serverArmed = false; }
             }
             return;
         }
@@ -143,8 +152,13 @@ auto PortalDirector::tick(float dt, GameSession& s, Player& p, bool portalsOn, c
                 say("The way out is open. " + nameOf(*in) + " closes in " + realm::Realm::clock(in->left) + ".");
             }
             if (cooldown <= 0.0f && !p.dead() && !seamlessInstance) {
-                bool through = (r->hasEntryGate() && r->entryGate().touches(p)) || (r->exitOpen() && r->exitGateRef().touches(p));
-                if (through) goHome("");
+                const std::string to = realm.linkOf(in->id);
+                if (r->hasEntryGate() && r->entryGate().touches(p) && !to.empty()) travelTo(to);
+                else if (const std::string srv = realm.serverOf(in->id); r->hasEntryGate() && !srv.empty()) {
+                    if (!r->entryGate().touches(p)) serverArmed = true;
+                    else if (serverArmed) { serverTrip = srv; cooldown = 3.0f; serverArmed = false; }
+                }
+                else if (r->exitOpen() && r->exitGateRef().touches(p)) travelTo(to.empty() ? std::string(realm::Realm::MAIN) : to);
             }
         } else tickTripGate(s, p);
     }
@@ -194,24 +208,35 @@ auto PortalDirector::arrival(GameSession& s, glm::vec3& facing) -> glm::vec3 {
     }
 
 auto PortalDirector::syncGates(const std::function<GameSession*(const std::string&)>& world) -> void {
+        seamless.clear();
         if (!realm.loaded()) { seamlessMain = seamlessInstance = false; return; }
-        GameSession* M = world(realm.main);
-        realm::Instance* inst = realm.gateInstance();
-        GameSession* I = inst ? world(realm.worldName(*inst)) : nullptr;
-        const dungeon::Run* run = I && I->world ? I->dungeon() : nullptr;
-        Gate mg = mainGate();
-        bool mainUp = M && M->world && realm.hasGate && realm.gateBuilt && mg.loaded(*M->world) && mg.isBuilt(*M->world);
-        // the far gate: a dungeon's entry gate, or a trip world's gate home (the River Valley's)
-        Gate tg;
-        const bool trip = !run && I && I->world && tripGate(*I, tg);
-        const Gate* ig = run && run->hasEntryGate() ? &run->entryGate() : trip ? &tg : nullptr;
-        if (trip && I->editor && tg.loaded(*I->world) && !tg.isBuilt(*I->world)) {   // (built while it's only watched, so it can open through)
-            EditBatch b; b.source = EditSource::Script; b.label = "portal gate home"; b.undoable = false;
-            tg.build(b, *I->world, false);
-            I->editor->submit(std::move(b));
-        }
-        bool entryUp = ig && ig->loaded(*I->world) && ig->isBuilt(*I->world);
-        bool both = mainUp && entryUp;
+        // A world's gate, up and standing (the main world's by its spawn; an instance's portal room or its trip gate,
+        // built here while it's only watched, so it can open through). exit: a dungeon's exit gate, once open
+        struct Side { GameSession* s = nullptr; Gate gate; bool up = false; const Gate* exit = nullptr; };
+        auto sideOf = [&](const std::string& key) {
+            Side d;
+            if (key == realm::Realm::MAIN) {
+                d.s = world(realm.main);
+                d.gate = mainGate();
+                d.up = d.s && d.s->world && realm.hasGate && realm.gateBuilt && d.gate.loaded(*d.s->world) && d.gate.isBuilt(*d.s->world);
+                return d;
+            }
+            const realm::Instance* i = realm.find(key);
+            d.s = i ? world(realm.worldName(*i)) : nullptr;
+            if (!d.s || !d.s->world) return d;
+            if (const dungeon::Run* run = d.s->dungeon()) {
+                if (!run->hasEntryGate()) return d;
+                d.gate = run->entryGate();
+                if (run->exitOpen() && run->exitGateRef().loaded(*d.s->world) && run->exitGateRef().isBuilt(*d.s->world)) d.exit = &run->exitGateRef();
+            } else if (!tripGate(*d.s, d.gate)) return d;
+            else if (d.s->editor && d.gate.loaded(*d.s->world) && !d.gate.isBuilt(*d.s->world)) {
+                EditBatch b; b.source = EditSource::Script; b.label = "portal gate home"; b.undoable = false;
+                d.gate.build(b, *d.s->world, false);
+                d.s->editor->submit(std::move(b));
+            }
+            d.up = d.gate.loaded(*d.s->world) && d.gate.isBuilt(*d.s->world);
+            return d;
+        };
         auto link = [&](GameSession& s, const std::string& kind, const Gate& near, const Gate& far, const std::string& farWorld) {
             PortalEnd a = near.end(), b = far.end();
             b.world = farWorld;
@@ -227,17 +252,36 @@ auto PortalDirector::syncGates(const std::function<GameSession*(const std::strin
             g.setOpen(b, *s.world, false);
             s.editor->submit(std::move(b));
         };
-        seamlessMain = both;
-        seamlessInstance = both;
-        if (M && M->world) { if (both) { link(*M, "gate", mg, *ig, I->name()); shut(*M, mg); } else M->portals.removeKind("gate"); }
-        if (I && I->world) {
-            if (both) {
-                link(*I, "gate", *ig, mg, M->name()); shut(*I, *ig);
-                if (run && run->exitOpen() && run->exitGateRef().loaded(*I->world) && run->exitGateRef().isBuilt(*I->world)) {
-                    link(*I, "exit", run->exitGateRef(), mg, M->name()); shut(*I, run->exitGateRef());
-                }
-            } else { I->portals.removeKind("gate"); I->portals.removeKind("exit"); }
+        // every pair whose two gates stand in open worlds: a portal both ways (Eddie, 2026-12-20: "Portals essentially
+        // let a player travel to whatever other portal is available")
+        std::vector<std::string> keys{ realm::Realm::MAIN };
+        for (const realm::Instance& i : realm.instances) keys.push_back(i.id);
+        std::set<GameSession*> linked;
+        for (const std::string& a : keys) {
+            const std::string b = realm.linkOf(a);
+            if (b.empty()) continue;
+            Side A = sideOf(a), B = sideOf(b);
+            if (!A.up || !B.up) continue;
+            link(*A.s, "gate", A.gate, B.gate, B.s->name()); shut(*A.s, A.gate);
+            if (A.exit) { link(*A.s, "exit", *A.exit, B.gate, B.s->name()); shut(*A.s, *A.exit); }
+            linked.insert(A.s);
+            seamless.insert(a);
         }
+        // the exit of a dungeon whose gate isn't paired: home, as it always was
+        for (const realm::Instance& i : realm.instances) {
+            if (!realm.linkOf(i.id).empty()) continue;
+            Side A = sideOf(i.id), M = sideOf(realm::Realm::MAIN);
+            if (A.exit && M.up) { link(*A.s, "exit", *A.exit, M.gate, M.s->name()); shut(*A.s, *A.exit); linked.insert(A.s); }
+        }
+        for (const std::string& k : keys) {
+            const realm::Instance* i = k == realm::Realm::MAIN ? nullptr : realm.find(k);
+            GameSession* s = k == realm::Realm::MAIN ? world(realm.main) : i ? world(realm.worldName(*i)) : nullptr;
+            if (!s || !s->world) continue;
+            if (!seamless.count(k)) s->portals.removeKind("gate");
+            if (!linked.count(s)) s->portals.removeKind("exit");
+        }
+        seamlessMain = seamless.count(realm::Realm::MAIN) > 0;
+        seamlessInstance = seamless.count(realm::Realm::keyOf(realm.here)) > 0 && inInstance();
     }
 
 auto PortalDirector::readRemote(const std::string& text) -> void {
@@ -246,6 +290,7 @@ auto PortalDirector::readRemote(const std::string& text) -> void {
         realm.hasGate = realm.gateBuilt = false;
         remoteGates.clear();
         remoteLinks.clear();
+        std::vector<std::pair<std::string, std::string>> pairs;
         std::istringstream in(text);
         for (std::string line; std::getline(in, line);) {
             std::istringstream ls(line);
@@ -265,11 +310,15 @@ auto PortalDirector::readRemote(const std::string& text) -> void {
                     l.a.back = (PortalEnd::Back)std::clamp(ba, 0, 2); l.b.back = (PortalEnd::Back)std::clamp(bb, 0, 2);
                     remoteLinks.push_back(l);
                 }
+            } else if (k == "pair") {
+                std::string a, b;
+                if (ls >> a >> b) pairs.push_back({ a, b });
             } else if (k == "gate") {
                 Gate g;
                 if (ls >> g.base.x >> g.base.y >> g.base.z >> g.axis >> g.side) remoteGates.push_back(g);
             }
         }
+        for (const auto& [a, b] : pairs) realm.pairAsTold(a, b);    // (what the server says: never saved here)
     }
 
 auto PortalDirector::remoteLink(const PortalLink& l) -> std::string {
@@ -300,27 +349,61 @@ auto PortalDirector::gateInReach(GameSession& s, const Player& p, glm::vec3 look
 auto PortalDirector::openMenu() -> void {
         menuOpen = true; sel = 0; options.clear();
         menuTitle = "Portal";
-        if (!inInstance()) {
-            if (realm::Instance* i = realm.gateInstance()) {
-                menuLine = "It opens onto the " + nameOf(*i) + " (" + realm::Realm::clock(i->left) + " left" + (i->closing ? ", closing" : "") +
-                           "). Walk through to enter.";
-                options.push_back({ "Close the " + nameOf(*i), "close" });
-            } else {
-                menuLine = "The gate is dark. Where will you open it onto?";
-                for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
-                    if (k.menu) options.push_back({ "Open: " + k.name + "  (" + std::to_string((int)k.minutes) + " min)", "open:" + k.id });
-            }
-        } else if (realm::Instance* i = realm.current()) {
-            menuLine = "The way home. The " + nameOf(*i) + " closes in " + realm::Realm::clock(i->left) + ".";
-            if (!i->closing) options.push_back({ "Close it now (everyone out)", "close" });
+        const std::string me = realm::Realm::keyOf(realm.here);
+        const std::string to = realm.linkOf(me);
+        auto nameOfKey = [&](const std::string& k) {
+            if (k == realm::Realm::MAIN) return std::string("home");
+            const realm::Instance* i = realm.find(k);
+            return i ? "the " + nameOf(*i) : k;
+        };
+        // where it leads now, and the clock of the world you're in when it's counting
+        const std::string srv = realm.serverOf(me);
+        if (!srv.empty()) menuLine = "It opens onto the server at " + srv + ". Walk through to join it as yourself.";
+        else if (to.empty()) menuLine = "The gate is dark. Where will you open it onto?";
+        else if (to == realm::Realm::MAIN) menuLine = "It opens onto home. Walk through to go.";
+        else if (const realm::Instance* i = realm.find(to))
+            menuLine = "It opens onto the " + nameOf(*i) + (realm.kept(*i) && !i->closing ? std::string(", kept as you left it")
+                       : " (" + realm::Realm::clock(i->left) + " left" + (i->closing ? ", closing" : "") + ")") + ". Walk through to go.";
+        if (const realm::Instance* here = realm.current(); here && (here->cleared || here->closing))
+            menuLine += " The " + nameOf(*here) + " closes in " + realm::Realm::clock(here->left) + ".";
+        if (!to.empty()) options.push_back({ "Disconnect from " + nameOfKey(to), "disconnect" });
+        if (!srv.empty()) options.push_back({ "Disconnect from the server", "disconnect" });
+        // every other world with a gate: connect to it (an instance's clock waits while a gate is paired with it)
+        if (me != realm::Realm::MAIN && to != realm::Realm::MAIN) options.push_back({ "Connect: home", std::string("connect:") + realm::Realm::MAIN });
+        std::set<std::string> openKinds;
+        for (const realm::Instance& i : realm.instances) {
+            if (realm.kept(i)) openKinds.insert(i.kind);
+            if (i.id == me || i.id == to || !realm.hasGateway(i.id) || i.left <= 0.0f || i.closing) continue;
+            options.push_back({ "Connect: " + nameOf(i) + "  (" + realm.leftText(i) + ")", "connect:" + i.id });
         }
+        // a new world (a kept one only while it isn't open: then it's in the list above)
+        for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
+            if (k.menu && k.type != WorldType::Pocket && !openKinds.count(k.id) && !(realm.find(me) && realm.find(me)->kind == k.id && k.persistent))
+                options.push_back({ "Open: " + k.name + "  (" + (k.persistent ? std::string("kept") : std::to_string((int)k.minutes) + " min") + ")", "open:" + k.id });
+        // another game's server, by its address (main.cpp asks for it)
+        if (serversAllowed) {
+            for (const std::string& addr : serverworlds::known()) options.push_back({ "Connect: " + addr + " (been there)", "serverat:" + addr });   // (saves/servers.txt)
+            options.push_back({ "Connect: a server (type its address)", "server" });
+        }
+        // closing early, as before: the world it opens onto, or the one you're in
+        if (const realm::Instance* i = realm.linkedInstance(me); i && !i->closing)
+            options.push_back({ realm.kept(*i) ? "Close the " + nameOf(*i) + " (everyone out; it's kept)" : "Close the " + nameOf(*i) + " (everyone out)", "close:" + i->id });
+        if (const realm::Instance* here = realm.current(); here && !here->closing && here->id != to)
+            options.push_back({ "Close the " + nameOf(*here) + " (everyone out)", "close:" + here->id });
         options.push_back({ "Leave", "leave" });
     }
 
-auto PortalDirector::choose(int i) -> std::string {
+auto PortalDirector::choose(int i) -> std::string { return choose(i, realm::Realm::keyOf(realm.here)); }
+
+auto PortalDirector::choose(int i, const std::string& from) -> std::string {
         if (i < 0 || i >= (int)options.size()) return "";
         std::string a = options[(size_t)i].action, out;
         menuOpen = false;
+        auto nameOfKey = [&](const std::string& k) {
+            if (k == realm::Realm::MAIN) return std::string("home");
+            const realm::Instance* in = realm.find(k);
+            return in ? "the " + nameOf(*in) : k;
+        };
         if (a.rfind("open:", 0) == 0) {
             const auto* target = realm::gDungeonKinds.find(a.substr(5));
             if (target && (!target->menu || target->type == WorldType::Pocket))
@@ -328,20 +411,39 @@ auto PortalDirector::choose(int i) -> std::string {
             std::random_device rd;
             uint64_t seed = ((uint64_t)rd() << 32) ^ rd();
             std::string why;
-            if (realm::Instance* in = realm.create(a.substr(5), seed, &why))
-                out = "The gate opens onto the " + nameOf(*in) + ". Walk through. (" + realm::Realm::clock(in->left) + ")";
-            else out = "The gate won't open: " + why;
-        } else if (a == "close") {
-            realm::Instance* in = inInstance() ? realm.current() : realm.gateInstance();
+            if (realm::Instance* in = realm.create(a.substr(5), seed, &why)) {
+                const std::string id = in->id;
+                if (!realm.connect(from, id)) return "The gate won't open onto it.";
+                in = realm.find(id);
+                out = "The gate opens onto the " + nameOf(*in) + ". Walk through. (" + realm.leftText(*in) + ")";
+            } else out = "The gate won't open: " + why;
+        } else if (a.rfind("connect:", 0) == 0) {
+            const std::string to = a.substr(8);
+            out = realm.connect(from, to) ? "The gate opens onto " + nameOfKey(to) + ". Walk through." : "The gate won't open onto that.";
+        } else if (a == "server") {
+            askServer = true;                                 // (main.cpp: the address typed, then serverChosen)
+        } else if (a.rfind("serverat:", 0) == 0) {
+            askServerAt = a.substr(9);                        // (main.cpp: its worlds asked for, the menu lists them)
+        } else if (a == "disconnect") {
+            const std::string was = realm.linkOf(from);
+            const std::string srv = realm.serverOf(from);
+            if (!srv.empty()) { realm.disconnect(from); return "The gate goes dark (it opened onto the server at " + srv + ")."; }
+            realm.disconnect(from);
+            out = was.empty() ? "" : "The gate goes dark. " + (was == realm::Realm::MAIN ? std::string("Home") : nameOfKey(was)) + " is still there to come back to.";
+            if (const realm::Instance* in = was == realm::Realm::MAIN ? nullptr : realm.find(was); in && !realm.kept(*in))
+                out += " Its clock runs while nobody's in it and no gate opens onto it (" + realm::Realm::clock(in->left) + ").";
+        } else if (a.rfind("close:", 0) == 0 || a == "close") {
+            realm::Instance* in = a == "close" ? realm.linkedInstance(from) : realm.find(a.substr(6));
+            if (!in && a == "close") in = realm.current();
             if (in) {
-                if (inInstance()) {
+                if (realm.contains(in->id, realm.here)) {
                     realm.close(in->id);
                     out = "The " + nameOf(*in) + " is closing: everyone out in " + realm::Realm::clock(in->left) + ".";
                 } else {
                     // nobody's inside (one player): it goes now
                     std::string n = nameOf(*in);
                     removeInstance(in->id);
-                    out = "The " + n + " is closed. The gate goes dark.";
+                    out = "The " + n + " is closed.";
                 }
             }
         }

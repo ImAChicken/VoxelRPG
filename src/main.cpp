@@ -102,6 +102,8 @@
 #include "game/MusicPlayer.h"
 #include "game/Blueprint.h"
 #include "game/Kits.h"
+#include "game/Characters.h"
+#include "game/ServerWorlds.h"
 #include "game/Village.h"
 #include "game/Villagers.h"
 #include "game/Dialogue.h"
@@ -187,6 +189,9 @@ ControlsScreen* gControls = nullptr;
 SettingsScreen* gSettingsScreen = nullptr;
 CharacterScreen* gCharScreen = nullptr;
 
+// A gate's "Connect: a server": the address being typed (game/Portals.h askServer), null when not
+std::string* gGateTyping = nullptr;
+
 // Lines typed into the console, waiting to be run by the
 // main loop (the key callback only collects them)
 std::vector<std::string> gConsoleLines;
@@ -215,6 +220,9 @@ void charCallback(GLFWwindow* window,
         gConsole->onChar(codepoint);
     if (gState == GameState::Character && gCharScreen)
         gCharScreen->onChar(codepoint);
+    if (gState == GameState::Playing && gGateTyping && gGateTyping->size() < 60 &&
+        (std::isalnum((int)codepoint) || codepoint == '.' || codepoint == ':' || codepoint == '-'))
+        *gGateTyping += (char)codepoint;
 }
 
 void keyCallback(GLFWwindow* window, int key,
@@ -649,12 +657,23 @@ int main() {
     // a trip between worlds. A trip fades out, reopens the far world
     // with the same player (travelKeep), and fades back in
     PortalDirector portals;
+    portals.serversAllowed = true;    // (this game can join another's server through a gate: Realm::servers)
+    std::string gateAddress;          // "Connect: a server": the address typed (gGateTyping points here meanwhile)
+    bool gateBackHeld = false;
+    // Through a gate onto a server: the world we left, to come back to (its gate's Home on the server)
+    std::string serverHome; bool serverHomeDev = false; bool backFromServer = false;
     PortalGun portalGun;              // the portal gun's two ends (game/PortalGun.h; dev)
     // (the farStreamers map is declared further down: it's looked up at call time)
     std::function<void(const std::string&)> dropFarStreamer;
-    portals.beforeRemove = [&](const std::string& worldName) { if (dropFarStreamer) dropFarStreamer(worldName); worlds.close(worldName, false); };
+    portals.beforeRemove = [&](const std::string& worldName) { if (dropFarStreamer) dropFarStreamer(worldName); worlds.close(worldName, portals.realm.keptWorld(worldName)); };   // (a kept world is saved, not thrown away)
     bool  travelling = false;         // enterWorld: reopening for a trip (keep the player)
     std::string travelKeep;           // the player as it was, written out
+    // The character playing (game/Characters.h): its file holds everything it carries, each world only
+    // where it is. Set by the main menu (Select Character, or World Generator's "Playing as"; "" there:
+    // the world type's default character, resolved in enterWorld)
+    std::string playingAs;
+    bool firstLook = false;           // the creator opened on a new character's arrival: closed, straight into play
+    bool carrying = false;            // on a server with our own character (Hello's character): saved from what it sends back
     int   fadePhase = 0;              // 0 none, 1 going dark, 2 coming back
     float fade = 0.0f, fadeHold = 0.0f;
     std::string talkLine;             // what it last said (game/Dialogue.h)
@@ -1119,6 +1138,12 @@ int main() {
         std::atomic<bool> building{ false };
     };
     std::map<std::string, std::unique_ptr<Watch>> watches;    // by the server's world name
+    std::function<void(const std::string&)> endWalkFn;         // (a way into another game's server, closed: endWalk below)
+    std::function<bool(const Simulation::Transfer&)> crossHomeFn;   // (through a server's gate home: crossHome below)
+    realm::Realm homeRealm;                                    // our home save's realm while we're on a server (the way home)
+    std::unique_ptr<ClientWorld> menuLister;                   // the main menu's character Join page: a server's worlds asked for
+    std::string menuListAddr;
+    float menuListWait = 0.0f;
     auto dropWatch = [&](const std::string& world) {
         auto it = watches.find(world);
         if (it == watches.end()) return;
@@ -1196,8 +1221,11 @@ int main() {
         // through a server's portal, as the game sees it: crossed at once (no
         // flash of the world behind the gate while the server's word comes);
         // the server, with the same inputs, moves the body the same way
-        for (const Simulation::Transfer& t : here->sim.takeTransfers())
-            if (t.id == player.uuid && t.world.rfind("srv:", 0) == 0) crossIntoWatched(t.world.substr(4), t, false);
+        for (const Simulation::Transfer& t : here->sim.takeTransfers()) {
+            if (t.id != player.uuid) continue;
+            if (t.world.rfind("srv:", 0) == 0) crossIntoWatched(t.world.substr(4), t, false);
+            else if (crossHomeFn && crossHomeFn(t)) return;   // (through the server's gate home: ours alone)
+        }
     };
 
     // ── Save everything ───────────────────────────────────
@@ -1219,21 +1247,44 @@ int main() {
     // The player belongs to the realm (world/Realm.h): in an instance
     // their file still goes in the main world's folder, marked away
     // (opened again from the menu, they come out at its gate)
+    // The character's own file and where it is in this realm (players/<name>.dat in the main world's
+    // folder; away=1 inside an instance: opened again, it's straight back in)
+    auto saveCharacter = [&](bool away) {
+        if (playingAs.empty() || (remote && !carrying)) return;
+        std::ostringstream out;
+        writePlayer(out);
+        if (away) out << "away=1\n";
+        std::string mine, place;
+        characters::split(out.str(), mine, place);
+        if (remote) {
+            // on a server: what it carries as the server has it (its snapshots: pack, bank, journal,
+            // meals); the dev inventory isn't a server's, so it's kept as it was. Where it stands there
+            // is the server's to keep
+            std::string kept, fresh;
+            characters::readLines(characters::load(playingAs), [&](const std::string& k, const std::string& v) { if (k.rfind("dev.", 0) == 0) kept += k + "=" + v + "\n"; });
+            characters::readLines(mine, [&](const std::string& k, const std::string& v) { if (k.rfind("dev.", 0) != 0) fresh += k + "=" + v + "\n"; });
+            mine = fresh + kept;
+        }
+        if (!characters::save(playingAs, mine)) std::cerr << "couldn't save the character " << playingAs << "\n";
+        if (!remote) characters::writeFile(characters::placeFile(portals.realm.folder(), playingAs), place);
+    };
     auto saveWorld = [&]() {
+        if (remote) saveCharacter(false);          // (ours, as the server has it: game/Characters.h)
         if (!here->world || remote) return;        // a server's world is the server's to save
         const bool away = portals.inInstance();
         here->save(true, [&](const std::string& stage) {
             memory.save(stage + "/lowres.dat");
             if (skyFar) skyFar->save(stage + "/skyfar.dat");
-            if (away) return;
-            std::ofstream out(stage + "/player.dat");
+            if (away || !playingAs.empty()) return;
+            std::ofstream out(stage + "/player.dat");    // (a World Generator world's own player: in the world, as always)
             writePlayer(out);
         });
-        if (away) {
+        if (playingAs.empty() && away) {
             std::ofstream out(portals.realm.folder() + "/player.dat");
             writePlayer(out);
             out << "away=1\n";
         }
+        saveCharacter(away);                       // (a character's own file: game/Characters.h)
         portals.realm.save();
         worlds.saveAll(true, here);                // every other world open (the one the player came from …)
         autosaveTimer = 0.0f;
@@ -1253,6 +1304,7 @@ int main() {
     // Streamer first: it stops the worker threads and frees
     // the GPU meshes before the world goes away.
     auto leaveWorld = [&](bool save) {
+        if (endWalkFn) endWalkFn("");
         mp3View.hide();
         music::gMusic.unpair();
         pendingKit = false;
@@ -1262,6 +1314,7 @@ int main() {
         rumble::gRumble.stop();
         trails.clear(); popups.clear(); gCamShake.clear();
         if (save) saveWorld();
+        else if (remote) saveCharacter(false);      // (leaving a server: our character as it has it, saved or not)
         if (remote) remote->leave();
         dropFarStreamers();
         streamer.reset();
@@ -1285,6 +1338,7 @@ int main() {
             player.riding = 0; player.rideSpeed = 0.0f; player.rideSide = 0;   // (a server's ATV stays there)
             player.uuid = localUuid;
             pauseMenu.setRemote(false);
+            carrying = false;
         }
         // every world closes (saved above); the player waits in the lobby
         if (here != &worlds.lobby()) {
@@ -1505,6 +1559,8 @@ int main() {
         // default mode.
         float lookYaw = camera.yaw, lookPitch = camera.pitch;
         bool away = false;                   // saved inside an instance: out at the gate
+        std::string kitPending;              // a new character's kit, given on its first arrival
+        bool freshCharacter = false;         // made in Select Character: the creator opens once it's there
         auto readPlayer = [&](const std::string& key, const std::string& value) {
             if (key == "look")
                 std::sscanf(value.c_str(), "%f %f", &lookYaw, &lookPitch);
@@ -1524,7 +1580,39 @@ int main() {
                 if (eq != std::string::npos) readPlayer(line.substr(0, eq), line.substr(eq + 1));
             }
             returning = true;
-        } else returning = !isNew && here->info.loadPlayer(readPlayer);
+        } else {
+            // Who plays it (Eddie, 2026-12-20: "The selected character should always load into it's starter
+            // Island world. The other worlds should use the world specific character unless we use a dev
+            // tool to select a different character"): a World Generator world's own player, in its
+            // player.dat (new: its world type's kit, kits.toml [world]); else a character (game/Characters.h):
+            // everything it carries, then where it is in this world
+            if (playingAs.empty()) {
+                returning = !isNew && here->info.loadPlayer(readPlayer);
+                if (!returning) kitPending = gKits.nameFor(worldTypeKey(type));
+            } else {
+            if (!characters::exists(playingAs)) {
+                std::ostringstream look;
+                loadDefaultCharacter().write(look);
+                characters::create(playingAs, look.str(), gKits.nameFor(worldTypeKey(type)));
+            }
+            characters::readLines(characters::load(playingAs), [&](const std::string& k, const std::string& v) {
+                if (k == "kit_pending") kitPending = v;
+                else if (k == "new_character") freshCharacter = v == "1";
+                else readPlayer(k, v);
+            });
+            const std::string place = characters::loadPlace(portals.realm.folder(), playingAs);
+            characters::readLines(place, readPlayer);
+            returning = !isNew && !place.empty();
+            }
+            if (backFromServer) { backFromServer = false; away = true; portals.realm.here.clear(); }   // (home from a server: out at the gate)
+            if (!kitPending.empty()) {
+                // its kit, once (kits.toml; Eddie: "We need a starter kit")
+                Kits::give(player.inventory, gKits.kit(kitPending), true);
+                Kits::give(player.devInventory, gKits.dev, false);
+                say("you start with the " + kitPending + " kit");
+            }
+            std::cout << "playing as " << (playingAs.empty() ? std::string("this world's own player") : playingAs) << (kitPending.empty() ? "" : " (new)") << "\n";
+        }
         player.inventory.finishLoad();
         player.devInventory.finishLoad();
 
@@ -1557,7 +1645,7 @@ int main() {
                     const float yr = glm::radians(awayYaw);
                     portals.resume(*in, awayPos, glm::vec3(std::cos(yr), 0.0f, std::sin(yr)));
                     fade = 1.0f; fadePhase = 1;            // (dark from the start: the main world isn't shown)
-                    say("back in the " + portals.nameOf(*in) + " (" + realm::Realm::clock(in->left) + " left)");
+                    say("back in the " + portals.nameOf(*in) + " (" + portals.realm.leftText(*in) + (portals.realm.kept(*in) ? ")" : " left)"));
                 }
             }
         } else {
@@ -1565,14 +1653,22 @@ int main() {
                         ? Human::eyeStand + 3.0f : 105.0f;
             camera.position = glm::vec3(
                 (float)spawnX, (float)ground + above, (float)spawnZ);
-            // The starting kits (data/registry/kits.toml): the
-            // player's own, and the dev tools for Test Play
-            Kits::give(player.inventory, gKits.playerFor(here->info.getWorldType() == WorldType::Starter), true);
-            Kits::give(player.devInventory, gKits.dev, false);
+            // (the kit is the character's, given once when it was made: game/Characters.h)
         }
         changeMode(mode);
 
         gState = GameState::Playing;
+        if (!kitPending.empty() && !playingAs.empty()) saveCharacter(false);    // (the kit's given: never twice, whatever happens next)
+        portals.serverArmed = false;                      // (arrived, maybe in front of a gate onto a server: step out first)
+        if (freshCharacter) {
+            // just made in Select Character: its look first, on its own island
+            characterScreen.begin(player.appearance);
+            previewBody->resetAnimation();
+            gState = GameState::Character;
+            firstLook = true;
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+            return;
+        }
 
         // Capture the cursor first, then reset the mouse
         // delta, so the camera does not jump on the first frame
@@ -1584,6 +1680,30 @@ int main() {
         std::cout << "World streaming on "
                   << streamer->workerCount()
                   << " worker thread(s)\n";
+    };
+
+    // Select Character's Play (and the script's `play`): the character to its own Starter fish island
+    auto playCharacter = [&](const std::string& name, bool made) {
+        // Select Character: to its own Starter fish island (made the first time)
+        playingAs = name;
+        { std::filesystem::create_directories("saves"); std::ofstream f("saves/last_character.txt"); f << name << "\n"; }   // (picked again next time)
+        if (made && !characters::exists(playingAs)) {
+            std::ostringstream look;
+            loadDefaultCharacter().write(look);
+            look << "new_character=1\n";
+            characters::create(playingAs, look.str(), gKits.nameFor(worldTypeKey(WorldType::Starter)));
+        }
+        const std::string home = characters::homeWorld(playingAs);
+        if (std::filesystem::exists(std::string(WorldSaveManager::rootFor(false)) + "/" + home + "/world.vxrp"))
+            enterWorld(false, home, 0, GameMode::Survival, WorldType::Classic, 0);
+        else {
+            uint64_t seed = 1469598103934665603ull;
+            for (char ch : playingAs) { seed ^= (uint8_t)ch; seed *= 1099511628211ull; }
+            enterWorld(true, home, seed, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
+            here->info.setRoamingSpawns(true);
+            here->info.setSpawnPortal(true);           // its gate: the way to everywhere else
+            here->sim.roaming.enabled = true;
+        }
     };
 
     // ── Through a portal into another world, seamlessly ───
@@ -1875,7 +1995,20 @@ int main() {
     // builds the same world from the settings the server sends,
     // and starts playing on the mirror. Returns "" or what went
     // wrong.
-    auto joinServer = [&](const std::string& address, const std::string& name) -> std::string {
+    // character: our character's lines to give the server (game/Characters.h; "" to be its own player
+    // of that name, or, joining again after a portal on that server, as it already has us)
+    // What the game sends a server instead of doing itself: requests, the menus that make or move items, dev edits
+    auto remoteHooks = [&]() {
+        hands.remote = [&remote](const WorldRequest& q) { if (remote) remote->request(q); };
+        cookScreen.send = roastScreen.send = hands.remote;             // (cooking and roasting: the server makes it)
+        marketScreen.send = bankScreen.send = tradeScreen.send = hands.remote;   // (selling, the bank, trading: game/ShopRequest.h)
+        dev.send = [&](EditBatch&& b) {                                  // dev tools: an admin's edits, made by the server (Msg::DevEdit)
+            if (remote && !remote->devEdit(b)) say("too big for one edit on a server (64 x 64 x 64 voxels at most)");
+        };
+    };
+    // world: one of the server's worlds (Msg::WorldList), come into by its gate (a watch connection, then Msg::Arrive);
+    // "" its own choice (your file's world, or the main one)
+    auto joinServer = [&](const std::string& address, const std::string& name, const std::string& character = "", const std::string& world = "") -> std::string {
         joinedAddress = address; joinedName = name;
         dropWatches();
         streamer.reset();
@@ -1893,13 +2026,9 @@ int main() {
         player.appearance = loadDefaultCharacter();
         localUuid = player.uuid;
         remote = std::make_unique<ClientWorld>(conn, "servercache", &player, &*here);
-        remote->join(name, player.appearance);
-        hands.remote = [&remote](const WorldRequest& q) { if (remote) remote->request(q); };
-        cookScreen.send = roastScreen.send = hands.remote;             // (cooking and roasting: the server makes it)
-        marketScreen.send = bankScreen.send = tradeScreen.send = hands.remote;   // (selling, the bank, trading: game/ShopRequest.h)
-        dev.send = [&](EditBatch&& b) {                                  // dev tools: an admin's edits, made by the server (Msg::DevEdit)
-            if (remote && !remote->devEdit(b)) say("too big for one edit on a server (64 x 64 x 64 voxels at most)");
-        };
+        if (world.empty()) remote->join(name, player.appearance, character);
+        else remote->watch(name, world, glm::vec3(0.0f));          // (round its gate: ServerHost::gateAt)
+        remoteHooks();
         auto screen = [&](const std::string& title, const std::string& line, float bar) {
             glfwPollEvents();
             gRenderer->beginFrame();
@@ -1942,6 +2071,39 @@ int main() {
             }
             worker.join();
         }
+        // 3. into a world picked from its list: out of its gate, a player there now (Msg::Arrive)
+        if (!world.empty()) {
+            Gate g; bool found = false;
+            const auto t0 = std::chrono::steady_clock::now();
+            while (!found && std::chrono::steady_clock::now() - t0 < std::chrono::seconds(10)) {
+                remote->receive();
+                if (remote->state != ClientWorld::State::Joined) return fail(remote->refusedWhy.empty() ? "the connection closed" : remote->refusedWhy);
+                std::istringstream in(remote->realmText);
+                for (std::string line; std::getline(in, line) && !found;) {
+                    std::istringstream ls(line); std::string k;
+                    found = (ls >> k) && k == "gate" && (ls >> g.base.x >> g.base.y >> g.base.z >> g.axis >> g.side);
+                }
+                screen("Finding its gate", "Esc: cancel", -1.0f);
+                if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS || glfwWindowShouldClose(window)) return fail("cancelled");
+            }
+            player.position = found ? g.arrival() : glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ())) + glm::vec3(0.0f, 2.0f, 0.0f);
+            player.velocity = glm::vec3(0.0f);
+            if (found) player.facing = g.arrivalFacing();
+            proto::ArriveMsg a;
+            a.character = character;
+            a.look = proto::kvText([&](std::ostream& o) { player.appearance.write(o); });
+            a.at = player.position; a.facing = player.facing;
+            remote->arrive(a);
+            remote->realmChanged = !remote->realmText.empty();
+            while (remote->myId == 0 && std::chrono::steady_clock::now() - t0 < std::chrono::seconds(20)) {
+                remote->receive();
+                if (remote->state != ClientWorld::State::Joined) return fail(remote->refusedWhy.empty() ? "the connection closed" : remote->refusedWhy);
+                screen("Coming through its gate", "Esc: cancel", -1.0f);
+                if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS || glfwWindowShouldClose(window)) return fail("cancelled");
+            }
+            if (remote->myId == 0) return fail("no answer from " + address);
+        }
+        serverworlds::remember(address);
         std::cout << "Joined " << address << " as " << name << ": " << worldTypeName(here->info.getWorldType()) << " world, "
                   << here->world->sizeX() << " x " << here->world->sizeZ() << " chunks\n";
         hud.devWorld = false;
@@ -2000,6 +2162,361 @@ int main() {
         mainMenu.onEnter();
         mainMenu.showJoinError(why);
     };
+
+    // ── Through a gate onto another game's server, and home again ──
+    // (world/Realm.h servers) Walking into a gate paired with a server: this world saved and closed, the
+    // server joined with our character (it takes it as it comes); its gate's Home brings us back out at
+    // our own gate with the character as the server had it
+    auto goHomeFromServer = [&]() {
+        if (serverHome.empty()) return;
+        const std::string home = serverHome; const bool dev = serverHomeDev;
+        leaveWorld(true);                          // (our character, as the server has it: saveCharacter)
+        serverHome.clear();
+        backFromServer = true;
+        enterWorld(false, home, 0, GameMode::Survival, WorldType::Classic, 0, -1, TerrainStyle::GuidedRivers, WorldGenParams(), FlatOptions(), dev);
+        portals.cooldown = 3.0f;
+        say("home through the gate");
+    };
+    auto serverTripGo = [&]() {
+        const std::string addr = portals.serverTrip;
+        portals.serverTrip.clear();
+        if (playingAs.empty()) { say("no character to take through"); return; }
+        const std::string home = portals.realm.main; const bool dev = portals.realm.dev;
+        leaveWorld(true);                          // (this world and the character saved; every world here closed)
+        std::string name = playingAs;
+        for (char& ch : name) if (ch == ' ') ch = '_';
+        carrying = true;
+        serverHome = home; serverHomeDev = dev;
+        const std::string why = joinServer(addr, name, characters::load(playingAs));
+        if (!why.empty()) {
+            carrying = false;
+            serverHome.clear();
+            backFromServer = true;
+            enterWorld(false, home, 0, GameMode::Survival, WorldType::Classic, 0, -1, TerrainStyle::GuidedRivers, WorldGenParams(), FlatOptions(), dev);
+            portals.cooldown = 3.0f;
+            say("The gate couldn't reach " + addr + ": " + why);
+        } else { gState = GameState::Playing; homeRealm.load(home, dev); }
+    };
+
+    // ── Walking into another game's server, through our own gate ──
+    // (Eddie, 2026-12-20: "a 45 second connection into an option instance or persistent world on another
+    // server. They should have an option to select and worlds should be sorted by player count. For now,
+    // this portal should only work for the connecting player.") The address typed at the gate: a short
+    // connection asks which worlds it has (Msg::WorldList), the gate's menu lists them busiest first; the one
+    // picked is watched (a watch connection round its gate, a copy of it here, drawn through our gate) for
+    // SERVER_WALK_SECONDS. Walking through: our worlds are saved and closed, the watch connection becomes our
+    // player connection (Msg::Arrive, carrying our character), and nothing loads. Only our own game has the
+    // link, so only we can walk it; the far gate leads nowhere for that server's own players.
+    static constexpr float SERVER_WALK_SECONDS = 45.0f;
+    struct ServerWalk {
+        std::string address, world, label;           // the server, its name for the world, what we call it
+        std::unique_ptr<ClientWorld> lister;         // asking for its worlds
+        float listWait = 0.0f;
+        std::unique_ptr<Watch> watch;                // the world picked, watched
+        std::string from;                            // our world with the gate (its name)
+        Gate near, far;
+        bool farKnown = false, warned = false;
+        float left = 0.0f;                           // (counts once the way is open: the far gate known)
+        float waited = 0.0f;                         // (till then: a server opening a kept world takes a while)
+        std::vector<std::pair<std::string, std::string>> listed;   // the last list: world, label (busiest first; console portal walk <n>)
+    } walk;
+    auto walkName = [&]() { std::string n = playingAs; for (char& ch : n) if (ch == ' ') ch = '_'; return n; };
+    // the gate of the world we're in (the main world's, a dungeon's entry, a trip world's)
+    auto gateOfHere = [&](Gate& g) -> bool {
+        if (!portals.inInstance()) { if (!portals.realm.hasGate || !portals.realm.gateBuilt) return false; g = portals.mainGate(); return true; }
+        if (const dungeon::Run* r = here->dungeon()) { if (!r->hasEntryGate()) return false; g = r->entryGate(); return true; }
+        return portals.tripGate(*here, g);
+    };
+    auto endWalk = [&](const std::string& why) {
+        walk.lister.reset();
+        if (GameSession* s = worlds.get(walk.from)) s->portals.removeKind("server");
+        if (walk.watch) {
+            Watch& W = *walk.watch;
+            if (W.worker.joinable()) W.worker.join();
+            if (W.cw) { W.cw->leave(); W.cw->receive(); }
+            if (dropFarStreamer) dropFarStreamer("srv:" + walk.world);
+            if (W.s) { for (auto& n : W.s->sim.npcs().all()) puppetDown.erase(n->uuid); worlds.close(W.s, false); }
+            walk.watch.reset();
+        }
+        walk.world.clear(); walk.label.clear(); walk.from.clear(); walk.farKnown = walk.warned = false; walk.left = walk.waited = 0.0f;
+        if (!why.empty()) say(why);
+    };
+    endWalkFn = endWalk;
+    // the address typed at the gate: ask the server for its worlds
+    auto askServerWorlds = [&](const std::string& address) {
+        endWalk("");
+        if (playingAs.empty()) { say("Only a character can walk into another server (Select Character)."); return; }
+        std::string h; int port;
+        net::splitAddress(address, h, port);
+        auto conn = net::enetConnect(h, port);
+        if (!conn) { say("The gate couldn't find " + address + "."); return; }
+        walk.address = address;
+        walk.lister = std::make_unique<ClientWorld>(conn);
+        walk.lister->askWorlds(walkName());
+        walk.listWait = 0.0f;
+        say("The gate reaches for " + address + "...");
+    };
+    // a world picked from the list: watched, and our gate opens onto it for SERVER_WALK_SECONDS
+    auto startWalk = [&](const std::string& world, const std::string& label) {
+        Gate g;
+        if (!gateOfHere(g)) { say("There's no gate here to open."); return; }
+        const std::string key = realm::Realm::keyOf(portals.realm.here);
+        if (!portals.realm.linkOf(key).empty()) { say("Disconnect the gate from its other world first."); return; }
+        if (!portals.realm.serverOf(key).empty()) portals.realm.disconnect(key);   // (the old way onto a server, joined with a loading screen: this replaces it)
+        std::string h; int port;
+        net::splitAddress(walk.address, h, port);
+        auto conn = net::enetConnect(h, port);
+        if (!conn) { say("The gate couldn't find " + walk.address + "."); return; }
+        endWalk("");
+        walk.world = world; walk.label = label; walk.from = here->name(); walk.near = g;
+        walk.left = SERVER_WALK_SECONDS; walk.waited = 0.0f;
+        walk.watch = std::make_unique<Watch>();
+        walk.watch->s = worlds.addRemote("srv:" + world);
+        walk.watch->cw = std::make_unique<ClientWorld>(conn, "servercache", &player, walk.watch->s);
+        walk.watch->cw->watch(walkName(), world, glm::vec3(0.0f));   // (no point: the server's gate there)
+        say("The gate reaches for " + label + " at " + walk.address + "...");
+    };
+    // Through our gate into the watched world: the body moves into our copy of it, our worlds close (saved),
+    // the watch connection is our player connection now
+    auto crossIntoServer = [&](const Simulation::Transfer& t) -> bool {
+        if (!walk.watch || !walk.watch->cw || walk.watch->building || !walk.watch->s || !walk.watch->s->world || !walk.farKnown) return false;
+        const std::string home = portals.realm.main; const bool homeDev = portals.realm.dev;
+        saveWorld();                                         // (this world, every other open, the character)
+        GameSession* to = walk.watch->s;
+        if (!Worlds::transfer(*here, *to, t)) return false;
+        std::printf("walked into %s at %s (seamless): %.1f %.1f %.1f\n", walk.world.c_str(), walk.address.c_str(), player.position.x, player.position.y, player.position.z);
+        localUuid = player.uuid;
+        joinedAddress = walk.address; joinedName = walkName();
+        carrying = true; serverHome = home; serverHomeDev = homeDev;
+        homeRealm.load(home, homeDev);                       // (our home worlds, for the server's gates: the way home)
+        remote = std::move(walk.watch->cw);
+        proto::ArriveMsg a;
+        a.character = characters::load(playingAs);
+        a.look = proto::kvText([&](std::ostream& o) { player.appearance.write(o); });
+        a.at = player.position; a.facing = player.facing;
+        remote->arrive(a);
+        remote->realmChanged = !remote->realmText.empty();   // (its realm, read as a player's: its gates, for its menus and the way home)
+        remoteHooks();
+        if (GameSession* s = worlds.get(walk.from)) s->portals.removeKind("server");
+        walk.watch.reset(); walk.world.clear(); walk.from.clear(); walk.farKnown = false; walk.left = 0.0f;
+        switchFocus(to);
+        // our own worlds close (saved above): the server's is the only one now
+        for (GameSession* s : worlds.all()) if (s != here) { if (dropFarStreamer) dropFarStreamer(s->name()); worlds.close(s, false); }
+        if (here != &worlds.lobby()) { if (dropFarStreamer) dropFarStreamer(worlds.lobby().name()); worlds.lobby().close(); }
+        portals.leaveRemote();                               // (the server tells us its realm: Msg::RealmState)
+        portals.travel = PortalDirector::Travel();
+        pauseMenu.setRemote(true);
+        hud.devWorld = false;
+        dev.attach(nullptr);
+        for (auto& n : here->sim.npcs().all()) if (n->puppet) puppetDown[n->uuid] = n->ragdoll.isLimp();
+        say("into " + joinedAddress + " as " + playingAs);
+        return true;
+    };
+    // Each frame in our own world: the list asked for, the world watched, its clock
+    auto tickWalk = [&](float frameDt) {
+        if (walk.lister) {
+            ClientWorld& L = *walk.lister;
+            L.receive();
+            walk.listWait += frameDt;
+            if (L.listed) {
+                const std::vector<serverworlds::Row> rows = serverworlds::parse(L.worldList);   // (busiest first)
+                walk.lister.reset();
+                serverworlds::remember(walk.address);
+                walk.listed.clear();
+                for (const serverworlds::Row& r : rows) walk.listed.push_back({ r.world, r.label });
+                if (rows.empty()) { say(walk.address + " has no worlds a gate can open onto."); return; }
+                portals.menuOpen = true; portals.sel = 0; portals.options.clear();
+                portals.menuTitle = "Portal: " + walk.address;
+                portals.menuLine = "Its worlds, the busiest first. The way stays open " + std::to_string((int)SERVER_WALK_SECONDS) + " seconds, for you alone.";
+                for (const serverworlds::Row& r : rows) portals.options.push_back({ serverworlds::rowText(r), "walk:" + r.world + "\t" + r.label });
+                portals.options.push_back({ "Cancel", "leave" });
+            } else if (L.state == ClientWorld::State::Refused || L.state == ClientWorld::State::Closed || walk.listWait > 8.0f) {
+                const std::string why = L.state == ClientWorld::State::Refused ? L.refusedWhy : "no answer";
+                walk.lister.reset();
+                say("The gate couldn't reach " + walk.address + ": " + why + ".");
+            }
+        }
+        if (!walk.watch) return;
+        Watch& W = *walk.watch;
+        if (walk.farKnown) walk.left -= frameDt;
+        else if ((walk.waited += frameDt) > 60.0f) { endWalk(walk.label + " didn't answer the gate."); return; }
+        if (W.cw && (W.cw->state == ClientWorld::State::Refused || W.cw->state == ClientWorld::State::Closed)) {
+            endWalk("The way to " + walk.label + " failed: " + (W.cw->refusedWhy.empty() ? std::string("the connection closed") : W.cw->refusedWhy) + ".");
+            return;
+        }
+        if (here->name() != walk.from || walk.left <= 0.0f) { endWalk(walk.left <= 0.0f ? "The way to " + walk.label + " closes." : ""); return; }
+        if (!walk.warned && walk.left < 10.0f) { walk.warned = true; say("The way to " + walk.label + " closes in 10 seconds."); }
+        if (W.building) { W.cw->keepAlive(); return; }
+        if (W.worker.joinable()) W.worker.join();
+        W.cw->receive();
+        if (W.cw->needsGenerator()) {
+            W.building = true;
+            ClientWorld* cw = W.cw.get();
+            std::atomic<bool>* b = &W.building;
+            W.worker = std::thread([cw, b] { cw->buildGenerator(); *b = false; });
+            return;
+        }
+        if (!W.s->world) return;
+        // its gate (the far world's RealmState: "gate <x y z> <axis> <side>")
+        if (!walk.farKnown && W.cw->realmChanged) {
+            W.cw->realmChanged = false;
+            std::istringstream in(W.cw->realmText);
+            for (std::string line; std::getline(in, line);) {
+                std::istringstream ls(line);
+                std::string k; Gate g;
+                if (!(ls >> k) || k != "gate" || !(ls >> g.base.x >> g.base.y >> g.base.z >> g.axis >> g.side)) continue;
+                walk.far = g; walk.farKnown = true;
+                break;
+            }
+            if (walk.farKnown)
+                if (GameSession* s = worlds.get(walk.from)) {
+                    PortalEnd a = walk.near.end(), b = walk.far.end();
+                    a.back = PortalEnd::Back::Turn;              // (either side of the arch leads in, as a gate's own pair)
+                    b.world = "srv:" + walk.world;
+                    s->portals.removeKind("server");
+                    s->portals.add(a, b, false, "server");
+                    say("The gate opens onto " + walk.label + " for " + std::to_string((int)SERVER_WALK_SECONDS) + " seconds. Walk through, only you can.");
+                }
+        }
+        W.cw->advance(frameDt / PHYSICS_STEP);
+        W.s->sim.day.time = W.cw->clockTime;
+        auto& fs = farStreamers["srv:" + walk.world];
+        if (!fs) {
+            fs = std::make_unique<WorldStreamer>(*W.s->world, W.cw->chunkSource(), blockTable, lightTable(W.s));
+            const TerrainGenerator* g = W.s->gen.get();
+            fs->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
+            fs->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
+        }
+        if (walk.farKnown) { const glm::ivec2 c = W.s->world->worldToChunk(walk.far.end().centre); fs->update(c.x, c.y); }
+        syncPuppetsOf(*W.cw, *W.s, frameDt);
+    };
+
+    // ── The way home from a server, seamless ──────────────
+    // (Eddie, 2026-12-20: "Seemless way home. Whether on a server or home, there needs to be a list of available
+    // worlds and instances per save.") On a server we came to with our character (carrying), its gates' menus
+    // list our home save's worlds too: the main island and its instances with a gate (homeRealm, read from
+    // realm.dat). The one picked is opened here, behind the server's gate (a portal of kind "home" in our copy of
+    // the server's world, kept through RealmState: applyRealm) for SERVER_WALK_SECONDS. Walking through: the
+    // server's connection closes, the body is in our own world, and we're playing at home again, nothing loading.
+    struct HomeWalk {
+        std::string key, world, label, from;         // Realm::MAIN or an instance id; its world; what it's called; the server world's copy
+        PortalLink link;
+        float left = 0.0f;
+        bool active() const { return !world.empty(); }
+    } homeWalk;
+    auto homeLabel = [&](const std::string& key) -> std::string {
+        if (key == realm::Realm::MAIN) return "your island";
+        const realm::Instance* i = homeRealm.find(key);
+        const realm::DungeonKind* k = i ? realm::gDungeonKinds.find(i->kind) : nullptr;
+        return k ? "your " + k->name : key;
+    };
+    // the home worlds a server's gate can open onto: (key, label)
+    auto homeWorlds = [&]() {
+        std::vector<std::pair<std::string, std::string>> out;
+        if (!homeRealm.loaded()) return out;
+        if (homeRealm.hasGate && homeRealm.gateBuilt) out.push_back({ realm::Realm::MAIN, homeLabel(realm::Realm::MAIN) });
+        for (const realm::Instance& i : homeRealm.instances)
+            if (homeRealm.hasGateway(i.id) && i.left > 0.0f) out.push_back({ i.id, homeLabel(i.id) });
+        return out;
+    };
+    auto endHomeWalk = [&](const std::string& why) {
+        if (!homeWalk.active()) return;
+        if (here && here->name() == homeWalk.from) here->portals.removeKind("home");
+        if (dropFarStreamer) dropFarStreamer(homeWalk.world);
+        if (GameSession* s = worlds.get(homeWalk.world)) worlds.close(s, true);
+        homeWalk = HomeWalk();
+        if (!why.empty()) say(why);
+    };
+    // open the way from the server's gate here onto one of our home worlds
+    auto startHomeWalk = [&](const std::string& key) {
+        if (!remote || !carrying || serverHome.empty() || !homeRealm.loaded()) { say("you didn't come here through a gate"); return; }
+        endHomeWalk("");
+        // the server's gate nearest us
+        const Gate* near = nullptr;
+        for (const Gate& g : portals.remoteGates)
+            if (!near || glm::length(g.centre() - player.position) < glm::length(near->centre() - player.position)) near = &g;
+        if (!near || glm::length(near->centre() - player.position) > 160.0f) { say("There's no gate here to open."); return; }
+        const realm::Instance* inst = key == realm::Realm::MAIN ? nullptr : homeRealm.find(key);
+        if (key != realm::Realm::MAIN && !inst) { say("that world of yours isn't open any more"); return; }
+        const std::string world = inst ? homeRealm.worldName(*inst) : homeRealm.main;
+        std::string why;
+        GameSession* s = worlds.open(world, homeRealm.dev, &why);
+        if (!s || !s->world) { say("Your world couldn't open: " + why); return; }
+        Gate far;
+        if (!inst) { far.base = homeRealm.gate; far.axis = homeRealm.gateAxis; }
+        else if (const dungeon::Run* r = s->dungeon(); r && r->hasEntryGate()) far = r->entryGate();
+        else if (!portals.tripGate(*s, far)) { worlds.close(s, false); say("that world of yours has no gate"); return; }
+        homeWalk.key = key; homeWalk.world = world; homeWalk.label = homeLabel(key); homeWalk.from = here->name();
+        homeWalk.left = SERVER_WALK_SECONDS;
+        PortalEnd a = near->end(), b = far.end();
+        a.back = PortalEnd::Back::Turn;
+        b.world = world;
+        homeWalk.link.a = a; homeWalk.link.b = b; homeWalk.link.twoWay = false; homeWalk.link.kind = "home"; homeWalk.link.viewOnly = false;
+        here->portals.removeKind("home");
+        here->portals.add(a, b, false, "home");
+        if (PortalLink* l = here->portals.findKind("home")) homeWalk.link = *l;
+        // its far side drawn through the gate (and the streamer the world's when we cross)
+        auto& fs = farStreamers[world];
+        if (!fs) {
+            fs = std::make_unique<WorldStreamer>(*s->world, s->chunkSource(), blockTable, lightTable(s), 2);
+            fs->meshRadius = FAR_MESH_RADIUS;
+            const TerrainGenerator* g = s->gen.get();
+            fs->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
+            fs->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
+            worlds.setStreamed(s, true);
+        }
+        say("The gate opens onto " + homeWalk.label + " for " + std::to_string((int)SERVER_WALK_SECONDS) + " seconds. Walk through, only you can.");
+    };
+    // each frame on a server: the way's clock, its far side streamed
+    auto tickHomeWalk = [&](float frameDt) {
+        if (!homeWalk.active()) return;
+        if (!remote || here->name() != homeWalk.from || (homeWalk.left -= frameDt) <= 0.0f) { endHomeWalk(remote && homeWalk.left <= 0.0f ? "The way to " + homeWalk.label + " closes." : ""); return; }
+        GameSession* s = worlds.get(homeWalk.world);
+        auto fs = farStreamers.find(homeWalk.world);
+        if (!s || !s->world || fs == farStreamers.end()) { endHomeWalk(""); return; }
+        const glm::ivec2 c = s->world->worldToChunk(homeWalk.link.b.centre);
+        fs->second->update(c.x, c.y);
+        worlds.watch(s->name(), homeWalk.link.b.centre);
+    };
+    // through the server's gate into our own world: the server left, the body ours again
+    auto crossHome = [&](const Simulation::Transfer& t) -> bool {
+        GameSession* to = homeWalk.active() ? worlds.get(homeWalk.world) : nullptr;
+        if (!to || !to->world || !remote) return false;
+        saveCharacter(false);                                  // (the character as the server has it)
+        GameSession* was = here;
+        if (!Worlds::transfer(*here, *to, t)) return false;
+        std::printf("walked home into %s (seamless): %.1f %.1f %.1f\n", to->name().c_str(), player.position.x, player.position.y, player.position.z);
+        const std::string key = homeWalk.key, label = homeWalk.label, home = serverHome; const bool homeDev = serverHomeDev;
+        homeWalk = HomeWalk();
+        // the server's connection closes; our own game again
+        remote->leave(); remote->receive();
+        dropWatches();
+        remote.reset();
+        puppetDown.clear();
+        player.riding = 0; player.rideSpeed = 0.0f; player.rideSide = 0;
+        player.uuid = localUuid;
+        pauseMenu.setRemote(false);
+        carrying = false;
+        hands.remote = nullptr;
+        cookScreen.send = roastScreen.send = nullptr;
+        marketScreen.send = bankScreen.send = tradeScreen.send = nullptr;
+        dev.send = nullptr;
+        serverHome.clear();
+        portals.leaveRemote(); portals.realm.load(home, homeDev); portals.travel = PortalDirector::Travel(); portals.menuOpen = false;
+        portals.realm.here = key == realm::Realm::MAIN ? std::string() : key;
+        portals.realm.save();
+        portals.cooldown = 3.0f;
+        homeRealm = realm::Realm();
+        switchFocus(to);
+        if (key == realm::Realm::MAIN) worlds.pin(to);
+        // the server's worlds, copied here: gone
+        for (GameSession* s : worlds.all()) if (s->name().rfind("srv:", 0) == 0 || s == was) { if (dropFarStreamer) dropFarStreamer(s->name()); worlds.close(s, false); }
+        if (&worlds.lobby() != here) { if (dropFarStreamer) dropFarStreamer(worlds.lobby().name()); worlds.lobby().nameRemote(""); worlds.lobby().close(); }
+        say("home through the gate, into " + label);
+        return true;
+    };
+    endWalkFn = [&](const std::string& why) { endWalk(why); endHomeWalk(""); };
+    crossHomeFn = [&](const Simulation::Transfer& t) { return homeWalk.active() && t.world == homeWalk.world && crossHome(t); };
 
     // ── Draw the world ────────────────────────────────────
     // Used while playing and behind the pause menu
@@ -4189,6 +4706,18 @@ int main() {
             // on a server only what's yours to change runs here
             std::string w = line.substr(0, line.find(' '));
             if (w == "ping") { char b[64]; std::snprintf(b, sizeof(b), "ping %.0f ms", remote->pingMs()); say(b); return; }
+            if (line == "portal home") {               // (ours: back through to our own world, as the server gate's Home)
+                if (serverHome.empty()) say("you didn't come here through a gate"); else goHomeFromServer();
+                return;
+            }
+            if (line.rfind("portal home ", 0) == 0) {  // portal home <n>: the gate here opens onto our home world n (seamless); list: them
+                const auto hw = homeWorlds();
+                const std::string arg = line.substr(12);
+                if (arg == "list" || arg.empty()) { for (size_t i = 0; i < hw.size(); i++) say(std::to_string(i + 1) + ": " + hw[i].second); if (hw.empty()) say("no home worlds with a gate"); }
+                else if (const int n = std::atoi(arg.c_str()); n >= 1 && n <= (int)hw.size()) startHomeWalk(hw[(size_t)n - 1].first);
+                else say("portal home 1 to " + std::to_string(hw.size()));
+                return;
+            }
             if (w != "debug" && w != "where" && w != "outline" && w != "particle" && w != "rumble") {   // the rest: the server's (an admin's: ServerHost::command)
                 remote->command(line);
                 return;
@@ -4212,7 +4741,34 @@ int main() {
                 (portalGun.have[1] ? "up" : "not placed") + ", " + (portalGun.twoWay ? "two way" : "one way (only blue opens)") +
                 "; " + std::to_string(here->portals.links.size()) + " portal(s) in this world");
         };
+        // character [<name> | world | list]: who plays this world (dev; Eddie: "The other worlds should use
+        // the world specific character unless we use a dev tool to select a different character"). The world is
+        // saved and opened again with them, at that character's place in it (new: its spawn)
+        ctx.character = [&](const std::vector<std::string>& a) {
+            if (remote) { say("not on a server (go through a gate as a character instead)"); return; }
+            if (a.empty()) { say("playing as " + (playingAs.empty() ? std::string("this world's own player") : playingAs) + " (character <name> | world | list)"); return; }
+            if (a[0] == "list") {
+                std::string s;
+                for (const std::string& n : characters::list()) s += (s.empty() ? "" : ", ") + n;
+                say(s.empty() ? "no characters yet (Select Character, Create New)" : "characters: " + s);
+                return;
+            }
+            std::string to;
+            if (a[0] != "world") { for (const std::string& w : a) to += (to.empty() ? "" : " ") + w; to = characters::clean(to); }
+            if (!to.empty() && !characters::exists(to)) { say("no character " + to + " (character list)"); return; }
+            if (to == playingAs) { say("already playing as " + (to.empty() ? std::string("this world's own player") : to)); return; }
+            if (!here->world || !portals.realm.loaded()) { say("no world open"); return; }
+            const std::string world = portals.realm.main; const bool dev = portals.realm.dev;
+            leaveWorld(true);                          // (this world and whoever played it saved)
+            playingAs = to;
+            enterWorld(false, world, 0, GameMode::Survival, WorldType::Classic, 0, -1, TerrainStyle::GuidedRivers, WorldGenParams(), FlatOptions(), dev);
+            say("world saved; now playing as " + (to.empty() ? std::string("this world's own player") : to));
+        };
         ctx.portal = [&](const std::vector<std::string>& a) {
+            if (remote && !a.empty() && a[0] == "home") {   // back from a server we came to through our own gate
+                if (serverHome.empty()) say("you didn't come here through a gate"); else goHomeFromServer();
+                return;
+            }
             if (remote) { say("on a server its console runs the portals (portal open crypt …); at a gate, {interact}"); return; }
             if (!portals.realm.loaded()) { say("no world open"); return; }
             auto& R = portals.realm;
@@ -4220,7 +4776,8 @@ int main() {
                 std::string s = std::string("in ") + (R.here.empty() ? "the main world" : R.here) + "; gate " +
                                 (R.hasGate ? std::to_string(R.gate.x) + " " + std::to_string(R.gate.y) + " " + std::to_string(R.gate.z) : std::string("not placed")) + "; ";
                 if (R.instances.empty()) s += "no instances open";
-                for (auto& i : R.instances) s += i.id + " " + realm::Realm::clock(i.left) + (i.cleared ? " cleared" : "") + (i.closing ? " closing" : "") + "  ";
+                if (!R.mainLink.empty()) s += "gate onto " + R.mainLink + "; ";
+                for (auto& i : R.instances) s += i.id + " " + R.leftText(i) + (i.link.empty() ? "" : " onto " + (i.link == realm::Realm::MAIN ? std::string("home") : i.link)) + (i.cleared ? " cleared" : "") + (i.closing ? " closing" : "") + "  ";
                 say(s);
             } else if (a[0] == "corrupt") {
                 // portal corrupt: touch the golden pole here (world/Corruption.h); corrupt tp: stand by it first;
@@ -4311,17 +4868,38 @@ int main() {
                 }
                 touchPole(pole);
             } else if (a[0] == "open") {
-                if (portals.inInstance() || R.gateInstance()) { say("one's open already (portal close)"); return; }
-                portals.options = { { "", "open:" + (a.size() > 1 ? a[1] : std::string("crypt")) } };
+                portals.options = { { "", "open:" + (a.size() > 1 ? a[1] : std::string("crypt")) } };   // (onto the gate of the world you're in)
                 say(portals.choose(0));
+            } else if (a[0] == "reset") {
+                if (a.size() < 2) { say("portal reset <id>: a kept world (portals.toml persistent = true) wiped, grown again next trip"); return; }
+                say(portals.resetKept(a[1]));
             } else if (a[0] == "close") {
                 portals.options = { { "", "close" } };
                 std::string r = portals.choose(0);
                 say(r.empty() ? "nothing to close" : r);
             } else if (a[0] == "go") {
-                if (portals.inInstance()) portals.goHome("");
-                else if (auto* i = R.gateInstance()) portals.goInto(*i);
-                else say("no instance open (portal open)");
+                const std::string to = R.linkOf(realm::Realm::keyOf(R.here));
+                if (!to.empty()) portals.travelTo(to);
+                else if (portals.inInstance()) portals.goHome("");
+                else say("the gate is dark (portal open <id>, portal connect <id>)");
+            } else if (a[0] == "server" && a.size() > 1) {
+                // server <address>: its worlds asked for, listed on the gate's menu (as the menu's "Connect: a server")
+                if (!realm::Realm::validAddress(a[1])) say("the gate can't open onto " + a[1]);
+                else askServerWorlds(a[1]);
+            } else if (a[0] == "walk") {
+                // walk <n>: the gate opens onto the server's world n of the list (busiest first); walk close: shut again
+                if (a.size() > 1 && a[1] == "close") { if (walk.watch) endWalk("The way to " + walk.label + " closes."); else say("no way is open"); }
+                else {
+                    const int n = a.size() > 1 ? std::atoi(a[1].c_str()) : 0;
+                    if (n < 1 || n > (int)walk.listed.size()) say(walk.listed.empty() ? "no list yet: portal server <address>" : "walk 1 to " + std::to_string(walk.listed.size()));
+                    else { portals.menuOpen = false; startWalk(walk.listed[(size_t)n - 1].first, walk.listed[(size_t)n - 1].second); }
+                }
+            } else if (a[0] == "connect" || a[0] == "disconnect") {
+                // connect <instance id | home>: this world's gate paired with it; disconnect: dark
+                portals.options = { { "", a[0] == "disconnect" ? std::string("disconnect")
+                                         : "connect:" + (a.size() < 2 || a[1] == "home" ? std::string(realm::Realm::MAIN) : a[1]) } };
+                const std::string r = portals.choose(0);
+                say(r.empty() ? "nothing to do" : r);
             } else if (a[0] == "time" && a.size() > 1) {
                 if (auto* i = portals.inInstance() ? R.current() : R.gateInstance()) {
                     i->left = std::max(1.0f, (float)std::atof(a[1].c_str()) * 60.0f);
@@ -4404,6 +4982,7 @@ int main() {
             changeMode(GameMode::Dev);
         } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley|slice|slice2|slice2glimmer] [bare]: a new world (survival): classic, an island, the starter island, a valley, the vertical slice, slice 2 (at its beach, or by its Glimmer portal)
             std::string name, kind, bare; uint64_t seed = 1; ls >> name >> seed >> kind >> bare;
+            playingAs.clear();                     // (as World Generator: the world type's default character)
             newLandPlants = bare != "bare";        // (... bare: no plants on dry land)
             if (kind == "island") enterWorld(true, name, seed, GameMode::Survival, WorldType::Island, worldSizeFor(WorldType::Island, 0));
             else if (kind == "starter") enterWorld(true, name, seed, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
@@ -4413,6 +4992,25 @@ int main() {
             else if (kind == "slice2") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice2, worldSizeFor(WorldType::Slice2, 0));
             else if (kind == "slice2glimmer") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice2Glimmer, worldSizeFor(WorldType::Slice2Glimmer, 0));
             else enterWorld(true, name, seed, GameMode::Survival, WorldType::Classic, 32);
+        } else if (w == "play") {                  // play <character> [new]: Select Character's Play (made first with "new")
+            std::string name, made; ls >> name >> made;
+            playCharacter(name, made == "new");
+        } else if (w == "tomenu") {                // tomenu: Save and Quit to the main menu (testing)
+            leaveWorld(true);
+            gState = GameState::MainMenu;
+            mainMenu.onEnter();
+        } else if (w == "charjoin") {              // charjoin <character> [address]: the character's Join page, a server's worlds asked for (testing)
+            std::string n, a; ls >> n >> a;
+            mainMenu.openCharJoin(n);
+            if (!a.empty()) mainMenu.askWorldsOf(a);
+        } else if (w == "charjoinpick") {          // charjoinpick world|home <n>: that row, as a click (testing)
+            std::string k; int n = 0; ls >> k >> n;
+            if (!mainMenu.scriptPick(k, n)) say("no row " + std::to_string(n));
+        } else if (w == "menutab") {               // menutab 0|1: the main menu's Select Character / World Generator tab (testing)
+            int t = 0; ls >> t;
+            mainMenu.setTab(t);
+        } else if (w == "charclose") {             // charclose: the creator closed as it is (testing)
+            if (gState == GameState::Character) { firstLook = false; gState = GameState::Playing; }
         } else if (w == "newvalley") {             // newvalley <name> <seed>: a new Headwater Valley world (survival)
             std::string name; uint64_t seed = 1; ls >> name >> seed;
             enterWorld(true, name, seed, GameMode::Survival, WorldType::Valley, worldSizeFor(WorldType::Valley, 0));
@@ -4507,6 +5105,12 @@ int main() {
         } else if (w == "walk") {
             ls >> scriptWalk;
             scriptWait = scriptWalk;
+        } else if (w == "facegate") {              // facegate: turn to the nearest gate (this world's, or a server's), to walk into it
+            glm::vec3 at(0.0f); bool found = false;
+            if (remote) for (const Gate& g : portals.remoteGates)
+                if (!found || glm::length(g.centre() - player.position) < glm::length(at - player.position)) { at = g.centre(); found = true; }
+            if (Gate g; !remote && gateOfHere(g)) { at = g.centre(); found = true; }
+            if (found) { const glm::vec3 d = at - player.position; camera.setLook(glm::degrees(std::atan2(d.z, d.x)), 0.0f); }
         } else if (w == "lookat") {                // lookat x y z: turn the camera to look at a point
             glm::vec3 at; ls >> at.x >> at.y >> at.z;
             float raise = controller.usingThirdPerson(player.rules()) ? PlayerController::THIRD_PERSON_RAISE : 0.0f;
@@ -5084,6 +5688,7 @@ int main() {
                     if (!l.b.world.empty()) l.b.world = "srv:" + l.b.world;           // (gone through here too: remoteTick; the server's word follows)
                     here->portals.links.push_back(l);
                 }
+                if (homeWalk.active() && here->name() == homeWalk.from) here->portals.links.push_back(homeWalk.link);   // (ours: the way home)
             };
             applyRealm();
             // a Swap on a watch connection: the server's word on a crossing
@@ -5103,7 +5708,10 @@ int main() {
             } else if (remote->travel) {
                 travelRejoin = true;                   // (through a portal into another of the server's worlds: joined again below)
             } else if (remote->state != ClientWorld::State::Joined) {
-                dropToMenu(lastNotice.empty() ? "the connection to the server was lost" : lastNotice);
+                const std::string why = remote->state == ClientWorld::State::Refused && !remote->refusedWhy.empty() ? remote->refusedWhy
+                                      : lastNotice.empty() ? "the connection to the server was lost" : lastNotice;
+                if (carrying && !serverHome.empty()) { goHomeFromServer(); say("Back home: " + why); }   // (came by our own gate: home through it)
+                else dropToMenu(why);
             } else {
                 here->sim.day.time = remote->clockTime;
                 syncPuppets(dt);
@@ -5308,13 +5916,14 @@ int main() {
             if (!remote) {
                 std::map<std::string, glm::vec3> want;
                 for (const PortalLink& l : here->portals.links)
-                    if (!l.b.world.empty() && glm::length(l.a.centre - player.position) < 260.0f) want[l.b.world] = l.b.centre;
+                    if (!l.b.world.empty() && l.b.world.rfind("srv:", 0) != 0 && glm::length(l.a.centre - player.position) < 260.0f) want[l.b.world] = l.b.centre;
                 // the corruption's other side, round you (world/Corruption.h): the pocket from near its veil, the world it came from from in it
                 if (const corruption::State& cs = here->corruption; (cs.pocket || cs.phase == corruption::Phase::Open) && !cs.world.empty()
                         && (cs.pocket || glm::length(glm::vec2(player.position.x - cs.centre.x, player.position.z - cs.centre.z)) < cs.radius + 200.0f))
                     want[cs.world] = cs.centre;                       // (the whole disc, round the pole: no pop-in as you cross)
                 for (auto it = farStreamers.begin(); it != farStreamers.end();) {
                     GameSession* w = worlds.get(it->first);
+                    if (it->first.rfind("srv:", 0) == 0) { ++it; continue; }       // (another game's server, watched: tickWalk's)
                     if (!want.count(it->first) || !w || !w->world) { if (w) worlds.setStreamed(w, false); it = farStreamers.erase(it); }
                     else ++it;
                 }
@@ -5335,7 +5944,9 @@ int main() {
                     glm::ivec2 c = w->world->worldToChunk(at);
                     fs->update(c.x, c.y);
                 }
+                tickWalk(frameTime);                 // (a way onto another game's server: game/Portals.h's menu)
             } else {
+                tickHomeWalk(frameTime);             // (a way home from this server's gate)
                 // on a server: the far sides of its portals, watched
                 std::map<std::string, glm::vec3> want;           // the server's world name → the far end
                 for (const PortalLink& l : here->portals.links)
@@ -5446,8 +6057,52 @@ int main() {
 
             UIRenderer* ui = gRenderer->getUIRenderer();
             ScreenResult r = mainMenu.update(*ui, dt);
+            // the character's Join page: a server's worlds asked for (Msg::WorldList), its answer listed
+            if (std::string a = mainMenu.takeListRequest(); !a.empty()) {
+                std::string h; int port;
+                net::splitAddress(a, h, port);
+                menuLister.reset();
+                if (auto conn = net::enetConnect(h, port)) {
+                    menuLister = std::make_unique<ClientWorld>(conn);
+                    std::string n = mainMenu.getCharacter(); for (char& ch : n) if (ch == ' ') ch = '_';
+                    menuLister->askWorlds(n.empty() ? std::string("someone") : n);
+                    menuListAddr = a; menuListWait = 0.0f;
+                } else mainMenu.setServerWorlds(a, {}, "couldn't find " + a);
+            }
+            if (menuLister) {
+                menuLister->receive();
+                menuListWait += dt;
+                if (menuLister->listed) { mainMenu.setServerWorlds(menuListAddr, serverworlds::parse(menuLister->worldList), ""); serverworlds::remember(menuListAddr); menuLister.reset(); }
+                else if (menuLister->state == ClientWorld::State::Refused || menuLister->state == ClientWorld::State::Closed || menuListWait > 8.0f) {
+                    const std::string why = menuLister->state == ClientWorld::State::Refused ? menuLister->refusedWhy : "no answer";
+                    mainMenu.setServerWorlds(menuListAddr, {}, "couldn't reach " + menuListAddr + ": " + why);
+                    menuLister.reset();
+                }
+            }
 
-            if (r == ScreenResult::NewWorld && !mainMenu.getNewWorldCopyOf().empty()) {
+            if (r == ScreenResult::NewWorld || r == ScreenResult::LoadWorld) playingAs.clear();   // (World Generator: the world's own player)
+            if (r == ScreenResult::PlayCharacter) {
+                playCharacter(mainMenu.getCharacter(), mainMenu.getCharacterNew());
+            } else if (r == ScreenResult::PlayCharacterAt) {
+                // one of its home worlds: its island, then through the gate's trip to the instance (a loading fade)
+                playCharacter(mainMenu.getCharacter(), false);
+                const std::string key = mainMenu.getHomeKey();
+                if (key != realm::Realm::MAIN && portals.realm.find(key)) portals.travelTo(key);
+            } else if (r == ScreenResult::JoinCharacter) {
+                // a server's world, as the character (taken as it comes there), out of that world's gate
+                menuLister.reset();
+                playingAs = mainMenu.getCharacter();
+                { std::filesystem::create_directories("saves"); std::ofstream f("saves/last_character.txt"); f << playingAs << "\n"; }
+                std::string name = playingAs;
+                for (char& ch : name) if (ch == ' ') ch = '_';
+                const std::string home = characters::homeWorld(playingAs);
+                const bool hasHome = std::filesystem::exists(std::string(WorldSaveManager::rootFor(false)) + "/" + home + "/world.vxrp");
+                carrying = true;
+                serverHome = hasHome ? home : std::string(); serverHomeDev = false;
+                const std::string why = joinServer(mainMenu.getJoinWorldAddress(), name, characters::load(playingAs), mainMenu.getJoinWorld());
+                if (!why.empty()) { carrying = false; serverHome.clear(); playingAs.clear(); mainMenu.showCharJoinError(why); }
+                else if (hasHome) homeRealm.load(home, false);
+            } else if (r == ScreenResult::NewWorld && !mainMenu.getNewWorldCopyOf().empty()) {
                 // a copy of a dev world, under the new name (in the
                 // folder chosen), opened like a saved world
                 bool dev = mainMenu.getNewWorldDev();
@@ -5486,6 +6141,10 @@ int main() {
                            -1, TerrainStyle::GuidedRivers, WorldGenParams(), FlatOptions(),
                            mainMenu.getLoadWorldDev());
             } else if (r == ScreenResult::JoinServer) {
+                // World Generator's Join Server: the server's own player of that name (a character goes
+                // to a server through its island's gate)
+                playingAs.clear();
+                carrying = false;
                 std::string why = joinServer(mainMenu.getJoinAddress(), mainMenu.getJoinName());
                 if (!why.empty()) mainMenu.showJoinError(why);
             } else if (r == ScreenResult::Quit) {
@@ -5503,6 +6162,7 @@ int main() {
             // ── A trip through a gate (game/Portals.h): dark, the far
             //    world opened with the same player, light again once the
             //    ground there is in
+            if (!remote && !portals.serverTrip.empty() && fadePhase == 0) serverTripGo();   // (a gate onto a server)
             if (!remote && portals.travel.pending && fadePhase == 0) { fadePhase = 1; portals.menuOpen = false; }
             if (fadePhase == 1) {
                 fade = std::min(1.0f, fade + dt / 0.35f);
@@ -5853,6 +6513,10 @@ int main() {
                         // through a portal into another world: you (the
                         // focus follows) or an NPC after you
                         for (const Simulation::Transfer& t : here->sim.takeTransfers()) {
+                            if (t.world.rfind("srv:", 0) == 0) {     // (our gate onto another game's server: only we go through)
+                                if (t.id == player.uuid) crossIntoServer(t);
+                                continue;
+                            }
                             GameSession* to = worlds.get(t.world);
                             if (!to || !to->world) continue;
                             if (t.id == player.uuid) { if (Worlds::transfer(*here, *to, t)) switchFocus(to); }
@@ -5870,7 +6534,7 @@ int main() {
                 }
                 // every other world open runs too (server/Worlds.h): the
                 // one you came from, the one past a gate you're near
-                if (!remote) worlds.tick(dt, stepsRun, PHYSICS_STEP);
+                if (!remote || homeWalk.active()) worlds.tick(dt, stepsRun, PHYSICS_STEP);   // (on a server: only our own world behind its gate)
 
                 // 3. What happened, as it concerns this player
                 //    (on a server: what the server says happened)
@@ -6552,18 +7216,78 @@ int main() {
                     if (padHit(pad::Down) || (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS && !talkDownHeld)) portals.sel = (portals.sel + 1) % n;
                     if (padHit(pad::A) || (glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS && !talkEnterHeld)) pick = portals.sel;
                     if (padHit(pad::B)) portals.menuOpen = false;
+                    if (gGateTyping) {                 // typing a server's address: Backspace takes one off
+                        const bool bk = glfwGetKey(window, GLFW_KEY_BACKSPACE) == GLFW_PRESS;
+                        if (bk && !gateBackHeld && !gateAddress.empty()) gateAddress.pop_back();
+                        gateBackHeld = bk;
+                        if (glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS && !talkEnterHeld) pick = 0;
+                    }
                     talkUpHeld = glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS;
                     talkDownHeld = glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS;
                     talkEnterHeld = glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS;
                     talkPadPrev = ps;
                     if (pick >= 0) {
-                        if (remote) {                  // on a server: the server does it (server/RealmServer.h)
+                        if (gGateTyping) {
+                            // the address typed: the gate opens onto that server (walk through to join it)
+                            const std::string a = portals.options[(size_t)pick].action;
+                            gGateTyping = nullptr;
+                            portals.menuOpen = false;
+                            if (a == "server_go") {
+                                // the server's worlds asked for: the menu lists them (tickWalk), one picked opens the way
+                                if (realm::Realm::validAddress(gateAddress)) {
+                                    askServerWorlds(gateAddress);
+                                    std::filesystem::create_directories("saves");
+                                    std::string lastName; { std::ifstream lf("saves/last_server.txt"); std::string l; std::getline(lf, l); std::getline(lf, lastName); }
+                                    std::ofstream f("saves/last_server.txt"); f << gateAddress << "\n" << lastName << "\n";
+                                } else say("That isn't an address the gate can open onto (letters, digits, '.', ':' and '-').");
+                            }
+                        } else if (remote) {           // on a server: the server does it (server/RealmServer.h)
                             const std::string a = portals.options[(size_t)pick].action;
                             portals.menuOpen = false;
-                            if (a != "leave") remote->gate(a);
-                        } else { std::string said = portals.choose(pick); if (!said.empty()) say(said); }
+                            if (a == "@home") goHomeFromServer();
+                            else if (a.rfind("@home:", 0) == 0) startHomeWalk(a.substr(6));
+                            else if (a == "@home_end") endHomeWalk("The way to your world closes.");
+                            else if (a != "leave") remote->gate(a);
+                        } else if (const std::string a = portals.options[(size_t)pick].action; a.rfind("walk:", 0) == 0) {
+                            // a world of another game's server, picked: the way opens (startWalk)
+                            portals.menuOpen = false;
+                            const size_t tab = a.find('\t');
+                            startWalk(a.substr(5, tab == std::string::npos ? std::string::npos : tab - 5), tab == std::string::npos ? a.substr(5) : a.substr(tab + 1));
+                        } else if (a == "walk_end") {
+                            portals.menuOpen = false;
+                            endWalk("The way to " + walk.label + " closes.");
+                        } else {
+                            std::string said = portals.choose(pick);
+                            if (!said.empty()) say(said);
+                            if (!portals.askServerAt.empty()) { const std::string at = portals.askServerAt; portals.askServerAt.clear(); askServerWorlds(at); }
+                            if (portals.askServer) {
+                                // "Connect: a server": the menu stays up as a box to type the address in
+                                portals.askServer = false;
+                                if (gateAddress.empty()) { std::ifstream lf("saves/last_server.txt"); std::getline(lf, gateAddress); }
+                                gGateTyping = &gateAddress;
+                                portals.menuOpen = true; portals.sel = 0;
+                                portals.menuTitle = "Portal: a server";
+                                portals.options = { { "Connect", "server_go" }, { "Cancel", "leave" } };
+                            }
+                        }
                     }
                 }
+                if (!portals.menuOpen) gGateTyping = nullptr;
+                if (gGateTyping) portals.menuLine = "Its address (address or address:port): " + gateAddress + "_";
+                // on a server we came to through our own gate: its gate takes us home too
+                // (and our home save's worlds: walk into one, nothing loading; with no gate home, the old way)
+                if (portals.menuOpen && remote && carrying && !serverHome.empty() &&
+                    std::none_of(portals.options.begin(), portals.options.end(), [](const auto& o) { return o.action.rfind("@home", 0) == 0; })) {
+                    const auto hw = homeWorlds();
+                    if (homeWalk.active())
+                        portals.options.push_back({ "Close the way to " + homeWalk.label + " (" + std::to_string((int)std::ceil(std::max(0.0f, homeWalk.left))) + " s left)", "@home_end" });
+                    for (const auto& [key, label] : hw) portals.options.push_back({ "Home: " + label, "@home:" + key });
+                    if (hw.empty()) portals.options.push_back({ "Home: back through to your own world", "@home" });
+                }
+                // a way open onto another game's server (tickWalk): it can be closed early
+                if (portals.menuOpen && !remote && walk.watch && !gGateTyping &&
+                    std::none_of(portals.options.begin(), portals.options.end(), [](const auto& o) { return o.action == "walk_end"; }))
+                    portals.options.insert(portals.options.begin(), { "Close the way to " + walk.label + " (" + std::to_string((int)std::ceil(std::max(0.0f, walk.left))) + " s left)", "walk_end" });
                 // dead (game/Respawn.h): the death menu, in the talk box: where to come back; nothing else is open
                 std::vector<std::pair<respawn::Where, std::string>> deathMenu;
                 if (player.dead() && rules.tracksHealth && fadePhase == 0) {
@@ -7073,9 +7797,16 @@ int main() {
                     player.appearance = characterScreen.look();
                     saveDefaultCharacter(player.appearance);
                     if (remote) remote->setLook(player.appearance);       // (others on the server see it: Msg::Look)
+                    else saveCharacter(portals.inInstance());              // (the character's own file: game/Characters.h)
                     say("character saved");
                 }
-                backToMenu();
+                if (firstLook) {
+                    firstLook = false;
+                    gState = GameState::Playing;
+                    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+                    camera.firstMouse = true;
+                    gInput.resetMouseDelta(window);
+                } else backToMenu();
             }
 
         } else if (gState == GameState::DevMenu) {

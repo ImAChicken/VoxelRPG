@@ -5,6 +5,77 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-20 (Claude) — The way home from a server, seamless, and the character's Join page (Eddie:
+  "Seemless way home. Whether on a server or home, there needs to be a list of available worlds and
+  instances per save. The join server tab should allow a connection to a new server or open your home
+  worlds as well"). On a server you came to with your character, its gates' menus list your home save's
+  worlds (your island and its open instances with a gate); the one picked opens in your game behind the
+  server's gate for 45 s, and walking through closes the server's connection with you home, nothing
+  loading (main.cpp `homeWalk`, `startHomeWalk`, `crossHome`; console `portal home list|<n>`). Servers
+  you've been to are remembered (saves/servers.txt, game/ServerWorlds.h) and offered on gates. Select
+  Character has **Join a Server**: an address or a server you've been to, its worlds the busiest first
+  (join one as the character, out of its gate: `joinServer`'s `world`), and the character's home worlds to
+  play straight into. World Generator's Join Server is as it was. Tests: character_test (lists, known
+  servers, Arrive); checked in game against a local server (menu → the server's Caribbean island → home
+  through its gate, seamless).
+- 2026-12-20 (Claude) — A seamless walk into another game's server (Eddie: "a 45 second connection
+  into an option instance or persistent world on another server. They should have an option to
+  select and worlds should be sorted by player count. For now, this portal should only work for the
+  connecting player"). A gate's "Connect: a server" now asks the server for its worlds (Msg::WorldList:
+  open instances with a gate and the kept worlds, with player counts; RealmServer::worldList) and lists
+  them on the gate's menu, the busiest first. The one picked is watched round its gate and drawn through
+  yours for 45 seconds (main.cpp `walk`, `tickWalk`; a kept world not open yet opens for it); walking
+  through, your worlds are saved and closed and the watch connection becomes your player connection
+  (Msg::Arrive with your character; ServerHost "Arrive"), with no loading screen. Only your game has the
+  link. "Close the way" on the menu; console `portal server <address>`, `portal walk <n>|close`. A
+  server's copy of a world is never stepped or saved by a local game (Worlds `Entry::mirror`). Refused
+  on arrival: sent home. Protocol 24. Tests: net_test "walking in from another game's gate"; checked in
+  game against a local server (starter island → the server's Caribbean island → home).
+  docs/engine/characters.md.
+- 2026-12-20 (Claude) — Characters kept apart from worlds, kits by world type, servers through
+  gates (Eddie: "I want this to be a bit like terraria. Where the character is saved independent
+  of world"; "We need a starter kit. All world types should use a starter kit from now on, but we
+  should be able to change kit by world type"; "move server joining into the portals. Put in the ip
+  at the portal"; "The new server should receive our newly created character data"). The main menu
+  has two tabs: Select Character (Play, Create New, Delete; a character's home is its own Starter fish
+  island, `home-<name>`, where Play always takes it) and World Generator (New World, Load World, Join
+  Server; each world plays its own player in its player.dat, as before: Eddie, "The other worlds should
+  use the world specific character unless we use a dev tool to select a different character"; the dev
+  console's `character <name> | world | list`). A character is `saves/characters/<name>/character.dat`
+  (game/Characters.h); a world keeps only where it is (`players/<name>.dat`). kits.toml: named kits,
+  `include` of the `kit` command's lists (Kits::packOf), `[world]` by world type (starter for all but
+  flat), given once when a character is made. Hello carries the character and a server takes it as it
+  comes (protocol 23); what it sends back is saved into the character file. Any gate's menu: Connect: a
+  server (type its address; Realm::servers); walking through joins it as your character, its gate's
+  Home (or `portal home`) brings you back. Not seamless yet (a loading screen). docs/engine/characters.md;
+  tests `character_test`, `net_test` "a character of its own".
+- 2026-12-20 (Claude) — Gates connect to any world (Eddie: "Instead of closing an
+  instance portals should also be able to disconnect from an instance. Portals in
+  the slice should be able to connect to the Caribbean island as well"; "Portals
+  essentially let a player travel to whatever other portal is available"). Every
+  world's gate is paired with at most one other world's (world/Realm.h `connect`,
+  `disconnect`, realm.dat `link` lines); a gate's menu disconnects it, connects it
+  to home or any open world, or opens a new one onto it, so several worlds stay open
+  at once. An instance's clock now runs only while nobody's in it and no gate opens
+  onto it (after a boss or a close it counts down as before). Seamless both ways for
+  every pair (PortalDirector::syncGates); trip worlds' gates have menus on servers
+  too (Msg::RealmState `pair` lines, protocol 22). Console `portal connect`,
+  `portal disconnect`. docs/world/dungeons.md "Portals"; tests `hub_test`,
+  `portal_test`, `net_test`.
+- 2026-12-20 (Claude) — The Caribbean island as the economy hub (Eddie: "I'm thinking
+  about making this our main economy hub"; "No npcs yet just interactable blocks for
+  menus"). The starter gate's menu has **Caribbean Island (kept)**: a kept world
+  (portals.toml `persistent = true`, world/Realm.h) with no clock and one folder that
+  stays when the gate closes, so every trip goes back to the same island; `portal reset
+  caribbean` wipes it to grow it again while Astra refines the generator (Eddie: "Console
+  command is fine"). Six shops and the bank, each a counter in one of its buildings
+  (structures.toml `shop_counter_{m}`, placed by the buildings' new `fittings`): General
+  Store (anything, at half), Tackle (fish), Mango Cafe (meals; buys crops and food), Hula
+  Bar (drinks), the Smith in Boat Repairs (weapons and armour; buys weapons, gear, pelts),
+  the Spell shop in the Ice Cream Stand (spellbooks), the bank in the Ocean View Inn.
+  Traders now buy by kind (traders.toml `buys` words: game/Trade.h `kindOf`); boss and
+  course prizes aren't sold. docs/world/economy-hub.md; test `hub_test`.
+- 2026-12-20 (Codex) — Caribbean summit switchbacks, waterfall walk, four cascades and exposed limestone. Shared slice grading in GradedRoads.h. See docs/world/caribbean.md and flat_test.
 - 2026-12-20 (Codex) — Caribbean Village island and fourteen Caribbean hammer pieces. The expanded island has 30 apartment rooms, 20 hotel rooms and a covered portal. The northern mountain covers roughly three quarters of the enlarged island. The Caribbean mountain biome grows broadleaf groves, ferns and ground cover in place of fixed mountain palms. Generated palm trunks use the tube renderer and the lodging rooms use interactive doors. See docs/world/caribbean.md and flat_test.
 - 2026-12-20 (Claude) — Enemies along the slices' trails (Eddie: "Instead of
   roaming enemies, I want to place spawns along the trail. We should be able

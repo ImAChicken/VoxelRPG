@@ -58,6 +58,38 @@ they're the core of the gameplay loop. Drops and loot come later.
   may pass (players, followers, hostile NPCs, items), one-way or not,
   what it needs to open, whether it makes an instance and its time
   limit, the world (or template) it leads to.
+- **built (2026-12-20): gates connect.** Eddie: "Instead of closing an
+  instance portals should also be able to disconnect from an instance.
+  Portals in the slice should be able to connect to the Caribbean island as
+  well", and "Portals essentially let a player travel to whatever other portal
+  is available". Every world has one gate (the main world's by its spawn, a
+  dungeon's in its portal room, a trip world's where its world type puts it),
+  and each gate is paired with at most one other world's, both ways. Its menu
+  (interact):
+  - **Disconnect**: the gate goes dark; the world it led to stays open.
+  - **Connect: home / Connect: <an open world>**: paired with it. Whatever
+    either gate was paired with before goes dark.
+  - **Open: <a destination>**: a new world (a kept one, the Caribbean island,
+    if it isn't open), paired with this gate.
+  - **Close <world>**: as before, everyone out in 30 s, then it's deleted
+    (a kept world is only put away).
+
+  Several worlds can be open at once. A dungeon's exit gate (after its boss)
+  leads where its gate does, or home when that's dark. Pocket worlds (a pole's,
+  the fountain's) have no gate and can't be paired. The pairs are saved in
+  realm.dat (`link <world> <world>`; an older save has the starter gate paired
+  with the one world it opened onto). Console: `portal connect <id|home>`,
+  `portal disconnect`, `portal open <id>` (onto the gate of the world you're
+  in); on a server `portal connect <world> <world>`, `portal disconnect <world>`.
+- **built (2026-12-20): gates onto another game's server.** **Connect: a server (type its address)** on any gate's
+  menu; the server's worlds are listed, the busiest first, and the one picked is drawn through your gate for 45 seconds.
+  Walking through, you're there as your character with nothing loading; its gate's Home brings you back
+  ([Characters](../engine/characters.md) "Through a gate, seamless").
+- **built (2026-12-20): the clocks wait.** An instance's clock runs only while
+  nobody is in it and no gate is paired with it ("Instance worlds are still
+  subject to the timer when no one is inside and no portals are connected").
+  Once its boss falls (`after_boss`) or someone closes it, it counts down
+  whatever; the HUD shows the clock only then.
 - Built in three steps, each playable:
   1. Step through with a short fade (one world loaded at a time).
   2. The live view through the frame (both worlds loaded).
@@ -113,6 +145,10 @@ they're the core of the gameplay loop. Drops and loot come later.
     gone.
   - If the server stops while an instance is open, its timer carries
     on from where it was when the server starts again.
+- **built (2026-12-20):** a kept world (portals.toml `persistent = true`: the
+  Caribbean island) has no clock and one folder, `instances/<id>/`, kept when
+  its gate closes; opening the gate again goes back to it. `portal reset <id>`
+  wipes it. [The economy hub](economy-hub.md).
 
 ## The first dungeon: an undead crypt
 

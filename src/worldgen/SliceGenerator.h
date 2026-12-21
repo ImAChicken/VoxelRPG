@@ -1,5 +1,6 @@
 #pragma once
 #include "../chunk/TerrainGenerator.h"
+#include "GradedRoads.h"
 #include "SliceChart.h"
 #include "SliceChart2.h"
 #include "IslandChart.h"
@@ -170,7 +171,7 @@ private:
     struct Prop { int wx, wz, up; uint16_t id; };
     std::vector<Prop> parkProps;
     static constexpr float PARK_BANK = 24.0f;           // voxels past the lot's edge its grading reaches
-    static constexpr float ROAD_BANK = 22.0f;           // voxels past a road's edge its grading reaches
+    static constexpr float ROAD_BANK = GradedRoads::BANK;           // voxels past a road's edge its grading reaches
 
     // a sample's section kind; the mystery lake's own sections are the Hollow's (its shores, its trees)
     int kindAt(int k) const {
@@ -205,8 +206,7 @@ private:
 
     // ── The roads, in world voxels, bucketed; each point's height eased along it ──
     struct Seg { glm::vec2 a, b; float ya, yb; float half = slice::ROAD_HALF; };
-    std::vector<Seg> segs;
-    std::unordered_map<int64_t, std::vector<int>> buckets;
+    GradedRoads roads;
     std::vector<Seg> rsegs;                             // (Slice 2) the rivers, as the roads
     std::unordered_map<int64_t, std::vector<int>> rbuckets;
     static constexpr float BUCKET = 64.0f;

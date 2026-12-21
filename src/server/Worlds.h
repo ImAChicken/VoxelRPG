@@ -42,6 +42,7 @@ public:
         bool  pinned = false;                         // never unloaded by sleeping
         bool  focused = false;
         bool  streamed = false;                       // the game streams it too (a portal's far side): no keeper
+        bool  mirror = false;                         // a client's copy of a server's world (addRemote): never stepped or saved here
         // a server's host (RealmServer): round each step of this world
         std::function<void()> beforeStep, afterStep;
         int owed = 0;                                 // steps not run yet (an unseen world steps half as often)
@@ -108,7 +109,7 @@ public:
         e->session = std::make_unique<GameSession>();
         e->session->log = log;
         e->session->nameRemote(name);
-        e->streamed = true; e->pinned = true;
+        e->streamed = true; e->pinned = true; e->mirror = true;
         GameSession* s = e->session.get();
         list.push_back(std::move(e));
         return s;
@@ -205,7 +206,7 @@ public:
         for (size_t i = 0; i < list.size();) {
             Entry& e = *list[i];
             GameSession& s = *e.session;
-            if (e.focused || !s.world) { e.watched.clear(); i++; continue; }
+            if (e.focused || !s.world || e.mirror) { e.watched.clear(); i++; continue; }   // (a server's copy: the server runs it)
             // the ground round its players and what's watched
             std::vector<glm::vec3> pts = e.watched;
             for (auto& p : s.sim.players()) pts.push_back(p->position);
@@ -252,7 +253,7 @@ public:
 
     // Save every open world (the focus's player file is the game's: extra)
     void saveAll(bool commit, const GameSession* skip = nullptr) {
-        for (auto& e : list) if (e->session.get() != skip && e->session->open()) e->session->save(commit);
+        for (auto& e : list) if (e->session.get() != skip && !e->mirror && e->session->open()) e->session->save(commit);
     }
     void close(const std::string& name, bool save) {
         for (size_t i = 0; i < list.size(); i++) if (list[i]->session->name() == name) { closeEntry(i, save); return; }

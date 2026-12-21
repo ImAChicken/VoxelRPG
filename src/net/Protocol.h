@@ -65,7 +65,7 @@
 //                 waits for their ChunkData instead of generating them
 namespace proto {
 
-constexpr uint32_t VERSION = 21;       // 21: the Mushroom King's clearing in the slices' land (worldgen/SliceGenerator.h kingSpot); 20: course in world.vxrp (a pocket's far island), a world's own portals in the realm's text; 19: landplants in world.vxrp (an older client would grow plants the server's world hasn't); 18: Msg::Spell (spells, projectiles and their flashes, by name), a monster's swing, lunge and cast in BodyState; 17: Msg::Ground (ground effects left and gone off, by name), a summons' summoner in Spawn; 15: the Craft and Shop requests (game/CraftRequest.h, ShopRequest.h, FishRequest.h), the bank, journal, lure and bait in PlayerState, Msg::Look; then 16: Msg::Talk, Msg::Atvs, the ATV's controls in Input, WorldRequest Op::Ride and Op::Plan, Msg::Plans, Msg::DevEdit, Msg::Command; 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
+constexpr uint32_t VERSION = 24;       // 24: Msg::WorldList, Msg::Arrive (into another game's server, seamless); 23: Hello's character (game/Characters.h: what it carries, taken as it comes); 22: gates pair with any world (the realm text's pair lines, gate actions connect: / disconnect / close:); 21: the Mushroom King's clearing in the slices' land (worldgen/SliceGenerator.h kingSpot); 20: course in world.vxrp (a pocket's far island), a world's own portals in the realm's text; 19: landplants in world.vxrp (an older client would grow plants the server's world hasn't); 18: Msg::Spell (spells, projectiles and their flashes, by name), a monster's swing, lunge and cast in BodyState; 17: Msg::Ground (ground effects left and gone off, by name), a summons' summoner in Spawn; 15: the Craft and Shop requests (game/CraftRequest.h, ShopRequest.h, FishRequest.h), the bank, journal, lure and bait in PlayerState, Msg::Look; then 16: Msg::Talk, Msg::Atvs, the ATV's controls in Input, WorldRequest Op::Ride and Op::Plan, Msg::Plans, Msg::DevEdit, Msg::Command; 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
                                       // 5: a hit's point in Event, a held heavy in Input; 6: Travel (several worlds); 7: Gate, RealmState; 8: Hello's watch; 9: Swap; 10: the axe swing in BodyState; 11: Container, ContainerState
 constexpr int TICK_HZ = 60;            // the simulation
 constexpr int DEV_EDIT_MAX = 262144;  // voxels in one Msg::DevEdit (64 x 64 x 64)
@@ -94,6 +94,10 @@ enum class Msg : uint8_t {
     Spell = 44,           // server to client: a spell delivered, a bolt or rune gone, a projectile loosed or gone, a spell's
                           // flash (SpellMsg: by spells.toml id; the client draws copies, Simulation::mirror)
     Drops = 45,           // server to client: the dropped items near you (DropState), "tick" first (docs/engine/dropped-items.md)
+    WorldList = 46,       // text, server to client: a Hello with watch "@worlds" asked which worlds it has to walk into from
+                          // another game's gate ("world <name> <players> <kept 0|1> <open 0|1> <label>" lines; RealmServer::worldList)
+    Arrive = 47,          // client to server, on a watch connection: you walked through your own game's gate into the world it
+                          // watches: be a player here (str character, str look, vec3 where, vec3 facing; ServerHost "Arrive")
     Talk = 38,            // text, both ways: talking to an NPC (ServerHost::talk): "open <npc>", "ask <n>", "bye" up;
                           // "line <npc> <text>", "trade <npc> <trader>", "busy <npc> <why>" down
     Swap = 34,            // you went through a portal into the world your watch connection sees: that one's yours now, this
@@ -212,18 +216,33 @@ inline std::vector<AtvState> readAtvs(wire::Reader& r, uint32_t& tick) {
 // watch: "" to play; "<world> <x> <y> <z>" for a second connection that
 // only watches another of the server's worlds round that point (the far
 // side of a portal: no body, nothing it sends is acted on)
-struct Hello { uint32_t version = VERSION; std::string name, look, watch; };
+// character: the client's character (game/Characters.h: its file's lines, less where it stands), ""
+// none; the server takes it as it comes (Eddie, 2026-12-20: "The new server should receive our newly
+// created character data"), keeping only where the player is in its world from its own file
+struct Hello { uint32_t version = VERSION; std::string name, look, watch, character; };
 inline std::vector<uint8_t> hello(const Hello& h) {
-    wire::Writer w; w.u8((uint8_t)Msg::Hello); w.u32(h.version); w.str(h.name); w.str(h.look); w.str(h.watch); return w.buf;
+    wire::Writer w; w.u8((uint8_t)Msg::Hello); w.u32(h.version); w.str(h.name); w.str(h.look); w.str(h.watch); w.str(h.character); return w.buf;
 }
 inline std::vector<uint8_t> swapMsg(const std::string& world, const glm::mat4& through) {
     wire::Writer w; w.u8((uint8_t)Msg::Swap); w.str(world);
     for (int c = 0; c < 4; c++) for (int r = 0; r < 4; r++) w.f32(through[c][r]);
     return w.buf;
 }
+// Arrive (see Msg::Arrive): the character as Hello's, where you came out
+struct ArriveMsg { std::string character, look; glm::vec3 at{ 0.0f }, facing{ 0.0f, 0.0f, 1.0f }; };
+inline std::vector<uint8_t> arrive(const ArriveMsg& a) {
+    wire::Writer w; w.u8((uint8_t)Msg::Arrive); w.str(a.character); w.str(a.look);
+    w.f32(a.at.x); w.f32(a.at.y); w.f32(a.at.z); w.f32(a.facing.x); w.f32(a.facing.y); w.f32(a.facing.z);
+    return w.buf;
+}
+inline ArriveMsg readArrive(wire::Reader& r) {
+    ArriveMsg a; a.character = r.str(1 << 20); a.look = r.str(4096);
+    a.at.x = r.f32(); a.at.y = r.f32(); a.at.z = r.f32(); a.facing.x = r.f32(); a.facing.y = r.f32(); a.facing.z = r.f32();
+    return a;
+}
 inline Hello readHello(wire::Reader& r) {
     Hello h; h.version = r.u32(); h.name = r.str(64); h.look = r.str(4096);
-    if (h.version == VERSION) h.watch = r.str(512);
+    if (h.version == VERSION) { h.watch = r.str(512); h.character = r.str(1 << 20); }
     return h;
 }
 

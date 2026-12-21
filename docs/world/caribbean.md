@@ -11,3 +11,13 @@ With the spawn portal enabled, the island gate sits under the round thatched pav
 In the Builder’s Hammer, open Pieces and choose Caribbean. Shop fronts face south at zero rotation. The hotel and apartment pieces are unfurnished shells. Fit a white plaster doorway 12 wide and 27 high into each room and a 10 by 24 ledged door inside it. Generated lodgings use these standard pieces plus separate beds. Place furnishings and doors separately when building by hand. The pavilion is architectural and placing it does not duplicate the portal.
 
 CaribbeanGenerator owns terrain, layout, gateSite and bed offsets. GameSession places the real bed structures and records completed lots in villages.dat. StructureRegistry.cpp builds the models shared with the hammer. See flat_test for checks of room access, bed fit and gate clearance.
+
+## Mountain walks
+
+Face the mountain from the beach. The left gap between the apartments leads to a lookout beside the lowest plunge pool. The right gap leads up the east switchbacks to the summit. Four drops carry water south from the spring. Settings > Waterfalls controls the falling-water effect. Steep faces and cut banks expose banded limestone.
+
+GradedRoads.h shares the vertical slices’ corner smoothing, grade limit and segment lookup. The island distributes the climb along the smoothed path to reach a fixed summit. Both walks use the slice trail width and dirt_path block. These are terrain routes without combat spawn groups. The generator supplies the flow direction and water columns for the normal waterfall rendering and spray. Existing saved terrain is preserved. Create a fresh island to see uninterrupted trails.
+
+## Shops
+
+The island is the economy hub, kept behind the starter gate: a counter in each shop building (structures.toml `fittings`), and `portal reset caribbean` to grow it again after a generator change. See [The economy hub](economy-hub.md).

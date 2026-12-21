@@ -3,6 +3,7 @@
 #include "GameSession.h"
 #include "SaveStaging.h"
 #include "../game/Kits.h"
+#include "../game/Characters.h"
 #include "../game/CraftRequest.h"
 #include "../game/ShopRequest.h"
 #include "../game/FishRequest.h"
@@ -118,6 +119,11 @@ public:
     // (nullptr: here). fileWorld is its file's realm_world ("" none)
     std::function<ServerHost*(const std::string& name, const std::string& fileWorld)> route;
     std::function<ServerHost*(const std::string& world)> routeWatch;   // a watch connection's world's host
+    // Into this server from another game's gate (docs/engine/characters.md): the worlds it has to walk into
+    // (Msg::WorldList, for a Hello with watch "@worlds"), and this world's gate, where a watch with no
+    // point (0 0 0) looks (RealmServer sets both)
+    std::function<std::string()> worldList;
+    std::function<bool(glm::vec3&)> gateAt;
     std::string playerFolder;              // players/<name>.dat under here (default: this world's folder)
     // Where a player whose file is from another world (gone: an instance
     // that closed) stands here (RealmServer: by the main gate)
@@ -497,7 +503,7 @@ private:
         // (a watcher only listens; its inputs are kept: a client that saw itself
         // go through a portal sends them here before this becomes its player
         // connection, and they're used from then on: promote)
-        if (c.watching && kind != proto::Msg::Bye && kind != proto::Msg::Input) return;
+        if (c.watching && kind != proto::Msg::Bye && kind != proto::Msg::Input && kind != proto::Msg::Arrive) return;
         switch (kind) {
         case proto::Msg::Hello: {
             if (c.joined) return;
@@ -507,12 +513,17 @@ private:
                 return refuse(c, "version mismatch (server " + std::to_string(proto::VERSION) + ", you " + std::to_string(h.version) + ")");
             std::string name = safeName(h.name);
             if (name.empty()) return refuse(c, "a name is needed (letters, digits, - and _)");
+            if (h.watch == "@worlds") {                  // another game's gate asks what there is to walk into
+                c.conn->send(proto::text(proto::Msg::WorldList, worldList ? worldList() : std::string()), net::Channel::Reliable);
+                return refuse(c, "listed");
+            }
             if (!h.watch.empty()) {                      // a watch connection (the far side of a portal)
                 std::istringstream ws(h.watch);
                 std::string world; glm::vec3 at;
                 if (!(ws >> world >> at.x >> at.y >> at.z)) return refuse(c, "garbled watch");
                 ServerHost* to = routeWatch ? routeWatch(world) : (world == session.name() ? this : nullptr);
                 if (!to) return refuse(c, "no world " + world + " here");
+                if (glm::length(at) < 0.01f && to->gateAt) to->gateAt(at);     // (no point given: round its gate)
                 c.name = name; c.watching = true; c.watchAt = at;
                 if (to != this) { c.handTo = to; return; }
                 join(c, name, "");
@@ -524,7 +535,22 @@ private:
             if (route) {
                 if (ServerHost* to = route(name, fileWorld(name)); to && to != this) { c.handTo = to; return; }
             }
-            join(c, name, h.look);
+            join(c, name, h.look, h.character);
+            break;
+        }
+        case proto::Msg::Arrive: {
+            // a watch connection from another game's gate: its player walked through into this world
+            // (seamless, docs/engine/characters.md): a player here now, with the character it brought (taken
+            // as it comes), where it came out
+            if (!c.watching || !c.joined) return;
+            proto::ArriveMsg a = proto::readArrive(r);
+            if (!r.ok()) return;
+            for (auto& o : list) if (o.get() != &c && o->joined && !o->watching && o->name == c.name) return refuse(c, c.name + " is already playing");
+            if ((int)players() >= maxPlayers) return refuse(c, "the server is full");
+            c.watching = false; c.joined = false; c.look = a.look;
+            c.realmSent.clear();                         // (the realm again, as a player's)
+            join(c, c.name, a.look, a.character, &a.at, &a.facing);
+            log(c.name + " walked in from another game's gate");
             break;
         }
         case proto::Msg::Input: {
@@ -713,7 +739,10 @@ private:
         return w;
     }
 
-    void join(Client& c, const std::string& name, const std::string& look) {
+    // character: the client's own (game/Characters.h), taken as it comes; "" this server's player of that name
+    // at / facing: where it comes out (walked in from another game's gate: Msg::Arrive), else the spawn or its file's
+    void join(Client& c, const std::string& name, const std::string& look, const std::string& character = "",
+              const glm::vec3* at = nullptr, const glm::vec3* facing = nullptr) {
         c.name = name;
         if (c.watching) { welcomeWatcher(c); return; }
         // back from a portal: its body is here already
@@ -733,24 +762,36 @@ private:
         std::ifstream f(playerPath(c, false));
         bool returning = (bool)f;
         const std::string was = returning ? fileWorld(name) : std::string();
+        const bool carried = !character.empty();
+        if (carried) {
+            // a character from elsewhere: everything it carries is its own; this server keeps only
+            // where it is (its file's pos, facing, mode, spawn, respawns)
+            proto::kvRead(character, [&](const std::string& k, const std::string& v) { if (!characters::placeKey(k)) p.read(k, v); });
+            p.inventory.finishLoad();
+            p.devInventory.finishLoad();
+        }
         if (returning) {
             std::stringstream ss; ss << f.rdbuf();
-            proto::kvRead(ss.str(), [&](const std::string& k, const std::string& v) { p.read(k, v); });
+            proto::kvRead(ss.str(), [&](const std::string& k, const std::string& v) { if (!carried || characters::placeKey(k)) p.read(k, v); });
             p.inventory.finishLoad();
             p.devInventory.finishLoad();
             if (!was.empty() && was != session.name()) {     // its position was in a world that's gone
                 p.position = arrivalFromElsewhere ? arrivalFromElsewhere() : spawn + glm::vec3(0.0f, 2.0f, 0.0f);
                 p.velocity = glm::vec3(0.0f);
             }
-        } else {
+        } else if (!carried) {
             proto::kvRead(look, [&](const std::string& k, const std::string& v) { p.appearance.read(k, v); });
             // server.toml's starter_kit, or the game's kit (kits.toml)
             std::vector<KitEntry> kit;
             for (const std::string& item : starterKit) kit.push_back({ item, 1 });
-            Kits::give(p.inventory, kit.empty() ? gKits.playerFor(session.info.getWorldType() == WorldType::Starter) : kit, true);
+            Kits::give(p.inventory, kit.empty() ? gKits.forWorld(worldTypeKey(session.info.getWorldType())) : kit, true);   // (kits.toml [world])
+        }
+        if (at) {
+            p.position = *at; p.velocity = glm::vec3(0.0f);
+            if (facing && glm::length(*facing) > 0.1f) p.facing = glm::normalize(*facing);
         }
         welcome(c, p);
-        log(name + (returning ? " joined (welcome back)" : " joined (new)") + ", " + std::to_string(players()) + " playing");
+        log(name + (returning ? " joined (welcome back)" : " joined (new)") + (carried ? " with their own character" : "") + ", " + std::to_string(players()) + " playing");
     }
     // A watch connection: the world (no body of its own), what's modified
     void welcomeWatcher(Client& c) {

@@ -1,4 +1,5 @@
 #pragma once
+#include "GradedRoads.h"
 // ══════════════════════════════════════════════════════════
 // SliceChart2 — the plan of Vertical Slice 2
 // ══════════════════════════════════════════════════════════
@@ -61,7 +62,7 @@ namespace slice2 {
 constexpr double PI_D = 3.141592653589793;   // (Math.PI)
 constexpr int SEA = 160;                        // sea level (world y), the island worlds'
 constexpr int BEACH = SEA + 3;                  // the sand's height
-constexpr float TRAIL_HALF = 9.0f;              // voxels: a trail 18 wide
+constexpr float TRAIL_HALF = GradedRoads::TRAIL_HALF;              // voxels: a trail 18 wide
 constexpr uint32_t DEFAULT_SEED = 7;
 
 // The preview's sliders (their defaults)

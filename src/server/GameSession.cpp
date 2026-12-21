@@ -229,6 +229,14 @@ auto GameSession::tickVillages(const std::vector<glm::vec3>& players, const std:
                     if (structs->checkPlace(door,entrance,0,false,nullptr,"h=21").empty())
                         structs->place(door,entrance,0,EditSource::Script,support,"h=21");
                 }
+                // what goes inside it (structures.toml fittings: the shops' counters)
+                for (const StructureType::Fitting& f : gStructures.get(id)->fittings) {
+                    const uint16_t fid = gStructures.find(f.piece);
+                    const glm::ivec3 o = fid ? pos + f.at + gStructures.shape(fid, "", 0, f.rot).anchor : pos;   // (at: its low corner)
+                    const std::string why = fid ? structs->checkPlace(fid, o, f.rot, false) : "no piece " + f.piece;
+                    if (why.empty()) structs->place(fid, o, f.rot, EditSource::Script, support);
+                    else std::cerr << sites[i].name << ": its " << f.piece << " didn't fit (" << why << ")\n";
+                }
                 sitesBuilt[i] = true;
                 continue;
             }

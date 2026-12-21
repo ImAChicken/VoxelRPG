@@ -57,6 +57,7 @@ nav:
       - Building and running: getting-started/building-and-running.md
   - Engine:
       - Overview: engine/overview.md
+      - Characters: engine/characters.md
       - Death and respawning: engine/death-and-respawn.md
       - Multiplayer: engine/multiplayer.md
       - Ground effects: engine/ground-effects.md
@@ -66,6 +67,7 @@ nav:
       - World generation: world/world-generation.md
       - Dimensions, portals and dungeons: world/dungeons.md
       - Trail spawns: world/trail-spawns.md
+      - The economy hub: world/economy-hub.md
       - The golden pole and the corruption: world/corruption.md
   - Rendering:
       - Overview: rendering/overview.md

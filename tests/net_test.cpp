@@ -816,6 +816,27 @@ int main() {
         tickAll(20);
     }
 
+    std::printf("a character of its own (Hello's character, game/Characters.h)\n");
+    {
+        // the server takes it as it comes (Eddie's choice), keeping only where it is in its world
+        TestClient C;
+        C.w = std::make_unique<ClientWorld>(listener.connect(lag), "/tmp/vrpg_cache");
+        clients.push_back(&C);
+        C.w->join("carl", Appearance(), "inv.i0=fishing_rod 1\ninv.i1=bread 4\npos=1 900 1\nlook_hair=5 1\n");
+        tickAll(90);
+        Player* cp = C.w->myId ? sim.findPlayer(C.w->myId) : nullptr;
+        const uint16_t rod = gItems.find("fishing_rod"), bread = gItems.find("bread"), sword = gItems.find("iron_sword");
+        check(C.w->state == ClientWorld::State::Joined && cp, "  joins with its character");
+        check(cp && cp->inventory.count(rod) == 1 && cp->inventory.count(bread) == 4 && cp->inventory.count(sword) == 0,
+              "  the server has what it carries (not the server's starter kit)");
+        check(cp && cp->appearance.hairStyle == 5 && glm::length(cp->position - spawn) < 6.0f, "  its look too; where it stands is the server's (the spawn, not pos=)");
+        check(C.w->me.inventory.count(bread) == 4, "  and tells the client so (it saves that into the character file)");
+        clients.pop_back();
+        C.w->leave();
+        tickAll(10);
+        C.stop();
+    }
+
     std::printf("refused\n");
     {
         TestClient C;
@@ -970,7 +991,7 @@ int main() {
         check(ih && ih->players() == 1 && server.mainHost().players() == 0, "  the crypt's host has the player");
         serve(30, [&] { return C.w->realmChanged; }, { &C });
         seen.readRemote(C.w->realmText);
-        check(seen.inInstance() && seen.remoteGates.size() >= 1 && !seen.timerText().empty(), "  told it's inside: its gate, the clock for the HUD");
+        check(seen.inInstance() && seen.remoteGates.size() >= 1 && seen.timerText().empty(), "  told it's inside: its gate; no clock for the HUD (it waits while you're in it)");
         // leaving inside, coming back: the file says where
         C.w->leave();
         serve(60, nullptr, { &C });
@@ -1022,6 +1043,47 @@ int main() {
         check(h2 && h2->players() == 1 && !h2->watcherNamed("dee") && server.mainHost().watcherNamed("dee"),
               "  the crypt's watch connection is its player connection now; the main one watches");
         D.stop();
+
+        // from another game's gate (docs/engine/characters.md): its worlds listed, one watched round its gate, walked into
+        // with a character of its own (Msg::WorldList, Msg::Arrive)
+        std::printf("  walking in from another game's gate\n");
+        {
+            ClientWorld L(rl.connect(), "/tmp/vrpg_cache");
+            L.askWorlds("fay");
+            serve(120, [&] { L.receive(); return L.listed; });
+            const std::string crypt = I2 ? I2->name() : std::string("?");
+            const size_t at = L.worldList.find("world " + crypt + " 1 0 1 ");
+            check(L.listed && at != std::string::npos, "  the list has the crypt, open, with dee in it (\"" + L.worldList.substr(0, 80) + "\")");
+            bool keptListed = false;
+            for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
+                if (k.persistent && k.menu) keptListed = keptListed || L.worldList.find("/instances/" + k.id + " 0 1 0 " + k.name) != std::string::npos;
+            check(keptListed, "  and the kept worlds, not open yet");
+            serve(10, [&] { L.receive(); return false; });
+            check(L.state == ClientWorld::State::Refused || L.state == ClientWorld::State::Closed, "  (asking for the list isn't joining)");
+
+            ClientWorld F(rl.connect(), "/tmp/vrpg_cache");
+            F.watch("fay", crypt, glm::vec3(0.0f));          // (no point: round its gate)
+            serve(600, [&] {
+                F.receive();
+                if (F.needsGenerator()) F.buildGenerator();
+                return F.state == ClientWorld::State::Joined && F.realmChanged && F.realmText.find("\ngate ") != std::string::npos;
+            });
+            check(F.watching && F.state == ClientWorld::State::Joined && h2 && h2->watcherNamed("fay"), "  a watch on the crypt, from nowhere on this server");
+            check(F.realmText.find("\ngate ") != std::string::npos, "  told where the crypt's gate is (to draw it through ours)");
+            const dungeon::Run* run = I2 ? I2->dungeon() : nullptr;
+            const glm::vec3 out = run && run->hasEntryGate() ? run->entryGate().arrival() + glm::vec3(0.0f, 0.5f, 0.0f) : glm::vec3(0.0f);
+            proto::ArriveMsg a;
+            a.character = "inv.i0=bread 3\nlook_hair=4 1\n";
+            a.at = out; a.facing = glm::vec3(1, 0, 0);
+            F.arrive(a);
+            serve(120, [&] { F.receive(); return F.myId != 0; });
+            Player* fp = F.myId && I2 ? I2->sim.findPlayer(F.myId) : nullptr;
+            check(fp && h2->players() == 2 && !h2->watcherNamed("fay"), "  walked through: a player in the crypt now, on the same connection");
+            check(fp && fp->inventory.count(gItems.find("bread")) == 3 && fp->appearance.hairStyle == 4, "  with the character it brought");
+            check(fp && glm::length(fp->position - out) < 3.0f, "  where it came out (by the crypt's gate)");
+            F.leave();
+            serve(20, [&] { F.receive(); return false; });
+        }
 
         // dying on a realm server (game/Respawn.h): a bonfire at home, the crypt's portal, and back home from there
         std::printf("  dying\n");

@@ -123,6 +123,11 @@ struct StructureType {
     //   spray     an emitter (particles.toml) always running, at sprayAt from its anchor (a fountain's jet)
     std::string spray;
     glm::vec3   sprayAt{ 0.0f };
+    // fittings: pieces put inside it when a world builds it (a generated village's lot: the Caribbean
+    // island's shop counters), its low corner at a voxel from the building's origin, turned by rot (quarter turns).
+    // Built by hand with the hammer it's the bare shell, as always
+    struct Fitting { std::string piece; glm::ivec3 at{ 0 }; int rot = 0; };
+    std::vector<Fitting> fittings;
 
     // Spawners
     SpawnDef spawn;
@@ -500,7 +505,16 @@ public:
                     for (auto& x : *tg) s.tags.push_back(x.value_or(std::string()));
                 s.station     = (*t)["station"].value_or(std::string());
                 s.title       = (*t)["title"].value_or(s.displayName);
-                s.trader      = (*t)["trader"].value_or(std::string());
+                s.trader      = fillMaterial((*t)["trader"].value_or(std::string()), matKey, false);   // ({m}: one trader per material)
+                if (auto* fs = (*t)["fittings"].as_array())
+                    for (auto& f : *fs)
+                        if (auto* ft = f.as_table()) {
+                            StructureType::Fitting fit;
+                            fit.piece = (*ft)["piece"].value_or(std::string());
+                            for (int i = 0; i < 3; i++) fit.at[i] = (*ft)["at"][i].value_or(0);
+                            fit.rot = ((*ft)["rot"].value_or(0) % 4 + 4) % 4;
+                            if (!fit.piece.empty()) s.fittings.push_back(fit);
+                        }
                 s.pocket      = (*t)["pocket"].value_or(std::string());
                 s.spray       = (*t)["spray"].value_or(std::string());
                 for (int i = 0; i < 3; i++) s.sprayAt[i] = (float)(*t)["spray_at"][i].value_or(0.0);

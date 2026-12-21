@@ -21,6 +21,8 @@ Test: `net_test`, which runs a server and test clients in one program with no ne
 | ATVs | server | `Atvs` with every snapshot while there are any; the one you ride is also stepped by your game (see "The ATV") |
 | Talking to an NPC | server | `Talk` both ways (see "Talking") |
 | Your look (the character screen) | you | sent at join (`Hello`) and when you change it (`Look`) |
+| Your character, when you bring one (game/Characters.h) | you, at join; then the server | its lines in `Hello` (`character`), taken as they come; what the server sends back is saved into your character file ([Characters](characters.md)) |
+| Walking in from another game's gate | you, as you cross; then the server | `Msg::WorldList` lists its worlds (a `Hello` with watch `@worlds`); a watch connection on the one picked; `Msg::Arrive` makes it your player connection, with your character and where you came out ([Characters](characters.md) "Through a gate, seamless"); home again the same way: your game alone opens the server's gate onto your own world, and leaves the server as you cross ("The way home, seamless") |
 | The rod's cast, bite timing and reel window | client | what it lands goes to the server (see "Fishing") |
 | Menus, the camera, sound, the MP3 player | client | not sent |
 

@@ -1,7 +1,8 @@
 // Commands.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "Commands.h"
-#include "../world/TrailSpawns.h"
+#include "../world/TrailSpawns.h"
+#include "Kits.h"
 #include "../worldgen/SliceGenerator.h"
 
 auto CommandRegistry::run(const std::string& line, CommandContext& ctx) -> bool {
@@ -525,27 +526,9 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
             std::string sub = a.empty() ? "show" : a[0];
             if (sub == "food" || sub == "potions" || sub == "combat" || sub == "weapons") {
                 if (a.size() != 1) { c.log("usage: kit food | potions | combat | weapons"); return; }
-                std::vector<const ItemDef*> pack;
                 const bool weapons = sub == "weapons";
-                if (weapons) {
-                    // Include dual-use tools like the axe, but not NPC-only attacks.
-                    for (const auto& d : gItems.all())
-                        if (d.valid() && d.canFight() && (d.is(IC_WEAPON) || d.is(IC_TOOL))) pack.push_back(&d);
-                } else if (sub != "potions") {
-                    for (const auto& d : gItems.all())
-                        if (d.valid() && d.meal()) pack.push_back(&d);
-                    std::sort(pack.begin(), pack.end(), [](const ItemDef* x, const ItemDef* y) {
-                        float aStat = x->foodHealth + x->foodStamina, bStat = y->foodHealth + y->foodStamina;
-                        if (aStat != bStat) return aStat > bStat;
-                        if (x->foodRegen != y->foodRegen) return x->foodRegen > y->foodRegen;
-                        if (x->foodDuration != y->foodDuration) return x->foodDuration > y->foodDuration;
-                        return x->id < y->id;
-                    });
-                    if (pack.size() > Human::FOOD_SLOTS) pack.resize(Human::FOOD_SLOTS);
-                }
-                if (!weapons && sub != "food")
-                    for (const auto& d : gItems.all())
-                        if (d.valid() && d.drink()) pack.push_back(&d);
+                // (the same lists kits.toml's `include` takes: game/Kits.h packOf)
+                std::vector<const ItemDef*> pack = Kits::packOf(sub, Human::FOOD_SLOTS);
                 if (pack.empty()) { c.log("No matching items loaded."); return; }
                 // All or nothing, so retrying after making space never duplicates a partial kit.
                 Inventory next = inv;
@@ -926,10 +909,13 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
     reg.add("portalgun", "portalgun [oneway|twoway|clear]",
         "the portal gun (dev_portal_gun; game/PortalGun.h): its ends; one way (only blue opens) or two way; take them away",
         [](C& c, const Args& a) { if (c.portalGun) c.portalGun(a); else c.log("no world open"); });
-    reg.add("portal", "portal [open <dungeon>|close|go|time <minutes>|tp|corrupt [tp|state|win] [1|2|3]|door|open|far|end]",
-        "the realm's gates and instances (game/Portals.h): what's open; open one (crypt); close it; go through now; set its clock; tp to the gate; "
+    reg.add("portal", "portal [open <dungeon>|connect <id|home>|disconnect|server <address>|walk <n>|walk close|home|close|reset <kept world>|go|time <minutes>|tp|corrupt [tp|state|win] [1|2|3]|door|open|far|end]",
+        "the realm's gates and instances (game/Portals.h): what's open; open one onto this gate (crypt); connect this gate to an open world or home; disconnect it; server: ask another game's server for its worlds (the gate's menu lists them), walk n: open onto world n for 45 s, walk close: shut it; close it; reset: a kept world (caribbean) wiped, grown again next trip; go through now; set its clock; tp to the gate; "
         "corrupt: touch the golden pole (world/Corruption.h), tp: stand by it, state: how it's going, win: its pocket's boss falls (testing); 2 at the end: the second pole, 3: the fountain",
         [](C& c, const Args& a) { if (c.portal) c.portal(a); else c.log("no portals here"); });
+    reg.add("character", "character [<name> | world | list]",
+        "dev: who plays this world (game/Characters.h): one of your characters (saved and reopened as them), world: the world's own player again, list: every character",
+        [](C& c, const Args& a) { if (c.character) c.character(a); else c.log("no characters here"); });
     reg.add("dungeon", "dungeon [tp <n>|portal|boss|stair] | map",
         "a Dungeon world (docs/world/dungeons.md): how it was grown; tp to a tile on the main path (#n), the portal, the stair or the boss; map: the layout",
         [](C& c, const Args& a) {

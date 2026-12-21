@@ -96,9 +96,11 @@ public:
           structs(into ? into->structs : own.structs),
           conn(std::move(c)), cache(std::move(cacheRoot)), session(into) {}
 
-    void join(const std::string& name, const Appearance& look) {
+    // character: your character's lines (game/Characters.h), "" to be the server's own player of that name
+    void join(const std::string& name, const Appearance& look, const std::string& character = "") {
         proto::Hello h;
         h.name = name;
+        h.character = character;
         h.look = proto::kvText([&](std::ostream& o) { look.write(o); });
         conn->send(proto::hello(h), net::Channel::Reliable);
     }
@@ -107,6 +109,19 @@ public:
     // its own, nothing sent but this. advance() moves its clock on.
     void watch(const std::string& name, const std::string& worldName, glm::vec3 at);
     bool watching = false;
+    // Into this server from our own game's gate (docs/engine/characters.md): which worlds it has (Msg::WorldList:
+    // a Hello with watch "@worlds"; worldList, then listed), and, on a watch connection, walking through: be a
+    // player there now (Msg::Arrive), the body already where the game put it
+    void askWorlds(const std::string& name) {
+        proto::Hello h; h.name = name; h.watch = "@worlds";
+        conn->send(proto::hello(h), net::Channel::Reliable);
+    }
+    std::string worldList;
+    bool listed = false;
+    void arrive(const proto::ArriveMsg& a) {
+        conn->send(proto::arrive(a), net::Channel::Reliable);
+        becomePlayer(0, true);
+    }
     // Swap (on the main connection): the body's gone through into the
     // world a watch connection sees; the game swaps the two (becomeWatcher
     // on this one, becomePlayer on that)

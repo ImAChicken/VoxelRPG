@@ -9,17 +9,17 @@
 // world: step 7).
 //
 //   the main world   a gate near the spawn (world.vxrp portal=on),
-//                    built once its ground is loaded. Interact: the
-//                    menu (open a dungeon / close it). Open while the
-//                    realm has an instance; walk in: into its portal
-//                    room
-//   an instance      the portal room's gate, always open: walk in to
-//                    go home (to the front of the main world's gate);
-//                    the exit gate once the boss falls does the same.
-//                    Interact: close it early
-// Every instance counts down (world/Realm.h); the game shows the
-// clock while you're in one, warns at 10 and 1 minutes, and moves you
-// out when it closes.
+//                    built once its ground is loaded
+//   an instance      the portal room's gate, or a trip world's gate
+//                    where its world type puts it; a dungeon's exit
+//                    gate once the boss falls leads where its gate does
+//                    (home when that's dark)
+// Any gate connects to any other world's (Eddie, 2026-12-20: "Portals
+// essentially let a player travel to whatever other portal is
+// available"): interact for the menu, connect it to home or an open
+// world, open a new one onto it, disconnect it, or close a world early.
+// The pairs are the realm's (world/Realm.h); an instance's clock runs
+// only while nobody's in it and no gate is paired with it.
 
 #include "Gate.h"
 #include "../server/GameSession.h"
@@ -27,6 +27,7 @@
 #include "../entity/Player.h"
 #include <functional>
 #include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -92,6 +93,11 @@ public:
 
     // The trip into an instance / back home
     void goInto(const realm::Instance& i);
+    // Through a gate to the world it's paired with (a realm key: Realm::MAIN or an instance id)
+    void travelTo(const std::string& key) {
+        if (key == realm::Realm::MAIN) { goHome(""); return; }
+        if (const realm::Instance* i = realm.find(key)) goInto(*i);
+    }
     // A game saved inside an instance, opened again from the menu (Eddie, 2026-12-09: "Saving mid run should
     // be added next. The instance should only be destroyed if the timer runs out or if the player closes it, or
     // by some kind of boss or world trigger"): main.cpp opens the main world (the realm's root), then straight
@@ -116,6 +122,8 @@ public:
     // in the one you're not in can follow you through too.
     //   world   a world open by name (nullptr if it isn't)
     bool seamlessMain = false, seamlessInstance = false;
+    std::set<std::string> seamless;            // the worlds (realm keys) whose gate is a portal right now
+    bool isSeamless(const std::string& key) const { return seamless.count(key) > 0; }
     void syncGates(const std::function<GameSession*(const std::string&)>& world);
     // Through a gate without a fade: now in 'world' (its name)
     void arrivedSeamless(const std::string& worldName) {
@@ -133,7 +141,15 @@ public:
     //   here <instance id | ->
     //   inst <id> <kind> <seconds left> <cleared> <closing>
     //   gate <x> <y> <z> <axis> <side>
+    //   pair <world> <world>  two gates paired (realm keys: Realm::MAIN or an instance id)
     bool remote = false;
+    // Gates onto another game's server (Realm::servers): walked into, the address to join (main.cpp
+    // joins it with your character and clears this); offered on the menu only where the game can join
+    // one (the game, not a server: serversAllowed); "Connect: a server" asks for the address (askServer)
+    std::string serverTrip;
+    bool serversAllowed = false, askServer = false;
+    std::string askServerAt;                    // a known server picked (saves/servers.txt): main.cpp asks for its worlds
+    bool serverArmed = false;        // stepped clear of the gate since arriving (a saved game in front of it doesn't rejoin)
     std::vector<Gate> remoteGates;
     void readRemote(const std::string& text);
     static std::string remoteLine(const Gate& g) {
@@ -159,6 +175,8 @@ public:
     void openMenu();
     // An option picked: what happened, for the player
     std::string choose(int i);
+    //   from  the world whose gate the menu is at (a realm key; a server's player's world, not realm.here)
+    std::string choose(int i, const std::string& from);
 
     // The instance a world is ("" the main one)
     std::string instanceOfWorld(const std::string& name) const {
@@ -175,12 +193,20 @@ public:
     void removeInstance(const std::string& id) {
         realm.remove(id, beforeRemove);
     }
+    // A kept world grown again from nothing (portal reset <id>): what to say
+    std::string resetKept(const std::string& kind) {
+        std::string why;
+        const realm::DungeonKind* k = realm::gDungeonKinds.find(kind);
+        if (!realm.reset(kind, beforeRemove, &why)) return why.empty() ? "couldn't reset " + kind : why;
+        return "the " + (k ? k->name : kind) + " is wiped: the next trip grows it again";
+    }
 
     // ── For the HUD ───────────────────────────────────────
     // "Undead Crypt  54:07" while in an instance ("" otherwise)
     std::string timerText() {
         realm::Instance* i = realm.current();
         if (!i) return "";
+        if (!i->cleared && !i->closing) return "";        // (its clock waits while you're in it: shown once it counts)
         return nameOf(*i) + "   " + realm::Realm::clock(i->left) + (i->closing ? "   closing" : i->cleared ? "   cleared" : "");
     }
     std::string nameOf(const realm::Instance& i) const {

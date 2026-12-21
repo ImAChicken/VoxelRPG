@@ -65,7 +65,7 @@ public:
         portals.realm.load(main->name(), dev);
         portals.realm.here.clear(); // the server tracks occupants per session
         portals.beforeRemove = [this](const std::string& worldName) {
-            if (GameSession* s = worlds.get(worldName)) { evacuate(*s); dropHost(s); worlds.close(s, false); }
+            if (GameSession* s = worlds.get(worldName)) { evacuate(*s); dropHost(s); worlds.close(s, portals.realm.keptWorld(worldName)); }   // (a kept world is saved)
         };
         worlds.onPlayerMoved = [this](Player& p, GameSession& from, GameSession& to) { moved(p, from, to); };
         hostFor(*main);
@@ -136,22 +136,33 @@ public:
             if (R.instances.empty()) s += "; no instances open";
             for (auto& i : R.instances) {
                 GameSession* w = worlds.get(R.worldName(i));
-                s += "; " + i.id + " " + realm::Realm::clock(i.left) + (i.cleared ? " cleared" : "") + (i.closing ? " closing" : "") +
+                s += "; " + i.id + " " + R.leftText(i) + (i.cleared ? " cleared" : "") + (i.closing ? " closing" : "") +
                      ", " + std::to_string(w ? w->sim.players().size() : 0) + " inside";
             }
             return s;
         }
-        if (a[0] == "open") {
-            if (R.gateInstance()) return "one's open already (portal close)";
+        if (a[0] == "open") {                               // (onto the main gate)
             portals.options = { { "", "open:" + (a.size() > 1 ? a[1] : std::string("crypt")) } };
-            return portals.choose(0);
+            return portals.choose(0, realm::Realm::MAIN);
         }
+        if (a[0] == "connect" && a.size() > 2) {            // connect <world> <world>: two gates paired (home: the main world)
+            auto key = [](const std::string& w) { return w == "home" ? std::string(realm::Realm::MAIN) : w; };
+            return R.connect(key(a[1]), key(a[2])) ? "paired " + a[1] + " and " + a[2] : "can't pair those";
+        }
+        if (a[0] == "disconnect" && a.size() > 1) { R.disconnect(a[1] == "home" ? std::string(realm::Realm::MAIN) : a[1]); return a[1] + " dark"; }
         if (a[0] == "close") {
             realm::Instance* in = R.gateInstance();
             if (!in) return "nothing open";
             std::string n = portals.nameOf(*in);
             portals.removeInstance(in->id);                 // (everyone in it out first: beforeRemove)
             return "the " + n + " is closed";
+        }
+        if (a[0] == "reset") {                              // a kept world wiped (its players moved out first: beforeRemove)
+            if (a.size() < 2) return "portal reset <id>";
+            std::string why;
+            const realm::DungeonKind* k = realm::gDungeonKinds.find(a[1]);
+            if (!R.reset(a[1], portals.beforeRemove, &why)) return why.empty() ? "couldn't reset " + a[1] : why;
+            return "the " + (k ? k->name : a[1]) + " is wiped: the next trip grows it again";
         }
         if (a[0] == "time" && a.size() > 1) {
             realm::Instance* in = R.gateInstance();
@@ -160,7 +171,7 @@ public:
             in->warned10 = in->left <= 600.0f; in->warned1 = in->left <= 60.0f;
             return in->id + ": " + realm::Realm::clock(in->left) + " left";
         }
-        return "portal [open <dungeon>|close|time <minutes>]";
+        return "portal [open <dungeon>|connect <world> <world>|disconnect <world>|close|reset <kept world>|time <minutes>]";
     }
     // Where a player in world s could come back if they died now (tests; the death menu's: respawnOptions)
     std::vector<respawn::Option> respawnChoices(GameSession& s, Player& p) { return respawnOptions(s, p); }
@@ -187,9 +198,28 @@ private:
         h->arrivalFromElsewhere = [this]() { return homeArrival(); };
         h->routeWatch = [this](const std::string& world) -> ServerHost* {
             GameSession* w = worlds.get(world);
-            return w ? hostOf(w) : nullptr;
+            if (!w) {
+                // a kept world nobody's opened yet, asked for from another game's gate: it opens now
+                for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
+                    if (k.persistent && k.menu && world == portals.realm.main + "/instances/" + k.id && !portals.realm.find(k.id)) {
+                        std::random_device rd;
+                        realm::Instance* in = portals.realm.create(k.id, ((uint64_t)rd() << 32) ^ rd());
+                        if (!in) break;
+                        portals.realm.save();
+                        if ((w = worlds.open(portals.realm.worldName(*in), portals.realm.dev))) { worlds.pin(w); log("the " + k.name + " opens for a gate elsewhere"); }
+                        break;
+                    }
+            }
+            return w ? &hostFor(*w) : nullptr;
         };
         GameSession* sp = &s;
+        h->worldList = [this]() { return worldList(); };
+        h->gateAt = [this, sp](glm::vec3& at) {
+            const std::vector<Gate> g = gatesIn(*sp);
+            if (g.empty()) return false;
+            at = g.front().arrival();
+            return true;
+        };
         h->onGate = [this, sp](Player& p, const std::string& action) { return gateAction(*sp, p, action); };
         h->respawnOptions = [this, sp](Player& p) { return respawn::writeOptions(respawnOptions(*sp, p), p.deadFor); };
         h->onRespawn = [this, sp](Player& p, const std::string& pick) { return respawnAt(*sp, p, pick, false); };
@@ -347,12 +377,34 @@ private:
         if (const dungeon::Run* r = s.dungeon()) {
             if (r->hasEntryGate()) out.push_back(r->entryGate());
             if (r->exitOpen()) out.push_back(r->exitGateRef());
-        }
+        } else if (Gate g; !s.corruption.pocket && portals.tripGate(s, g)) out.push_back(g);   // (a trip world's gate: its menu too)
         return out;
+    }
+    // What another game's gate can walk into here (Msg::WorldList; Eddie, 2026-12-20: "a 45 second connection into an
+    // option instance or persistent world on another server"): every open instance with a gate, and every kept world
+    // (open or not: it opens when a gate asks for it), with how many are playing in it
+    std::string worldList() {
+        auto& R = portals.realm;
+        std::string t;
+        for (const realm::Instance& i : R.instances) {
+            if (i.left <= 0.0f || i.closing || !R.hasGateway(i.id)) continue;
+            GameSession* w = worlds.get(R.worldName(i));
+            ServerHost* h = w ? hostOf(w) : nullptr;
+            t += "world " + R.worldName(i) + " " + std::to_string(h ? (int)h->players() : 0) + " " + (R.kept(i) ? "1" : "0") + " 1 " + portals.nameOf(i) + "\n";
+        }
+        for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
+            if (k.persistent && k.menu && !R.find(k.id)) t += "world " + R.main + "/instances/" + k.id + " 0 1 0 " + k.name + "\n";
+        return t;
     }
     realm::Instance* instanceOf(GameSession& s) {
         for (auto& i : portals.realm.instances) if (portals.realm.worldName(i) == s.name()) return &i;
         return nullptr;
+    }
+    // a world as the realm names its gate's pairs: Realm::MAIN or its instance id
+    std::string keyOf(GameSession& s) {
+        if (&s == main) return realm::Realm::MAIN;
+        realm::Instance* i = instanceOf(s);
+        return i ? i->id : std::string();
     }
     std::string realmTextFor(GameSession& s) {
         std::string t;
@@ -361,6 +413,9 @@ private:
         t += "world " + s.name() + "\n";                 // (its name here: the links' far worlds are named the same way)
         for (auto& i : portals.realm.instances)
             t += "inst " + i.id + " " + i.kind + " " + std::to_string((int)std::ceil(i.left)) + " " + (i.cleared ? "1" : "0") + " " + (i.closing ? "1" : "0") + "\n";
+        if (!portals.realm.mainLink.empty()) t += std::string("pair ") + realm::Realm::MAIN + " " + portals.realm.mainLink + "\n";
+        for (auto& i : portals.realm.instances)
+            if (!i.link.empty() && i.link != realm::Realm::MAIN) t += "pair " + i.id + " " + i.link + "\n";
         for (const Gate& g : gatesIn(s)) t += PortalDirector::remoteLine(g);
         // the corruption here (the clients' red, ring and wall): corruption.dat's lines, the spread's clock to
         // the half second (so this isn't resent every tick; the game runs it between)
@@ -383,17 +438,21 @@ private:
         for (const Gate& g : gatesIn(s)) near = near || g.near(p.position);
         if (!near || p.dead()) return "";                     // (not at a gate: nothing)
         auto& R = portals.realm;
-        if (action.rfind("open:", 0) == 0) {
-            if (&s != main) return "";
-            if (R.gateInstance()) return "The gate is open already.";
+        const std::string from = keyOf(s);
+        // open a new world onto this gate, connect it to another, or leave it dark (Eddie, 2026-12-20: "Portals
+        // essentially let a player travel to whatever other portal is available")
+        if (action.rfind("open:", 0) == 0 || action.rfind("connect:", 0) == 0 || action == "disconnect") {
+            if (action.rfind("connect:", 0) == 0 && !R.isWorld(action.substr(8))) return "";
             portals.options = { { "", action } };
-            std::string said = portals.choose(0);
-            if (ServerHost* h = hostOf(main)) h->tell(said);
-            log("the gate opened (" + action.substr(5) + ")");
+            std::string said = portals.choose(0, from);
+            if (ServerHost* h = hostOf(&s)) h->tell(said);
+            log("a gate in " + s.name() + ": " + action);
             return "";
         }
-        if (action == "close") {
-            realm::Instance* in = &s == main ? R.gateInstance() : instanceOf(s);
+        if (action == "close" || action.rfind("close:", 0) == 0) {
+            realm::Instance* in = action == "close" ? (&s == main ? R.gateInstance() : instanceOf(s)) : R.find(action.substr(6));
+            // (only the world this gate opens onto, or the one you're in)
+            if (in && action != "close" && R.linkOf(from) != in->id && in != instanceOf(s)) return "";
             if (!in || in->closing) return "";
             GameSession* w = worlds.get(R.worldName(*in));
             bool empty = !w || w->sim.players().empty();
@@ -422,7 +481,9 @@ private:
         auto& R = portals.realm;
         if (!R.loaded()) return;
         // the clocks: warnings to those inside; a closed one is emptied, then goes
-        for (const auto& e : R.tick(dt)) {
+        // (a world's clock waits while anyone's in it)
+        const auto busy = [this](const realm::Instance& i) { GameSession* w = worlds.get(portals.realm.worldName(i)); return w && !w->sim.players().empty(); };
+        for (const auto& e : R.tick(dt, busy)) {
             realm::Instance* in = R.find(e.id);
             GameSession* w = in ? worlds.get(R.worldName(*in)) : nullptr;
             if (e.kind == realm::Realm::Event::Kind::Warning) {
