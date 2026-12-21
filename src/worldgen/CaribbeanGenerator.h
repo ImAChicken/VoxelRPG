@@ -113,6 +113,15 @@ public:
         return true;
     }
     int seaLevel() const override { return 160; }
+    // Which of the island's waters a bobber is in, for its own fish (fish.toml `lakes`, game/Fishing.h Spot::lake;
+    // Eddie, 2026-12-21: the Caribbean village's own fish): the stream's plunge pools up the mountain, else the sea
+    std::string fishKeyAt(float wx,float wz) const {
+        if (!resort()) return "";
+        const int x=int(std::floor(wx))-mid, z=int(std::floor(wz))-mid;
+        if (z>=-563 && z<=-222 && x>=-110 && x<=-26 && streamEdge(x,z)<=2.f) return "caribbean_stream";
+        return "caribbean_sea";
+    }
+    std::string waterKindAt(float wx,float wz) const { return fishKeyAt(wx,wz)=="caribbean_stream" ? "river" : "sea"; }
     float forestCover(int x,int z) const override {
         const auto c=column(x,z);
         if (c.eco!=island::CaribbeanMountain || !decorSet) return 0.f;

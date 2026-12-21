@@ -48,13 +48,17 @@ auto GameSession::attach() -> void {
         chests.load(path);
         wood = std::make_unique<Woodcutting>();
         wood->load(path);
+        ground = std::make_unique<GroundItems>();
+        ground->load(path);
+        ground->loaded = [this](int x, int z) { return world && world->isColumnLoaded(x, z); };
+        wood->ground = ground.get();
         // a chest (anything with storage) that goes (broken,
         // removed, collapsed) spills what it held as pickups —
         // its loot rolled now if it was never opened
         structs->onRemoved = [this](const StructureInstance& si) {
             const StructureType* t = gStructures.get(si.type);
             glm::vec3 at = glm::vec3(si.origin) + glm::vec3(0.5f, 2.0f, 0.5f);
-            for (auto& [item, n] : chests.take(si.id, t)) wood->drop(item, n, at, glm::vec3(0.0f));
+            for (auto& [item, n] : chests.take(si.id, t)) ground->drop(item, n, at, glm::vec3(0.0f));
         };
         // one a player builds starts empty (no loot from building
         // chests); a command or the world rolls its loot table
@@ -64,7 +68,7 @@ auto GameSession::attach() -> void {
         };
         // bodies collide with fallen logs; raycasts hit them
         physics->setLooseSolids([this](int x, int y, int z) { return wood && wood->solidAt(x, y, z); });
-        sim.attachWorld(physics.get(), wood.get());
+        sim.attachWorld(physics.get(), wood.get(), ground.get());
         // the sky world: below its void you die (worldgen/SkyGenerator.h)
         if (auto* sky = dynamic_cast<const SkyGenerator*>(gen.get())) {
             if (auto* vp = dynamic_cast<VoxelPhysics*>(physics.get())) vp->setKillY(sky->voidY());
@@ -159,12 +163,39 @@ auto GameSession::attach() -> void {
         int d; sim.day.day = (tf >> d) ? std::max(0, d) : 0;
     }
 
+auto GameSession::burstChest(uint32_t id) -> bool {
+        if (!structs || !ground || ground->mirrored) return false;
+        const StructureInstance* si = nullptr;
+        structs->forEachInstance([&](const StructureInstance& s) { if (s.id == id) si = &s; });
+        const StructureType* t = si ? gStructures.get(si->type) : nullptr;
+        if (!t || !ChestStore::holds(t) || t->loot.empty()) return false;
+        Container& c = chests.get(id, *t);
+        if (c.opened() || c.loot.empty() || c.showcase) return false;   // (read before, built empty, or a shelf)
+        Inventory& inv = c.read();                                       // its loot rolled now
+        std::vector<std::pair<uint16_t, int>> finds;
+        for (ItemStack& s : inv.slots) if (!s.empty()) { finds.push_back({ s.itemID, s.count }); s.clear(); }
+        if (finds.empty()) return false;                                // (it rolled nothing: open it, empty)
+        glm::vec3 lo(si->origin), hi(si->origin);
+        { glm::ivec3 a, b; structs->bounds(*si, a, b); lo = glm::vec3(a); hi = glm::vec3(b) + 1.0f; }
+        const glm::vec3 mid((lo.x + hi.x) * 0.5f, hi.y + 2.0f, (lo.z + hi.z) * 0.5f);
+        const float r = 3.0f + 0.25f * (float)finds.size();
+        for (size_t i = 0; i < finds.size(); i++) {                     // a ring round it, over the chest's top
+            const float a = 6.2831853f * (float)i / (float)finds.size() + 0.4f;
+            const glm::vec3 at = finds.size() == 1 ? mid : mid + glm::vec3(std::cos(a) * r, 0.0f, std::sin(a) * r);
+            ground->drop(finds[i].first, finds[i].second, at, glm::vec3(0.0f), "treasure");
+        }
+        return true;
+    }
+
 auto GameSession::attachRemote(const std::string& cacheFolder) -> void {
         path = cacheFolder;
         chests.clear();
         wood = std::make_unique<Woodcutting>();
+        ground = std::make_unique<GroundItems>();
+        ground->mirrored = true;                         // (the server's: Msg::Drops)
+        wood->ground = ground.get();
         physics->setLooseSolids([this](int x, int y, int z) { return wood && wood->solidAt(x, y, z); });
-        sim.attachWorld(physics.get(), wood.get());
+        sim.attachWorld(physics.get(), wood.get(), ground.get());
         // a server's portals (its RealmState links): you cross here as you
         // do there, the same moment (main.cpp's remoteTick)
         sim.portals = &portals;
@@ -955,6 +986,7 @@ auto GameSession::save(bool commit, const std::function<void(const std::string& 
         if (structs) ok = structs->save(stage) && ok;
         ok = chests.save(stage) && ok;
         if (wood) ok = wood->save(stage) && ok;
+        if (ground) ok = ground->save(stage) && ok;
         sim.npcs().save(stage + "/npcs.dat");
         { std::ofstream tf(stage + "/time.txt"); tf << sim.day.time << " " << sim.day.day << "\n"; }
         if (plans) plans->save(stage + "/plans.dat");          // buildings kept as plans
@@ -995,6 +1027,7 @@ auto GameSession::save(bool commit, const std::function<void(const std::string& 
 auto GameSession::close() -> void {
         if (world || physics) sim.detachWorld();
         wood.reset();
+        ground.reset();
         dungeonRun.reset();
         structs.reset();
         plans.reset();
@@ -1065,9 +1098,9 @@ auto GameSession::tickCourse(float dt) -> void {
         };
         // the prize, waiting over the end's plinth (once: corruption.dat)
         const auto& prizes = realm::gDungeonKinds.pocket(corruption.kind).coursePrizes;
-        if (!corruption.prize && wood && !wood->mirrored && !prizes.empty() && loaded(glm::ivec3(k->prize))) {
+        if (!corruption.prize && ground && !ground->mirrored && !prizes.empty() && loaded(glm::ivec3(k->prize))) {
             const std::string& name = prizes[k->seed % prizes.size()];
-            if (const uint16_t item = gItems.find(name)) wood->drop(item, 1, k->prize, glm::vec3(0.0f), "treasure");
+            if (const uint16_t item = gItems.find(name)) ground->drop(item, 1, k->prize, glm::vec3(0.0f), "treasure");
             else std::cerr << "portals.toml course_prizes: no item '" << name << "'\n";
             corruption.prize = true;
             corruption.save(info.getWorldPath());

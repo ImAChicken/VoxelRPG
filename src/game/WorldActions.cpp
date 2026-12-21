@@ -35,6 +35,7 @@ auto WorldActions::act(const WorldRequest& r, Player& player, WorldEditor& edito
         case Op::Door:      toggleDoor(player, structs, src); break;
         case Op::Farm:      farmUse(player, editor, structs, r.item); break;
         case Op::Eat:       eat(player, r.item); break;
+        case Op::Drop:      dropItem(player, r); break;
         case Op::Craft:     craftreq::run(player.activeInventory(), r); break;
         case Op::Shop:      shopreq::run(player, r); break;
         case Op::Piece:     placePiece(player, structs, r, survival, src); break;
@@ -90,6 +91,32 @@ auto WorldActions::eat(Player& player, uint16_t item) -> void {
         if (!foodEffects(player, d, item, &why)) { if (!why.empty()) say(why); return; }
         player.activeInventory().take(item, 1);
         say("ate the " + d.displayName);
+    }
+
+auto WorldActions::dropItem(Player& player, const WorldRequest& r) -> void {
+        Inventory& inv = player.activeInventory();
+        const int want = r.pos.x, slot = r.pos.y;
+        if (!r.item || want <= 0 || player.dead() || !ground) return;
+        int n = 0;
+        if (Inventory::valid(slot) && inv.slots[slot].itemID == r.item && !inv.slots[slot].empty()) {
+            ItemStack& s = inv.slots[slot];                 // from the slot asked for
+            n = std::min<int>(want, s.count);
+            if (!inv.infinite) {
+                s.count = (uint16_t)(s.count - n);
+                if (s.count == 0) { s.clear(); inv.unlinkSlot(slot); }
+                inv.tidy();
+            }
+        } else {
+            n = std::min(want, inv.count(r.item));
+            if (n <= 0 || (!inv.infinite && !inv.take(r.item, n))) return;
+        }
+        if (n <= 0) return;
+        glm::vec3 f = r.dir;                                // tossed the way you look, from chest height
+        f.y = 0.0f;
+        f = glm::length(f) > 0.01f ? glm::normalize(f) : glm::vec3(0.0f, 0.0f, 1.0f);
+        const glm::vec3 at = player.position + glm::vec3(0.0f, player.height * 0.6f, 0.0f) + f * 2.0f;
+        ground->drop(r.item, n, at, f, "", player.uuid);
+        say("dropped " + (n > 1 ? std::to_string(n) + " " : std::string()) + gItems.get(r.item).displayName);
     }
 
 auto WorldActions::toggleDoor(Player& player, StructureManager& structs, EditSource src) -> void {
@@ -223,7 +250,7 @@ auto WorldActions::hitChest(StructureManager& structs, StructureInstance& s, con
         say(t.displayName + " broken");
         structs.remove(s.id, src);                    // s is gone after this
         if (t.dropItem && t.dropCount > 0) {
-            if (wood) wood->drop(t.dropItem, t.dropCount, at, away);
+            if (ground) ground->drop(t.dropItem, t.dropCount, at, away);
         }
     }
 

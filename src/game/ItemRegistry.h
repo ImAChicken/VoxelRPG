@@ -139,6 +139,9 @@ struct ItemDef {
     std::string roastsTo;
     // drop_as = "treasure": how it behaves dropped (game/DropKinds.h, drops.toml); "": on the ground
     std::string dropAs;
+    // rarity = "epic": drops.toml's [[rarity]] names (common, uncommon, rare, epic, legendary). "": not said
+    // (a fish takes its fish.toml rarity; anything else is common): read it with drops::rarityOf (game/Rarity.h)
+    std::string rarity;
     // cook_as = "fish" / "vegetable" / "seaweed": what a cooking pot's
     // recipe may take it as (recipes.toml: "any fish"; game/Cooking.h)
     std::string cookAs;

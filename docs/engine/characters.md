@@ -87,7 +87,8 @@ dev inventory isn't a server's, so it's kept as it was.
   1. Any gate's menu has **Connect: a server (type its address)**, and **Connect: <address> (been there)** for each server
      you've been to (game/ServerWorlds.h). A short connection asks the server which worlds
      it has (a `Hello` with watch `@worlds`, answered by `Msg::WorldList`: `RealmServer::worldList`). It lists every
-     open instance with a gate, and every kept world (the Caribbean island), open or not, each with its player count.
+     open instance with a gate, every kept world (the Caribbean island), open or not, and the server's own main world
+     when its gate is built ("<name> (main world)", out by the gate at its spawn), each with its player count.
   2. The gate's menu lists them, the busiest first. Pick one and the game opens a watch connection on that world,
      round its gate (a watch with no point: `ServerHost::gateAt`). A kept world nobody has opened yet opens then
      (`routeWatch`). The world is copied here (`Worlds::addRemote`, never stepped or saved here: `Entry::mirror`),

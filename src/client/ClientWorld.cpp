@@ -99,7 +99,7 @@ auto ClientWorld::handle(const net::Packet& pk) -> void {
             if (!r.ok() || (dropsTick && tick <= dropsTick)) break;
             dropsTick = tick; dropped.clear();
             for (const proto::DropState& d : now) {
-                Woodcutting::ItemDrop i;
+                GroundItems::Item i;
                 i.id = d.id; i.item = ids.item(d.item); i.count = d.count; i.pos = d.pos; i.kind = drops::gDropKinds.find(d.kind);
                 if (i.item) dropped.push_back(i);
             }

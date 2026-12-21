@@ -27,10 +27,11 @@ magic-looking ones can still be called runes.
 | Placed ones and their tick | `Simulation::leaveGround`, `runGroundEffects`, `groundEffects()` (`Simulation::GroundEffect`) |
 | Left by attacks | movesets.toml `ground_effects = [{ id, at, where, offset }]` (`AttackDef::grounds`), `Simulation::leaveAttackGrounds` |
 | Left by spells | spells.toml `delivery = "ground"`, `ground = "<id>"`: on the ground where the caster aims (`SpellSystem::deliver`, `SpellWorld::spellGround`) |
+| Spells' zones | every `area`, `wall` (with effects) and `rune` spell is a ground effect `spell:<id>`, made from spells.toml when ground_effects.toml loads (`Registry::load`); run by `Simulation::runZoneGround`, its effects the spell's own (`SpellSystem::apply`, `reaches`, `runeOff`, `zoneEnd`); drawn in main.cpp's spell pass (a rune's turning rings, a wall's strip, an area's ring) |
 | What it looks like | main.cpp: a ring's `look.particles` along its front; a circle's `look.mark` (its edge, a glyph, and a ring closing in as the telegraph runs out, flashing faster); `look.bolt` (a bolt from the sky when it acts, with a flash on the ground); `look.pillar` (a pillar of fire out of the ground instead, with `fire_pillar` particles); `look.act` particles; `look.shake` for the camera. Placeholder drawing (`BoxRenderer` lines) until step 3's decal shader and models |
 | Sound | a blast where it acts (audio/SoundDirector `GroundActed`) |
 | Its events | `SimEvent::Kind::Quake` when it's left, `GroundActed` when a circle acts (`count`: bodies hit), both with `ground` (which one) |
-| Test | `tests/ground_effect_test.cpp`; `boss_test` (the greatsword's slam: reached standing, jumped, out of range) |
+| Test | `tests/ground_effect_test.cpp`; `boss_test` (the greatsword's slam: reached standing, jumped, out of range); `magic_test` (areas, runes); `net_test` (a rune's copy on a client) |
 
 Built: `shape = "ring"` with `trigger = "front"`, `shape = "circle"` with
 `trigger = "once"`, `radius`, `telegraph`, `unavoidable` (no guard or roll
@@ -41,7 +42,10 @@ react), `ends` (`grown`, `seconds`, `triggers`), short-lived only (gone
 when the chunk under it unloads), `where = "ahead"` / `"round"` in attacks,
 sets of them from one attack (`count`, `per_pip`, `spread`, `stagger`,
 `pattern`: ring, line, spokes, spiral),
-summons when one acts (`emit`).
+summons when one acts (`emit`), and (2026-12-21) `shape = "circle"` or
+`"strip"` (`width` long across its facing, `radius` either side) with
+`trigger = "every"` (`every` s) or `"enter"` (the first body in it, past its
+telegraph), the spells' zones among them.
 On a server (built 2026-12-18) they run on the server only; each client
 gets a copy to draw when one is left and is told when it goes off (see
 [Multiplayer](multiplayer.md) "Ground effects"). Console: `ground <effect>
@@ -68,7 +72,7 @@ Today three separate pieces of code do versions of this:
 
 | What | Where | What it is |
 |---|---|---|
-| Spell zones | `sim/SpellSystem` (`Zone`: the `area`, `wall` and `rune` deliveries) | a circle or strip that acts every few seconds, or a spell rune that arms after 0.6 s and goes off under the first enemy |
+| Spell zones (moved onto ground effects 2026-12-21) | were `sim/SpellSystem` (`Zone`: the `area`, `wall` and `rune` deliveries) | a circle or strip that acts every few seconds, or a spell rune that arms after 0.6 s and goes off under the first enemy |
 | Shockwaves | `Simulation::quake` / `runWaves` (`effect = "shockwave"` on an attack) | a ring running out along the ground from a slam (the warhammer's Earthshaker, the greatsword's slam); it hits feet on the ground as its front passes, so you can jump it |
 | Short-lived structures | `StructureManager::tick` (`lifetime`, kind `effect`) | real voxels that go after a while (the ice spike a spell leaves) |
 
@@ -268,8 +272,17 @@ Particles; a plain option for the decal's shader).
 - **The shockwave (done, step 1):** an attack's `effect = "shockwave"` is
   now `ground_effects = [{ id = "earthshaker" }]`, the wave's numbers moved
   from the attack into ground_effects.toml. It plays exactly as it did.
-- **Spell areas, walls and runes:** each such spell leaves a ground effect
-  (its delivery names which); the spell keeps its cost, cast and look.
+- **Spell areas, walls and runes (done, step 2, 2026-12-21):** each such
+  spell leaves its own ground effect, `spell:<id>`, made from the spell
+  (nothing to add to ground_effects.toml): an area is a circle acting every
+  `every` s for its `duration` (no duration: once), a wall's effects a strip
+  across the way for its `duration`, a rune a circle armed after 0.6 s that
+  the first enemy in it sets off (its `on_hit` spell, or its effects round
+  it), gone after 60 s if no `duration`. What they do to a body, and who
+  they reach, are the spell's (`SpellSystem::apply`, `reaches`); `on_expire`
+  still casts where one ends. The spell keeps its cost, cast and look. On a
+  server they reach clients as any ground effect does (Msg::Ground), and a
+  rune's copy goes when the server says it went off (`groundActedThere`).
 - **The ice spike:** stays a structure, placed by a ground effect's `place`.
 
 ## Ground effects in attacks
@@ -330,7 +343,7 @@ effects (Eddie: "so the player can take and use his weapon").
 
 1. The system, with the shockwave moved onto it (no change in how it plays).
    **Done** 2026-12-17.
-2. The spell zones moved onto it.
+2. The spell zones moved onto it. **Done** 2026-12-21.
 3. Looks: the ground decal, models and their clips.
 4. Emitters and summons.
 5. The summoner's ground effects, once the boss is designed.

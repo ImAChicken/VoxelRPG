@@ -37,6 +37,17 @@ struct Kind {
     float rate = 0.0f;
 };
 
+// How rare an item is (drops.toml [[rarity]], in order: common first). An item's is
+// items.toml `rarity`, a fish's its fish.toml one (drops::rarityOf, game/Rarity.h).
+// What drops of it look like: a treasure glows in its colour; a ground one of any
+// rarity with a glow glows that much too. The item card names it in its colour.
+struct Rarity {
+    std::string id = "common", name = "Common";
+    glm::vec3 color{ 1.0f };
+    float glow = 0.0f;             // a ground drop's edges lit this much (0: no)
+    float light = 0.0f;            // and it lights this far round it (voxels)
+};
+
 class Kinds {
 public:
     Kinds() : list(1) {}
@@ -44,8 +55,12 @@ public:
     const Kind& at(size_t i) const { return list[i < list.size() ? i : 0]; }
     uint8_t find(const std::string& id) const;     // (0, ground, when there's no such kind)
     const std::vector<Kind>& all() const { return list; }
+    const Rarity& rarity(int i) const { return rarities[i >= 0 && i < (int)rarities.size() ? i : 0]; }
+    int rarityIndex(const std::string& id) const;      // (0, common, when there's no such one)
+    size_t rarityCount() const { return rarities.size(); }
 private:
     std::vector<Kind> list;        // [0] is always ground
+    std::vector<Rarity> rarities = std::vector<Rarity>(1);
 };
 inline Kinds gDropKinds;
 

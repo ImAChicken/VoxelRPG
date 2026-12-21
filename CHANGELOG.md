@@ -5,6 +5,42 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-21 (Claude) — Ground effects, step 2: the spell zones moved onto them (Eddie: "Do 4"). Every area, wall
+  and rune spell is now a ground effect `spell:<id>`, made from its spells.toml entry when ground_effects.toml loads:
+  an area a circle acting every so often for its duration (once with none), a wall's effects a strip across the way,
+  a rune a circle armed after 0.6 s that the first enemy in it sets off. What they do and whom they reach are still
+  the spell's (`SpellSystem::apply`, `reaches`); SpellSystem's own zone list is gone. The ground effects gained
+  strips and the `every` / `enter` triggers for any definition (`Simulation::runZoneGround`). On a server the zones
+  reach clients as Msg::Ground, and a rune's copy goes when the server's goes off (`groundActedThere`).
+  docs/engine/ground-effects.md. Tests: `ground_effect_test`, `magic_test`, `net_test`.
+- 2026-12-21 (Claude) — The Caribbean island's own fish (Eddie: "We do want a loot table for the new Caribbean
+  village ... For the fish I mean"). Its sea bites nine reef fish, from sardines to the Blue Marlin, and a wreck's
+  Sunken Chest; the stream's plunge pools four of their own (11 new fish, each roasted, with icons). The water is
+  told apart by `CaribbeanGenerator::fishKeyAt`, given to fishing as `Spot::lake` like the slice's lakes; the map's
+  Fish tab lists both. docs/world/caribbean.md "Fishing". Test: `fishing_test`.
+- 2026-12-21 (Claude) — Treasure from chests and bosses, rarity, nothing lost when an instance closes, and a server's
+  main world at the gate. A world's loot chest opened for the first time floats everything in it out as treasure over
+  it (Eddie: "Everything floats out"; `GameSession::burstChest`, at home and on a server). Every boss now leaves a
+  prize: the Crypt Lord his greatsword, the Storm Summoner the Storm Warhammer, the Flame Tyrant the Inferno Blade
+  (npcs.toml `prize`). Five rarities in drops.toml `[[rarity]]` (common, uncommon, rare, epic, legendary), each with
+  a colour that a drop's glow and light take and the item card names (`rarity` in items.toml, fish from their catch
+  rarity; game/Rarity.h). Eddie: "Our magic weapons should be rare the rest common", "Fire fists can be uncommon".
+  Items left lying in a closing pocket move to the same place in the world it was cut from; in other instances
+  they come out of the gate home (Eddie: "they should just spit out the portal"; `PortalDirector::rescueGround`).
+  Items over ground not loaded yet wait instead of falling through (`GroundItems::loaded`). Another game's gate now
+  lists the server's own main world too, out by its gate (`RealmServer::worldList`). docs/engine/dropped-items.md.
+  Tests: `boss_test`, `net_test`, `portal_test`.
+- 2026-12-20 (Claude) — Dropping items, a register of what's on the ground, and eating from the inventory (Eddie:
+  "We need a way to drop items. Make sure a registry keeps track of items on the ground. ... Also we should be
+  able to eat food from the menu"). Every item lying in a world is now a record in its own `GroundItems`
+  (world/GroundItems.h, moved out of Woodcutting: chopped wood, chests, prizes, thrown cans and players' drops all
+  go through it; saved in drops.dat as before). In the inventory: the drop key (Q, new `drop_item`; Ctrl: the
+  stack), dragging a stack out of the windows, or a click on a slot, whose card then stays up with Drop one /
+  Drop all and, for food, Eat; food also eats with E or a double click. Drops and eating are requests
+  (WorldRequest Op::Drop, proto VERSION 25), so they work on servers. You don't pick your own drop straight back
+  up until it's lain still and you've stepped away. docs/engine/dropped-items.md. Tests: woodcut_test, net_test;
+  checked in game (the card, eating, dropping).
+
 - 2026-12-20 (Codex) — Settings > Light > Light bake selects Classic or Architectural. Architectural bakes downlights, window daylight and stronger neon with half-cell wall blocking. New Amber Streetlight in the Caribbean hammer group. Streetlights and new pier lanterns follow each world clock from 18:00 until 06:00 in both light modes. See docs/world/caribbean.md and glass_test.
 - 2026-12-20 (Codex) — Hammer Signs tab with saved lettering, tube and board finishes, two sizes and placement preview. New plan walls and rooms keep at least two voxels. Coastal shells pair exterior paint with interior plaster. Guest desks, kitchen counters and market shelves in the Caribbean kit and new villages. See docs/world/caribbean.md.
 - 2026-12-20 (Codex) — Caribbean village paving, lanterns, benches, planters, shutters, rails, awnings and varied roofs. Original grayscale patterns use the detailed building shaders and registry colors. Connected cyan and pink neon signs use registry RGB and matching hammer blocks. Flat paving now culls duplicate terrain tops during meshing. See docs/world/caribbean.md, flat_test and smooth_test.

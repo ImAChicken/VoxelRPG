@@ -177,8 +177,8 @@ client in view, with `Msg::Spell` (`proto::SpellMsg`, by spells.toml id or the p
 
 | What | When | The game does |
 |---|---|---|
-| `Cast` | a spell's delivery (`SpellWorld::spellCast`): from, its aim, where it went (a beam's end, an area's, wall's or rune's spot), its first bolt's or zone's id | draws a copy (`SpellSystem::show`): bolts that fly, a beam, an area, a wall's strip, a rune; they reach nobody |
-| `Gone` | a bolt or rune gone on the server (it hit, ran out, was set off: `spellGone`) | takes the copy with that id away, or (yours, flown ahead) the nearest of that spell |
+| `Cast` | a spell's delivery (`SpellWorld::spellCast`): from, its aim, where it went (a beam's end, an area's, wall's or rune's spot), its first bolt's id | draws a copy (`SpellSystem::show`): bolts that fly, a beam; they reach nobody. Areas, walls' strips and runes are ground effects (`spell:<id>`): their copies come as Msg::Ground, and a rune's goes when its "acted" comes |
+| `Gone` | a bolt gone on the server (it hit, ran out: `spellGone`) | takes the copy with that id away, or (yours, flown ahead) the nearest of that spell |
 | `Shot`, `ShotGone` | an arrow, an ice spike or a thrown can loosed and gone (`Simulation::Shown`, from the projectiles' list) | a copy that flies and is drawn (`Simulation::mirrorShot`), then taken away (`shotGone`) |
 | `Fx` | every spell's flash (`SimEvent` Spell: its cast, a hit, a tick, an aura on or off) | the event that plays its particles and sound; an aura on someone else |
 
@@ -224,6 +224,7 @@ it came from (`respawnOptions`, `corruption::wayOut`). When the boss falls the p
 | The golden pole: the spread, the pocket world, its boss, back home | yes (2026-12-18) |
 | The fountain's far island: its door, portal, stones, falls and prize | yes (2026-12-20) |
 | Dropped items: seen by everyone, taken by whoever gets there first ([Dropped items](dropped-items.md)) | yes (2026-12-20); felled logs still aren't |
+| Dropping from your pack, eating from the inventory (Op::Drop, Op::Eat) | yes (2026-12-20): the server does it |
 | Talking to NPCs, trading with a shopkeeper, searching a body's pack | yes (2026-12-17) |
 | The ATV: summoning, riding, tricks, others seen riding | yes (2026-12-17) |
 | The hammer's Build tab (plans, farms) | yes (2026-12-17) |

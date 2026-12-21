@@ -8,8 +8,23 @@ namespace drops {
 
 bool Kinds::load(const char* path) {
     std::vector<Kind> out(1);
+    std::vector<Rarity> rs;
     try {
         toml::table t = toml::parse_file(path);
+        if (const toml::array* a = t["rarity"].as_array())
+            for (const auto& n : *a) {
+                const toml::table* d = n.as_table();
+                if (!d) continue;
+                Rarity r;
+                r.id = (*d)["id"].value_or(std::string());
+                if (r.id.empty()) continue;
+                r.name = (*d)["name"].value_or(r.id);
+                r.glow = std::clamp((float)(*d)["glow"].value_or(0.0), 0.0f, 4.0f);
+                r.light = std::clamp((float)(*d)["light"].value_or(0.0), 0.0f, 120.0f);
+                if (const toml::array* c = (*d)["color"].as_array(); c && c->size() >= 3)
+                    r.color = glm::vec3((float)(*c)[0].value_or(1.0), (float)(*c)[1].value_or(1.0), (float)(*c)[2].value_or(1.0));
+                rs.push_back(r);
+            }
         if (const toml::array* a = t["drop"].as_array())
             for (const auto& n : *a) {
                 const toml::table* d = n.as_table();
@@ -34,8 +49,15 @@ bool Kinds::load(const char* path) {
         return false;
     }
     list = std::move(out);
+    if (rs.empty()) rs.resize(1);
+    rarities = std::move(rs);
     std::cout << "Drop kinds: " << list.size() << " from " << path << "\n";
     return true;
+}
+
+int Kinds::rarityIndex(const std::string& id) const {
+    for (size_t i = 0; i < rarities.size(); i++) if (rarities[i].id == id) return (int)i;
+    return 0;
 }
 
 uint8_t Kinds::find(const std::string& id) const {

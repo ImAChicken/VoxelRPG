@@ -1,5 +1,6 @@
 // Ground effects' loader (game/GroundEffects.h): data/registry/ground_effects.toml
 #include "GroundEffects.h"
+#include "Spells.h"
 #include <toml++/toml.hpp>
 #include <iostream>
 
@@ -39,6 +40,8 @@ bool Registry::load(const char* path) {
                 d.groundOnly = v["ground_only"].value_or(true);
                 d.frontWidth = (float)v["front_width"].value_or((double)d.frontWidth);
                 d.radius = (float)v["radius"].value_or((double)d.radius);
+                d.width = (float)v["width"].value_or((double)d.width);
+                d.every = std::max(0.05f, (float)v["every"].value_or((double)d.every));
                 d.telegraph = std::max(0.0f, (float)v["telegraph"].value_or(0.0));
                 d.unavoidable = v["unavoidable"].value_or(false);
                 d.reachHeight = (float)v["reach_height"].value_or((double)d.reachHeight);
@@ -74,11 +77,14 @@ bool Registry::load(const char* path) {
                     d.pillar = (*l)["pillar"].value_or(false);
                     d.actParticles = (*l)["act"].value_or(std::string());
                 }
-                // (built: rings acting on their front, circles acting once; the rest is read, and waits)
+                // (built: rings acting on their front, circles acting once, circles and strips acting every so
+                // often or on the first to enter; the rest is read, and waits)
                 std::string missing;
                 const bool ringFront = d.shape == Shape::Ring && d.trigger == Trigger::Front;
                 const bool circleOnce = d.shape == Shape::Circle && d.trigger == Trigger::Once;
-                if (!ringFront && !circleOnce) missing = std::string("shape ") + shapeName(d.shape) + " with trigger " + triggerName(d.trigger);
+                const bool zone = (d.shape == Shape::Circle || d.shape == Shape::Strip) &&
+                                  (d.trigger == Trigger::Every || d.trigger == Trigger::Enter || d.trigger == Trigger::Once);
+                if (!ringFront && !circleOnce && !zone) missing = std::string("shape ") + shapeName(d.shape) + " with trigger " + triggerName(d.trigger);
                 else if (!d.emitSummon.empty() && !circleOnce) missing = "emit on anything but a circle acting once";
                 else if (d.persistent) missing = "persistent";
                 if (!missing.empty()) {
@@ -86,7 +92,7 @@ bool Registry::load(const char* path) {
                     std::cerr << path << ": ground effect " << d.id << ": " << missing << " isn't built yet (docs/engine/ground-effects.md)\n";
                 }
                 if (d.trigger == Trigger::Once && d.endsTriggers <= 0) d.endsTriggers = 1;   // (once: it's done when it has acted)
-                if (d.shape == Shape::Circle) d.endsGrown = false;
+                if (d.shape == Shape::Circle || d.shape == Shape::Strip) d.endsGrown = false;
                 if (!d.endsGrown && d.endsSeconds <= 0.0f && d.endsTriggers <= 0) {
                     d.endsGrown = true;
                     std::cerr << path << ": ground effect " << d.id << ": nothing ends it; it ends when grown\n";
@@ -97,10 +103,39 @@ bool Registry::load(const char* path) {
         std::cerr << path << ": " << e.description() << "\n";
         return false;
     }
+    // every spell delivered as an area, a wall (with effects) or a rune: its zone (sim/SpellSystem.cpp deliver)
+    int zones = 0;
+    for (const auto& sp : gSpells.all()) {
+        const spell::Def& s = *sp;
+        const bool area = s.delivery == spell::Delivery::Area, wall = s.delivery == spell::Delivery::Wall && !s.effects.empty(),
+                   rune = s.delivery == spell::Delivery::Rune;
+        if (!area && !wall && !rune) continue;
+        Def d;
+        d.id = spellId(s.id);
+        d.spell = s.id;
+        d.color = s.look.color;
+        d.groundOnly = false;
+        d.endsGrown = false;
+        d.every = std::max(s.every, 0.05f);
+        if (rune) {                                   // armed after a moment; the first over it sets it off
+            d.shape = Shape::Circle; d.trigger = Trigger::Enter; d.radius = s.radius;
+            d.telegraph = RUNE_ARM; d.endsTriggers = 1; d.endsSeconds = s.duration > 0.0f ? s.duration : 60.0f;
+            d.reachHeight = 4.0f;
+        } else if (wall) {                            // a strip across the way, everyone in it each `every`
+            d.shape = Shape::Strip; d.trigger = Trigger::Every; d.width = s.width; d.radius = 2.0f;
+            d.endsSeconds = std::max(s.duration, 0.05f); d.reachHeight = s.height + 2.0f;
+        } else {                                      // a circle: every `every` for its duration (0: once)
+            d.shape = Shape::Circle; d.radius = s.radius; d.reachHeight = std::max(s.radius, 8.0f);
+            if (s.duration > 0.0f) { d.trigger = Trigger::Every; d.endsSeconds = s.duration; }
+            else { d.trigger = Trigger::Once; d.endsTriggers = 1; }
+        }
+        out.push_back(d);
+        zones++;
+    }
     list = std::move(out);
     byId.clear();
     for (size_t i = 0; i < list.size(); i++) byId[list[i].id] = i;
-    std::cout << "Ground effects: " << list.size() << " from " << path << "\n";
+    std::cout << "Ground effects: " << list.size() - zones << " from " << path << ", " << zones << " spells' zones\n";
     return true;
 }
 

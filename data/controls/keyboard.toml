@@ -21,7 +21,8 @@ use_right       = "MOUSE_RIGHT"     # break; combat: heavy attack (pad RT)
 block           = "Q"               # combat special (pad LT): guard / parry with no off hand,
                                     # else the off hand's: a spell casts, "heavy" a heavy attack
 draw_weapon     = "R"               # combat mode on / off (pad Select)
-interact        = "E"               # use / open / talk
+interact        = "E"               # use / open / talk; in the inventory: eat the food under the pointer
+drop_item       = "Q"               # in the inventory: drop what's under the pointer (Ctrl: the whole stack)
 ledge_grab      = "F"               # burst to face, hang, press again = lift
 build_camera    = "B"               # hammer, Build tab: the build camera over the ground (WASD pans, wheel zooms)
 build_view      = "C"               # … in it: everything / walls up / walls down

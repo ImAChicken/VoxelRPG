@@ -161,6 +161,7 @@ set(CORE_SOURCES
     src/world/RoadVillageBuild.cpp
     src/world/StructureManager.cpp
     src/world/TerrainOps.cpp
+    src/world/GroundItems.cpp
     src/world/Woodcutting.cpp
     src/world/WorldEditor.cpp
     src/world/WorldSaveManager.cpp

@@ -462,7 +462,8 @@ auto debugview::build(DebugDraw& dd, Simulation& sim, const Woodcutting* wood, c
                 dd.label(rb.centre() + glm::vec3(0, r * 0.5f + 2.0f, 0), b, c);
             }
         }
-        for (const auto& d : wood->itemDrops())
+        if (const GroundItems* g = sim.dropped())
+          for (const auto& d : g->all())
             dd.box(d.pos - glm::vec3(0.6f), d.pos + glm::vec3(0.6f), d.resting ? GREY : YELLOW, 0.8f);
         for (size_t i = 1; i < axeBlade.size(); i++)
             for (int k = 0; k < 3; k++) dd.line(axeBlade[i - 1][k], axeBlade[i][k], RED);

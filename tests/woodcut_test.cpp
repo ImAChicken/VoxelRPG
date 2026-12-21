@@ -288,6 +288,8 @@ int main() {
         std::vector<VoxelPiece> wood, leaves;
         makeTree(w, wood, leaves, 0);
         Woodcutting wc;
+        GroundItems gi;                                  // where the wood goes (world/GroundItems.h)
+        wc.ground = &gi;
         wc.fellTree(wood, leaves, glm::vec3(1, 0, 0), glm::vec3(0, 2, 0), info);
         for (int i = 0; i < 60 * 15 && !wc.allLogs()[0]->body.settled(); i++) wc.tick(1.0f / 60.0f, w.solidFn(), nullptr);
         Woodcutting::Log* log = wc.allLogs()[0].get();
@@ -311,54 +313,86 @@ int main() {
         for (int i = 0; i < 180; i++) wc.tick(1.0f / 60.0f, w.solidFn(), nullptr);
         int total = 0, resting = 0;
         float lowest = 1e9f;
-        for (auto& d : wc.itemDrops()) { total += d.count; resting += d.resting; lowest = std::min(lowest, d.pos.y); }
-        std::printf("    %zu drops holding %d wood, %d resting, lowest at y %.2f\n", wc.itemDrops().size(), total, resting, lowest);
+        for (auto& d : gi.all()) { total += d.count; resting += d.resting; lowest = std::min(lowest, d.pos.y); }
+        std::printf("    %zu drops holding %d wood, %d resting, lowest at y %.2f\n", gi.all().size(), total, resting, lowest);
         check(total == info.dropCount, "all the wood is lying on the ground");
-        check(resting == (int)wc.itemDrops().size() && lowest > 0.0f, "drops rest on top of the ground");
+        check(resting == (int)gi.all().size() && lowest > 0.0f, "drops rest on top of the ground");
 
         // save / load
         std::filesystem::create_directories("/tmp/woodcut_test");
-        wc.save("/tmp/woodcut_test");
-        Woodcutting back;
+        gi.save("/tmp/woodcut_test");
+        GroundItems back;
         back.load("/tmp/woodcut_test");
-        int t2 = 0; for (auto& d : back.itemDrops()) t2 += d.count;
+        int t2 = 0; for (auto& d : back.all()) t2 += d.count;
         check(t2 == total, "drops survive save and load");
 
         // walk over and pick up
         Player pl;
         pl.setMode(GameMode::Survival);
-        const auto& d0 = wc.itemDrops().front();
+        const auto& d0 = gi.all().front();
         const uint16_t d0item = d0.item;
         pl.position = d0.pos + glm::vec3(1.0f, -0.6f, 0.0f);
         int before = pl.inventory.count(WOOD);
         for (int i = 0; i < 240; i++) {
             // walk along the drops
-            if (!wc.itemDrops().empty()) pl.position = wc.itemDrops().front().pos + glm::vec3(1.5f, -0.6f, 0);
+            if (!gi.all().empty()) pl.position = gi.all().front().pos + glm::vec3(1.5f, -0.6f, 0);
             wc.tick(1.0f / 60.0f, w.solidFn(), &pl);
         }
         int got = pl.inventory.count(WOOD) - before;
-        std::printf("    picked up %d (\"%s\")\n", got, wc.lastPickup.c_str());
-        check(got == info.dropCount && wc.itemDrops().empty(), "walking over the wood picks it all up");
+        std::printf("    picked up %d (\"%s\")\n", got, gi.lastPickup.c_str());
+        check(got == info.dropCount && gi.all().empty(), "walking over the wood picks it all up");
         // the other way to be dropped (game/DropKinds.h): it hangs over the ground and waits, however long, saved as such
         {
             drops::gDropKinds.load();
             const drops::Kind& tk = drops::gDropKinds.at(drops::gDropKinds.find("treasure"));
             check(!tk.falls && tk.glow > 0.0f, "drops.toml has a treasure kind");
-            Woodcutting w2;
+            GroundItems w2;
             auto floor5 = [](int, int y, int) { return y < 5; };
             w2.drop(d0item, 1, glm::vec3(20.5f, 30.0f, 20.5f), glm::vec3(0.0f), "treasure");
             for (int i = 0; i < 60 * 700; i++) w2.tick(1.0f / 60.0f, floor5, nullptr);
-            check(w2.itemDrops().size() == 1 && std::fabs(w2.itemDrops()[0].pos.y - (5.0f + tk.hover)) < 0.1f, "a treasure sinks to its height over the ground and stays there");
+            check(w2.all().size() == 1 && std::fabs(w2.all()[0].pos.y - (5.0f + tk.hover)) < 0.1f, "a treasure sinks to its height over the ground and stays there");
             std::filesystem::create_directories("/tmp/vrpg_drops");
             w2.save("/tmp/vrpg_drops");
-            Woodcutting w3; w3.load("/tmp/vrpg_drops");
-            check(w3.itemDrops().size() == 1 && w3.itemDrops()[0].kind == w2.itemDrops()[0].kind, "and is one still when the world's loaded again");
+            GroundItems w3; w3.load("/tmp/vrpg_drops");
+            check(w3.all().size() == 1 && w3.all()[0].kind == w2.all()[0].kind, "and is one still when the world's loaded again");
             Player near_; near_.setMode(GameMode::Survival); near_.position = glm::vec3(20.5f + tk.reach + 2.0f, 5.0f, 20.5f);
             for (int i = 0; i < 120; i++) w3.tick(1.0f / 60.0f, floor5, &near_);
-            check(w3.itemDrops().size() == 1, "it doesn't slide to you");
+            check(w3.all().size() == 1, "it doesn't slide to you");
             near_.position.x = 22.0f;
             w3.tick(1.0f / 60.0f, floor5, &near_);
-            check(w3.itemDrops().empty() && near_.activeInventory().count(d0item) == 1, "walked into, it's yours");
+            check(w3.all().empty() && near_.activeInventory().count(d0item) == 1, "walked into, it's yours");
+        }
+        // dropped by a player: tossed ahead, not taken straight back by them, but by anyone else; theirs again once they've left it
+        {
+            std::printf("dropped from a pack\n");
+            GroundItems g;
+            auto floor5 = [](int, int y, int) { return y < 5; };
+            Player me, you;
+            me.setMode(GameMode::Survival); you.setMode(GameMode::Survival);
+            me.uuid = 11; you.uuid = 12;
+            me.position = glm::vec3(10.5f, 5.0f, 10.5f);
+            you.position = glm::vec3(200.5f, 5.0f, 10.5f);
+            g.drop(d0item, 5, me.position + glm::vec3(2.0f, 10.0f, 0.0f), glm::vec3(1, 0, 0), "", me.uuid);
+            check(g.size() == 1 && g.all()[0].count == 5 && g.all()[0].by == me.uuid, "five dropped land as one, marked as mine");
+            std::vector<Player*> both{ &me, &you };
+            for (int i = 0; i < 60 * 4; i++) g.tick(1.0f / 60.0f, floor5, both);
+            const glm::vec3 lay = g.all().empty() ? glm::vec3(0) : g.all()[0].pos;
+            check(g.size() == 1 && me.inventory.count(d0item) == 0 && lay.x > me.position.x + 4.0f,
+                  "standing by it, it isn't taken back: it lies ahead (" + std::to_string((int)(lay.x - me.position.x)) + " voxels)");
+            you.position = lay + glm::vec3(0.5f, -0.5f, 0.0f);
+            me.position.x -= 40.0f;
+            for (int i = 0; i < 30; i++) g.tick(1.0f / 60.0f, floor5, both);
+            check(g.size() == 0 && you.inventory.count(d0item) == 5, "someone else walks over it: theirs");
+            g.drop(d0item, 2, me.position + glm::vec3(2.0f, 4.0f, 0.0f), glm::vec3(1, 0, 0), "", me.uuid);
+            const std::vector<Player*> mine{ &me };
+            for (int i = 0; i < 60 * 2; i++) g.tick(1.0f / 60.0f, floor5, mine);
+            check(g.size() == 1 && me.inventory.count(d0item) == 0, "mine: still lying there while I stand by it");
+            const glm::vec3 back = g.all().empty() ? me.position : g.all()[0].pos + glm::vec3(1.0f, -0.5f, 0.0f);
+            me.position.x -= 40.0f;
+            g.tick(1.0f / 60.0f, floor5, mine);
+            me.position = back;
+            for (int i = 0; i < 60 * 2; i++) g.tick(1.0f / 60.0f, floor5, mine);
+            check(g.size() == 0 && me.inventory.count(d0item) == 2, "walked away and back: mine to pick up again");
         }
     }
 

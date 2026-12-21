@@ -223,6 +223,10 @@ world with spawn storm_summoner 1 40 followed by mode survival.
    (portals.toml `after_boss`). The wall rises round you over its last 2 s,
    you're moved back into the slice where you stand, and there the wall sinks
    and the red goes with it; the pole is spent ("The pole is cold").
+   Anything left lying in the pocket (the boss's prize, something
+   dropped) is moved to the same place in the world it was cut from;
+   what lay outside the copied circle comes down by the pole
+   (`PortalDirector::rescueGround`).
 
 ## How it works
 

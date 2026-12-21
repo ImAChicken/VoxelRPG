@@ -78,7 +78,7 @@ auto InventoryScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
             const bool padNow = gInput.padLastUsed();
             static const char* PAD[] = {
                 "{nudge} / stick: move around",
-                "{button:A}: pick, click",
+                "{button:A}: pick, click (a slot: its card, Eat / Drop)",
                 "hold {button:A}, move: drag a stack",
                 "hold {button:Y}, move: drag half",
                 "{button:X}: equip / take off",
@@ -89,17 +89,22 @@ auto InventoryScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
                 "drag: move a stack",
                 "right drag: half a stack",
                 "shift click: equip / take off",
+                "click: its card (Eat / Drop); hotbar: hold it",
+                "{drop_item} on a slot: drop one (Ctrl: all)",
+                "drag out of the windows: drop it",
+                "{interact} or double click food: eat",
                 "1 - 0 on a slot: to the hotbar",
-                "click a hotbar slot: hold it",
                 "{swap_weapon}: swap weapons",
                 "{inventory} or {pause}: close",
             };
+            const int nPad = (int)(sizeof(PAD) / sizeof(PAD[0])), nKeys = (int)(sizeof(KEYS) / sizeof(KEYS[0]));
+            const int nLines = padNow ? nPad : nKeys;
             const float lh = padNow ? 24.0f : 17.0f;
-            float cy = std::max(by + 14.0f, py + ph - pad - 7 * lh - 18.0f);
-            if (cy + 18.0f + 7 * lh <= py + ph) {
+            float cy = std::max(by + 14.0f, py + ph - pad - nLines * lh - 18.0f);
+            if (cy + 18.0f + nLines * lh <= py + ph) {
                 ui.drawText("Controls", lx + pad, cy, theme.title, 1);
                 cy += 18.0f + (padNow ? 6.0f : 0.0f);
-                for (int i = 0; i < 7; i++, cy += lh)
+                for (int i = 0; i < nLines; i++, cy += lh)
                     keytext::draw(ui, padNow ? PAD[i] : KEYS[i], lx + pad, cy, theme.text, 1, theme.accent);
             }
         }
@@ -135,6 +140,11 @@ auto InventoryScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
             }
             if (button(ui, keytext::plain("Swap weapons  {swap_weapon}"), rx + pad, ey + 6, rightW - 2 * pad, 26)) inv.swapWeapons();
         }
+
+        // the pinned card covers the slots under it
+        if (pinned >= 0 && (inv.slots[pinned].empty() || chest)) pinned = -1;
+        const bool overPin = pinned >= 0 && mx >= pinBox.x && mx < pinBox.x + pinBox.w && my >= pinBox.y && my < pinBox.y + pinBox.h;
+        if (overPin) { hoverSlot = hoverChest = hoverEquip = -1; hoverRef = nullptr; }
 
         // ── Info line: what's under the mouse ─────────────
         const ItemStack* hs = nullptr;
@@ -185,6 +195,9 @@ auto InventoryScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         // ── Mouse ─────────────────────────────────────────
         bool press = mouseDown && !mousePrev, rpress = rightDown && !rightPrev;
         bool release = !mouseDown && mousePrev, rrelease = !rightDown && rightPrev;
+        const float allW = sideW + between + midW + between + rightW;
+        const bool outside = mx < x0 || mx >= x0 + allW || my < py || my >= py + ph;   // off every window
+        if (press && !overPin && hoverSlot < 0) pinned = -1;                          // a click elsewhere: the card goes
         if ((press || rpress) && drag < 0 && dragEquip < 0 && !dragRef) {
             if (hoverChest >= 0 && !chest->slots[hoverChest].empty()) {
                 if (shift && press) Inventory::sendAcross(*chest, hoverChest, inv);
@@ -214,7 +227,21 @@ auto InventoryScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
             }
             else if (hoverRef && !dragChest && refFits(hoverRefKind, inv.slots[drag].itemID)) *hoverRef = inv.slots[drag].itemID;
             else if (hoverRef && !dragChest) refuse(CombatKit::whyNot(inv.slots[drag].itemID, refName(hoverRefKind)));
-            else if (!moved && !dragChest && hoverSlot == drag && drag < Inventory::HOTBAR) inv.pressHotbarKey(drag);
+            else if (!moved && !dragChest && hoverSlot == drag && !dragHalf) {
+                if (drag < Inventory::HOTBAR) inv.pressHotbarKey(drag);
+                const double now = glfwGetTime();
+                if (lastClick == drag && now - lastClickAt < 0.35 && gItems.get(inv.slots[drag].itemID).food()) {
+                    eatFrom(inv, drag);                      // a double click on food: eat one
+                    lastClick = -1;
+                } else {
+                    pinned = pinned == drag ? -1 : drag;     // a click: its card stays, with its buttons
+                    lastClick = drag; lastClickAt = now;
+                }
+            }
+            else if (moved && outside && !dragChest && !inv.slots[drag].empty()) {
+                const int n = inv.slots[drag].count;          // dragged off the windows: dropped
+                dropFrom(inv, drag, dragHalf ? (n + 1) / 2 : n);
+            }
             drag = -1; dragChest = false;
         }
         if (dragEquip >= 0 && release) {
@@ -259,16 +286,55 @@ auto InventoryScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
                 keyPrev[k] = glfwGetKey(window, k == 9 ? GLFW_KEY_0 : GLFW_KEY_1 + k) == GLFW_PRESS;
         }
 
+        // {drop_item} over a slot: one on the ground (Ctrl: the stack); {interact} over food: eat one
+        if (hoverSlot >= 0 && drag < 0 && dragEquip < 0 && !dragRef && !inv.slots[hoverSlot].empty()) {
+            const bool ctrl = glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS;
+            if (gInput.isPressed(InputAction::DropItem)) dropFrom(inv, hoverSlot, ctrl ? inv.slots[hoverSlot].count : 1);
+            else if (gInput.isPressed(InputAction::Interact) && gItems.get(inv.slots[hoverSlot].itemID).food()) eatFrom(inv, hoverSlot);
+        }
+
         // the dragged item follows the mouse
         int dragging = drag >= 0 ? drag : (dragEquip >= 0 ? inv.equip[dragEquip] : (dragRef ? inv.find(*dragRef) : -1));
         const Inventory& dragInv = (drag >= 0 && dragChest) ? *chest : inv;
         if (dragging >= 0 && !dragInv.slots[dragging].empty())
             swatch(ui, gItems.get(dragInv.slots[dragging].itemID), (float)mx - slot * 0.35f, (float)my - slot * 0.35f, slot * 0.7f);
         // what's under the pointer: its card (ui/ItemCard.h), not while dragging
-        else if (cardItem) itemcard::draw(ui, cardItem, (float)mx, (float)my, cardCount);
+        else if (cardItem && !overPin && hoverSlot != pinned) itemcard::draw(ui, cardItem, (float)mx, (float)my, cardCount);
+        // a clicked slot's card stays beside it, with what can be done with the item
+        if (pinned >= 0 && drag < 0 && !inv.slots[pinned].empty()) {
+            const ItemStack& s = inv.slots[pinned];
+            const bool food = gItems.get(s.itemID).food();
+            const float bh = 26.0f, bgap = 8.0f;
+            pinBox = itemcard::draw(ui, s.itemID, pinX + slot * 0.5f, pinY + slot * 0.5f, s.count, bh + 10.0f);
+            std::vector<std::pair<std::string, int>> acts;        // label, what: 0 eat, 1 drop one, 2 drop all
+            if (food) acts.push_back({ "Eat", 0 });
+            if (s.count > 1) { acts.push_back({ "Drop one", 1 }); acts.push_back({ "Drop all", 2 }); }
+            else acts.push_back({ "Drop", 2 });
+            float bx = pinBox.x + 12.0f;
+            const float by2 = pinBox.y + pinBox.h - 12.0f - bh;
+            const int slotNow = pinned;
+            for (const auto& [label, what] : acts) {
+                const float bw = (float)ui.textWidth(label, 1) + 28.0f;
+                if (button(ui, label, bx, by2, bw, bh)) {
+                    if (what == 0) eatFrom(inv, slotNow);
+                    else dropFrom(inv, slotNow, what == 1 ? 1 : inv.slots[slotNow].count);
+                }
+                bx += bw + bgap;
+            }
+        } else pinBox = itemcard::Box();
 
         ui.end();
         return menuResult;          // a pause button, or Continue
+    }
+
+auto InventoryScreen::dropFrom(Inventory& inv, int s, int n) -> void {
+        if (!Inventory::valid(s) || inv.slots[s].empty() || n <= 0 || !onDrop) return;
+        onDrop(inv.slots[s].itemID, std::min<int>(n, inv.slots[s].count), s);
+    }
+
+auto InventoryScreen::eatFrom(Inventory& inv, int s) -> void {
+        if (!Inventory::valid(s) || inv.slots[s].empty() || !onEat) return;
+        if (gItems.get(inv.slots[s].itemID).food()) onEat(inv.slots[s].itemID);
     }
 
 auto InventoryScreen::button(UIRenderer& ui, const std::string& text, float x, float y, float w, float h) -> bool {
@@ -285,6 +351,7 @@ auto InventoryScreen::drawSlot(UIRenderer& ui, const Inventory& inv, int i, floa
         float sz = size > 0.0f ? size : slot;
         bool hov = hovered(x, y, sz, sz);
         if (hov) (inChest ? hoverChest : hoverSlot) = i;
+        if (!inChest && i == pinned) { pinX = x; pinY = y; }
         const ItemStack& s = inv.slots[i];
         bool sel = !inChest && (i == inv.selected || i == inv.offhand);
         bool off = !inChest && i < Inventory::OFFHAND;

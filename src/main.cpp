@@ -77,6 +77,7 @@
 #include "ui/FishingView.h"
 #include "ui/ComboView.h"
 #include "game/Fishing.h"
+#include "game/Rarity.h"
 #include "game/FishRequest.h"
 #include "worldgen/IslandGenerator.h"
 #include "ui/DevMenuScreen.h"
@@ -665,7 +666,7 @@ int main() {
     PortalGun portalGun;              // the portal gun's two ends (game/PortalGun.h; dev)
     // (the farStreamers map is declared further down: it's looked up at call time)
     std::function<void(const std::string&)> dropFarStreamer;
-    portals.beforeRemove = [&](const std::string& worldName) { if (dropFarStreamer) dropFarStreamer(worldName); worlds.close(worldName, portals.realm.keptWorld(worldName)); };   // (a kept world is saved, not thrown away)
+    portals.beforeRemove = [&](const std::string& worldName) { portals.rescueGround(worldName, [&](const std::string& n) { return worlds.get(n); }); if (dropFarStreamer) dropFarStreamer(worldName); worlds.close(worldName, portals.realm.keptWorld(worldName)); };   // (a kept world is saved, not thrown away)
     bool  travelling = false;         // enterWorld: reopening for a trip (keep the player)
     std::string travelKeep;           // the player as it was, written out
     // The character playing (game/Characters.h): its file holds everything it carries, each world only
@@ -758,6 +759,7 @@ int main() {
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) return "pool";
         if (auto* vg = dynamic_cast<const ValleyGenerator*>(here->gen.get())) return vg->waterKindAt(at.x, at.z);   // the high lake, else the river
         if (auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get())) return sg->waterKindAt(at.x, at.z);   // (lakes: which one is Spot::lake; Slice 2's sea and rivers)
+        if (auto* cg = dynamic_cast<const CaribbeanGenerator*>(here->gen.get())) return cg->waterKindAt(at.x, at.z);   // (its sea, its stream)
         const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
         std::string byBiome;
         {
@@ -791,6 +793,7 @@ int main() {
         const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
         s.tier = here->gen->climbTier(c.x, c.z);
         if (auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get())) s.lake = sg->lakeKeyAt(at.x, at.z);   // (the Vertical Slice: each lake its own fish)
+        if (auto* cg = dynamic_cast<const CaribbeanGenerator*>(here->gen.get())) s.lake = cg->fishKeyAt(at.x, at.z);   // (the Caribbean: the reef and the stream their own)
         const uint8_t eco = here->gen->column(c.x, c.z).eco;
         if (eco != decor::ECO_NONE) {
             const auto& bi = island::biomeInfo(eco);
@@ -1177,6 +1180,7 @@ int main() {
             const ground::Def* gd = gGroundEffects.at(di);
             if (!gd) continue;                                 // (one this game doesn't know: an older data folder)
             if (g.what == 0) here->sim.mirrorGround(g.id, g.owner, g.at, g.dir, g.power, g.delay, g.pips);
+            else here->sim.groundActedThere(di, g.at);         // (one that ends when it acts, a rune set off: its copy goes)
             if (!out) continue;
             SimEvent e;
             e.kind = g.what == 0 ? SimEvent::Kind::Quake : SimEvent::Kind::GroundActed;
@@ -1321,7 +1325,7 @@ int main() {
         farView.reset();
         skyFar.reset();
         dev.attach(nullptr);
-        hands.wood = nullptr;
+        hands.wood = nullptr; hands.ground = nullptr;
         hands.farms = nullptr;
         hands.remote = nullptr;
         cookScreen.send = roastScreen.send = nullptr;
@@ -1526,7 +1530,7 @@ int main() {
         makeFarView();
 
         dropWoodMeshes();
-        hands.wood = here->wood.get();
+        hands.wood = here->wood.get(); hands.ground = here->ground.get();
         hands.chests = &here->chests;
         hands.farms = here->farms.get();
         build.reset();
@@ -1753,7 +1757,7 @@ int main() {
             makeFarView();
         }
         dropWoodMeshes();
-        hands.wood = here->wood.get();
+        hands.wood = here->wood.get(); hands.ground = here->ground.get();
         hands.chests = &here->chests;
         hands.farms = here->farms.get();
         dev.attach(here->editor.get());
@@ -2129,7 +2133,7 @@ int main() {
             if (!farView->initGL()) farView.reset();
         }
         dropWoodMeshes();
-        hands.wood = here->wood.get();
+        hands.wood = here->wood.get(); hands.ground = here->ground.get();
         hands.chests = &here->chests;
         hands.farms = here->farms.get();
         build.reset();
@@ -2544,10 +2548,14 @@ int main() {
                 else if (bolt.d->look.light > 0)
                     fl.pools.add(camera.position, bolt.pos, 4.f * bolt.d->look.light, bolt.d->look.color * 0.5f);
             }
-            if (here->wood && gSettings.dropGlow)                   // (items waiting to be picked up: game/DropKinds.h)
-                for (const auto& d : here->wood->itemDrops()) {
+            if (here->ground && gSettings.dropGlow)                   // (items waiting to be picked up: game/DropKinds.h)
+                for (const auto& d : here->ground->all()) {
                     const drops::Kind& k = drops::gDropKinds.at(d.kind);
-                    if (k.light > 0.0f && glm::length(d.pos - camera.position) < 180.0f) fl.pools.add(camera.position, d.pos, k.light, k.color * 0.7f);
+                    const int rk = drops::rarityOf(d.item);                   // (game/Rarity.h: its colour, and a rare ground one's own light)
+                    const drops::Rarity& R = drops::gDropKinds.rarity(rk);
+                    const float light = std::max(k.light, R.light);
+                    const glm::vec3 col = rk > 0 ? R.color : k.color;
+                    if (light > 0.0f && glm::length(d.pos - camera.position) < 180.0f) fl.pools.add(camera.position, d.pos, light, col * 0.7f);
                 }
             // Use the last rendered wrist for lighting before the terrain pass.
             auto heldLight = [&](const Human& owner, const Character* body, glm::vec3 pos) {
@@ -3334,13 +3342,13 @@ int main() {
             }
             // Dropped items (game/DropKinds.h): blocks as little blocks (wood: short lengths of log), the rest
             // after, as models
-            auto dropPose = [&](const Woodcutting::ItemDrop& d, const drops::Kind& k) {
+            auto dropPose = [&](const GroundItems::Item& d, const drops::Kind& k) {
                 const float t = (float)glfwGetTime() + (float)(d.id % 97) * 0.7f;
                 glm::mat4 M = glm::translate(glm::mat4(1.0f), d.pos + glm::vec3(0.0f, k.falls ? 0.0f : k.bob * std::sin(t * 1.7f), 0.0f));
-                const float turn = !k.falls ? t * k.spin : d.resting || here->wood->mirrored ? (float)((d.item * 37 + (int)(d.pos.x * 7)) % 360) : d.age * 160.0f;
+                const float turn = !k.falls ? t * k.spin : d.resting || here->ground->mirrored ? (float)((d.item * 37 + (int)(d.pos.x * 7)) % 360) : d.age * 160.0f;
                 return glm::scale(glm::rotate(M, glm::radians(turn), glm::vec3(0, 1, 0)), glm::vec3(k.size));
             };
-            for (const auto& d : here->wood->itemDrops()) {
+            for (const auto& d : here->ground->all()) {
                 uint16_t blk = gItems.get(d.item).blockID;
                 if (!blk || glm::length(d.pos - camera.position) > DROP_DRAW) continue;
                 const drops::Kind& k = drops::gDropKinds.at(d.kind);
@@ -3357,21 +3365,25 @@ int main() {
             }
             props.end();
             bool dropsBegun = false;
-            for (const auto& d : here->wood->itemDrops()) {
+            for (const auto& d : here->ground->all()) {
                 const ItemDef& def = gItems.get(d.item);
                 const float away = glm::length(d.pos - camera.position);
                 if (away > DROP_DRAW) continue;
                 const drops::Kind& k = drops::gDropKinds.at(d.kind);
-                const bool glows = k.glow > 0.0f && gSettings.dropGlow;
+                const int rk = drops::rarityOf(d.item);                         // a glow colour by how rare it is (drops.toml [[rarity]])
+                const drops::Rarity& R = drops::gDropKinds.rarity(rk);
+                const float glowBy = std::max(k.glow, R.glow);
+                const glm::vec3 glowCol = rk > 0 ? R.color : k.color;
+                const bool glows = glowBy > 0.0f && gSettings.dropGlow;
                 if (!def.blockID) {
                     if (!dropsBegun) { dropRenderer.begin(view, proj, camera.position); dropsBegun = true; }
                     glm::mat4 M = dropPose(d, k);
                     if (k.falls) M = glm::rotate(glm::translate(M, glm::vec3(0.0f, 0.9f, 0.0f)), glm::radians(68.0f), glm::vec3(1, 0, 0));   // (lying, propped on the grass)
                     else if (!def.heldModel.empty()) M = glm::rotate(M, glm::radians(18.0f), glm::vec3(0, 0, 1));                    // (hanging a little askew)
                     const float pulse = 0.85f + 0.15f * std::sin((float)glfwGetTime() * 2.4f);
-                    dropRenderer.draw(def, M, lightAt(d.pos + glm::vec3(0, 0.8f, 0)), glows ? k.color * (k.glow * pulse) : glm::vec3(0.0f));
+                    dropRenderer.draw(def, M, lightAt(d.pos + glm::vec3(0, 0.8f, 0)), glows ? glowCol * (glowBy * pulse) : glm::vec3(0.0f));
                 }
-                if (glows && !k.particles.empty() && gSettings.particles > 0 && away < 160.0f) {
+                if (glows && k.glow > 0.0f && !k.particles.empty() && gSettings.particles > 0 && away < 160.0f) {
                     static std::mt19937 dropRng(77u);
                     if (std::uniform_real_distribution<float>(0.0f, 1.0f)(dropRng) < k.rate * frameDt)
                         gParticles.burst(k.particles, d.pos - glm::vec3(0.0f, 1.5f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -3987,16 +3999,21 @@ int main() {
                     blobs.beam(vp, c + glm::vec3(std::cos(a0) * r, lift, std::sin(a0) * r), c + glm::vec3(std::cos(a1) * r, lift, std::sin(a1) * r), 0.25f, col);
                 }
             };
-            for (const SpellSystem::Zone& z : ss.zones()) {
-                glm::vec3 col = z.d->look.color;
-                if (z.rune) {
-                    float pulse = z.arm > 0.0f ? 0.5f : 0.75f + 0.25f * std::sin(now * 4.0f);
-                    ring(z.pos, z.radius, col * pulse * 1.4f, 0.15f, 12, now * 0.6f);
-                    ring(z.pos, z.radius * 0.5f, col * pulse * 1.4f, 0.15f, 6, -now * 0.9f);
-                } else if (z.strip) {
-                    blobs.beam(vp, z.a + glm::vec3(0, 0.2f, 0), z.b + glm::vec3(0, 0.2f, 0), 0.4f, col);
-                } else if (z.left > 0.0f) {
-                    ring(z.pos, z.radius, col * 1.2f, 0.2f, 16, now * 0.3f);
+            // spells' zones (ground effects `spell:<id>`, game/GroundEffects.h): a rune's two turning rings, a wall's
+            // strip, an area's ring
+            for (const Simulation::GroundEffect& w : here->sim.groundEffects()) {
+                const ground::Def* gd = gGroundEffects.at(w.def);
+                if (!gd || gd->spell.empty() || here->sim.groundAge(w) < 0.0f) continue;
+                const glm::vec3 col = gd->color;
+                if (gd->trigger == ground::Trigger::Enter) {
+                    float pulse = here->sim.groundAge(w) < gd->telegraph ? 0.5f : 0.75f + 0.25f * std::sin(now * 4.0f);
+                    ring(w.origin, gd->radius, col * pulse * 1.4f, 0.15f, 12, now * 0.6f);
+                    ring(w.origin, gd->radius * 0.5f, col * pulse * 1.4f, 0.15f, 6, -now * 0.9f);
+                } else if (gd->shape == ground::Shape::Strip) {
+                    const glm::vec3 side(-w.dir.z, 0.0f, w.dir.x);
+                    blobs.beam(vp, w.origin - side * (gd->width * 0.5f) + glm::vec3(0, 0.2f, 0), w.origin + side * (gd->width * 0.5f) + glm::vec3(0, 0.2f, 0), 0.4f, col);
+                } else if (gd->trigger == ground::Trigger::Every) {
+                    ring(w.origin, gd->radius, col * 1.2f, 0.2f, 16, now * 0.3f);
                 }
             }
             for (Human* h : here->sim.bodies())
@@ -4581,6 +4598,20 @@ int main() {
     // way there: Select + Start) offer the same buttons
     // (ui/PauseMenuScreen.h pauseButtons). Controls, Settings,
     // Character and the Dev Menu go back to where they came from.
+    // Dropping and eating from the inventory: requests like any other (done here, or by the server)
+    inventoryScreen.onDrop = [&](uint16_t item, int count, int slot) {
+        if (!here || !here->editor || !here->structs) return;
+        WorldRequest q; q.op = WorldRequest::Op::Drop; q.item = item;
+        q.pos = glm::ivec3(count, slot, 0); q.dir = camera.front;
+        hands.submit(q, player, *here->editor, *here->structs);
+        if (hands.noticeAge < 0.1f) inventoryScreen.notice(hands.notice);
+    };
+    inventoryScreen.onEat = [&](uint16_t item) {
+        if (!here || !here->editor || !here->structs) return;
+        WorldRequest q; q.op = WorldRequest::Op::Eat; q.item = item;
+        hands.submit(q, player, *here->editor, *here->structs);
+        if (hands.noticeAge < 0.1f) inventoryScreen.notice(hands.notice);
+    };
     GameState menuReturn = GameState::Paused;
     auto backToMenu = [&]() {
         if (menuReturn == GameState::Inventory) {
@@ -4628,6 +4659,10 @@ int main() {
                 if (d < best) { best = d; nearest = (int)waters.size(); }
                 waters.push_back({ L.name, "lake", L.key, spot.biome, spot.group, spot.tier });
             }
+        } else if (const auto* cg = dynamic_cast<const CaribbeanGenerator*>(here->gen.get())) {   // (its own two: the sea, the stream)
+            nearest = cg->fishKeyAt(me.x, me.y) == "caribbean_stream" ? 1 : 0;
+            waters.push_back({ "The sea", "sea", "caribbean_sea", spot.biome, spot.group, spot.tier });
+            waters.push_back({ "The stream", "river", "caribbean_stream", spot.biome, spot.group, spot.tier });
         } else {
             const std::string here_ = fishWaterKind(player.position);
             for (const char* k : { "lake", "river", "sea", "swamp", "spring", "pool" }) {
@@ -5054,6 +5089,19 @@ int main() {
             int g = 0; ls >> g; gSettings.vegetationShader = std::clamp(g, 0, 1);
         } else if (w == "waterlook") {             // waterlook 0|1|2: Settings > Water look (plain, toon, toon with the older blots)
             int g = 1; ls >> g; gSettings.waterLook = std::clamp(g, 0, 2);
+        } else if (w == "inventory") {             // inventory: open it; inventory pin|drop|eat <slot> [n]: as a click on its card's buttons
+            std::string what; int s = -1, n = 1; ls >> what >> s >> n;
+            if (what.empty()) {
+                inventoryScreen.setContext(&player); inventoryScreen.onEnter();
+                inventoryOpenedFrame = true; gState = GameState::Inventory;
+            } else if (what == "close") gState = GameState::Playing;
+            else if (Inventory::valid(s) && !player.activeInventory().slots[s].empty()) {
+                const uint16_t it = player.activeInventory().slots[s].itemID;
+                std::cout << "script: inventory " << what << " slot " << s << ": " << gItems.get(it).name << " x" << player.activeInventory().slots[s].count << "\n";
+                if (what == "pin") inventoryScreen.pin(s);
+                else if (what == "drop" && inventoryScreen.onDrop) inventoryScreen.onDrop(it, n, s);
+                else if (what == "eat" && inventoryScreen.onEat) inventoryScreen.onEat(it);
+            }
         } else if (w == "mouse") {                 // mouse <x> <y>: the pointer there (a menu's hover: the item card, ui/ItemCard.h)
             double x = 0, y = 0; ls >> x >> y;
             glfwSetCursorPos(window, x, y);
@@ -5578,9 +5626,9 @@ int main() {
             remote->onCorrection = [&](glm::vec3 err, glm::vec3 verr) {
                 if (Atv* a = player.riding ? here->sim.atvById(player.riding) : nullptr) { a->pos += err; a->prevPos += err; a->vel += verr; }
             };
-            if (here->wood) {                                       // (and what lies on the ground: Msg::Drops)
-                here->wood->mirrored = true;
-                if (remote->dropsChanged) { remote->dropsChanged = false; here->wood->mirrorDrops(remote->dropped); }
+            if (here->ground) {                                     // (and what lies on the ground: Msg::Drops)
+                here->ground->mirrored = true;
+                if (remote->dropsChanged) { remote->dropsChanged = false; here->ground->mirror(remote->dropped); }
             }
             if (remote->atvsChanged) {
                 remote->atvsChanged = false;
@@ -6188,7 +6236,7 @@ int main() {
                     lockOn.clear(); gParticles.clear(); elements.clear(); trails.clear(); popups.clear(); gCamShake.clear();
                     streamer.reset(); farView.reset();
                     dev.attach(nullptr);
-                    hands.wood = nullptr;
+                    hands.wood = nullptr; hands.ground = nullptr;
                     dropWoodMeshes();
                     npcBodies.clear();
                     travelling = true;
@@ -6963,7 +7011,7 @@ int main() {
                     line("hp %.0f/%.0f  stamina %.0f/%.0f  mass %.0f kg  weapon %.0f", player.health, player.maxHealth,
                          player.stamina, player.maxStamina, player.mass, player.weaponDamage);
                     line("bodies %zu (npcs %zu)  logs %zu  drops %zu", here->sim.bodies().size(), here->sim.npcs().all().size(),
-                         here->wood ? here->wood->allLogs().size() : (size_t)0, here->wood ? here->wood->itemDrops().size() : (size_t)0);
+                         here->wood ? here->wood->allLogs().size() : (size_t)0, here->wood ? here->ground->all().size() : (size_t)0);
                     glm::vec3 eye = camera.position;
                     RaycastResult r = here->physics->raycast(eye, camera.front, 60.0f);
                     if (r.hit) {
@@ -7447,7 +7495,8 @@ int main() {
                         StructureInstance* ci = nullptr;
                         here->structs->forEachInstance([&](const StructureInstance& si) { if (si.id == cid) ci = const_cast<StructureInstance*>(&si); });
                         const StructureType* ct = ci ? gStructures.get(ci->type) : nullptr;
-                        if (ct) {
+                        if (ct && here->burstChest(cid)) hands.say("its finds float out");   // a world's loot chest, first opened: treasure
+                        else if (ct) {
                             Container& cc = here->chests.get(cid, *ct);
                             inventoryScreen.setContext(&player, &cc.read(), cc.label.empty() ? ct->displayName : cc.label);
                             inventoryScreen.onEnter();

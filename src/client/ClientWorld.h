@@ -135,7 +135,7 @@ public:
     std::string plansText;
     bool plansChanged = false;
     // The items lying or hanging near you, the server's (Msg::Drops): the game puts them in its world
-    std::vector<Woodcutting::ItemDrop> dropped;
+    std::vector<GroundItems::Item> dropped;
     bool     dropsChanged = false;
     uint32_t dropsTick = 0;
     // The server's ATVs (Msg::Atvs), the newest list; the game puts them in its world

@@ -141,8 +141,10 @@ they're the core of the gameplay loop. Drops and loot come later.
     the player. When the parent expires too, the destination is home.
   - When it closes, everyone inside is moved out through the portal
     they came in by and the instance is deleted. What they carry
-    stays with them; anything left inside (dropped, in chests) is
-    gone.
+    stays with them. Items left lying on its floor (dropped, a boss's
+    prize) come out of the gate they'd go home by, tossed out of the
+    arch (`PortalDirector::rescueGround`, from `beforeRemove`); what's
+    still in its chests is gone.
   - If the server stops while an instance is open, its timer carries
     on from where it was when the server starts again.
 - **built (2026-12-20):** a kept world (portals.toml `persistent = true`: the

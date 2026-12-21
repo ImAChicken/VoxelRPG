@@ -36,3 +36,38 @@ light = 26
 color = [1.0, 0.82, 0.38]
 particles = "treasure_glow"
 rate = 9
+
+# How rare an item is (game/Rarity.h), common first. An item's own: items.toml rarity = "<id>";
+# a fish's: its fish.toml rarity. A treasure glows in its rarity's colour (common: the kind's own);
+# a ground drop glows `glow` and lights `light` voxels round it. The item card names it in its colour.
+[[rarity]]
+id = "common"
+name = "Common"
+color = [0.85, 0.85, 0.85]
+
+[[rarity]]
+id = "uncommon"
+name = "Uncommon"
+color = [0.35, 0.95, 0.40]
+glow = 0.35
+
+[[rarity]]
+id = "rare"
+name = "Rare"
+color = [0.30, 0.60, 1.00]
+glow = 0.55
+light = 10
+
+[[rarity]]
+id = "epic"
+name = "Epic"
+color = [0.72, 0.38, 1.00]
+glow = 0.75
+light = 14
+
+[[rarity]]
+id = "legendary"
+name = "Legendary"
+color = [1.00, 0.68, 0.18]
+glow = 1.0
+light = 20

@@ -123,8 +123,9 @@ public:
     // the world's time of day (its own: each world has one); the game
     // or the server moves it on (advanceDay), saved in time.txt
     DayClock day;
-    void attachWorld(IPhysics* p, Woodcutting* w);
-    Woodcutting* dropped() { return wood; }        // logs and dropped items (nullptr outside a world)
+    void attachWorld(IPhysics* p, Woodcutting* w, GroundItems* g = nullptr);
+    Woodcutting* logs() { return wood; }            // felled logs (nullptr outside a world)
+    GroundItems* dropped() { return ground; }       // the items lying about (world/GroundItems.h; nullptr outside a world)
     void detachWorld();
     bool hasWorld() const { return physics != nullptr; }
     const IPhysics& physicsRef() const { return *physics; }
@@ -173,7 +174,9 @@ public:
         landings.push_back(l);
     }
     void spellSummon(const std::string& type, glm::vec3 at, glm::vec3 facing, uint64_t summoner, float life) override;
-    void spellGround(const std::string& id, uint64_t owner, glm::vec3 at, glm::vec3 facing, float power) override { leaveGround(id, owner, at, facing, power); }
+    void spellGround(const std::string& id, uint64_t owner, glm::vec3 at, glm::vec3 facing, float power, int depth = 0) override {
+        if (leaveGround(id, owner, at, facing, power)) grounds.back().depth = depth;
+    }
     void spellFx(const spell::Def& d, uint8_t stage, glm::vec3 at, glm::vec3 dir, uint64_t a, uint64_t b) override {
         SimEvent e; e.kind = SimEvent::Kind::Spell; e.spell = d.index; e.stage = stage; e.at = at; e.dir = dir; e.a = a; e.b = b;
         events.push_back(e);
@@ -485,6 +488,8 @@ public:
         float     placedAt = 0.0f;         // the clock at the start of the tick it was left in (+ its delay: before that it waits, unseen)
         float     power = 1.0f;            // × its damage and poise
         int       pips = 0;                // focus pips the attack that left it spent (its emit's per_pip)
+        int       depth = 0;               // a spell's zone: how deep in triggers it was cast (SpellSystem::MAX_DEPTH)
+        bool      ran = false;             // run once already (its first go is on its first run, however late in a tick it was left)
         float     radius = 0.0f;           // (from its age: for drawing)
         std::vector<EntityId> hit;
     };
@@ -505,6 +510,11 @@ public:
     bool placeGround(const std::string& id, EntityId owner, glm::vec3 origin, glm::vec3 dir, float power, float delay, int pips);
     void stormTransition(Npc& n,float dt);
     void runGroundEffects(float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits);
+    // one that acts every so often or on the first to enter, a circle or a strip (a spell's zone among them):
+    // true when it's done
+    bool runZoneGround(GroundEffect& w, const ground::Def& d, float age, float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits);
+    // a server's ground effect that ended when it acted (a rune set off: Msg::Ground's "acted"): its copy here goes
+    void groundActedThere(int def, glm::vec3 at);
     static constexpr float LEAD = 1.0f;                // share of the target's movement led (1: all)
     // Where an arrow hits the world: stuck there a while
     void stickArrow(glm::vec3 at, glm::vec3 vel) {
@@ -692,6 +702,7 @@ public:
 private:
     IPhysics*    physics = nullptr;
     Woodcutting* wood = nullptr;
+    GroundItems* ground = nullptr;
     std::vector<std::unique_ptr<Player>> playerList;
     NpcManager   npcList;
     std::unordered_map<EntityId, HumanIntent> intents;

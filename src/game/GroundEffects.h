@@ -14,11 +14,13 @@
 // moment comes from those and its age (Simulation::GroundEffect).
 //
 // A definition:
-//   shape    circle, ring (growing outward), strip, arc
+//   shape    circle, ring (growing outward), strip (a line `width` long
+//            across its facing, `radius` either side of it), arc
 //   grow     from, to (vox), speed (vox/s): its size over its life
 //   arc      degrees either side of its facing (180: all round)
-//   trigger  front (as a growing ring's edge passes a body), enter,
-//            every, once
+//   trigger  front (as a growing ring's edge passes a body), enter (the
+//            first body in it, once its telegraph is over), every
+//            (everyone in it each `every` s), once
 //   touches  enemies, allies, all, none (a look and a shake only); ground_only: not a body in the air
 //   effects  damage, poise, knock, react: what it does to a body
 //   radius   a circle's size (vox)
@@ -35,9 +37,15 @@
 //   persistent  saved with its chunk (else gone when the chunk unloads)
 //
 // Built so far (docs/engine/ground-effects.md "Built so far"): rings
-// that act on their front (the shockwaves) and circles that act once
-// when their telegraph ends (the lightning strike). The rest of the
-// format is read and warned about until it's built.
+// that act on their front (the shockwaves), circles that act once
+// when their telegraph ends (the lightning strike), circles and strips
+// acting every so often or on the first body to enter. The rest of
+// the format is read and warned about until it's built.
+// Spells' zones are ground effects too (step 2, 2026-12-21): every
+// spells.toml spell delivered as an area, a wall or a rune gets one
+// made here, `spell:<id>`, its shape and times from the spell, what it
+// does the spell's own effects (SpellSystem::apply), who it touches the
+// spell's targets. Nothing to write in ground_effects.toml for them.
 // (Claude, 2026-12-17)
 #include "Combat.h"
 #include <string>
@@ -58,7 +66,10 @@ struct Def {
     Trigger trigger = Trigger::Front;
     Touches touches = Touches::Enemies;
     bool    groundOnly = true;           // a body in the air isn't touched (jump a shockwave)
-    float   radius = 6.0f;               // vox: a circle's size
+    float   radius = 6.0f;               // vox: a circle's size; a strip's reach either side of its line
+    float   width = 12.0f;               // vox: a strip's length, across its facing
+    float   every = 0.5f;                // s between an `every`'s goes
+    std::string spell;                   // spells.toml id: what it does is that spell's (a spell's zone, `spell:<id>`)
     float   telegraph = 0.0f;            // s it shows before it can act
     bool    unavoidable = false;         // no guard or roll saves you (combat::shotHit's unavoidable)
     float   frontWidth = 3.0f;           // vox: how deep a ring's front is
@@ -88,7 +99,11 @@ struct Def {
 
 class Registry {
 public:
+    // (the spells' zones are added from gSpells: load spells.toml first)
     bool load(const char* path = "data/registry/ground_effects.toml");
+    // the id of a spell's zone (an area, wall or rune spell)
+    static std::string spellId(const std::string& spell) { return "spell:" + spell; }
+    static constexpr float RUNE_ARM = 0.6f;      // s before a rune can go off
     const Def* find(const std::string& id) const {
         auto it = byId.find(id);
         return it == byId.end() ? nullptr : &list[it->second];

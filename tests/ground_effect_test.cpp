@@ -55,6 +55,22 @@ int main() {
                       && d->blade && d->effect.empty() && !d->bladeOnly(),
                   std::string("  ") + atk + " leaves it at the strike, and still hits with the blade");
         }
+        // the spells' zones are ground effects too (step 2): one per area, wall and rune spell, from spells.toml
+        int zones = 0, spellsWith = 0;
+        for (const auto& s : gSpells.all())
+            if (s->delivery == spell::Delivery::Area || s->delivery == spell::Delivery::Rune || (s->delivery == spell::Delivery::Wall && !s->effects.empty())) {
+                spellsWith++;
+                const ground::Def* z = gGroundEffects.find(ground::Registry::spellId(s->id));
+                zones += z && z->built && z->spell == s->id && z->radius == (s->delivery == spell::Delivery::Wall ? 2.0f : s->radius);
+            }
+        check(spellsWith > 0 && zones == spellsWith, "every area, wall and rune spell has its zone (" + std::to_string(zones) + " of " + std::to_string(spellsWith) + ")");
+        const ground::Def* rune = gGroundEffects.find("spell:frost_rune");
+        const ground::Def* cloud = gGroundEffects.find("spell:spore_cloud");
+        const ground::Def* nova = gGroundEffects.find("spell:frost_nova");
+        check(rune && rune->trigger == ground::Trigger::Enter && rune->telegraph > 0.0f && rune->endsTriggers == 1, "  a rune: armed after a moment, the first in it sets it off");
+        check(cloud && cloud->trigger == ground::Trigger::Every && cloud->endsSeconds == gSpells.find("spore_cloud")->duration,
+              "  a lasting area: every so often, for its duration");
+        check(nova && nova->trigger == ground::Trigger::Once, "  an area with no duration: once");
     }
 
     World w;

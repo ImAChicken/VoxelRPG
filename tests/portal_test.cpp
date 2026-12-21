@@ -206,6 +206,22 @@ int main() {
         // the clock runs out: the trip home, then it goes
         for (int i = 0; i < 60 * 31 && !P.travel.pending; i++) tick(1);
         check(P.travel.pending && !P.travel.toEntry && P.travel.thenRemove == instId && P.travel.world == NAME, "  at zero: pulled back out to the main world");
+        // what's left lying in it comes out of the gate home as it goes (Eddie: "they should just spit out the portal")
+        {
+            Simulation msim;
+            GameSession home(msim);
+            home.begin(NAME, false);
+            home.buildGenerator();
+            home.attach();
+            const uint16_t PL = gItems.find("planks");
+            session.ground->drop(PL, 5, at + glm::vec3(6.0f, 2.0f, 0.0f), glm::vec3(0.0f));
+            const int moved = P.rescueGround(instName, [&](const std::string& n) { return n == instName ? &session : n == NAME ? &home : nullptr; });
+            int out = 0, near_ = 0;
+            for (const auto& d : home.ground->all()) if (d.item == PL) { out += d.count; near_ += glm::length(d.pos - P.mainGate().arrival()) < 12.0f; }
+            check(moved > 0 && out == 5 && near_ == moved && session.ground->size() == 0,
+                  "  what was left on its floor comes out of the main gate (" + std::to_string(out) + " planks, " + std::to_string(moved) + " pieces)");
+            home.close();
+        }
         session.close();
     }
 

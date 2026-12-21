@@ -12,6 +12,7 @@
 #include "character/CharacterModel.h"
 #include "character/CharacterAnimator.h"
 #include "game/CombatMoves.h"
+#include "game/Rarity.h"
 #include <cstdio>
 #include <filesystem>
 
@@ -240,6 +241,49 @@ int main() {
         storm->health=three; frame();
         check(storm->phaseThree && storm->attackSpeed==1.25f && storm->roarLeft==0,"phase three at one third without repeating the opener");
     }
+    }
+
+    std::printf("what bosses leave, what chests hold, how rare\n");
+    {
+        drops::gDropKinds.load();
+        fishing::gFish.load();
+        check(drops::gDropKinds.rarityCount() == 5 && drops::gDropKinds.rarity(drops::gDropKinds.rarityIndex("epic")).id == "epic",
+              "  five rarities in drops.toml, epic among them");
+        for (const char* b : { "crypt_lord", "storm_summoner", "flame_tyrant", "mushroom_king" }) {
+            const NpcType* t = gNpcTypes.find(b);
+            const uint16_t it = t && !t->prize.empty() ? gItems.find(t->prize[0].item) : (uint16_t)0;
+            check(it != 0, std::string("  the ") + b + " leaves a prize (" + (it ? gItems.get(it).name + ", " + drops::gDropKinds.rarity(drops::rarityOf(it)).name : std::string("none")) + ")");
+        }
+        // Eddie: "Our magic weapons should be rare the rest common", "Fire fists can be uncommon"
+        auto tier = [](const char* item) { return drops::gDropKinds.rarity(drops::rarityOf(gItems.find(item))).id; };
+        check(tier("storm_warhammer") == "rare" && tier("inferno_blade") == "rare" && tier("ice_staff") == "rare", "  the magic weapons are rare");
+        check(tier("flaming_fist") == "uncommon" && tier("crypt_greatsword") == "common" && tier("iron_sword") == "common", "  the Fire Fists uncommon, the rest common");
+        int fishRare = -1; std::string fishName;
+        for (const auto& c : fishing::gFish.all)
+            if (!c.junk && !c.chest && c.rarity == "legendary" && gItems.find(c.item)) { fishRare = drops::rarityOf(gItems.find(c.item)); fishName = c.item; break; }
+        check(fishRare == drops::gDropKinds.rarityIndex("legendary"), "  a legendary fish is legendary dropped (" + fishName + ")");
+        check(drops::rarityOf(gItems.find("planks")) == 0, "  planks are common");
+        // the Crypt Lord falls: his greatsword floats where he fell
+        Npc* foe = sim.npcs().spawn("crypt_lord", spawn + glm::vec3(80, 0, 0), glm::vec3(-1, 0, 0));
+        const uint16_t GS = gItems.find("crypt_greatsword");
+        const glm::vec3 fell = foe ? foe->position : glm::vec3(0.0f);
+        if (foe) foe->health = 0.0f;
+        tick(90);
+        int floating = 0;
+        for (const auto& d : session.ground->all())
+            floating += d.item == GS && drops::gDropKinds.at(d.kind).id == "treasure" && glm::length(glm::vec2(d.pos.x - fell.x, d.pos.z - fell.z)) < 30.0f;
+        check(floating == 1, "  the Crypt Lord falls: his greatsword floats where he fell");
+        // a world's loot chest, first opened: everything in it floats out as treasure; then it's a chest
+        const uint16_t STASH = gStructures.find("bandit_stash");
+        StructureInstance* si = STASH ? session.structs->place(STASH, glm::ivec3(spawn) + glm::ivec3(0, 0, -40), 0, EditSource::Script, 0) : nullptr;
+        tick(5);
+        const size_t before = session.ground->size();
+        const bool burst = si && session.burstChest(si->id);
+        size_t treasures = 0;
+        for (size_t i = before; i < session.ground->size(); i++) treasures += drops::gDropKinds.at(session.ground->all()[i].kind).id == "treasure";
+        check(burst && treasures > 0 && treasures == session.ground->size() - before, "  a bandit stash opened: its " + std::to_string(treasures) + " finds float out");
+        check(si && !session.burstChest(si->id) && session.chests.find(si->id) && session.chests.find(si->id)->read().isEmpty(),
+              "  opened again: an empty chest, nothing more");
     }
     session.close();
     fs::remove_all(std::string("saves/") + NAME, ec);

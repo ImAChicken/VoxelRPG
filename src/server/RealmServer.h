@@ -65,6 +65,7 @@ public:
         portals.realm.load(main->name(), dev);
         portals.realm.here.clear(); // the server tracks occupants per session
         portals.beforeRemove = [this](const std::string& worldName) {
+            portals.rescueGround(worldName, [this](const std::string& n) { return worlds.get(n); });   // (what lies on its ground goes on)
             if (GameSession* s = worlds.get(worldName)) { evacuate(*s); dropHost(s); worlds.close(s, portals.realm.keptWorld(worldName)); }   // (a kept world is saved)
         };
         worlds.onPlayerMoved = [this](Player& p, GameSession& from, GameSession& to) { moved(p, from, to); };
@@ -382,10 +383,16 @@ private:
     }
     // What another game's gate can walk into here (Msg::WorldList; Eddie, 2026-12-20: "a 45 second connection into an
     // option instance or persistent world on another server"): every open instance with a gate, and every kept world
-    // (open or not: it opens when a gate asks for it), with how many are playing in it
+    // (open or not: it opens when a gate asks for it), and its main world when its gate is built, with how many are
+    // playing in each
     std::string worldList() {
         auto& R = portals.realm;
         std::string t;
+        if (R.hasGate && R.gateBuilt) {                  // its own main world, by the gate at its spawn (Eddie, 2026-12-20)
+            ServerHost* h = hostOf(main);
+            const std::string label = main->info.getName().empty() ? std::string("Main world") : main->info.getName() + " (main world)";
+            t += "world " + main->name() + " " + std::to_string(h ? (int)h->players() : 0) + " 1 1 " + label + "\n";
+        }
         for (const realm::Instance& i : R.instances) {
             if (i.left <= 0.0f || i.closing || !R.hasGateway(i.id)) continue;
             GameSession* w = worlds.get(R.worldName(i));

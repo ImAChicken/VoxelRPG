@@ -189,6 +189,14 @@ public:
     // (a fountain the same, and inside its pocket: out of it). began: set when it started one
     std::string touchPole(GameSession& s, glm::ivec3 origin, bool* began = nullptr);
 
+    // An instance's world is about to close for good (Eddie, 2026-12-20: "Items left in this type of closed pocket
+    // should be moved to the overworld in their relative position. In other dungeons that do not return you like
+    // this, they should just spit out the portal."): what lies on its ground goes on. A pocket's to the same place
+    // in the world it was cut from (outside its circle, as on the fountain's far island: at the pole); any other
+    // instance's out of the gate home (its parent's, else the main gate). worldOf: an open world by name.
+    // How many moved
+    int rescueGround(const std::string& worldName, const std::function<GameSession*(const std::string&)>& worldOf);
+
     // An instance goes: its world closed (if open), its folder deleted
     void removeInstance(const std::string& id) {
         realm.remove(id, beforeRemove);

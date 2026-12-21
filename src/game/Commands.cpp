@@ -633,7 +633,7 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
     reg.add("drop", "drop <item> [count] [kind]", "drop an item ahead of you (kinds: drops.toml: ground, treasure)",
         [](C& c, const Args& a) {
             const uint16_t id = a.empty() ? 0 : gItems.find(a[0]);
-            Woodcutting* w = c.sim ? c.sim->dropped() : nullptr;
+            GroundItems* w = c.sim ? c.sim->dropped() : nullptr;
             if (!id || !w || w->mirrored) { c.log(!w || w->mirrored ? "nowhere to drop it" : "usage: drop <item> [count] [kind]"); return; }
             const std::string kind = a.size() > 2 ? a[2] : "";
             if (!kind.empty() && drops::gDropKinds.at(drops::gDropKinds.find(kind)).id != kind) { c.log("no drop kind '" + kind + "' in drops.toml"); return; }

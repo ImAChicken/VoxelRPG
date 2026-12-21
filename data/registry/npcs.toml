@@ -427,6 +427,7 @@ health = 900
 poise = 140
 armor = 2
 boss = true
+prize = [ { item = "crypt_greatsword", count = 1 } ]   # his own weapon, floating where he falls (Simulation::prizes)
 states = ["idle", "alert", "combat", "search", "dead"]
 idle = "stand"
 sight = { range = 120, fov = 200 }
@@ -453,6 +454,7 @@ stamina = 300
 poise = 180
 armor = 2
 boss = true
+prize = [ { item = "storm_warhammer", count = 1 } ]   # his own weapon, floating where he falls (Simulation::prizes)
 states = ["idle", "alert", "combat", "search", "dead"]
 idle = "stand"
 sight = { range = 160, fov = 240 }
@@ -484,6 +486,7 @@ stamina = 300
 poise = 150
 armor = 2
 boss = true
+prize = [ { item = "inferno_blade", count = 1 } ]   # his own weapon, floating where he falls (Simulation::prizes)
 states = ["idle", "alert", "combat", "search", "dead"]
 idle = "stand"
 sight = { range = 160, fov = 240 }

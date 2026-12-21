@@ -60,6 +60,7 @@ struct WorldRequest {
         Fish,           // a catch landed, a bite, a lure fitted, bait on the hook (game/FishRequest.h: mode)
         Ride,           // an ATV (sim/Atv.h): mode 1 get on (name: its id), 0 get off (ServerHost::ride)
         Plan,           // a Build tab edit (game/PlanRequest.h: the line in name; ServerHost::plan)
+        Drop,           // drop pos.x of the item from pack slot pos.y (-1: any), tossed along dir (world/GroundItems.h)
         COUNT
     };
     Op          op = Op::Break;
@@ -74,7 +75,7 @@ struct WorldRequest {
     float       speed = 0.0f;
 
     static const char* opName(Op o) {
-        static const char* N[] = { "?", "break", "cube", "place", "door", "piece", "blueprint", "hoe", "blast", "axe", "farm", "eat", "rest", "craft", "shop", "fish", "ride", "plan" };
+        static const char* N[] = { "?", "break", "cube", "place", "door", "piece", "blueprint", "hoe", "blast", "axe", "farm", "eat", "rest", "craft", "shop", "fish", "ride", "plan", "drop" };
         return (int)o < (int)Op::COUNT ? N[(int)o] : "?";
     }
 };
@@ -102,6 +103,7 @@ public:
     // Felled trees, logs and drops (set by the main loop when a
     // world is open; a server leaves it unset)
     Woodcutting* wood = nullptr;
+    GroundItems* ground = nullptr;     // the world's items lying about: what's dropped goes here
     ChestStore*  chests = nullptr;     // a chest's label in the aim text; blueprints keep chest contents
     FarmStore*   farms = nullptr;      // farm plots (world/Farms.h)
     // Each say() also goes here (a server sends it to the player)
@@ -120,6 +122,8 @@ public:
     static bool fillsCan(const WorldEditor& editor, const StructureManager& structs, glm::ivec3 at, glm::vec3 feet = glm::vec3(-1e9f));
     void farmUse(Player& player, WorldEditor& editor, StructureManager& structs, uint16_t item);
     void eat(Player& player, uint16_t item);
+    // Out of the pack onto the ground in front of you (Op::Drop)
+    void dropItem(Player& player, const WorldRequest& r);
 
     void toggleDoor(Player& player, StructureManager& structs, EditSource src);
 

@@ -10,6 +10,7 @@
 #include <set>
 #include "TestWorld.h"
 #include "game/Fishing.h"
+#include "worldgen/CaribbeanGenerator.h"
 #include "game/Roasting.h"
 #include "game/Market.h"
 #include "game/Journal.h"
@@ -146,6 +147,32 @@ int main() {
                   "the mystery lake: pale gar by day; eels, moonfish and the Lantern-Eye at night");
             const int chestsM = md.count("chest") ? md.at("chest") : 0, chestsS = st.count("chest") ? st.at("chest") : 0;
             check(chestsM > chestsS * 3, "the mystery lake's bottom has far more chests (" + std::to_string(chestsM) + " vs " + std::to_string(chestsS) + " of 6000)");
+            // the Caribbean island (Eddie, 2026-12-21): the reef and the stream, each its own fish
+            {
+                auto tallyC = [&](const std::string& lake, const std::string& water, bool night) {
+                    std::map<std::string, int> n;
+                    Spot sp; sp.water = water; sp.lake = lake; sp.night = night;
+                    for (int i = 0; i < 6000; i++) if (const Catch* c = gFish.pick(sp, rng)) n[c->chest ? "chest" : c->monster() ? "monster_" + c->npc : c->item]++;
+                    return n;
+                };
+                const auto sd = tallyC("caribbean_sea", "sea", false), sn = tallyC("caribbean_sea", "sea", true);
+                const auto rd = tallyC("caribbean_stream", "river", false), rn = tallyC("caribbean_stream", "river", true);
+                const std::set<std::string> sea = { "seaweed", "sardine", "bonefish", "parrotfish", "red_snapper", "grouper", "barracuda", "mahi_mahi", "lionfish", "blue_marlin" };
+                const std::set<std::string> stream = { "mountain_mullet", "river_goby", "bigmouth_sleeper", "snook" };
+                check(only(sd, with(sea)) && only(sn, with(sea)) && sd.count("blue_marlin") && sd.count("chest") && sn.count("lionfish") && !sd.count("lionfish"),
+                      "the Caribbean's sea: reef fish, the lionfish at night, the Blue Marlin by day (" + std::to_string(sd.count("blue_marlin") ? sd.at("blue_marlin") : 0) + " of 6000), a wreck's chest");
+                check(only(rd, with(stream)) && only(rn, with(stream)) && rn.count("bigmouth_sleeper") && !rd.count("bigmouth_sleeper") && rd.count("snook"),
+                      "its stream: mullet, gobies, snook; the bigmouth sleeper at night");
+                bool goods = true;
+                for (const std::string& f : sea) if (f != "seaweed") goods = goods && gItems.find(f) && gItems.find("roasted_" + f);
+                for (const std::string& f : stream) goods = goods && gItems.find(f) && gItems.find("roasted_" + f);
+                check(goods, "  each an item, with a roasted meal");
+                CaribbeanGenerator cg(7, 32);
+                const int mid = 32 * VOXEL_DIM / 2;
+                const float sx = (float)mid - 68.0f + 11.0f * std::sin(-400.0f * 0.035f), sz = (float)mid - 400.0f;
+                check(cg.fishKeyAt(sx, sz) == "caribbean_stream" && cg.fishKeyAt((float)mid + 40.0f, (float)mid + 200.0f) == "caribbean_sea" &&
+                      cg.waterKindAt(sx, sz) == "river", "  the generator says which: a pool up the mountain is the stream, the bay the sea");
+            }
             Spot plain; plain.water = "lake";
             int ownOutside = 0;
             for (int i = 0; i < 4000; i++) if (const Catch* c = gFish.pick(plain, rng); c && !c->lakes.empty()) ownOutside++;

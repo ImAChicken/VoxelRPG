@@ -231,8 +231,8 @@ int main() {
     std::printf("drinking in a fight, and throwing the can\n");
     {
         World w2;
-        Woodcutting wood;
-        w2.sim.attachWorld(&w2.physics, &wood);
+        Woodcutting wood; GroundItems ground; wood.ground = &ground;
+        w2.sim.attachWorld(&w2.physics, &wood, &ground);
         Player& p = w2.player(glm::vec3(100.5f, (float)GROUND, 100.5f));
         const uint16_t BEER = gItems.find("beer"), CAN = gItems.find("empty_can");
         p.inventory.add(BEER, 6);
@@ -260,7 +260,7 @@ int main() {
         check(flew && p.inventory.count(CAN) == 0, "a thrown can leaves the pack and flies");
         w2.run(1.5f);
         bool landed = false; glm::vec3 at(0);
-        for (const auto& d : wood.itemDrops()) if (d.item == CAN) { landed = true; at = d.pos; }
+        for (const auto& d : ground.all()) if (d.item == CAN) { landed = true; at = d.pos; }
         check(landed && glm::length(glm::vec2(at.x - p.position.x, at.z - p.position.z)) > 10.0f,
               "  and lands on the ground away off (" + std::to_string((int)glm::length(glm::vec2(at.x - p.position.x, at.z - p.position.z))) + " voxels)");
         p.position = glm::vec3(at.x, (float)GROUND, at.z);

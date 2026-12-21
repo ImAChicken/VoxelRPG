@@ -12,6 +12,7 @@
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cstdio>
+#include <functional>
 #include <string>
 
 // ══════════════════════════════════════════════════════════
@@ -43,7 +44,13 @@
 //   shift click       equip / take off
 //   click a hotbar    select it (off-hand: in hand / out)
 //   1..0 over a slot  swap it with that hotbar slot
-// I or Esc closes; X swaps weapons.
+//   {drop_item} over a slot  drop one on the ground (Ctrl: the stack)
+//   drag out of the windows  drop what's dragged (right drag: half)
+//   {interact} or double click over food  eat one
+//   click a slot      its card stays, with Eat / Drop buttons (the pad reaches them)
+// I or Esc closes; X swaps weapons. Dropping and eating are requests
+// (WorldRequest Op::Drop / Op::Eat: done here or on the server), through
+// onDrop / onEat, which main.cpp sets.
 //
 // With a chest open (E on one: world/Chests.h), or a body being
 // searched (its pack: game/Container.h), its slots fill the
@@ -67,7 +74,13 @@ public:
     // A drop it wouldn't take: why, in red where the item's name goes
     void refuse(const std::string& text) { refusal = text; refusalAge = 0.0f; }
 
+    // What dropping and eating from here do (main.cpp: a request, done here or on a server)
+    std::function<void(uint16_t item, int count, int slot)> onDrop;
+    std::function<void(uint16_t item)> onEat;
+
+    void pin(int s) { pinned = s; }          // (a script's click)
     void onEnter() override {
+        pinned = -1; lastClick = -1;
         mouseDown = mousePrev = true;      // ignore the opening click
         rightDown = rightPrev = true;
         drag = -1; dragEquip = -1; dragChest = false; dragRef = nullptr;
@@ -90,6 +103,13 @@ private:
     float  slot = 48.0f;
     int    hoverSlot = -1, hoverEquip = -1, hoverChest = -1;
     bool   delPrev = false;
+    int    pinned = -1;                 // the slot whose card stays up (a click on it), with its buttons
+    float  pinX = 0, pinY = 0;          // where that slot was drawn
+    itemcard::Box pinBox;               // and its card (last frame: the pointer over it isn't over the slots)
+    int    lastClick = -1;              // for a double click (eat)
+    double lastClickAt = 0.0;
+    void dropFrom(Inventory& inv, int s, int n);
+    void eatFrom(Inventory& inv, int s);
     int    drag = -1, dragEquip = -1;
     // loadout slots (CombatKit): they hold an item id, not an item
     enum RefKind { RefOff, RefButton, RefCharm, RefQuick };

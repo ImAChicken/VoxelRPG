@@ -43,8 +43,8 @@ auto Simulation::crossPortals() -> void {
         for (auto& n : npcList.all()) cross(*n);
     }
 
-auto Simulation::attachWorld(IPhysics* p, Woodcutting* w) -> void {
-        physics = p; wood = w;
+auto Simulation::attachWorld(IPhysics* p, Woodcutting* w, GroundItems* g) -> void {
+        physics = p; wood = w; ground = g;
         spellSys.npcTarget = [](const Human& h) -> uint64_t { return h.isPlayer() ? 0 : static_cast<const Npc&>(h).target; };
         fights.hooks.now = [this] { return clock; };
         fights.hooks.standNear = [this](glm::vec3 want, glm::vec3& out) {
@@ -61,7 +61,7 @@ auto Simulation::attachWorld(IPhysics* p, Woodcutting* w) -> void {
 
 auto Simulation::detachWorld() -> void {
         physics = nullptr;
-        wood = nullptr;
+        wood = nullptr; ground = nullptr;
         npcList.clear();
         spawnerList.clear();
         intents.clear();
@@ -443,11 +443,12 @@ auto Simulation::step(float dt) -> void {
         }
 
         // falling logs hit bodies; dropped wood is picked up
-        if (wood) {
+        if (wood) wood->tick(dt, [&](int x, int y, int z) { return physics->worldSolidAt(x, y, z); }, all);
+        if (ground) {
             std::vector<Player*> pickers;
             for (auto& p : playerList) if (p->rules().hasBody) pickers.push_back(p.get());
-            wood->tick(dt, [&](int x, int y, int z) { return physics->worldSolidAt(x, y, z); }, all, pickers);
-            for (const auto& pk : wood->takePickups()) {
+            ground->tick(dt, [&](int x, int y, int z) { return physics->worldSolidAt(x, y, z) || (wood && wood->solidAt(x, y, z)); }, pickers);
+            for (const auto& pk : ground->takePickups()) {
                 SimEvent e; e.kind = SimEvent::Kind::Pickup; e.b = pk.player; e.item = pk.item; e.count = pk.count;
                 events.push_back(e);
             }
@@ -788,8 +789,8 @@ auto Simulation::drinkUp(Human& c) -> void {
         Inventory* inv = packWith(c, item);
         if (!inv) return;
         uint16_t spilled = 0;
-        if (drinks::gulp(c, *inv, item, &spilled) && spilled && wood)
-            wood->drop(spilled, 1, c.position + glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f));
+        if (drinks::gulp(c, *inv, item, &spilled) && spilled && ground)
+            ground->drop(spilled, 1, c.position + glm::vec3(0.0f, 2.0f, 0.0f), glm::vec3(0.0f));
         drinksDrunk++;
     }
 
@@ -900,7 +901,7 @@ auto Simulation::shoot(Human& c, const AttackDef& d, const std::vector<Human*>& 
     }
 
 auto Simulation::prizes() -> void {
-        if (mirror || !wood) return;           // (a server's copy: the server leaves it)
+        if (mirror || !ground) return;         // (a server's copy: the server leaves it)
         for (auto& np : npcList.all()) {
             Npc& n = *np;
             if (n.prizeLeft || !n.dead() || !n.type || n.type->prize.empty() || n.summoner || n.puppet) continue;
@@ -911,7 +912,7 @@ auto Simulation::prizes() -> void {
                 if (!item) { std::cerr << "npcs.toml " << n.typeId << ": no item '" << n.type->prize[i].item << "' for its prize\n"; continue; }
                 // the one where it fell; more round it
                 const float a = 6.2831853f * (float)i / (float)m, r = m > 1 ? 6.0f : 0.0f;
-                wood->drop(item, n.type->prize[i].count, groundUnder(n.position + glm::vec3(std::cos(a) * r, 3.0f, std::sin(a) * r)), glm::vec3(0.0f), "treasure");
+                ground->drop(item, n.type->prize[i].count, groundUnder(n.position + glm::vec3(std::cos(a) * r, 3.0f, std::sin(a) * r)), glm::vec3(0.0f), "treasure");
             }
         }
     }
@@ -1045,6 +1046,11 @@ auto Simulation::runGroundEffects(float dt, const std::vector<Human*>& all, std:
             }
             const float age = clock - w.placedAt;
             if (age < 0.0f) { i++; continue; }    // (a staggered one, not started yet)
+            if (!d->spell.empty() || d->shape == ground::Shape::Strip || d->trigger == ground::Trigger::Every || d->trigger == ground::Trigger::Enter) {
+                if (runZoneGround(w, *d, age, dt, all, hits)) grounds.erase(grounds.begin() + i);
+                else i++;
+                continue;
+            }
             Human* owner = find(w.owner);
             // who it may touch: not its owner, not the dead, the owner's side decides (no owner: players)
             auto touchable = [&](const Human& b) {
@@ -1120,6 +1126,106 @@ auto Simulation::runGroundEffects(float dt, const std::vector<Human*>& all, std:
         }
     }
 
+auto Simulation::runZoneGround(GroundEffect& w, const ground::Def& d, float age, float dt, const std::vector<Human*>& all,
+                               std::vector<combat::HitEvent>& hits) -> bool {
+        const spell::Def* sd = d.spell.empty() ? nullptr : gSpells.find(d.spell);
+        if (!d.spell.empty() && !sd) return true;              // (its spell gone in a reload)
+        Human* owner = find(w.owner);
+        w.radius = d.radius;
+        const glm::vec3 side(-w.dir.z, 0.0f, w.dir.x);
+        const glm::vec3 a = w.origin - side * (d.width * 0.5f), b = w.origin + side * (d.width * 0.5f);
+        // how far a body is from its middle (a circle) or its line (a strip); < 0: not in it
+        auto inside = [&](const Human& h, glm::vec3& p, glm::vec3& out) -> float {
+            p = h.bodyPoint(0.3f);
+            glm::vec3 c = w.origin;
+            if (d.shape == ground::Shape::Strip) {
+                const glm::vec2 ab(b.x - a.x, b.z - a.z), ap(p.x - a.x, p.z - a.z);
+                const float u = std::clamp(glm::dot(ap, ab) / std::max(glm::dot(ab, ab), 1e-3f), 0.0f, 1.0f);
+                c = a + (b - a) * u;
+            }
+            const glm::vec2 off(p.x - c.x, p.z - c.z);
+            const float dist = glm::length(off);
+            // (by its feet: 4 below to reach_height above where it lies)
+            if (dist > d.radius + h.hitRadius || h.position.y < w.origin.y - 4.0f || h.position.y > w.origin.y + d.reachHeight) return -1.0f;
+            out = dist > 1e-3f ? glm::vec3(off.x / dist, 0.0f, off.y / dist) : w.dir;
+            return dist;
+        };
+        // who it may touch: a spell's targets; else as the other ground effects (not its owner, its owner's side)
+        auto touchable = [&](Human& h) {
+            if (mirror) return false;                          // (a server's copy: the server's)
+            if (sd) return spells().reaches(*sd, w.owner, h);
+            if (d.touches == ground::Touches::None || h.uuid == w.owner || h.dead()) return false;
+            if (d.groundOnly && !h.grounded) return false;
+            if (owner && !mayHit(*owner, h)) return false;
+            return owner || h.isPlayer();
+        };
+        // what it does to one body
+        auto act = [&](Human& h, glm::vec3 p, glm::vec3 out, float dist) {
+            if (sd) { spells().apply(*sd, w.owner, h, p, out, w.power, 1.0f - dist / std::max(d.radius, 1e-3f)); return; }
+            combat::HitEvent ev;
+            if (!combat::shotHit(h, w.owner, d.damage * w.power, d.poise * w.power, d.knock, d.react, 0.0f, h.bodyPoint(0.15f), out, ev, d.unavoidable)) return;
+            ev.kind = AttackKind::Heavy;
+            hits.push_back(ev);
+        };
+        auto acted = [&](int n) {                              // (the clients: its flash; one that ends on it goes there)
+            SimEvent e; e.kind = SimEvent::Kind::GroundActed; e.a = w.owner; e.at = w.origin; e.amount = d.radius;
+            e.ground = w.def; e.count = n;
+            events.push_back(e);
+        };
+        const float prev = age - dt;
+        int times = 0;                                         // how many times it has acted (ends' triggers)
+        if (age >= d.telegraph) {
+            if (d.trigger == ground::Trigger::Enter) {
+                for (Human* h : all) {                         // the first in it sets it off
+                    glm::vec3 p, out;
+                    if (!touchable(*h)) continue;
+                    const float dist = inside(*h, p, out);
+                    if (dist < 0.0f) continue;
+                    if (sd) spells().runeOff(*sd, w.owner, h->uuid, w.origin, d.radius, w.power, w.depth);
+                    else for (Human* o : all) { glm::vec3 q, oo; const float k = touchable(*o) ? inside(*o, q, oo) : -1.0f; if (k >= 0.0f) act(*o, q, oo, k); }
+                    times = 1;
+                    acted(1);
+                    break;
+                }
+            } else {
+                const float e = std::max(d.every, 0.05f), t = age - d.telegraph, tp = prev - d.telegraph;
+                const bool first = !w.ran || tp < 0.0f;    // (its first go: the first run past its telegraph)
+                const bool now = d.trigger == ground::Trigger::Once ? first : first || std::floor(t / e) != std::floor(tp / e);
+                if (d.trigger == ground::Trigger::Once) times = 1;
+                if (now) {
+                    int n = 0;
+                    for (Human* h : all) {
+                        glm::vec3 p, out;
+                        if (!touchable(*h)) continue;
+                        const float dist = inside(*h, p, out);
+                        if (dist < 0.0f) continue;
+                        act(*h, p, out, dist);
+                        n++;
+                    }
+                    if (sd && !mirror) spells().zoneTick(*sd, w.owner, w.origin);   // (a copy's flash is the server's: Msg::Spell)
+                    if (d.trigger == ground::Trigger::Once && !mirror) acted(n);
+                }
+            }
+        }
+        w.ran = w.ran || age >= d.telegraph;
+        const bool done = (d.endsSeconds > 0.0f && age >= d.endsSeconds) || (d.endsTriggers > 0 && times >= d.endsTriggers);
+        if (done && sd && !mirror && !(d.trigger == ground::Trigger::Enter && times > 0))
+            spells().zoneEnd(*sd, w.owner, w.origin, w.power, w.depth, d.trigger == ground::Trigger::Enter);
+        return done;
+    }
+
+auto Simulation::groundActedThere(int def, glm::vec3 at) -> void {
+        const ground::Def* d = gGroundEffects.at(def);
+        if (!d || d->endsTriggers <= 0) return;
+        long best = -1; float bestD = 6.0f;
+        for (size_t i = 0; i < grounds.size(); i++) {
+            if (grounds[i].def != def) continue;
+            const float dd = glm::length(grounds[i].origin - at);
+            if (dd < bestD) { bestD = dd; best = (long)i; }
+        }
+        if (best >= 0) grounds.erase(grounds.begin() + best);
+    }
+
 auto Simulation::flyProjectiles(float dt, const std::vector<Human*>& all, std::vector<combat::HitEvent>& hits) -> void {
         for (StuckArrow& a : stuck) a.age += dt;
         stuck.erase(std::remove_if(stuck.begin(), stuck.end(), [](const StuckArrow& a) { return a.age > STUCK_LIFE; }), stuck.end());
@@ -1165,7 +1271,7 @@ auto Simulation::flyProjectiles(float dt, const std::vector<Human*>& all, std::v
                     projectileHits++;
                     toolHit(p.owner, b->uuid, p.damage, p.poise, q, dir, false, AttackKind::Cast);
                     if (p.knock > 0.0f && !b->dead()) b->hit(q, glm::normalize(glm::vec3(dir.x, 0.25f, dir.z)) * p.knock * b->mass);
-                    if (p.drop && wood) wood->drop(p.drop, 1, q, -dir * 0.3f);       // (it bounces off)
+                    if (p.drop && ground) ground->drop(p.drop, 1, q, -dir * 0.3f);       // (it bounces off)
                     p.drop = 0;
                     done = true;
                     break;
@@ -1176,9 +1282,9 @@ auto Simulation::flyProjectiles(float dt, const std::vector<Human*>& all, std::v
                 if (physics->solidAt(v.x, v.y, v.z) || q.y < 0.0f) {
                     if (p.arrow) stickArrow(from + (to - from) * ((float)(s - 1) / steps), p.vel);
                     if (p.ghost || mirror) { done = true; break; }      // (a copy: the can and the ice are the server's)
-                    if (p.drop && wood) {
+                    if (p.drop && ground) {
                         const glm::vec3 back = from + (to - from) * ((float)(s - 1) / steps);
-                        wood->drop(p.drop, 1, back, glm::vec3(0.0f));
+                        ground->drop(p.drop, 1, back, glm::vec3(0.0f));
                         p.drop = 0;
                     }
                     if (!p.place.empty()) {
@@ -1192,7 +1298,7 @@ auto Simulation::flyProjectiles(float dt, const std::vector<Human*>& all, std::v
             }
             p.travelled += len;
             p.pos = to;
-            if (!done && p.travelled > p.range && p.drop && wood && !p.ghost && !mirror) wood->drop(p.drop, 1, p.pos, glm::vec3(0.0f));
+            if (!done && p.travelled > p.range && p.drop && ground && !p.ghost && !mirror) ground->drop(p.drop, 1, p.pos, glm::vec3(0.0f));
             if (done || p.travelled > p.range) {
                 if (showFeed && !p.ghost) {
                     Shown g; g.what = Shown::ShotGone; g.id = p.id; g.owner = p.owner; g.at = p.pos;

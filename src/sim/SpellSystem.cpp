@@ -2,6 +2,7 @@
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "SpellSystem.h"
 #include "../entity/Player.h"
+#include "../game/GroundEffects.h"
 
 auto SpellSystem::castFrom(Human& c, const spell::Def& d, float power, int depth) -> void {
         if (depth == 0 && d.cooldown > 0.0f) setCooldown(c, d);
@@ -14,7 +15,6 @@ auto SpellSystem::castFrom(Human& c, const spell::Def& d, float power, int depth
 
 auto SpellSystem::tick(float dt) -> void {
         flyBolts(dt);
-        runZones(dt);
         for (Beam& b : beamList) b.age += dt;
         beamList.erase(std::remove_if(beamList.begin(), beamList.end(), [](const Beam& b) { return b.age > BEAM_SHOW; }), beamList.end());
         for (Human* h : world.spellBodies()) {
@@ -228,12 +228,9 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
         }
         case spell::Delivery::Area: {
             glm::vec3 at = c && d.atSelf ? c->position : !c ? from : groundAlong(from, dir, std::min(d.range, aimDist + 1.0f));
-            Zone z = zone(d, owner, at, power, depth);
-            z.radius = d.radius;
             shownAt = at;
             placeEffects(d, owner, at, flat);
-            zoneList.push_back(z);
-            runZone(zoneList.back(), 0.0f);                          // its first go, now
+            world.spellGround(ground::Registry::spellId(d.id), owner, at, flat, power, depth);   // (its first go: this tick)
             break;
         }
         case spell::Delivery::Wall: {
@@ -248,22 +245,14 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
                 world.spellPlace(owner, d.place, centre + glm::vec3(0, 1, 0),
                                  glm::ivec3((int)std::floor(centre.x), (int)std::floor(centre.y) - 1, (int)std::floor(centre.z)), rot);
             }
-            if (!d.effects.empty()) {
-                Zone z = zone(d, owner, centre, power, depth);
-                z.strip = true; z.a = centre - side * (d.width * 0.5f); z.b = centre + side * (d.width * 0.5f);
-                z.radius = 2.0f;
-                zoneList.push_back(z);
-            }
+            if (!d.effects.empty()) world.spellGround(ground::Registry::spellId(d.id), owner, centre, flat, power, depth);   // (a strip across its facing)
             world.spellFx(d, Hit, centre, flat, owner, 0);
             break;
         }
         case spell::Delivery::Rune: {
             glm::vec3 at = c ? groundAlong(from, dir, std::max(std::min(d.range, aimDist + 1.0f), 2.0f)) : ground(from);
-            Zone z = zone(d, owner, at, power, depth);
-            z.rune = true; z.arm = RUNE_ARM; z.radius = d.radius;
-            if (z.left <= 0.0f) z.left = 60.0f;
             shownAt = at;
-            zoneList.push_back(z);
+            world.spellGround(ground::Registry::spellId(d.id), owner, at, flat, power, depth);
             break;
         }
         case spell::Delivery::Ground: {
@@ -314,28 +303,14 @@ auto SpellSystem::show(const spell::Def& d, uint64_t owner, glm::vec3 from, glm:
             beamList.push_back(bm);
             break;
         }
-        case spell::Delivery::Area: case spell::Delivery::Wall: case spell::Delivery::Rune: {
-            if (d.delivery == spell::Delivery::Wall && d.effects.empty()) break;   // (only a structure: the server sets it down)
-            Zone z = zone(d, owner, at, power, 0);
-            z.ghost = true; z.server = first;
-            z.radius = d.radius;
-            if (d.delivery == spell::Delivery::Wall) {
-                glm::vec3 side(-flat.z, 0.0f, flat.x);
-                z.strip = true; z.a = at - side * (d.width * 0.5f); z.b = at + side * (d.width * 0.5f); z.radius = 2.0f;
-            }
-            if (d.delivery == spell::Delivery::Rune) { z.rune = true; z.arm = RUNE_ARM; if (z.left <= 0.0f) z.left = 60.0f; }
-            zoneList.push_back(z);
-            break;
-        }
-        default: break;        // the rest is the moment's flash (Msg::Spell fx), the server's ground effects and summons
+        default: break;        // the rest is the moment's flash (Msg::Spell fx), the server's ground effects (areas, walls,
+                               // runes too: Msg::Ground) and summons
         }
     }
 
 auto SpellSystem::gone(const spell::Def& d, uint64_t owner, uint32_t id, glm::vec3 at) -> void {
         for (size_t i = 0; i < boltList.size(); i++)
             if (boltList[i].ghost && boltList[i].server == id && boltList[i].d == &d) { boltList.erase(boltList.begin() + (long)i); return; }
-        for (size_t i = 0; i < zoneList.size(); i++)
-            if (zoneList[i].ghost && zoneList[i].server == id && zoneList[i].d == &d) { zoneList.erase(zoneList.begin() + (long)i); return; }
         // yours, flown here ahead of the server's (a round trip): the nearest of that spell
         long best = -1; float bestD = 40.0f;
         for (size_t i = 0; i < boltList.size(); i++) {
@@ -465,67 +440,6 @@ auto SpellSystem::flyBolts(float dt) -> void {
             if (done) boltList.erase(boltList.begin() + (long)i);
             else i++;
         }
-    }
-
-auto SpellSystem::runZones(float dt) -> void {
-        for (size_t i = 0; i < zoneList.size();) {
-            bool gone = runZone(zoneList[i], dt);
-            if (gone) zoneList.erase(zoneList.begin() + (long)i);
-            else i++;
-        }
-    }
-
-auto SpellSystem::runZone(Zone& z, float dt) -> bool {
-        const spell::Def& d = *z.d;
-        z.age += dt;
-        z.left -= dt;
-        z.next -= dt;
-        if (z.ghost) return z.left <= 0.0f && !z.rune;     // (a server's: drawn; a rune goes when the server says)
-        if (z.rune) {
-            z.arm -= dt;
-            if (z.left <= 0.0f) { world.spellFx(d, Expire, z.pos, glm::vec3(0, 1, 0), z.owner, 0); world.spellGone(d, z.owner, z.id, z.pos); return true; }
-            if (z.arm > 0.0f) return false;
-            for (Human* b : world.spellBodies()) {
-                if (!reaches(d, z.owner, *b)) continue;
-                if (glm::length(glm::vec2(b->position.x - z.pos.x, b->position.z - z.pos.z)) > z.radius + b->hitRadius) continue;
-                if (std::fabs(b->position.y - z.pos.y) > 4.0f) continue;
-                // set off
-                world.spellFx(d, Hit, z.pos, glm::vec3(0, 1, 0), z.owner, b->uuid);
-                if (!d.onHit.empty()) castChild(d.onHit, z.owner, z.pos, glm::vec3(0, 1, 0), z.power, z.depth);
-                else burst(d, z.owner, z.pos, glm::vec3(0, 1, 0), z.radius, z.power);
-                world.spellGone(d, z.owner, z.id, z.pos);
-                return true;
-            }
-            return false;
-        }
-        if (z.next <= 0.0f) {
-            z.next += std::max(d.every, 0.05f);
-            for (Human* b : world.spellBodies()) {
-                if (!reaches(d, z.owner, *b)) continue;
-                glm::vec3 p = b->bodyPoint(0.3f);
-                float dist;
-                if (z.strip) {
-                    glm::vec3 ab = z.b - z.a, ap = p - z.a;
-                    float u = std::clamp(glm::dot(glm::vec2(ap.x, ap.z), glm::vec2(ab.x, ab.z)) / std::max(glm::dot(glm::vec2(ab.x, ab.z), glm::vec2(ab.x, ab.z)), 1e-3f), 0.0f, 1.0f);
-                    glm::vec3 c = z.a + ab * u;
-                    dist = glm::length(glm::vec2(p.x - c.x, p.z - c.z));
-                    if (dist > z.radius + b->hitRadius || std::fabs(p.y - z.pos.y) > d.height + 2.0f) continue;
-                } else {
-                    dist = glm::length(glm::vec2(p.x - z.pos.x, p.z - z.pos.z));
-                    if (dist > z.radius + b->hitRadius || p.y < z.pos.y - 4.0f || p.y > z.pos.y + std::max(z.radius, 8.0f)) continue;
-                }
-                glm::vec3 out = p - z.pos; out.y = 0.0f;
-                out = glm::length(out) > 1e-3f ? glm::normalize(out) : glm::vec3(0, 0, 1);
-                apply(d, z.owner, *b, p, out, z.power, 1.0f - dist / std::max(z.radius, 1e-3f));
-            }
-            world.spellFx(d, Tick, z.pos, glm::vec3(0, 1, 0), z.owner, 0);
-        }
-        if (z.left <= 0.0f) {
-            world.spellFx(d, Expire, z.pos, glm::vec3(0, 1, 0), z.owner, 0);
-            castChild(d.onExpire, z.owner, z.pos, glm::vec3(0, 1, 0), z.power, z.depth);
-            return true;
-        }
-        return false;
     }
 
 auto SpellSystem::channelTick(Human& h, float dt) -> void {

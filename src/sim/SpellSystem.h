@@ -20,6 +20,9 @@
 //     rune        laid on the ground; armed after a moment, the first
 //                 enemy over it sets it off (its on_hit spell, or its
 //                 effects round it)
+//     (an area, a wall's strip and a rune are ground effects, game/
+//     GroundEffects.h `spell:<id>`, run by Simulation::runGroundEffects,
+//     which calls back here for what they do: zoneAct, zoneEnd)
 //     summon      npcs.toml types that fight for the caster a while
 //   Effects (to each body it reaches; power: a charge's strength;
 //   falloff toward a cone's / area's edge)
@@ -58,13 +61,13 @@ struct SpellWorld {
     virtual bool spellRoom(glm::vec3 feet, float radius, float height) = 0;   // a body fits there
     virtual void spellPlace(uint64_t owner, const std::string& structure, glm::vec3 at, glm::ivec3 voxel, int rot) = 0;
     virtual void spellSummon(const std::string& type, glm::vec3 at, glm::vec3 facing, uint64_t summoner, float life) = 0;
-    // leave a ground effect (ground_effects.toml) on the ground at 'at'
-    virtual void spellGround(const std::string& id, uint64_t owner, glm::vec3 at, glm::vec3 facing, float power) = 0;
+    // leave a ground effect (ground_effects.toml) on the ground at 'at'; depth: a spell's zone's trigger depth
+    virtual void spellGround(const std::string& id, uint64_t owner, glm::vec3 at, glm::vec3 facing, float power, int depth = 0) = 0;
     // stage: SpellSystem::Stage; for the look (particles, sounds)
     virtual void spellFx(const spell::Def& d, uint8_t stage, glm::vec3 at, glm::vec3 dir, uint64_t a, uint64_t b) = 0;
     // For a server's clients (SpellSystem::show): a delivery made (from, its aim, where it went: a beam's
-    // end, an area's / rune's / wall's spot; child: a trigger's; first: its first bolt's or zone's id),
-    // and a bolt or rune gone (hit, ran out)
+    // end, an area's / rune's / wall's spot; child: a trigger's; first: its first bolt's id),
+    // and a bolt gone (hit, ran out). (Zones reach clients as ground effects: Msg::Ground)
     virtual void spellCast(const spell::Def&, uint64_t /*owner*/, glm::vec3 /*from*/, glm::vec3 /*dir*/, glm::vec3 /*at*/,
                            float /*power*/, bool /*child*/, uint32_t /*first*/) {}
     virtual void spellGone(const spell::Def&, uint64_t /*owner*/, uint32_t /*id*/, glm::vec3 /*at*/) {}
@@ -78,7 +81,6 @@ public:
     static constexpr int MAX_DEPTH = 4;            // triggers starting triggers, at most
     static constexpr float TOUCH_REACH = 9.0f;     // vox: a touch's reach when its range is longer
     static constexpr float DOT_EVERY = 1.0f;       // s between a burn's / poison's hurts
-    static constexpr float RUNE_ARM = 0.6f;        // s before a rune can go off
     static constexpr float STEP = 0.5f;            // vox: how finely paths are checked
 
     struct Bolt {
@@ -92,19 +94,6 @@ public:
         bool ghost = false;             // a server's, copied in (show): flies and is drawn, reaches nothing
         uint32_t server = 0;            // … its id there (gone() takes it away)
     };
-    // an area, a wall's strip, a rune: a circle at pos, or a strip
-    // a → b (radius: its half-width)
-    struct Zone {
-        uint32_t id = 0;
-        const spell::Def* d = nullptr;
-        uint64_t owner = 0;
-        glm::vec3 pos{ 0.0f }, a{ 0.0f }, b{ 0.0f };
-        bool strip = false, rune = false;
-        float radius = 6.0f, left = 0.0f, next = 0.0f, power = 1.0f, arm = 0.0f, age = 0.0f;
-        int depth = 0;
-        bool ghost = false;             // a server's (show): drawn, never goes off here
-        uint32_t server = 0;
-    };
     struct Beam {
         const spell::Def* d = nullptr;
         glm::vec3 a{ 0.0f }, b{ 0.0f };
@@ -115,10 +104,9 @@ public:
     explicit SpellSystem(SpellWorld& w) : world(w) {}
 
     const std::vector<Bolt>& bolts() const { return boltList; }
-    const std::vector<Zone>& zones() const { return zoneList; }
     const std::vector<Beam>& beams() const { return beamList; }
     size_t boltHits = 0;                            // (tests)
-    void clear() { boltList.clear(); zoneList.clear(); beamList.clear(); }
+    void clear() { boltList.clear(); beamList.clear(); }
 
     // ── The cast's moment: from a body ────────────────────
     void castFrom(Human& c, const spell::Def& d, float power, int depth = 0);
@@ -130,12 +118,12 @@ public:
     }
 
     // ── A server's copy (the game on a server: Simulation::mirror) ──
-    // The server's spells are copied in to be drawn (show: its bolts fly, its beams, areas, walls and
-    // runes stand), reaching nobody, and taken away when the server says (gone). This world's own casts
+    // The server's spells are copied in to be drawn (show: its bolts fly, its beams stand; its areas, walls
+    // and runes come as ground effects), reaching nobody, and taken away when the server says (gone). This world's own casts
     // (yours, predicted) still fly but set off no triggers: the server's come in
     bool mirror = false;
     void show(const spell::Def& d, uint64_t owner, glm::vec3 from, glm::vec3 dir, glm::vec3 at, float power, uint32_t first);
-    // a bolt or rune gone on the server: the copy with its id, else (yours, predicted) the nearest of that
+    // a bolt gone on the server: the copy with its id, else (yours, predicted) the nearest of that
     // spell and caster
     void gone(const spell::Def& d, uint64_t owner, uint32_t id, glm::vec3 at);
     void castChild(const std::string& id, uint64_t owner, glm::vec3 at, glm::vec3 dir, float power, int depth) {
@@ -153,16 +141,28 @@ public:
     // who an NPC caster is after (the Simulation sets it: Npc::target)
     std::function<uint64_t(const Human&)> npcTarget;
 
+    // ── A spell's zone (a ground effect `spell:<id>`), as the Simulation runs it ──
+    // Who it reaches (its targets: enemies, allies …)
+    bool reaches(const spell::Def& d, uint64_t owner, const Human& b);
+    // it goes off on the bodies in it (k: 1 at its middle, 0 at its edge each), or a rune is set off by one
+    void zoneTick(const spell::Def& d, uint64_t owner, glm::vec3 at) { world.spellFx(d, Tick, at, glm::vec3(0, 1, 0), owner, 0); }
+    void runeOff(const spell::Def& d, uint64_t owner, uint64_t by, glm::vec3 at, float radius, float power, int depth) {
+        world.spellFx(d, Hit, at, glm::vec3(0, 1, 0), owner, by);
+        if (!d.onHit.empty()) castChild(d.onHit, owner, at, glm::vec3(0, 1, 0), power, depth);
+        else burst(d, owner, at, glm::vec3(0, 1, 0), radius, power);
+    }
+    // it ends: ran its time (its on_expire), or a rune left untouched
+    void zoneEnd(const spell::Def& d, uint64_t owner, glm::vec3 at, float power, int depth, bool rune) {
+        world.spellFx(d, Expire, at, glm::vec3(0, 1, 0), owner, 0);
+        if (!rune) castChild(d.onExpire, owner, at, glm::vec3(0, 1, 0), power, depth);
+    }
+
 private:
     SpellWorld& world;
     float aimDist = 0.0f;          // how far the last aim reached (its target, or the range)
     std::vector<Bolt> boltList;
-    std::vector<Zone> zoneList;
     std::vector<Beam> beamList;
     uint32_t nextId = 0;
-
-    // ── Who it reaches ────────────────────────────────────
-    bool reaches(const spell::Def& d, uint64_t owner, const Human& b);
 
     // Where a caster aims: a player along its facing and aim pitch, an
     // NPC at its target; turned toward an enemy close to that line
@@ -170,13 +170,6 @@ private:
 
     // ── Deliveries ────────────────────────────────────────
     void deliver(const spell::Def& d, uint64_t owner, Human* c, glm::vec3 from, glm::vec3 dir, float power, int depth, bool child = false);
-
-    Zone zone(const spell::Def& d, uint64_t owner, glm::vec3 at, float power, int depth) {
-        Zone z;
-        z.id = ++nextId; z.d = &d; z.owner = owner; z.pos = at; z.a = z.b = at;
-        z.power = power; z.depth = depth; z.left = d.duration; z.next = 0.0f;
-        return z;
-    }
 
     // Effects in a circle, at once (a self spell from a point)
     void burst(const spell::Def& d, uint64_t owner, glm::vec3 at, glm::vec3 dir, float radius, float power);
@@ -202,11 +195,6 @@ private:
 
     // ── Bolts ─────────────────────────────────────────────
     void flyBolts(float dt);
-
-    // ── Areas, walls, runes ───────────────────────────────
-    void runZones(float dt);
-    // false: it stays
-    bool runZone(Zone& z, float dt);
 
     // ── Uses that go on: channels and auras ───────────────
     void channelTick(Human& h, float dt);

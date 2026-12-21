@@ -218,13 +218,14 @@ int main() {
         w2.run(1.0f);
         bool laid = false;
         glm::vec3 rp(0.0f);
-        for (const auto& z : w2.sim.spells().zones()) if (z.rune) { laid = true; rp = z.pos; }
-        check(laid, "Frost Rune: laid on the ground ahead");
+        const int runeDef = gGroundEffects.indexOf(ground::Registry::spellId("frost_rune"));
+        for (const auto& z : w2.sim.groundEffects()) if (z.def == runeDef) { laid = true; rp = z.origin; }
+        check(laid && runeDef >= 0, "Frost Rune: laid on the ground ahead (a ground effect, spell:frost_rune)");
         Npc* walker = dummyAt(w2, rp + glm::vec3(0, 0.5f, 0));
         Tally r = run(w2, 1.0f, q.uuid, walker->uuid);
         check(r.cast.count("frost_burst") && walker->has(spell::Status::Freeze), "  someone over it: it bursts (its on_hit spell) and freezes them");
         bool gone = true;
-        for (const auto& z : w2.sim.spells().zones()) if (z.rune) gone = false;
+        for (const auto& z : w2.sim.groundEffects()) if (z.def == runeDef) gone = false;
         check(gone, "  and it's spent");
         // a wall: a structure set across the way
         q.stamina = q.maxStamina; q.mana = q.maxMana;
@@ -313,7 +314,7 @@ int main() {
             p.position = glm::vec3(256, GROUND, 256);         // she keeps her distance
             p.velocity = glm::vec3(0.0f);
             w.sim.step(DT);
-            for (const auto& z : w.sim.spells().zones()) if (z.owner == k->uuid && z.d->id == "spore_cloud") cloud = true;
+            for (const auto& z : w.sim.groundEffects()) if (z.owner == k->uuid && z.def == gGroundEffects.indexOf(ground::Registry::spellId("spore_cloud"))) cloud = true;
         }
         check(cloud, "the Mushroom King throws a Spore Cloud at her from afar (npcs.toml casts)");
     }

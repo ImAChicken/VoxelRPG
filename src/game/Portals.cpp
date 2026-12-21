@@ -105,6 +105,43 @@ auto PortalDirector::tickMainGate(GameSession& s, bool wanted) -> void {
         }
     }
 
+auto PortalDirector::rescueGround(const std::string& worldName, const std::function<GameSession*(const std::string&)>& worldOf) -> int {
+        GameSession* from = worldOf ? worldOf(worldName) : nullptr;
+        if (!from || !from->ground || from->ground->mirrored || from->ground->size() == 0) return 0;
+        GameSession* to = nullptr;
+        glm::vec3 at(0.0f), away(0.0f);
+        const corruption::State& c = from->corruption;
+        const bool pocket = c.pocket && !c.world.empty();
+        if (pocket) to = worldOf(c.world);
+        else {
+            const realm::Instance* in = nullptr;
+            for (const realm::Instance& i : realm.instances) if (realm.worldName(i) == worldName) in = &i;
+            const realm::Instance* parent = in && !in->parent.empty() ? realm.find(in->parent) : nullptr;
+            if (GameSession* p = parent ? worldOf(realm.worldName(*parent)) : nullptr) {
+                Gate g;
+                bool found = false;
+                if (const dungeon::Run* r = p->dungeon(); r && r->hasEntryGate()) { g = r->entryGate(); found = true; }
+                else found = tripGate(*p, g);
+                if (found) { to = p; at = g.arrival(3.0f) + glm::vec3(0.0f, 6.0f, 0.0f); away = g.normal(); }
+            }
+            if (!to && realm.hasGate)
+                if (GameSession* m = worldOf(realm.main)) {
+                    const Gate g = mainGate();
+                    to = m; at = g.arrival(3.0f) + glm::vec3(0.0f, 6.0f, 0.0f); away = g.normal();
+                }
+        }
+        if (!to || to == from || !to->ground) return 0;
+        int n = 0;
+        for (const GroundItems::Item& it : from->ground->all()) {
+            glm::vec3 p = at;
+            if (pocket) p = c.inside(it.pos) ? it.pos + glm::vec3(0.0f, 1.0f, 0.0f) : c.centre + glm::vec3(0.0f, 6.0f, 0.0f);
+            to->ground->put(it, p, pocket ? glm::vec3(0.0f) : away);
+            n++;
+        }
+        from->ground->clear();
+        return n;
+    }
+
 auto PortalDirector::tick(float dt, GameSession& s, Player& p, bool portalsOn, const std::function<void(const std::string&)>& say) -> void {
         cooldown = std::max(0.0f, cooldown - dt);
         if (!realm.loaded() || travel.pending) return;

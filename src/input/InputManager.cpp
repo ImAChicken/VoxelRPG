@@ -18,6 +18,7 @@ auto InputManager::actionTable() -> const std::vector<ActionInfo>& {
             {InputAction::Block,        "actions", "block",          "Special: guard / off hand", "Q"},
             {InputAction::DrawWeapon,   "actions", "draw_weapon",    "Draw weapon",    "R"},
             {InputAction::Interact,     "actions", "interact",       "Interact",       "E"},
+            {InputAction::DropItem,     "actions", "drop_item",      "Drop (inventory)", "Q"},
             {InputAction::LedgeGrab,    "actions", "ledge_grab",     "Ledge grab",     "F"},
             {InputAction::BuildCamera,  "actions", "build_camera",   "Build camera (hammer, Build tab)", "B"},
             {InputAction::BuildView,    "actions", "build_view",     "Build camera: walls up / down", "C"},
@@ -81,6 +82,7 @@ auto InputManager::allowedToShare(InputAction a, InputAction b) -> bool {
             return (a == x && b == y) || (a == y && b == x);
         };
         if (pair(InputAction::Sprint, InputAction::Roll)) return true;
+        if (pair(InputAction::Block, InputAction::DropItem)) return true;     // (dropping is in the inventory, the block in a fight)
         // the combat slot keys reuse the hotbar's number keys (the
         // hotbar is put away in combat)
         auto combat = [](InputAction x) { return x >= InputAction::UseSlotX && x <= InputAction::CycleSlotB; };

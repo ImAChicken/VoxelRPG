@@ -69,7 +69,7 @@ int main() {
         glm::vec3 c(0.0f);
         uint64_t id = 0;
         const uint16_t PRIZE = gItems.find("book_call_mushnubs");
-        auto treasure = [&](GameSession& s) { int n = 0; for (const auto& d : s.wood->itemDrops()) n += d.item == PRIZE; return n; };
+        auto treasure = [&](GameSession& s) { int n = 0; for (const auto& d : s.ground->all()) n += d.item == PRIZE; return n; };
         auto kings = [](Simulation& sim) { int n = 0; for (auto& k : sim.npcs().all()) n += k->typeId == "mushroom_king" && !k->dead(); return n; };
         auto load = [&](GameSession& s, ChunkKeeper& keeper) {
             std::vector<glm::vec3> ar;
@@ -125,7 +125,7 @@ int main() {
             if (k) k->health = 0.0f;
             stand((float)st->r + 40.0f);
             for (int i = 0; i < 120; i++) { s.sim.step(DT); s.tickSlice({ c }); }
-            int kind = 0; for (const auto& d : s.wood->itemDrops()) kind += d.item == PRIZE && d.kind == drops::gDropKinds.find("treasure");
+            int kind = 0; for (const auto& d : s.ground->all()) kind += d.item == PRIZE && d.kind == drops::gDropKinds.find("treasure");
             check(treasure(s) == 1 && kind == 1, "  beaten, he leaves his prize floating, once (" + std::to_string(treasure(s)) + ")");
             check(s.sky.kingDown && kings(s.sim) == 0, "  and no new one comes");
             s.save(true);

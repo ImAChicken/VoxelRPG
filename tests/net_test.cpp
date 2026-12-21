@@ -383,6 +383,27 @@ int main() {
         A.w->request(boom);
         tickAll(30);
         check(both(crater).first == BLOCK_AIR && both(crater).second == BLOCK_AIR, "the blast wand leaves a crater, for both");
+
+        // dropping from the pack (Op::Drop): the server's GroundItems has it, her game's shown it
+        const uint16_t PLANK = gItems.find("planks");
+        sa->inventory.add(PLANK, 6);
+        tickAll(20);
+        const int plankHad = sa->inventory.count(PLANK);
+        WorldRequest dropq; dropq.op = WorldRequest::Op::Drop; dropq.item = PLANK;
+        dropq.pos = glm::ivec3(3, -1, 0); dropq.dir = glm::vec3(0.0f, 0.0f, 1.0f);
+        A.w->request(dropq);
+        tickAll(40);
+        int lying = 0, shown = 0;
+        for (const auto& d : session.ground->all()) if (d.item == PLANK) lying += d.count;
+        for (const auto& d : A.w->dropped) if (d.item == PLANK) shown += d.count;
+        check(sa->inventory.count(PLANK) == plankHad - 3 && lying == 3 && shown == 3,
+              "three planks dropped: out of her pack, on the server's ground, and shown in her game (" + std::to_string(lying) + ", " + std::to_string(shown) + ")");
+        WorldRequest toomany = dropq; toomany.pos.x = 100000;
+        A.w->request(toomany);
+        tickAll(20);
+        lying = 0; for (const auto& d : session.ground->all()) if (d.item == PLANK) lying += d.count;
+        check(sa->inventory.count(PLANK) == 0 && lying == plankHad, "asking for more than she has drops only what she has (" +
+              std::to_string(sa->inventory.count(PLANK)) + " left, " + std::to_string(lying) + " of " + std::to_string(plankHad) + " lying)");
         check(host.requestsDone - done0 >= 7, "requests done: " + std::to_string(host.requestsDone - done0));
     }
 
@@ -516,15 +537,20 @@ int main() {
         const M* gone = find(B.w->spells, M::Gone, "firebolt");
         check(gone && gone->num == boltId, "  and when its bolt is gone (hit, or out of range)");
         // a trap and its trigger: the rune, then the burst it sets off (a trigger's: shown to its caster too)
-        B.w->spells.clear();
+        B.w->spells.clear(); B.w->grounds.clear();
         check(sim.castNow(*sa, "frost_rune"), "alice lays a frost rune");
         tickAll(60);
         const M* rune = find(B.w->spells, M::Cast, "frost_rune");
-        check(rune && glm::length(glm::vec2(rune->at.x - sa->position.x, rune->at.z - sa->position.z)) > 1.0f, "  bob is told where it lies");
+        auto groundMsg = [&](uint8_t what) -> const proto::GroundMsg* {
+            for (const auto& g : B.w->grounds) if (g.what == what && g.id == ground::Registry::spellId("frost_rune")) return &g;
+            return nullptr;
+        };
+        check(rune && glm::length(glm::vec2(rune->at.x - sa->position.x, rune->at.z - sa->position.z)) > 1.0f && groundMsg(0),
+              "  bob is told where it lies (the cast, and the rune itself as a ground effect: Msg::Ground)");
         Npc* walker = rune ? sim.npcs().spawn("dummy", rune->at + glm::vec3(0, 0.5f, 0), glm::vec3(0, 0, -1)) : nullptr;
         tickAll(60);
         const M* burst = find(B.w->spells, M::Cast, "frost_burst");
-        check(find(B.w->spells, M::Gone, "frost_rune") && burst && burst->child, "  a dummy on it sets it off: it's gone, and its burst comes as a trigger's");
+        check(groundMsg(1) && burst && burst->child, "  a dummy on it sets it off: bob's told it went off (so his copy goes), and its burst comes as a trigger's");
         if (walker) walker->health = 0.0f;
         if (sb) { sb->health = sb->maxHealth; sb->statuses.clear(); }
         // an arrow loosed: told by its kind, then gone
@@ -550,12 +576,13 @@ int main() {
         check(dummy && dummy->health == dh, "  through the dummy in its way, hurting nothing");
         if (fb) ss.gone(*fb, 999, 77, C);
         check(ss.bolts().empty(), "  gone when the server says");
-        const spell::Def* fr = gSpells.find("frost_rune");
-        if (fr && dummy) ss.show(*fr, 999, C, glm::vec3(0, 0, 1), dummy->position, 1.0f, 78);
+        // a rune is a ground effect (spell:frost_rune): its copy comes as Msg::Ground, and goes when the server's acts
+        const int fr = gGroundEffects.indexOf(ground::Registry::spellId("frost_rune"));
+        if (dummy) cw.sim.mirrorGround(ground::Registry::spellId("frost_rune"), 999, dummy->position, glm::vec3(0, 0, 1), 1.0f, 0.0f, 0);
         for (int i = 0; i < 60; i++) cw.sim.step(DT);
-        check(ss.zones().size() == 1 && dummy && dummy->statuses.empty(), "a copy of a rune lies under the dummy, and doesn't go off");
-        if (fr) ss.gone(*fr, 999, 78, C);
-        check(ss.zones().empty(), "  until the server says");
+        check(fr >= 0 && cw.sim.groundEffects().size() == 1 && dummy && dummy->statuses.empty(), "a copy of a rune lies under the dummy, and doesn't go off");
+        if (dummy) cw.sim.groundActedThere(fr, dummy->position);
+        check(cw.sim.groundEffects().empty(), "  until the server says it went off");
         cw.sim.mirrorShot(5, 999, "arrow", 0, C + glm::vec3(0, 8, -10), glm::vec3(0, 0, 150), 40.0f, 140.0f);
         for (int i = 0; i < 6; i++) cw.sim.step(DT);
         check(cw.sim.projectiles().size() == 1 && dummy && dummy->health == dh, "a copy of an arrow flies through the dummy");
@@ -1058,6 +1085,9 @@ int main() {
             for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
                 if (k.persistent && k.menu) keptListed = keptListed || L.worldList.find("/instances/" + k.id + " 0 1 0 " + k.name) != std::string::npos;
             check(keptListed, "  and the kept worlds, not open yet");
+            const bool mainGate = server.portals.realm.hasGate && server.portals.realm.gateBuilt;
+            check(mainGate && L.worldList.find("world " + m->name() + " ") != std::string::npos && L.worldList.find("(main world)") != std::string::npos,
+                  "  and the server's main world, by its gate");
             serve(10, [&] { L.receive(); return false; });
             check(L.state == ClientWorld::State::Refused || L.state == ClientWorld::State::Closed, "  (asking for the list isn't joining)");
 
@@ -1083,6 +1113,25 @@ int main() {
             check(fp && glm::length(fp->position - out) < 3.0f, "  where it came out (by the crypt's gate)");
             F.leave();
             serve(20, [&] { F.receive(); return false; });
+
+            // its main world, the same way: out of the gate by its spawn
+            ClientWorld G(rl.connect(), "/tmp/vrpg_cache");
+            G.watch("gus", m->name(), glm::vec3(0.0f));
+            serve(600, [&] {
+                G.receive();
+                if (G.needsGenerator()) G.buildGenerator();
+                return G.state == ClientWorld::State::Joined && G.realmChanged && G.realmText.find("\ngate ") != std::string::npos;
+            });
+            check(G.watching && G.state == ClientWorld::State::Joined && server.mainHost().watcherNamed("gus"), "  a watch on the main world, round its gate");
+            const glm::vec3 mout = server.portals.mainGate().arrival() + glm::vec3(0.0f, 0.5f, 0.0f);
+            proto::ArriveMsg ga; ga.character = "inv.i0=bread 2\n"; ga.at = mout; ga.facing = glm::vec3(0, 0, 1);
+            G.arrive(ga);
+            serve(120, [&] { G.receive(); return G.myId != 0; });
+            Player* gp = G.myId ? m->sim.findPlayer(G.myId) : nullptr;
+            check(gp && glm::length(gp->position - mout) < 3.0f && gp->inventory.count(gItems.find("bread")) == 2,
+                  "  walked through: in the main world, by its gate, with what it brought");
+            G.leave();
+            serve(20, [&] { G.receive(); return false; });
         }
 
         // dying on a realm server (game/Respawn.h): a bonfire at home, the crypt's portal, and back home from there
@@ -1322,8 +1371,23 @@ int main() {
         check(boss, "the pocket's boss rises");
         for (auto& n : P->sim.npcs().all()) if (n->typeId == P->corruption.boss) n->health = 0.0f;
         const glm::vec3 stood = pp ? pp->position : glm::vec3(0);
+        // something left lying in the pocket: when it closes, it's at the same place at home (Eddie)
+        const NpcType* bossType = gNpcTypes.find(P->corruption.boss);
+        const uint16_t LOST = gItems.find("planks"), PRIZE = bossType && !bossType->prize.empty() ? gItems.find(bossType->prize[0].item) : (uint16_t)0;
+        const glm::vec3 lostAt = stood + glm::vec3(30.0f, 2.0f, 0.0f);
+        if (P->ground) P->ground->drop(LOST, 4, lostAt, glm::vec3(0.0f));
         bool home = serve(60 * 40, [&] { return !m->sim.players().empty(); }, { &C });
         check(home && m->corruption.phase == corruption::Phase::Done, "it falls: the pocket closes, she's back home, the pole spent");
+        {
+            int lost = 0, prizes = 0;
+            for (const auto& d : m->ground->all()) {
+                if (d.item == LOST && glm::length(glm::vec2(d.pos.x - lostAt.x, d.pos.z - lostAt.z)) < 16.0f) lost += d.count;   // (a world drop scatters a little)
+                if (PRIZE && d.item == PRIZE) prizes++;
+            }
+            if (home && PRIZE) prizes += m->sim.players()[0]->activeInventory().count(PRIZE);
+            check(lost == 4, "  what was left on the pocket's ground lies in the same place at home (" + std::to_string(lost) + ")");
+            check(!PRIZE || prizes == 1, "  and the boss's prize (" + (PRIZE ? gItems.get(PRIZE).name : std::string("none")) + ") came out with her");
+        }
         if (home) check(glm::length(glm::vec2(m->sim.players()[0]->position.x - stood.x, m->sim.players()[0]->position.z - stood.z)) < 8.0f,
                         "  where she stood");
         C.stop();
@@ -1435,19 +1499,19 @@ int main() {
                     check(caught && !Q->sim.players()[0]->dead(), "  falling from a stone: back at the last place to rest");
                     // the end: straight over the fountain, the prize waiting there; hers by walking into it
                     const glm::vec3 top = k->list.back().at + glm::vec3(0.0f, 0.5f, 0.0f);
-                    auto treasure = [&](const std::vector<Woodcutting::ItemDrop>& v) { for (const auto& d : v) if (drops::gDropKinds.at(d.kind).id == "treasure") return d.item; return (uint16_t)0; };
+                    auto treasure = [&](const std::vector<GroundItems::Item>& v) { for (const auto& d : v) if (drops::gDropKinds.at(d.kind).id == "treasure") return d.item; return (uint16_t)0; };
                     for (int n = 0; n < 500 && !(Q->corruption.prize && Q->world->isColumnLoaded((int)top.x, (int)top.z)); n++) {
                         her.position = top - f * 14.0f; her.velocity = glm::vec3(0.0f);
                         serve(6, nullptr, { &C }); std::this_thread::sleep_for(std::chrono::milliseconds(20));
                     }
                     her.position = top - f * 14.0f; her.resetMotion();
                     serve(120, nullptr, { &C });
-                    const uint16_t prize = treasure(Q->wood->itemDrops());
+                    const uint16_t prize = treasure(Q->ground->all());
                     check(prize != 0 && treasure(C.w->dropped) != 0, "  at the end, something waiting to be picked up; her game's told of it (" + (prize ? gItems.get(prize).name : std::string("nothing")) + ")");
                     const int had = her.activeInventory().count(prize);
                     her.position = top - f * 2.6f; her.resetMotion();
                     serve(60, nullptr, { &C });
-                    check(prize != 0 && her.activeInventory().count(prize) == had + 1 && treasure(Q->wood->itemDrops()) == 0, "  walked into, it's hers");
+                    check(prize != 0 && her.activeInventory().count(prize) == had + 1 && treasure(Q->ground->all()) == 0, "  walked into, it's hers");
                     // then off its edge: down onto the island they left, unhurt
                     her.position = top + glm::vec3(-(float)k->dir.y, 0.0f, (float)k->dir.x) * 60.0f;
                     const bool down = serve(60 * 15, [&] { return !Q->sim.players().empty() && Q->sim.players()[0]->grounded && Q->sim.players()[0]->position.y < (float)k->door.y + 80.0f; }, { &C });

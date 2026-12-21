@@ -15,12 +15,11 @@ mark yours there.
 - **step 1 done** (2026-12-17): the system, with both slams' shockwaves on it (CHANGELOG). Then the Storm Warhammer's
   LT, Call Lightning: circles that strike once after a telegraph, `unavoidable`, spells that leave ground effects,
   casts that chain into combos (CHANGELOG).
-- **step 2** the spell zones (`area`, `wall`, `rune` deliveries in sim/SpellSystem) moved onto it.
 - **step 3** looks: the ground decal shader, models and their clips by age.
 - **the Storm Warhammer's kit is built** (2026-12-17/18, CHANGELOG): Thunder Swings throwing lightning, Thunder Slam
   calling a lightning wolf a pip, its heavies' own lightning patterns (line, crown, spokes, spiral). Needs Eddie's
   hands on a controller for feel and numbers (all in movesets.toml / ground_effects.toml).
-- **step 4** emitters and summons (summons built: `emit`); then strips, `enter` / `every`, `breakable`, `persistent` (saved with the chunk),
+- **step 4** emitters and summons (summons built: `emit`; strips, `enter` / `every` built with step 2, 2026-12-21); then `breakable`, `persistent` (saved with the chunk),
   `where = "head"`, a damage type on effects (the strike as shock against resistances).
 - **step 5** the summoner's ground effects, once the boss is designed.
 
@@ -35,7 +34,7 @@ What runs where and what works on a server: docs/engine/multiplayer.md. Parts 1 
 - A stricter fishing server (rolling the catch itself) if it's ever played with strangers.
 - **Into another game's server, after the first step** (built 2026-12-20: a 45 s seamless way to one of its instances
   or kept worlds, picked from a list, for the player who opened it; the way home seamless too, and the character's Join
-  page: docs/engine/characters.md). Still to come: the server's main world in the list; others
+  page: docs/engine/characters.md; the server's main world in the list 2026-12-21). Still to come: others
   walking the same way (now only the connecting player); taking the old address-only gate path out (`Realm::servers`);
   a server setting to keep its own copy of characters (Eddie chose taking them as they come for now).
 - **Characters on two machines** (Eddie): walk a new character through a gate onto a friend's server and back.
@@ -129,8 +128,6 @@ Slice world")
   - **Next:** what winning really gives (portals.toml `course_prizes` is a placeholder list) and the fountain spent once
     it's won. Then the other doors and their locks; skybox blocks only when a door needs a room hidden from the rest.
   - Check: a play through the jumps (too easy / too hard: portals.toml `course_*`, PocketCourse.cpp `ask`).
-- **to do** Dropped items (docs/engine/dropped-items.md): a key to drop things from your pack; chest finds as treasure, prizes
-  for the other bosses (npcs.toml `prize`); a glow colour by how rare an item is.
   - To decide: what each challenge is (proposed: one door waves of mobs, one a duel, one a timed run).
 - **built** The miniboss clearing (CHANGELOG, 2026-12-20): the Mushroom King at landmark 4, his prize floating where
   he falls. Check: a fight with him (too hard / too easy, how the moves feel: npcs.toml `[[npc.swings]]`); whether

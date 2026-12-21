@@ -251,7 +251,7 @@ public:
         c.invSent.clear();                          // (its inventory goes with the next snapshot)
         c.hands.chests = &session.chests;
         c.hands.farms = session.farms.get();
-        c.hands.wood = nullptr;
+        c.hands.ground = session.ground.get();  c.hands.wood = nullptr;
         auto conn = c.conn;
         c.hands.onSay = [conn](const std::string& s) { conn->send(proto::text(proto::Msg::Notice, s), net::Channel::Reliable); };
         c.known.erase(p.uuid);
@@ -430,11 +430,11 @@ public:
                 for (auto& c : list) if (c->joined) c->conn->send(bytes, net::Channel::Unreliable);
             }
         }
-        if (serverTick % 6 == 0 && session.wood)                          // dropped items (Msg::Drops)
+        if (serverTick % 6 == 0 && session.ground)                        // dropped items (Msg::Drops)
             for (auto& c : list) {
                 if (!c->joined || !c->player) continue;
                 std::vector<std::pair<float, proto::DropState>> near_;
-                for (const auto& d : session.wood->itemDrops()) {
+                for (const auto& d : session.ground->all()) {
                     const float l = glm::length(d.pos - c->player->position);
                     if (l < DROPS_NEAR) near_.push_back({ l, { d.id, d.item, (uint16_t)std::min(d.count, 65535), drops::gDropKinds.at(d.kind).id, d.pos } });
                 }
@@ -685,6 +685,7 @@ private:
         case Op::AxeHit:    if (d.tool != ToolKind::Axe) return "that needs an axe"; break;
         case Op::BreakCube: if (d.tool != ToolKind::Pickaxe || d.cubeSize <= 0) return "that needs a pickaxe"; break;
         case Op::Eat:       if (!d.food()) return "that isn't food"; break;
+        case Op::Drop:      if (!q.item || q.pos.x <= 0) return "nothing to drop"; return "";   // (dropItem takes only what's carried)
         case Op::Farm:      break;   // (what it does depends on the plot and the item: world/Farms.h)
         case Op::Plan: {             // the Build tab: a hammer carried (plan() checks the reach)
             bool has = inv.infinite;
@@ -812,7 +813,7 @@ private:
         // its requests: done for it, what's said sent back
         c.hands.chests = &session.chests;
         c.hands.farms = session.farms.get();
-        c.hands.wood = nullptr;                    // (clients don't see falling logs yet: the wood goes to the player)
+        c.hands.ground = session.ground.get();  c.hands.wood = nullptr;                    // (clients don't see falling logs yet: the wood goes to the player)
         auto conn = c.conn;
         c.hands.onSay = [conn](const std::string& s) { conn->send(proto::text(proto::Msg::Notice, s), net::Channel::Reliable); };
         proto::Welcome w;
@@ -885,6 +886,11 @@ private:
         Container* found = boxFor(id, c.player->position);
         if (!found || c.player->dead()) { c.openBox.clear(); return; }
         Container& cc = *found;
+        if (op == "open" && id[0] != 'b' && session.burstChest((uint32_t)std::strtoul(id.c_str(), nullptr, 10))) {   // first opened: its finds float out
+            c.openBox.clear();
+            c.conn->send(proto::text(proto::Msg::Notice, "its finds float out"), net::Channel::Reliable);
+            return;
+        }
         if (op == "open") { cc.read(); c.openBox = id; sendBox(c, id, cc); return; }
         if (op != "set" || id != c.openBox) return;
         // the two as the client has them

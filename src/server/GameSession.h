@@ -86,6 +86,7 @@ public:
     ChestStore                        chests;
     PortalLinks                       portals;     // this world's portals (world/PortalLinks.h)
     std::unique_ptr<Woodcutting>      wood;
+    std::unique_ptr<GroundItems>      ground;      // every item lying about (world/GroundItems.h, drops.dat)
     std::function<void(const std::string&)> log = [](const std::string&) {};
     std::string recovered;      // what begin() did about an interrupted save ("" = nothing)
 
@@ -319,6 +320,10 @@ public:
     std::string corruptFolder;                             // (the pocket's folder)
     bool instanceFinished = false;
     std::string instanceFinishedWhy;
+    // A chest opened (E on it, here or by a client on a server): if it's a world's loot chest never opened before,
+    // everything it holds floats out round it as treasure, and true (Eddie, 2026-12-20: chest finds as treasure;
+    // "Everything floats out"). One a player built, or opened before, opens as a chest (false)
+    bool burstChest(uint32_t id);
     void finishInstance(const std::string& why) { if (!instanceFinished) { instanceFinished = true; instanceFinishedWhy = why; } }
     // ── The corruption (world/Corruption.h) ───────────────
     // Here: the golden pole touched, the ground round it copied into a

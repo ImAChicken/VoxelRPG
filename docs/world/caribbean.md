@@ -44,6 +44,22 @@ Pieces > Caribbean also includes Guest Desk, Kitchen Counter and Market Shelf. T
 
 Enclosed walls keep at least two voxels for separate finishes and light blocking. Shops and lodging have plaster inside and colored outer walls. Windows and doorways pass through both layers. The hammer and plan manager enforce a minimum thickness of two on new walls and rooms. Saved wall geometry is unchanged.
 
+## Fishing
+
+The island has its own fish, in two waters (fish.toml, the "Caribbean island" block;
+Eddie, 2026-12-21). **The sea** round the village bites reef fish: sardines,
+bonefish and parrotfish (common), red snapper and grouper (uncommon), barracuda,
+mahi-mahi and, at night, the lionfish (rare), and by day the Blue Marlin
+(legendary). A wreck's Sunken Chest lies on the bottom now and then. **The
+stream**'s plunge pools up the mountain bite mountain mullet and river gobies,
+the bigmouth sleeper at night, and now and then a snook. Which water a bobber is
+in comes from `CaribbeanGenerator::fishKeyAt` (the stream's pools, else the sea),
+given to the fishing as its `Spot::lake`, the way each Vertical Slice lake has
+its own table: only fish that list that key bite there, plus junk, chests and
+fish monsters. The map's Fish tab lists the two. Each new fish has a roasted
+meal (`tools/gen_roasted_fish.py`) and an icon (`tools/gen_item_icons.py`).
+Test: `fishing_test`.
+
 ## Lighting
 
 Settings > Light > Light bake selects Architectural (default) or Classic. Switching asks the active and portal worlds to rebake. Allow the streaming queue to finish. Light fade, shadows, ground blocks, leaf cubes and trunk options remain independent. For older hardware or comparisons select Classic. It keeps the original five-of-eight blocking threshold, original neon strength and omnidirectional lamp spread.
