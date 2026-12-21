@@ -163,6 +163,9 @@ vec3 material(int s, vec3 p, vec3 bw, float up) {
 }
 
 uniform int uShadowPass;
+uniform int uCoastal;
+uniform float uTime;
+#include "reef.glsl"
 void main() {
     if (uShadowPass == 1) { outColor = vec4(0.0); return; }   // (the sun's shadow maps: depth only)
     vec3 n = normalize(vNormal);
@@ -224,8 +227,8 @@ void main() {
     float ao = uAO == 1 ? vAO : 1.0;
     vec3 lit = uSkyLight * skyTint * sky * facing * mix(1.0, ao, 0.8) + block * mix(1.0, shade, 0.5) * mix(1.0, ao, 0.5) + uAmbient * ao + elementLight(vWorld);
 
-    rgb *= lit;
+    rgb = reefLight(rgb * lit,n.y,sky*sunVis);
     if (uGroundPaint == 1) rgb = paintShade(rgb, sunVis * max(dot(nl, uLightDir), 0.0) * sky);
     vec3 viewDir = normalize(vWorld - uCamPos);
-    outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fogAmount(vDist))), 1.0);
+    outColor = vec4(corruptVeil(mix(corruptSurface(reefFog(rgb)), fogColor(viewDir), fogAmount(vDist))), 1.0);
 }

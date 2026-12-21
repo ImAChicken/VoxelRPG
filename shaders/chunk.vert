@@ -32,6 +32,7 @@ out      vec3  vLocal;         // position in the section, voxels (for the light
 out      vec3  vWorld;
 flat out vec3  vNormal;
 uniform int uOutdoorLights;
+uniform int uCoastal;
 flat out float vGlow;          // 1 for blocks that give off light: drawn at full brightness
 out      vec2  vSpriteUV;      // sprites: position in the picture, in tiles (0 = top left)
 flat out float vSprite;        // 1 for sprite quads (flowers, reeds)
@@ -174,7 +175,9 @@ void main() {
                 float flutter = 0.65 + 0.35 * sin(uTime * (2.2 + uWind.z * 1.8) + phase);
                 float push = uWind.z * open * (0.25 + 0.75 * gust) * flutter * 0.9;
                 float bend = min(pow(rootH / 2.0, 1.3), 3.0);    // 1 voxel up: 0.4, 2: 1, 4: 2.5
-                local.xz += wd * push * bend;
+                if(uCoastal!=0 && local.y+uChunkOrigin.y<160.0 && all(equal(aTile.xy,uvec2(11,9))))
+                    local.xz+=vec2(0.34,0.11)*sin(wmid.x*0.3+wmid.y*0.21+uTime*1.45)*bend;
+                else local.xz += wd * push * bend;
                 local.y  -= (push * bend) * (push * bend) * 0.15;   // bends over, a little lower
             }
         }
@@ -247,6 +250,7 @@ void main() {
         vec2 wq = local.xz + uChunkOrigin.xz;
         vec2 e0 = floor(wq * 0.5) * 2.0, ef = (wq - e0) * 0.5;
         vec2 fo = fl * uTime * 9.0;
+        if(uCoastal!=0 && abs(local.y+uChunkOrigin.y-160.0)<1.0) vWaveAmp*=0.72;
         float h00 = waveAt(e0 - fo, uTime, g), h10 = waveAt(e0 + vec2(2.0, 0.0) - fo, uTime, g);
         float h01 = waveAt(e0 + vec2(0.0, 2.0) - fo, uTime, g), h11 = waveAt(e0 + vec2(2.0) - fo, uTime, g);
         float h = mix(mix(h00, h10, ef.x), mix(h01, h11, ef.x), ef.y);
@@ -273,6 +277,10 @@ void main() {
                   + vec3(sin(uTime * 2.7 + wp.y * 0.4 + wp.x * 0.21), sin(uTime * 2.3 + wp.z * 0.37) * 0.5, cos(uTime * 2.5 + wp.z * 0.29)) * 0.25;
         local += sway * uWind.z * gust * sky * 0.35;
         vLocal = local;
+    }
+    if (uCoastal!=0 && aTile.z==16u && uLeafStyle!=0) {
+        vec3 q=local+uChunkOrigin;
+        local.y+=uWind.z*(0.12*sin(dot(q.xz,uWind.xy)*0.52+uTime*2.4)+0.04*sin(q.z*1.6+uTime*4.1));
     }
     vec3 world = local + uChunkOrigin;
     vWorld = world;

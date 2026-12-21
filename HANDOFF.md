@@ -5,6 +5,10 @@ the map of the code (read it first); this file is what's happening now;
 ROADMAP.md is what's ahead and CHANGELOG.md what's built. Older session
 notes are in docs/project/handoff-history.md.
 
+## Rendering and island reference
+
+[Lighting](docs/rendering/baked-lighting.md) covers the two bake modes, world clocks and regression checks. [Caribbean Village](docs/world/caribbean.md) covers generation, fishing, hammer models, saved lots and compatibility. These pages describe shipped behavior separately from the in-progress list below.
+
 ## The project
 
 - **What it is:** VoxelRPG, a C++17 / OpenGL voxel RPG engine for a commercial story game. Repo: github.com/ImAChicken/VoxelRPG.

@@ -236,6 +236,10 @@ sections, then read only the range you need.
 - **New test:** add `tests/x_test.cpp` and the CMake lines; reuse `TestWorld.h`.
 - **New player tool:** an item in `items.toml` with `tool = "..."`, a `ToolKind` in `game/ItemRegistry.h`, its keys in `PlayerInteraction::update` (see the hoe and blast wand) ending in `submit(request(...))`, what it does in `WorldActions::act`, its check in `ServerHost::allowed`, and add it to `kits.toml` to hand it out. Then it works on servers too.
 
+## Shared rendering and world notes
+
+For outdoor lamps and light leaks read [the bake guide](docs/rendering/baked-lighting.md). For island coordinates, terrain order, fish keys, saved lots and hammer models read [Caribbean Village](docs/world/caribbean.md). Update the relevant page when behavior changes. Check the current Git base before applying any changed-files zip.
+
 ## Saving tokens
 
 - Grep for a symbol before opening files; most names are unique and descriptive.

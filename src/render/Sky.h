@@ -311,6 +311,8 @@ private:
 namespace terrainlight { class Map; }
 // Lighting values shared by every shader this frame
 struct FrameLight {
+    bool coastal = false;
+    bool submerged = false;
     bool outdoorLights = false;
     fx::LightPools pools;
     float fantasyNight = 0.f;

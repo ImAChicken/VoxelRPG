@@ -50,6 +50,8 @@ struct GrassField {
     int size = N;                            // this map's width (cells)
     int step = 1;                            // voxels a cell
     std::vector<Col> cols;
+    struct Coverage { int x=0,z=0; bool complete=false; };
+    std::vector<Coverage> coverage;
     std::vector<uint8_t> rowDirty;           // rows read since the renderer last sent them (no GL here)
     bool dirty = true;                       // (any row)
     int refreshRow = 0;
@@ -60,7 +62,7 @@ struct GrassField {
     int budget = 1 << 30;                    // cells read a frame, at most (refreshed rows aside)
 
     explicit GrassField(int cellStep = 1, int width = N) : size(width), step(cellStep),
-        cols((size_t)width * width), rowDirty((size_t)width, 1) {
+        cols((size_t)width * width), coverage(width), rowDirty((size_t)width, 1) {
         if (step > 1) { scanUp = 16 + 8 * step; scanDown = 200; refreshRows = 1; budget = 6000; }   // (down: the mid blades and the cards, seen from up high)
         else if (width > N) { refreshRows = 2; budget = 12000; }
     }
@@ -83,17 +85,20 @@ struct GrassField {
         int left = budget;
         // rows outward from the camera's: the near ones first when the budget runs out
         for (int r = 0; r < size; r++) {
-            const int dz = size / 2 + ((r & 1) ? (r + 1) / 2 : -(r / 2));
+            const int dz = size / 2 + ((r & 1) ? -((r + 1) / 2) : r / 2);
             if (dz < 0 || dz >= size) continue;
             const int wz = z0 + dz;
             const int row = ((wz % size) + size) % size;
             const bool refresh = row >= refreshRow && row < refreshRow + refreshRows;
+            auto& span=coverage[row];
+            if(!refresh && span.complete && span.x==x0 && span.z==wz) continue;
+            span={x0,wz,true};
             for (int dx = 0; dx < size; dx++) {
                 const int wx = x0 + dx;
                 Col& c = at(wx, wz);
                 const bool stale = c.wx != (float)wx || c.wz != (float)wz;
                 if (!stale && !refresh) continue;
-                if (stale && !refresh && left <= 0) continue;
+                if (stale && !refresh && left <= 0) { span.complete=false; break; }
                 read(c, wx, wz, wx * step + step / 2, wz * step + step / 2, camY, scanUp, scanDown, kindAt);
                 if (step > 1) plantsAround(c, wx * step, wz * step, kindAt);
                 if (stale) left--;
@@ -154,7 +159,7 @@ struct GrassField {
     }
 
     // A forgotten world (a new one, a portal): read everything again
-    void reset() { for (Col& c : cols) c = Col{}; std::fill(rowDirty.begin(), rowDirty.end(), (uint8_t)1); dirty = true; }
+    void reset() { for(auto& span:coverage) span.complete=false; for (Col& c : cols) c = Col{}; std::fill(rowDirty.begin(), rowDirty.end(), (uint8_t)1); dirty = true; }
 
 };
 

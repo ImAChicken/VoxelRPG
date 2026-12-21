@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 // Draws render/Particles.h: every particle is one instance of a quad,
 // built in the vertex shader (a square facing the camera, or a streak
 // along its velocity for a spark). Two draws a frame: the laid-over
@@ -30,7 +31,21 @@ void main() {
     vec3 toCam = normalize(uCam - iPos.xyz);
     vec3 p;
     float len = length(iVel.xyz) * iVel.w;
-    if (iVel.w > 0.0 && len > 1e-3) {
+    if(iVel.w<=-3.0) {
+        vec3 axis=iVel.xyz;
+        vec3 up=vec3(0,1,0);
+        bool tail=iVel.w==-4.0;
+        float along=tail?(-0.96+0.30*c.x):c.x*0.74;
+        float width=tail?0.2-0.14*c.x:0.28;
+        p=iPos.xyz+iPos.w*(axis*along+up*c.y*width);
+    } else if(iVel.w<0.0) {
+        vec3 forward=normalize(vec3(-iVel.z,0,iVel.x))*(iVel.w==-1.0?-1.0:1.0);
+        float span=c.x*0.5+0.5;
+        bool gull=iPos.w>1.0;
+        float chord=gull?mix(0.28,0.045,span):mix(0.15,0.61,span);
+        if(!gull && c.y<0.) span*=0.72;
+        p=iPos.xyz+iPos.w*(span*normalize(iVel.xyz)+forward*(c.y*chord-(gull?0.21:0.0)*span));
+    } else if (iVel.w > 0.0 && len > 1e-3) {
         // a streak: long along its motion, thin across, turned to face you
         vec3 along = normalize(iVel.xyz);
         vec3 across = normalize(cross(along, toCam));
@@ -92,9 +107,53 @@ void main() {
         return true;
     }
 
-    void draw(const fx::Particles& ps, const glm::mat4& viewProj, glm::vec3 cam, glm::vec3 fogColor, float fogDensity) {
-        if (!program || ps.count() == 0) return;
+    void draw(const fx::Particles& ps, const glm::mat4& viewProj, glm::vec3 cam, glm::vec3 fogColor, float fogDensity, bool coastal=false, float time=0, float daylight=1, const std::function<bool(glm::vec3)>& water={}) {
+        if (!program || (ps.count() == 0 && !coastal)) return;
         solid.clear(); glow.clear();
+        // One instance per articulated wing. No extra draw call or simulation entity.
+        if(coastal && daylight>0.01f) {
+            if(water) for(int school=0;school<12;school++) {
+                glm::vec3 home(1850.f+school*34.f,155.f,2200.f+12.f*(school%3));
+                if(glm::length(home-cam)>95.f) continue;
+                for(int j=0;j<7;j++) {
+                    float a=time*.47f+school+.23f*j;
+                    float radius=5.f+j%3*1.6f;
+                    glm::vec3 pos=home+glm::vec3(radius*std::cos(a),.8f*std::sin(3*a+j),radius*std::sin(a));
+                    glm::vec3 dir(-std::sin(a),0,std::cos(a));
+                    if(!water(pos)||!water(pos-dir)||!water(pos+dir)) continue;
+                    float alpha=daylight*(1.f-glm::smoothstep(50.f,82.f,glm::length(pos-cam)));
+                    if(alpha<=0) continue;
+                    auto tint=school%2?glm::vec3(1,.64,.10):glm::vec3(.13,.78,.86);
+                    solid.push_back({glm::vec4(pos,.82f),glm::vec4(dir,-3.f),glm::vec4(tint,alpha)});
+                    float flick=.29f*std::sin(time*11+j);
+                    solid.push_back({glm::vec4(pos,.82f),glm::vec4(-std::sin(a+flick),0,std::cos(a+flick),-4.f),glm::vec4(tint*.7f,alpha)});
+                }
+            }
+            auto wingPair=[&](glm::vec3 center,float yaw,float lift,float size,glm::vec3 pigment,float range) {
+                float fade=std::clamp((range-glm::length(center-cam))/(range*0.24f),0.f,1.f);
+                if(fade<=0) return;
+                for(float side:{-1.f,1.f}) {
+                    glm::vec3 wing(side*std::cos(yaw),lift,side*std::sin(yaw));
+                    solid.push_back({glm::vec4(center,size),glm::vec4(wing,side<0?-1.f:-2.f),
+                                     glm::vec4(pigment,fade*daylight)});
+                }
+            };
+            for(int i=0;i<9;i++) {
+                float a=time*(0.098f+i*0.002f)+float(i%3)*0.13f+float(i/3)*2.1f;
+                float radius=66.f+float(i%3)*9;
+                glm::vec3 p(2048.f+radius*std::cos(a)+(i/3-1)*104,
+                            213.f+6*std::sin(a*3)+i*1.6f,2172.f+radius*std::sin(a));
+                wingPair(p,a,0.12f+0.48f*std::sin(6*time+i)*std::max(0.f,std::sin(time+i)),2.5f,
+                         glm::vec3(0.94f,0.94f,0.87f),290.f);
+            }
+            for(int i=0;i<18;i++){
+                float a=time*(0.82f+i*0.017f)+i*3.1f;
+                float x=2048.f+(i%6)*52-130.f, z=2048.f+46.f+(i/6)*11.f;
+                glm::vec3 p(x+5*std::cos(a),169.f+1.8f*std::sin(a*2),z+3*std::sin(a));
+                wingPair(p,a,1.1f*std::sin(time*25+i),0.57f,i%2?glm::vec3(1,.46f,.075f):glm::vec3(.2f,.88f,1),55.f);
+            }
+        }
+
         for (const fx::Particle& p : ps.all()) {
             glm::vec4 c = p.color();
             if (!p.additive) c = glm::vec4(glm::vec3(c) * (0.25f + 0.75f * p.light), c.a);

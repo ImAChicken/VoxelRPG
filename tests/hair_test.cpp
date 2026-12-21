@@ -167,12 +167,12 @@ int main() {
     FavoriteLooks samples;
     samples.path = "data/avatars/looks.txt";
     samples.load();
-    check(samples.list.size() == 7, "seven showcase looks");
-    if (samples.list.size()==7) {
+    check(samples.list.size() >= 11, "showcase and island looks");
+    if (samples.list.size()>=7) {
         FavoriteLooks saved;
         saved.path=std::filesystem::temp_directory_path()/
             ("voxel-presets-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".txt");
-        auto custom=samples.list.back().second;
+        auto custom=samples.list[6].second;
         bool ok=saved.put("Personal",custom);
         saved.load();
         ok &= saved.list.size()==1 && saved.list.front().second==custom;
@@ -225,7 +225,7 @@ int main() {
     std::string invalid;
     for (int i=0;i<34;i++) invalid+="0 ";
     malformed.read(invalid+"90 -1 98 55");
-    check(malformed.outer==5 && malformed.arms==0 && malformed.lower==5 && malformed.gaiters==2,
+    check(malformed.outer==6 && malformed.arms==0 && malformed.lower==5 && malformed.gaiters==2,
           "new wardrobe fields clamp independently");
     bool layered=true;
     for (int i=0;i<n;i++) {
@@ -621,7 +621,7 @@ int main() {
         check(sculpted,b.id+": sculpted facial hair is head bound and preserves speech pixels");
         bool isolated=true;
         for (int* slot:{&a.style.outer,&a.style.arms,&a.style.lower,&a.style.gaiters}) {
-            int count=slot==&a.style.outer?5:slot==&a.style.lower?5:slot==&a.style.gaiters?2:3;
+            int count=slot==&a.style.outer?6:slot==&a.style.lower?5:slot==&a.style.gaiters?2:3;
             for (int option=1;option<=count;option++) {
                 *slot=option;
                 AvatarPieces single(b,shape,a);

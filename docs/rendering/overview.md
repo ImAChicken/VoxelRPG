@@ -41,6 +41,12 @@ Every distance, fade and ring is in [level of detail](lod.md).
 A smooth vertex carries up to 8 materials with weights, so two blocks blend
 across a vertex instead of meeting at a hard edge.
 
+### Smooth terrain against constructed surfaces
+
+An opaque cube can sit flush with the top of the smooth terrain. The bottom course of a wall normally receives a terrain skirt to seal the joint. On flat paving this used to emit a second quad in the same plane. In `src/render/SmoothMesher.h`, flatBlockTop checks the 3×3 neighborhood above and below the crossing. When the density matches a flat plane, the cube owns that face. The mesher skips the redundant quad before vertex allocation. The ground height query uses the same test. Sloped contacts retain their skirts. The 8×16 paving regression in smooth_test removes 256 duplicate triangles, with no FPS claim.
+
+[Caribbean materials](../world/caribbean.md) use grayscale patterns, independent color tint and the existing detailed surface path. For a visual comparison, hold the camera still and switch Building textures, then Surface depth. Compare Smooth and Blocky ground separately.
+
 ## The painted look
 
 Two looks exist for the ground (Settings > Ground look):
@@ -60,6 +66,8 @@ same functions colour the near ground, the grass blades and the far terrain,
 which is why they match.
 
 ## Light
+
+See [Baked lighting and outdoor lamps](baked-lighting.md) for the Classic and Architectural paths, clock changes, glass and wall diagnostics.
 
 - **Block light and sky light** come from each section's light texture,
   baked on worker threads (`world/LightBake.h`; torches, lava, the sky
@@ -82,6 +90,12 @@ which is why they match.
   set of shader uniforms and leaves the baked light textures unchanged.
 - **The frame's light** (`gFrameLight`): sky colour, ambient, fog colours and
   density, set once a frame from the time of day and handed to every shader.
+
+## Caribbean coast
+
+See [Caribbean atmosphere](../world/caribbean.md#coastal-atmosphere) for the settings, generator and audio checks. The per-view FrameLight coastal flag is set from the viewed generator for both the local sky and portal views. OpenGLRenderer passes it to the chunk shaders. Only wave tops near elevation 160 receive the sea tint. Existing wave normals, shore distance, sky reflections, scene depth and moonlight are reused. At sunset the reflected sun direction drives an orange and rose highlight. Mountain waterfalls and inland pools use the ordinary wave material.
+
+The cloth marker is bit 4 on ordinary opaque canopy faces. The vertex shader uses a shared displacement at coincident corners to keep adjacent stripes together. This small visual offset leaves collision unchanged. Palm foliage continues through the existing leaf and card wind paths. Daytime wildlife shares the instanced particle draw. Each wing has its own span vector. The negative stretch values distinguish the two wing orientations from ordinary square particles and streaks.
 
 ## After the world
 
@@ -132,3 +146,21 @@ adding a feature, add its setting too. Some of the pairs:
 | Grass colours | One palette | Biomes |
 | Ground detail | Plain | Patterns |
 | Glow | Off | Bloom |
+
+### Coastal rendering checks
+
+The wave shader uses a blue depth ramp, lower grazing reflectance and a broad dusk path in Caribbean worlds. Compare noon and sunset from the same camera. Review [distance limits](lod.md#wave-highlights-and-reef-distance). Both surface nets and voxel terrain include reef.glsl. FrameLight carries the camera water test separately for portal views. Water absorption applies to terrain and chunk materials. Particle colors and sky have their own shaders.
+
+GrassField records a completed world span for each wrapped row. Budget exhaustion leaves the row incomplete. Refresh rows still poll edits, and reset clears all coverage. Even widths must visit the negative outermost row. WorldStreamer retains the uploaded light volume during mesh-only cuts and render-table changes. Dirty lighting, first uploads and stale jobs keep their normal bake path. Interior furniture shares section meshes with visible walls. Keep section visibility tests so views through windows remain correct.
+
+### Caribbean profile on 2026-12-21
+
+Release, seed 7, noon, Waves, 322 frames per stationary view after warm-up. Each pair gives the initial and final average in milliseconds. These are local samples with a 60 Hz cap. Average frame time remained 16.7 ms.
+
+| View | Grass CPU | Water GPU | Total GPU |
+| --- | --- | --- | --- |
+| Village | 2.69 → 0.79 | 0.28 → 0.28 | 2.67 → 2.70 |
+| Pier | 2.69 → 0.68 | 0.78 → 0.69 | 2.54 → 2.47 |
+| Ocean | 2.67 → 0.71 | 1.25 → 1.03 | 2.70 → 2.49 |
+
+Reproduce with player at (2048,166,2160). Use camat and look at (2100,208,2210) with angles (-113,-27), (2010,174,2182) with (14,-24), then (2050,177,2220) with (75,-9). Warm up the textures and terrain before resetting frames for each sample.

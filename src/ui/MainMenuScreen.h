@@ -1030,7 +1030,7 @@ private:
                 int level=coast.getSurfaceY(2048+(i-40)*48,2048+(j-40)*48);
                 ui.drawRect(x+i*w/80,y+j*h/80,w/80+1,h/80+1,colors[level<143?0:level<160?1:level<168?2:3]);
             }
-            for (const auto& lot : coast.villageSites()) if (lot.name!="coast_palm")
+            for (const auto& lot : coast.villageSites()) if (lot.name.find("coast_palm")!=0 && lot.name!="coast_banana")
                 ui.drawRect(x+w*(.5f+(lot.at.x-2048)/3840.f),y+h*(.5f+(lot.at.y-2048)/3840.f),4,4,colors[4]);
             return;
         }

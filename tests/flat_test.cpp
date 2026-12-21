@@ -60,7 +60,7 @@ int main() {
                 gStructures.shape(sign,spec,0,1).size==glm::ivec3(2,12,96),"custom sign material, lettering, rotation and saved spec");
         } else check(false,"sign registered");
         bool kit=true;
-        for(const char* key : {"bench","planter","lantern","rail","awning","shutter","neon_cyan","neon_pink","desk","kitchen","shelf","post"}) {
+        for(const char* key : {"bench","planter","lantern","rail","awning","shutter","neon_cyan","neon_pink","desk","kitchen","shelf","post","palm_west","banana"}) {
             auto* piece=gStructures.get(gStructures.find(std::string("coast_")+key));
             if(!piece || !piece->inBuildMenu || piece->group!="coast") { kit=false; continue; }
             for(int r=0;r<4;r++) {
@@ -68,7 +68,7 @@ int main() {
                 if(std::none_of(model.data.begin(),model.data.end(),[](auto b){return b!=BLOCK_AIR;})) kit=false;
             }
         }
-        check(kit,"six individual Caribbean hammer pieces rotate");
+        check(kit,"Caribbean hammer pieces rotate");
         check(g->column(2048+57,2048+75).top==gRegistry.getIDByName("weathered_boards") &&
               g->column(2048-132,2048+48).top==gRegistry.getIDByName("pale_flagstone") &&
               g->column(2048+8,2048-14).ground==164,"pier walk and pavilion paving stay flush");
@@ -137,6 +137,30 @@ int main() {
         check(!palms.empty() && palms.front().sk && palms.front().sk->limbs.size()==14 &&
               palms.front().sk->limbs.front().id==BLOCK_LOG_Y,"palm tube skeletons");
         const auto& resort=dynamic_cast<const CaribbeanGenerator&>(*g);
+        {
+            auto falls=resort.atmosphere({1980,350,1662},false);
+            auto lane=resort.atmosphere({2048,164,2048},false);
+            auto night=resort.atmosphere({2048,164,2048},true);
+            check(falls.y>0.3f && lane.w>night.w && night.z>lane.z && legacy.atmosphere({1024,164,1024},false)==glm::vec4(0),
+                  "coastal sounds follow falls, village, time and map size");
+            const int D=VOXEL_DIM;
+            std::vector<TerrainColumn> shelf(D*D);
+            for(auto& c:shelf) { c.ground=150; c.waterLevel=160; c.top=BLOCK_SAND; }
+            std::vector<uint16_t> water(VOXEL_COUNT,BLOCK_WATER);
+            resort.carveSection(water.data(),2048,2176,128,shelf);
+            bool clear=true;
+            for(int x=0;x<D;x++) for(int z=0;z<D;z++)
+                if(water[Chunk::index(x,30,z)]!=BLOCK_WATER || water[Chunk::index(x,31,z)]!=BLOCK_WATER) clear=false;
+            for(auto name:{"reef_blue","reef_amber"})
+                check(std::count(water.begin(),water.end(),gRegistry.getIDByName(name))>0,name);
+            check(clear && std::count(water.begin(),water.end(),gRegistry.getIDByName("reef_coral"))>0 &&
+                  std::count(water.begin(),water.end(),gRegistry.getIDByName("sea_grass"))>0,
+                  "coral and grass leave surface water clear");
+            auto repeat=water;
+            std::fill(water.begin(),water.end(),BLOCK_WATER);
+            resort.carveSection(water.data(),2048,2176,128,shelf);
+            check(repeat==water,"reef patches repeat from world coordinates");
+        }
         int planted=0, limbo=0, grape=0;
         bool separated=true;
         for (const auto& lot : g->villageSites()) if(lot.name=="coast_palm") {

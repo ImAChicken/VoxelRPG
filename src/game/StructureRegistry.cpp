@@ -398,7 +398,7 @@ VoxelVolume coastalModel(const std::string& name) {
     };
     auto awning=[&](int x,int y,int z,int width,uint16_t color) {
         for(int k=0;k<7;k++) for(int i=0;i<width;i++){
-            auto cloth=(i/3)%2?trim:color;
+            auto cloth=id((i/3)%2?"canopy_white":color==pink?"canopy_rose":"canopy_cyan");
             box(x+i,y+4-k/2,z+k,1,2,1,cloth);
             if(k==6 && i%3==1) box(x+i,y,z+k,1,1,1,cloth);
         }
@@ -547,7 +547,7 @@ VoxelVolume coastalModel(const std::string& name) {
                 furnishing(x+2,y,25,hotel,paint);
                 box(x+10,y+26,14,3,1,3,id("lamp_amber"));
                 box(x,y,42,2,27,2,trim);
-                for(int z=0;z<6;z++) box(x+2,y+23-z/2,31+z,11,2,1,(z+n)%2?trim:paint);
+                for(int z=0;z<6;z++) box(x+2,y+23-z/2,31+z,11,2,1,(z+n)%2?id("canopy_white"):id(hotel?"canopy_cyan":"canopy_rose"));
             }
             box(120,y,0,2,27,31,trim);
             box(120,y,42,2,27,2,trim);
@@ -578,21 +578,43 @@ VoxelVolume coastalModel(const std::string& name) {
         v.anchor={0,0,0};
         return v;
     }
-    if(key=="palm") {
+    if(key=="banana") {
+        v.resize({19,22,19});
+        v.anchor={9,0,9};
+        box(8,0,8,3,14,3,id("leaves"));
+        for(int i=0;i<7;i++) for(int r=0;r<=8;r++){
+            float a=i*.8976f;
+            int x=9+int(std::cos(a)*r), z=9+int(std::sin(a)*r);
+            int y=13+int(1.55f*r-.20f*r*r)+i%3;
+            int w=r>2 && r<7?2:1;
+            box(x-w,y,z-w,2*w+1,2,2*w+1,id(i%2?"willow_leaves":"leaves"));
+        }
+        for(int i=0;i<3;i++) box(8+i,10+i%2,11,1,3,1,gold);
+        for(int i:{3,12}) {
+            box(i,0,6,4,2,5,id("willow_leaves"));
+            box(i+1,2,8,2,1,2,pink);
+            v.set(i+2,3,8,gold);
+        }
+        return v;
+    }
+    if(key=="palm" || key=="palm_west") {
+        const int sign=key=="palm"?1:-1;
         v.resize({31,49,31});
         v.anchor={15,0,15};
         for(int y=0;y<42;y++){
-            int x=15+y*y/540;
+            int x=15+sign*(y*y/540);
             if(y<3) v.set(x,y,15,BLOCK_LOG_Y);
             else box(x-1,y,14,3,1,3,BLOCK_LOG_Y);
         }
         for(int i=0;i<10;i++) for(int r=0;r<=12;r++){
-            float a=i*.62831853f;
-            int x=18+int(std::cos(a)*r), z=15+int(std::sin(a)*r);
-            int y=40+int(1.55f*r-.16f*r*r)+(i%3);
-            int b=r<11?1:0;
+            if(r>12-i%3) continue;
+            float a=i*.62831853f+sign*.16f;
+            int x=15+3*sign+int(std::cos(a)*r), z=15+int(std::sin(a)*r);
+            int y=40+int(1.38f*r-.165f*r*r)+(i%3);
+            int b=r<10-i%3?1:0;
             box(x-b,y,z-b,2*b+1,r>8?3:2,2*b+1,id(i%2?"leaves":"willow_leaves"));
         }
+        for(int dz:{-3,2}) box(14+3*sign,38,15+dz,2,2,2,wood);
         return v;
     }
     v.anchor={0,0,0};

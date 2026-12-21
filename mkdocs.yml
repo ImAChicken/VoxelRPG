@@ -65,12 +65,14 @@ nav:
       - Settings and controls: engine/settings.md
   - World:
       - World generation: world/world-generation.md
+      - Caribbean Village: world/caribbean.md
       - Dimensions, portals and dungeons: world/dungeons.md
       - Trail spawns: world/trail-spawns.md
       - The economy hub: world/economy-hub.md
       - The golden pole and the corruption: world/corruption.md
   - Rendering:
       - Overview: rendering/overview.md
+      - Baked lighting and outdoor lamps: rendering/baked-lighting.md
       - Trees: rendering/trees.md
       - Grass and the painted ground: rendering/grass-and-ground.md
       - Weapon effects: rendering/weapon-effects.md

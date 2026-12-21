@@ -313,7 +313,7 @@ void AudioEngine::mix(float* out, uint32_t frames) {
 
 // ── The banks ────────────────────────────────────────────
 const char* SfxBank::kindName(sfx::Kind k) {
-    static const char* N[] = { "step", "land", "break", "place", "chop", "hit", "block", "swing", "cast", "door", "blast", "splash", "wind" };
+    static const char* N[] = { "step", "land", "break", "place", "chop", "hit", "block", "swing", "cast", "door", "blast", "splash", "wind", "surf", "cascade", "cicadas", "harbor" };
     return (size_t)k < sizeof(N) / sizeof(N[0]) ? N[(size_t)k] : "?";
 }
 

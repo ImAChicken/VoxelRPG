@@ -15,6 +15,8 @@ drawn with a painted, toon-like look. It runs single-player or on a server.
 | Build it, run it, run the tests | [Building and running](getting-started/building-and-running.md) |
 | Get the big picture: folders, the frame, the rules the code follows | [Engine overview](engine/overview.md) |
 | Know how a world is made from a seed | [World generation](world/world-generation.md) |
+| Build or debug the Caribbean hub | [Village, lighting, water and persistence](world/caribbean.md) |
+| Compare lamp settings or trace light leaks | [Baked lighting](rendering/baked-lighting.md) |
 | Know how it's drawn | [Rendering overview](rendering/overview.md) |
 | Add or change blocks, items, trees, biomes... | [Data and registries](data/registries.md) |
 | Re-make generated pictures, run a test | [Tools and tests](tools/tools-and-tests.md) |

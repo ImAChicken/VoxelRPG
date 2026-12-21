@@ -1110,3 +1110,45 @@ name    = "pier_amber"
 top     = [2, 8]
 side    = [2, 8]
 bottom  = [2, 8]
+
+[[face_map]]
+name    = "reef_coral"
+top     = [10, 15]
+side    = [10, 15]
+bottom  = [10, 15]
+
+[[face_map]]
+name    = "sea_grass"
+top     = [11, 9]
+side    = [11, 9]
+bottom  = [11, 9]
+
+[[face_map]]
+name    = "canopy_cyan"
+top     = [9, 15]
+side    = [9, 15]
+bottom  = [9, 15]
+
+[[face_map]]
+name    = "canopy_rose"
+top     = [10, 15]
+side    = [10, 15]
+bottom  = [10, 15]
+
+[[face_map]]
+name    = "canopy_white"
+top     = [6, 4]
+side    = [6, 4]
+bottom  = [6, 4]
+
+[[face_map]]
+name    = "reef_amber"
+top     = [11, 15]
+side    = [11, 15]
+bottom  = [11, 15]
+
+[[face_map]]
+name    = "reef_blue"
+top     = [8, 4]
+side    = [8, 4]
+bottom  = [8, 4]

@@ -492,3 +492,16 @@ leaves out a hairstyle's bones if its point count no longer matches.
 - Check flannel collar and length, armour seams and extreme proportions.
 - One level of detail. Profile before deploying avatar crowds.
 - Testing: the script commands `appearance <look_key>=<value>` and `charanim <category> <entry>` and `charturn <degrees>` (with `charscreen`).
+
+## Caribbean creator samples
+
+Presets reads public looks from data/avatars/looks.txt. The NPC appearance registry in data/characters/presets.toml references each display name exactly. Change both together when renaming. Personal favorites are separate.
+
+| Creator | NPC look | Outfit |
+| --- | --- | --- |
+| Archer | coast_archer | Forest green harbor shirt, cargo trousers, single gauntlet |
+| Maris - reef guide | coast_reef_guide | Turquoise sailor crop, coral trim, trail shorts |
+| Teo - dockwright | coast_dockwright | Rust shirt, cargo trousers, laced boots |
+| Inez - innkeeper | coast_innkeeper | Plum shirt, gold trim, teal sailor skirt |
+
+These are appearance choices only. A village may use the look IDs independently of equipment, schedules and housing. No residents spawn from a look record alone. Run hair_test for creator round trips and npc_test for registry resolution.

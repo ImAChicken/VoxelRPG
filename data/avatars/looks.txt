@@ -97,3 +97,60 @@ look_hairc=82 57 43
 look_avcloth=12 154 169
 look_avtrim=20 114 142
 look_bottomc=42 73 101
+
+[Archer]
+look_v=3
+look_avatar=2 28 3 1 1 6 3 1 0 0 4 0 0 1 0
+look_style=2 0 0 0 0 1 0 0 0 0 2 0 0 0 3 1 0 0 1 0 0 0 1 0 0 0 1 0 0 0 2 0 0 0 6 0 0 1 2 0 0 0 1
+look_skin=244 190 145
+look_hairc=232 173 72
+look_eyes=32 155 217
+look_aviris=18 105 183
+look_avcloth=12 144 211
+look_avtrim=199 246 249
+look_avaccent=122 66 38
+look_avmetal=235 172 73
+look_bottomc=218 193 148
+look_legc=218 193 148
+
+[Maris - reef guide]
+look_v=3
+look_avatar=0 5 0 2 9 0 1 4 1 0 2 0 0 2 0
+look_style=2 1 0 0 0 1 0 0 0 0 0 0 1 2 1 1 0 0 1 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 4 0 4 0 2 0 0 0 1
+look_skin=107 63 48
+look_hairc=37 27 34
+look_eyes=109 65 33
+look_avcloth=23 170 178
+look_avtrim=255 123 91
+look_avaccent=255 123 91
+look_avmetal=188 154 98
+look_bottomc=28 62 87
+look_legc=28 62 87
+
+[Teo - dockwright]
+look_v=3
+look_avatar=3 19 5 7 0 6 3 0 0 0 2 0 0 1 0
+look_style=2 1 0 0 0 1 0 0 0 0 0 0 1 2 1 1 0 0 1 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 5 0 2 1 12 0 0 0 1
+look_skin=132 79 51
+look_hairc=38 27 22
+look_eyes=82 55 41
+look_avcloth=196 78 44
+look_avtrim=246 196 104
+look_avaccent=246 196 104
+look_avmetal=188 154 98
+look_bottomc=46 59 70
+look_legc=46 59 70
+
+[Inez - innkeeper]
+look_v=3
+look_avatar=1 1 8 6 0 4 1 4 2 0 2 0 0 1 0
+look_style=2 1 0 0 0 1 0 0 0 0 0 0 1 2 1 1 0 0 1 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 5 0 3 0 13 0 0 0 1
+look_skin=202 138 97
+look_hairc=77 51 46
+look_eyes=91 56 37
+look_avcloth=105 53 126
+look_avtrim=248 188 69
+look_avaccent=248 188 69
+look_avmetal=188 154 98
+look_bottomc=45 101 104
+look_legc=45 101 104

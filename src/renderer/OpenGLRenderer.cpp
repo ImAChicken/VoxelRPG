@@ -170,6 +170,8 @@ auto OpenGLRenderer::frameUniforms(GLuint p) -> void {
             v3("uSkyLight", fl.sky.skyLight); v3("uLightDir", fl.sky.lightDir()); v3("uAmbient", fl.sky.ambient);
             v3("uFogHorizon", fl.sky.horizon); v3("uFogSunGlow", fl.sky.sunGlow); v3("uSunDir", fl.sky.sunDir);
             f1("uFogDensity", fl.fogDensity); f1("uSeamStart", fl.seamStart); f1("uSeamEnd", fl.seamEnd);
+            glUniform1i(uniformLoc(p, "uSubmerged"), fl.submerged ? 1 : 0);
+            glUniform1i(uniformLoc(p, "uCoastal"), fl.coastal ? 1 : 0);
             glUniform1i(uniformLoc(p, "uOutdoorLights"), fl.outdoorLights ? 1 : 0);
             f1("uSeamHaze", fl.seamHaze); f1("uNight", fl.sky.night);
             fl.corruptUniforms([&](const char* n) { return uniformLoc(p, n); });   // (shaders/corrupt.glsl: world/Corruption.h)
@@ -839,7 +841,8 @@ auto OpenGLRenderer::beginWater() -> void {
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_FALSE);
-        glEnable(GL_CULL_FACE);
+        if(gFrameLight.submerged && gSettings.waterStyle==2) glDisable(GL_CULL_FACE);
+        else glEnable(GL_CULL_FACE);
     }
 
 auto OpenGLRenderer::drawWater(const ChunkMesh& mesh, glm::vec3 origin, GLuint lightTex, GLuint canopyTex, GLuint flowTex,

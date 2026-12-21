@@ -192,9 +192,13 @@ auto sfx::make(Kind kind, const Tone& toneIn, uint32_t variant, float size, int 
         normalise(s, 0.6f);
         break;
     }
+    case Kind::Surf:
+    case Kind::Cascade:
+    case Kind::Cicadas:
+    case Kind::Harbor:
     case Kind::Wind: {
         // a 4 s loop of soft gusting noise (the engine fades it with exposure)
-        size_t n = (size_t)(4.0f * rate);
+        size_t n = (size_t)((kind==Kind::Wind ? 4.0f : 9.0f) * rate);
         s.resize(n, 0.0f);
         voicesynth::Reso band;
         float brown = 0.0f;
@@ -204,6 +208,30 @@ auto sfx::make(Kind kind, const Tone& toneIn, uint32_t variant, float size, int 
             if ((i & 63) == 0) band.set(250.0f + gust * 500.0f, 300.0f, (float)rate);
             brown = brown * 0.985f + rng.signedUnit() * 0.15f;
             s[i] = (band.run(rng.signedUnit()) * 0.12f + brown * 0.5f) * gust;
+        }
+        if(kind!=Kind::Wind) {
+            float low=0, slow=0;
+            for(size_t i=0;i<n;i++){
+                float t=float(i)/rate;
+                float hiss=rng.signedUnit();
+                low+=0.22f*(hiss-low);
+                slow+=0.035f*(low-slow);
+                if(kind==Kind::Surf) {
+                    float wash=0.5f+0.5f*std::sin(t*1.45f+0.47f*std::sin(t*0.78f));
+                    s[i]=(0.2f+wash)*(slow+low*0.35f)+hiss*0.15f*wash*wash;
+                } else if(kind==Kind::Cascade) {
+                    s[i]=(low+0.25f*hiss+1.4f*slow)*(0.84f+0.12f*std::sin(t*4.1f));
+                } else if(kind==Kind::Cicadas) {
+                    float chirp=std::max(0.f,std::sin(13*t+std::sin(t)))*std::max(0.f,std::sin(t*2.9f));
+                    s[i]=chirp*(0.6f+0.4f*std::sin(t*197))*(std::sin(23100*t+3*std::sin(t*43))+hiss*0.25f);
+                } else {
+                    // Distant crowd murmur and the occasional pair of dock knocks.
+                    float pulse=std::fmod(t,3.42f);
+                    float knock=std::exp(-pulse*24)+0.7f*std::exp(-std::abs(pulse-0.31f)*38);
+                    s[i]=slow*(0.52f+0.28f*std::sin(t*2.1f)+0.15f*std::sin(t*5.9f))
+                         +knock*(0.10f*std::sin(t*920)+0.23f*low);
+                }
+            }
         }
         // fold the end into the start so the loop has no seam
         const size_t F = (size_t)(0.25f * rate);

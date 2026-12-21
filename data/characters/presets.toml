@@ -99,3 +99,23 @@ random = false
 look_skin = "176 140 96"
 look_topc = "150 120 80"
 look_bottomc = "120 96 64"
+
+[[preset]]
+id = "coast_archer"
+creator = "Archer"
+random = false
+
+[[preset]]
+id = "coast_reef_guide"
+creator = "Maris - reef guide"
+random = false
+
+[[preset]]
+id = "coast_dockwright"
+creator = "Teo - dockwright"
+random = false
+
+[[preset]]
+id = "coast_innkeeper"
+creator = "Inez - innkeeper"
+random = false

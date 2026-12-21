@@ -52,7 +52,7 @@ auto sound::SoundDirector::onRequest(const WorldRequest& q, uint16_t typeBefore,
     }
 
 auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, const Player& self, const std::vector<SimEvent>& events,
-               const std::function<uint16_t(int, int, int)>& blockAt, float exposure, double seconds) -> void {
+               const std::function<uint16_t(int, int, int)>& blockAt, float exposure, double seconds, glm::vec4 coast) -> void {
         clock += dt;
         if (!gAudio.ok()) return;
         // ── bodies: steps, landings, swings, spotting, idle chatter
@@ -170,6 +170,21 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
         float target = std::clamp(exposure, 0.0f, 1.0f) * (0.25f + w.strength * 0.75f) * 0.6f;
         windGain += (target - windGain) * (1.0f - std::exp(-dt * 1.5f));
         gAudio.setGain(windId, windGain);
+        const sfx::Kind sounds[]={sfx::Kind::Surf,sfx::Kind::Cascade,sfx::Kind::Cicadas,sfx::Kind::Harbor};
+        for(int i=0;i<4;i++){
+            float gain=coast[i]*(0.15f+0.85f*std::clamp(exposure,0.f,1.f));
+            coastGain[i]+=(gain-coastGain[i])*(1-std::exp(-dt*2.f));
+            if(coastGain[i]<0.001f && gain==0) {
+                if(coastId[i]) gAudio.stop(coastId[i]);
+                coastId[i]=0;
+                continue;
+            }
+            if(!coastId[i] || !gAudio.playing(coastId[i])) {
+                PlayDesc d; d.inWorld=false; d.bus=Bus::Ambience; d.gain=0;
+                coastId[i]=gAudio.play(gSfx.get(sounds[i],"air",0),d);
+            }
+            if(coastId[i]) gAudio.setGain(coastId[i],coastGain[i]);
+        }
     }
 
 auto sound::SoundDirector::underfoot(const Human& h, const std::function<uint16_t(int, int, int)>& blockAt) -> std::string {

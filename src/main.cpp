@@ -2578,6 +2578,9 @@ int main() {
                 auto it = npcBodies.find(npc->uuid);
                 if (it != npcBodies.end()) heldLight(*npc, it->second.get(), npc->position);
             }
+            fl.coastal=gSettings.coastalAtmosphere && dynamic_cast<const CaribbeanGenerator*>(here->gen.get());
+            const auto eyeCell=glm::ivec3(glm::floor(camera.position));
+            fl.submerged=fl.coastal && here->world->typeAtVoxel(eyeCell.x,eyeCell.y,eyeCell.z)==BLOCK_WATER;
             fl.outdoorLights=here->sim.day.outdoorLights();
             fl.sky = SkyState::at(here->sim.day.time);
             skyRenderer.style = gSettings.skyStyle;          // Settings > Sky (render/SkyBox.h)
@@ -3035,7 +3038,7 @@ int main() {
                     glm::vec3 d = n.position - camera.position;
                     const float dist = glm::length(d);
                     const bool behind = dist > 24.0f && glm::dot(d, camera.front) < 0.0f;
-                    const int every = (behind || dist > 220.0f) ? 4 : dist > 100.0f ? 2 : 1;
+                    const int every = (dist>360.f || (behind && dist>100.f)) ? 8 : (behind || dist > 220.0f) ? 4 : dist > 100.0f ? 2 : 1;
                     float& owed = animOwed[n.uuid];
                     owed += frameDt;
                     const bool hurt = n.ragdoll.isLimp() || n.attack.active();
@@ -3721,8 +3724,12 @@ int main() {
                     // sun, haze) and its land's sun and shade (its distant
                     // terrain's map, kept while you're elsewhere: farKept)
                     const FrameLight ownLight = gFrameLight;
+                    const auto portalEye=glm::ivec3(glm::floor(vc.position));
+                    gFrameLight.submerged=gSettings.coastalAtmosphere && dynamic_cast<const CaribbeanGenerator*>(fw->gen.get()) &&
+                        fw->world->typeAtVoxel(portalEye.x,portalEye.y,portalEye.z)==BLOCK_WATER;
                     if (fw != here) {
                         gFrameLight.pools.count = 0;
+                        gFrameLight.coastal=gSettings.coastalAtmosphere && dynamic_cast<const CaribbeanGenerator*>(fw->gen.get());
                         gFrameLight.outdoorLights=fw->sim.day.outdoorLights();
                         gFrameLight.sky = SkyState::at(fw->sim.day.time);
                         gFrameLight.fantasyNight = gFrameLight.sky.night;
@@ -4156,11 +4163,16 @@ int main() {
             hud.popups.push_back(hp);
         }
         // Particles (render/Particles.h): over the world and the bodies
-        if (gParticles.count()) {
+        auto* coastView=dynamic_cast<const CaribbeanGenerator*>(here->gen.get());
+        bool wildlife=gSettings.coastalAtmosphere && gSettings.particles>0 && coastView && coastView->isResort() &&
+                      gFrameLight.sky.night<0.85f;
+        if (gParticles.count() || wildlife) {
             glm::mat4 proj = glm::perspective(glm::radians(Camera::FOV_DEG), aspect,
                                               Camera::NEAR_PLANE, Camera::FAR_PLANE);
             particleRenderer.draw(gParticles, proj * glr->getViewMatrix(), camera.position,
-                                  OpenGLRenderer::FOG_COLOR, OpenGLRenderer::fogDensity);
+                                  OpenGLRenderer::FOG_COLOR, OpenGLRenderer::fogDensity, wildlife,
+                                  float(std::fmod(glfwGetTime(),36000.0)),1.f-glm::smoothstep(0.18f,0.85f,gFrameLight.sky.night),
+                                  [&](glm::vec3 p){return here->world->typeAtVoxel(int(p.x),int(p.y),int(p.z))==BLOCK_WATER;});
         }
 
         // Debug overlay (F3): lines now, labels to the HUD
@@ -6638,7 +6650,8 @@ int main() {
                         const int x = int(player.position.x)+offset(flies), z = int(player.position.z)+offset(flies);
                         static const auto grass = gRegistry.getIDByName("grass");
                         for (int y = int(player.position.y)+8; y >= int(player.position.y)-10; --y) {
-                            if (here->world->typeAtVoxel(x,y,z) != grass) continue;
+                            const auto floor=here->world->typeAtVoxel(x,y,z);
+                            if (floor!=grass && !(floor==BLOCK_SAND && gFrameLight.coastal && y>=160)) continue;
                             if (here->world->typeAtVoxel(x,y+2,z) == BLOCK_AIR && light::skyOf(streamer->lightAt(x,y+2,z)) >= 10)
                                 gParticles.burst("firefly", glm::vec3(x,y+2+int(flies()%5),z), {0,1,0});
                             break;
@@ -6768,9 +6781,21 @@ int main() {
                         float high = std::clamp((e.y - 160.0f) / 400.0f, 0.0f, 1.0f);   // above the sea (IslandGenerator::SEA_LEVEL)
                         exposure = sky * sky * (1.0f - shade * 0.7f) * (0.6f + 0.4f * high);
                     }
+                    static glm::vec4 sampled(0);
+                    static double nextSoundSample=0;
+                    glm::vec4 coast(0);
+                    if(gSettings.coastalAtmosphere)
+                        if(auto* island=dynamic_cast<const CaribbeanGenerator*>(here->gen.get()))
+                        {
+                            if(glfwGetTime()>=nextSoundSample){
+                                sampled=island->atmosphere(player.position,here->sim.day.outdoorLights());
+                                nextSoundSample=glfwGetTime()+0.25;
+                            }
+                            coast=sampled;
+                        }
                     sound::gSounds.frame(dt, here->sim, here->sim.npcs(), player, happened,
                                          [&](int x, int y, int z) -> uint16_t { return here->world ? here->world->typeAtVoxel(x, y, z) : 0; },
-                                         exposure, glfwGetTime());
+                                         exposure, glfwGetTime(), coast);
                 }
                 for (const SimEvent& e : happened) {
                     // Use the resolved combat result, including zero-damage defenses.

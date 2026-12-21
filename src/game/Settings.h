@@ -59,6 +59,7 @@ struct GameSettings {
     int glassStyle    = 1;   // 0 plain cubes, 1 panes: one see-through sheet, tinting what's behind
     int waterFalls    = 1;   // a waterfall's face (with Water look: Toon): 0 plain, 1 falling (white streaks running down it, spray at its foot)
     int vegetationShader = 0; // 0 classic, 1 anime foliage
+    int coastalAtmosphere = 1;
     int waterLook     = 1;   // the water's top with Waves: 0 plain, 1 toon (the web of foam, the shore by its distance, swash, the painted sky in it, a crisp glint), 2 toon with the older blots
     int plantSlope    = 1;   // plants on the smooth ground lit by the slope under them (1) or straight up (0)
     int plantFacing   = 1;   // the plants drawn as pictures (past the painted ones): 0 two crossed, 1 one turned to face you (shaders/chunk.vert)
@@ -145,7 +146,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1; avatarLight = 1; runeGlow = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; grassDistant = 1; groundPaint = 1; blockTint = 1; relief = 1; detailBlocks = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; vegetationShader = 0; plantFacing = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; grassDistant = 1; groundPaint = 1; blockTint = 1; relief = 1; detailBlocks = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; vegetationShader = 0; plantFacing = 1; coastalAtmosphere = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -205,6 +206,7 @@ struct GameSettings {
         plantSlope    = std::clamp(plantSlope, 0, 1);
         plantFacing   = std::clamp(plantFacing, 0, 1);
         vegetationShader = std::clamp(vegetationShader, 0, 1);
+        coastalAtmosphere = std::clamp(coastalAtmosphere,0,1);
         waterLook     = std::clamp(waterLook, 0, 2);
         waterFalls    = std::clamp(waterFalls, 0, 1);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
@@ -237,7 +239,7 @@ struct GameSettings {
         f(shadowStyle,   0, 0, 2);  f(shadowFar,     1, 1, 0);  f(shadowTrees, 1, 1, 0);
         f(nearLeafCubes, 1, 1, 1);  f(cardDensity,   1, 1, 0);  f(cardReach,   0, 3, 3);
         f(crownDetail,   1, 1, 0);  f(farTrees,      1, 1, 1);  f(farForest,   0, 2, 2);
-        f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);
+        f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(coastalAtmosphere,0,1,1); f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);
         f(glowStyle,     0, 1, 1);  f(aoStyle,       0, 1, 1);  f(cloudShadows, 0, 0, 1);
         f(skyFarView,    1, 2, 2);  f(particles,     1, 2, 2);  f(grassStyle,  0, 1, 1);   // (Short in both: Eddie, "the short grass setting looks better, should be the default")
         f(grassCards,    0, 1, 1);
@@ -313,6 +315,7 @@ struct GameSettings {
             plantSlope    = (int)t["world"]["plant_slope"].value_or((int64_t)plantSlope);
             plantFacing   = (int)t["world"]["plant_facing"].value_or((int64_t)plantFacing);
             vegetationShader = t["world"]["vegetation_shader"].value_or(0);
+            coastalAtmosphere = (int)t["world"]["coastal_atmosphere"].value_or((int64_t)coastalAtmosphere);
             waterLook     = (int)t["world"]["water_look"].value_or((int64_t)waterLook);
             waterFalls    = (int)t["world"]["water_falls"].value_or((int64_t)waterFalls);
             skyFarView    = (int)t["world"]["sky_far"].value_or((int64_t)skyFarView);
@@ -411,6 +414,7 @@ struct GameSettings {
           << "draw_order = " << drawOrder << "   # the world: 0 section by section, 1 by kind (fewer program switches; the same look)\n"
           << "crown_detail = " << crownDetail << "   # the crowns' blobs: 0 fine, 1 coarse (a quarter of the triangles)\n"
           << "vegetation_shader = " << vegetationShader << "   # 0 classic, 1 anime foliage\n"
+          << "coastal_atmosphere = " << coastalAtmosphere << "\n"
           << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)\n"
           << "water_falls = " << waterFalls << "   # a waterfall's face with the toon look: 0 plain, 1 falling (streaks, spray)\n"
           << "plant_slope = " << plantSlope << "   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope\n"

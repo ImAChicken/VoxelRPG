@@ -115,6 +115,8 @@ The tests are headless programs, one per system (`build/bin/*_test`). Run them
 from the repo root; each ends with **`all passed`**. `./build.sh check` runs
 them all. See [tools and tests](../tools/tools-and-tests.md) for what each covers.
 
+On a fresh CMake build, enable `-DVOXELRPG_TESTS=ON` before counting test executables. On Windows, chest_test and farm_test write scratch saves under `/tmp` on the current drive. When testing a clean checkout on a temporary drive letter, create a writable `tmp` folder at that drive's root first. A missing folder can cause save/load assertions in both tests. Run suites serially to avoid sharing scratch files.
+
 ## Where things are written
 
 - `saves/`: worlds (not in git).

@@ -2331,3 +2331,21 @@ kind = "build"
 block = "planks"
 menu = true
 cost = { planks = 10, downlight_amber = 1 }
+
+[[structure]]
+name = "coast_palm_west"
+display = "West Leaning Palm"
+kind = "build"
+part = "coast_palm_west"
+menu = true
+block = "planks"
+cost = { planks = 12 }
+
+[[structure]]
+name = "coast_banana"
+display = "Flowering Banana"
+kind = "build"
+part = "coast_banana"
+menu = true
+block = "planks"
+cost = { planks = 12 }

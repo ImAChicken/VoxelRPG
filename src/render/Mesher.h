@@ -97,6 +97,7 @@ struct BlockRenderInfo {
     uint8_t tileY[6] = {0,0,0,0,0,0};
     bool    opaque   = false;   // completely hides what is behind it
     bool    cutout   = false;   // has see-through pixels (leaves)
+    bool    canopyCloth = false;
     bool    scheduled = false;
     bool    neon     = false;
     bool    glow     = false;   // gives off light: drawn at full brightness
@@ -163,6 +164,7 @@ struct BlockRenderTable {
             info.opaque = (def.opacity == VoxelOpacity::Full);
             info.cutout = (def.opacity == VoxelOpacity::Partial);
             info.glow   = def.glows();
+            info.canopyCloth = def.name.rfind("canopy_",0)==0;
             info.scheduled = def.name=="downlight_amber" || def.name=="pier_amber";
             info.neon = def.name.rfind("neon_", 0) == 0 && info.glow;
             info.sprite  = def.sprite;
@@ -844,7 +846,7 @@ private:
                          n, u, v, sign, face,
                          slice, i, j, w, h,
                          ftx, fty,
-                         (uint8_t)((info.scheduled ? 33 : info.glow ? 1 : 0) | (info.cutout ? 128 : 0) | (info.card >= 0 ? 64 : 0)));   // (bit 7: leaves, bit 6: under cards: Settings > Leaves)
+                         (uint8_t)((info.canopyCloth ? 16 : info.scheduled ? 33 : info.glow ? 1 : 0) | (info.cutout ? 128 : 0) | (info.card >= 0 ? 64 : 0)));   // (bit 7: leaves, bit 6: under cards: Settings > Leaves)
 
                 // Mark the merged area as done
                 for (int jj = j; jj < j + h; jj++)

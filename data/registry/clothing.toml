@@ -153,3 +153,9 @@ name = "baggy_sweatpants"
 slot = "lower"
 id = 5
 material = "cloth"
+
+[[garment]]
+name = "ranger_tunic"
+slot = "outer"
+id = 6
+material = "cloth"

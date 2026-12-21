@@ -33,7 +33,7 @@ enum class Kind : uint8_t {
     Door,       // a door opens / shuts
     Blast,      // an explosion
     Splash,     // into water
-    Wind,       // the wind bed (a long loop)
+    Wind, Surf, Cascade, Cicadas, Harbor, // the wind bed (a long loop)
     COUNT
 };
 

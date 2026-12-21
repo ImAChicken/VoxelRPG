@@ -256,6 +256,11 @@ int main() {
         auto a = sfx::make(sfx::Kind::Step, sound::gMaterials.get("stone").tone, 0).samples;
         auto b = sfx::make(sfx::Kind::Step, sound::gMaterials.get("stone").tone, 1).samples;
         check(a != b, "  takes differ (steps don't repeat exactly)");
+        for(auto kind:{sfx::Kind::Surf,sfx::Kind::Cascade,sfx::Kind::Cicadas,sfx::Kind::Harbor}){
+            auto bed=sfx::make(kind,sound::gMaterials.get("air").tone,0);
+            check(bed.loop && bed.samples.size()>8*22050 && finite(bed.samples) && peak(bed.samples)<=0.51f,
+                  "coastal ambience is a bounded loop");
+        }
         auto wind = sfx::make(sfx::Kind::Wind, sound::gMaterials.get("air").tone, 0);
         check(wind.loop && wind.samples.size() > 22050 * 3, "the wind: a loop several seconds long");
         uint16_t stoneId = gRegistry.getIDByName("stone"), leaves = gRegistry.getIDByName("leaves"), grass = gRegistry.getIDByName("grass_blades");

@@ -76,7 +76,7 @@ public:
     // Each frame. blockAt: the world (for what's underfoot). exposure:
     // 0 .. 1 how open to the sky the ears are (the wind bed)
     void frame(float dt, Simulation& sim, NpcManager& npcs, const Player& self, const std::vector<SimEvent>& events,
-               const std::function<uint16_t(int, int, int)>& blockAt, float exposure, double seconds);
+               const std::function<uint16_t(int, int, int)>& blockAt, float exposure, double seconds, glm::vec4 coast = glm::vec4(0));
 
     // Where a voice is now (AudioEngine::update's 'where')
     bool where(uint64_t who, glm::vec3& at, Simulation& sim) const {
@@ -98,6 +98,8 @@ private:
     };
     std::unordered_map<uint64_t, Body> bodies;
     float clock = 0.0f;
+    uint32_t coastId[4]{};
+    float coastGain[4]{};
     uint32_t windId = 0;
     float windGain = 0.0f;
     std::mt19937 rng{ 1234567u };

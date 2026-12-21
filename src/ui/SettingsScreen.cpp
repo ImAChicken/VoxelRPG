@@ -112,6 +112,8 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
     heading("Water");
     addChoice("Water", &gSettings.waterStyle, { "Plain", "Moving", "Waves" },
               "Moving: rivers flow and still water ripples. Waves: a moving surface with reflections and depth.");
+    addChoice("Caribbean atmosphere", &gSettings.coastalAtmosphere, { "Off", "On" },
+              "Island surf, coastal sounds and wildlife. Select Waves for turquoise shallows.");
     addChoice("Water look", &gSettings.waterLook, { "Plain", "Toon", "Toon (blots)" },
               "With Waves: toon water has a web of foam, shores and a crisp glint.");
     addChoice("Waterfalls", &gSettings.waterFalls, { "Plain", "Falling" },

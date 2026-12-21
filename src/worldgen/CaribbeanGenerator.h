@@ -71,6 +71,7 @@ class CaribbeanGenerator final : public TerrainGenerator {
     }
     bool resort() const { return mid != 8*VOXEL_DIM; }
 public:
+    bool isResort() const { return resort(); }
     CaribbeanGenerator(int s, int chunks) : TerrainGenerator(s), mid(chunks*VOXEL_DIM/2), phase((s%997)*0.02f) {
         plantScale = largeScale = landmarkScale = 0;
         if (!resort()) return;
@@ -78,25 +79,27 @@ public:
         routes();
         // Match the palm model voxel for voxel. Separate short limbs allow a cut
         // section to disappear without losing the whole trunk's tube rendering.
+        for(int sign:{1,-1}) {
         decor::Shape palm;
         for (int y=0;y<42;y+=3) {
-            auto bend=[](int h){return h*h/540.f;};
+            auto bend=[sign](int h){return sign*h*h/540.f;};
             decor::Limb limb{{bend(y),float(y),0},{bend(y+3),float(y+3),0},
                               1.85f-y*.019f,1.85f-(y+3)*.019f,BLOCK_LOG_Y,{}};
             for (int j=y;j<y+3;j++) {
                 int r=j<3?0:1;
                 for(int x=-r;x<=r;x++) for(int z=-r;z<=r;z++)
-                    limb.vox.push_back({int8_t(x+j*j/540),int8_t(z),int16_t(j),BLOCK_LOG_Y,0});
+                    limb.vox.push_back({int8_t(x+sign*(j*j/540)),int8_t(z),int16_t(j),BLOCK_LOG_Y,0});
             }
             palm.limbs.push_back(std::move(limb));
         }
         const auto skeleton=::trees::build(palm);
-        for(const auto& lot : villageSites()) if(lot.name=="coast_palm")
+        for(const auto& lot : villageSites()) if(lot.name==(sign>0?"coast_palm":"coast_palm_west"))
             palms.push_back({skeleton,{lot.at.x,baseY(lot.at),lot.at.y}});
+        }
     }
     void treesNear(int x0,int z0,int x1,int z1,::trees::Places& out) const override {
         TerrainGenerator::treesNear(x0,z0,x1,z1,out);
-        for(const auto& p : palms) if(p.base.x+5>=x0 && p.base.x-1<=x1 &&
+        for(const auto& p : palms) if(p.base.x+5>=x0 && p.base.x-5<=x1 &&
             p.base.z+1>=z0 && p.base.z-1<=z1) out.push_back(p);
     }
     static bool lodging(const std::string& name) {
@@ -150,6 +153,70 @@ public:
             return ground+trees[type].height<=WORLD_HEIGHT;
         }
         return false;
+    }
+    glm::vec4 atmosphere(glm::vec3 p,bool night) const {
+        if(!resort()) return glm::vec4(0);
+        const float x=p.x-mid,z=p.z-mid;
+        float falls=0;
+        for(int lip:{-478,-386,-326,-275}) {
+            const float y=std::clamp(p.y,float(poolLevel(lip)),float(poolLevel(lip-1)));
+            const float d=glm::length(glm::vec3(x-streamX(float(lip)),p.y-y,z-lip));
+            falls=std::max(falls,1.f-d/96.f);
+        }
+        float surf=0;
+        if(std::abs(p.y-160)<52) {
+            for(int i=0;i<8;i++){
+                const float angle=i*0.78539816f;
+                for(int radius:{16,48,88}) {
+                    int h=land(int(p.x+radius*std::cos(angle)),int(p.z+radius*std::sin(angle))).ground;
+                    if(h<160) {surf=std::max(surf,1.f-radius/110.f); break;}
+                }
+            }
+            surf*=1.f-std::abs(p.y-160)/52.f;
+        }
+        float town=std::clamp(1.f-glm::length(glm::vec3(x*0.58f,p.y-164,z))/120.f,0.f,1.f);
+        float insects=night && p.y>160 && p.y<460 ? 0.052f : 0.f;
+        return {0.41f*surf,0.55f*falls,insects,town*(night?0.055f:0.22f)};
+    }
+    // A wet cell is eligible only on the sea shelf. Reserve two water
+    // voxels above every patch so the water surface and bobbers stay clear.
+    void carveSection(uint16_t* vox,int x0,int z0,int y0,
+                      const std::vector<TerrainColumn>& cols) const override {
+        constexpr int D=VOXEL_DIM;
+        if(!resort() || y0>158 || y0+D<=141) return;
+        const uint16_t corals[]={gRegistry.getIDByName("reef_coral"),gRegistry.getIDByName("reef_amber"),gRegistry.getIDByName("reef_blue")};
+        const auto grass=gRegistry.getIDByName("sea_grass");
+        for(int i=0;i<D;i++) for(int j=0;j<D;j++) {
+            const auto& c=cols[size_t(i)*D+j];
+            const int depth=160-c.ground;
+            if(c.waterLevel!=160 || c.top!=BLOCK_SAND || depth<5 || depth>19 || c.deckY>=160) continue;
+            int x=x0+i,z=z0+j;
+            uint32_t key=uint32_t(x/12)*0x9e3779b9u ^ uint32_t(z/12)*0x85ebca6bu ^ uint32_t(phase*1000);
+            key^=key>>16; key*=0x7feb352du; key^=key>>15;
+            int a=x%12-4-int(key%4), b=z%12-4-int((key>>5)%4);
+            int r=a*a+b*b;
+            if(r>20 || key%5==0) continue;
+            uint32_t fleck=(key^uint32_t(x*719+z*37))*0x45d9f3bu;
+            int h=0;
+            uint16_t id=limestone;
+            if(r<7) h=1+(r<3);
+            else if((fleck>>16)%4==0) { id=grass; h=1; }
+            if(r<=10 && key%3!=0 && (a==0 || b==0 || (b==1 && std::abs(a)==2))) {
+                id=corals[(key>>12)%3];
+                h=std::min(depth-2, 2+(r==0?2:r>=4?1:0)+int((fleck>>20)%2));
+            }
+            for(int k=0;k<h;k++) {
+                const int y=c.ground+k-y0;
+                if(y<0 || y>=D) continue;
+                auto& cell=vox[Chunk::index(i,y,j)];
+                if(id && cell==BLOCK_WATER) {
+                    // Stone base, raised branches and contrasting tips.
+                    if(id==grass || id==limestone) cell=id;
+                    else if(k==0) cell=limestone;
+                    else cell=(k==h-1 && r>=4)?corals[0]:id;
+                }
+            }
+        }
     }
     bool rockInCell(int,int,RockPlace&) const override { return false; }
     glm::ivec3 spawnPoint(int,int) const override { return {mid,164,mid+72}; }
@@ -284,6 +351,7 @@ public:
         }
         for (int x : {-82,-10,51,85,126}) put(x,52,"table");
         for (int x : {151,186,210}) put(x,55,"palm");
+        if(resort()) for(int x:{-175,-94,70,154}) put(x+10,10,"banana");
         put(186,18,"palm"); put(203,-17,"palm"); put(-209,25,"palm");
         put(-192,72,"palm"); put(156,84,"palm"); put(113,78,"shade");
         put(108,85,"lounger"); put(124,85,"lounger");
@@ -302,7 +370,7 @@ public:
             for (int x : {-215,-61,93}) put(x,-168,"apartment");
             put(-356,-55,"hotel"); put(234,-55,"hotel");
             for(int x : {-350,-309,-261,243,289,343}) {
-                put(x,28,"palm");
+                put(x,28,"palm_west");
                 put(x,-88,"palm");
             }
             for(int x : {-228,-162,-78,76,155,228}) put(x,-93,"palm");

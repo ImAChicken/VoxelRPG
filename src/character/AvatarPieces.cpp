@@ -1755,11 +1755,51 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
     }
     int jacket=-1, pleats=-1;
 
-    if ((s.outer && s.outer<4) || s.lower==1) {
+    const bool ranger=s.outer==6;
+    if (ranger || (s.outer && s.outer<4) || s.lower==1) {
         size_t first=mesh.v.size();
         joint=AJ_PELVIS;
         bool plate=s.outer==2, bomber=s.outer==3;
-        float hem=bomber ? 0.04f : plate ? 0.29f : 0.44f;
+        float hem=ranger ? -.30f : bomber ? 0.04f : plate ? 0.29f : 0.44f;
+        if (ranger) {
+            // Fit each band to the body hull. Sample the harness on the same
+            // rings so it shares spine weights and follows chest scaling.
+            auto tunic=[&](float t) {
+                Ring row=ring(t,.021f+.14f*std::max(0.f,-t),false);
+                for(int i=0;i<=N;i++) {
+                    float a=i*tau/N;
+                    if(t<0) row[i].y+=.014f*std::cos(4*a)*(-t/.30f);
+                    if(t>.92f) row[i]=V(.088f*std::sin(a),neck+.01f-.048f*std::pow(std::max(0.f,std::cos(a)),8.f),.085f*std::cos(a));
+                }
+                return row;
+            };
+            Ring prev=tunic(hem);
+            jacket=hemDrivers(prev,true,AJ_PELVIS,gClothing.get("outer",6));
+            float u=-4.f;
+            for(float t:{-.27f,-.24f,-.14f,0.f,.09f,.11f,.18f,.20f,.31f,.43f,.55f,.64f,.70f,.81f,.92f,1.f}) {
+                Ring next=tunic(t);
+                for(int i=0;i<N;i++) {
+                    int edge=std::min(i,N-1-i);
+                    int tint=t<-.26f || t>.95f ? Trim : edge==5 ? Dark : Fabric;
+                    if(t>.09f && t<=.20f) tint=t==.18f ? (edge==0?Metal:Accent) : AccentDark;
+                    if((t==.92f && edge==1)||(t==.81f && edge==0)||(t==-.24f && edge==0)) tint=Trim;
+                    quad(prev[i],prev[i+1],next[i+1],next[i],tint);
+                }
+                if(t>.20f) {
+                    auto point=[&](const Ring& row,float f) {
+                        f+=N;
+                        int k=int(f);
+                        V p=glm::mix(row[k%N],row[(k+1)%N],f-k);
+                        p.z+=.012f;
+                        return p;
+                    };
+                    float v=glm::mix(-4.f,3.7f,(t-.20f)/.80f);
+                    quad(point(prev,u-.58f),point(prev,u+.58f),point(next,v+.58f),point(next,v-.58f),t==.70f?Metal:Accent);
+                    u=v;
+                }
+                prev=next;
+            }
+        }
         if (s.outer && s.outer<4) {
             float ease=bomber ? 0.029f : plate ? 0.026f : 0.018f;
             Ring prev=ring(hem,ease*0.65f,false);
@@ -2133,12 +2173,13 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
     for (bool left:{false,true}) {
         int arm=left?AJ_UARM_L:AJ_UARM_R, leg=left?AJ_THIGH_L:AJ_THIGH_R;
         float r=shape.kArm*(b.male?0.068f:0.057f);
+        if (ranger) tube(arm,-.17f,.70f,r*1.20f,1);
         if (s.outer<4 && s.arms==2) tube(arm,-0.14f,0.44f,r*1.24f,2);
         if (s.outer<4 && (s.arms==3 || (s.arms==1 && left))) sleeve(arm,r);
         if (s.lower==2) tube(leg,0.34f,0.90f,shape.kLeg*0.092f,4);
         if (!sweats && s.gaiters) tube(leg+1,0.25f,a.avShoes==2?0.81f:0.93f,shape.kLeg*0.065f,s.gaiters==1?5:2);
     }
-    if (s.outer>=4 || s.lower==3 || s.lower==4) {
+    if ((s.outer>=4 && !ranger) || s.lower==3 || s.lower==4) {
         // Row zero retains the existing gear swatches and their normalized U.
         // Each imported vertex keeps its original UV in the remaining rows.
         auto swatches=palette.px;
@@ -2196,7 +2237,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         int sleeves[2]={-1,-1}, cuffs[2]={-1,-1};
         for (int side=0;side<2;side++) {
             int arm=side?AJ_UARM_R:AJ_UARM_L, leg=side?AJ_THIGH_R:AJ_THIGH_L;
-            if (s.outer>=4) {
+            if (s.outer>=4 && !ranger) {
                 auto m=gClothing.get("outer",s.outer);
                 m.travel*=.21f;
                 sleeves[side]=driver(glm::mix(j[arm],j[arm+1],s.outer==4?.96f:.61f),arm,m);

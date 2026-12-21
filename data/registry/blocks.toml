@@ -2298,3 +2298,74 @@ flags = ["solid", "destructible", "emits_light"]
 on_destroy = 0
 color = [0.95, 0.60, 0.15]
 light = [15, 9, 2]
+
+[[block]]
+id = 204
+name = "reef_coral"
+material = "organic"
+hardness = 1
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.93,0.25,0.46]
+
+[[block]]
+id = 205
+name = "sea_grass"
+material = "organic"
+hardness = 1
+opacity = "full"
+flags = ["plant", "destructible"]
+on_destroy = 0
+color = [0.14,0.58,0.34]
+light_pass = "clear"
+
+[[block]]
+id = 206
+name = "canopy_cyan"
+material = "organic"
+hardness = 1
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.06,0.72,0.72]
+
+[[block]]
+id = 207
+name = "canopy_rose"
+material = "organic"
+hardness = 1
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.94,0.22,0.44]
+
+[[block]]
+id = 208
+name = "canopy_white"
+material = "organic"
+hardness = 1
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.97,0.96,0.9]
+
+[[block]]
+id = 209
+name = "reef_amber"
+material = "organic"
+hardness = 1
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.99,0.60,0.12]
+
+[[block]]
+id = 210
+name = "reef_blue"
+material = "organic"
+hardness = 1
+opacity = "full"
+flags = ["solid", "destructible"]
+on_destroy = 0
+color = [0.15,0.34,0.88]

@@ -82,6 +82,8 @@ Checked against the code on 2026-12-07 (origin efd9a70, plus the distant grass).
 
 | What | Near | Then | Set in |
 |---|---|---|---|
+| Architectural downlight | 14 cells down (28 voxels), radius 1.25 + 0.58 × depth in cells | Falls off over the last five cells, blocked by opaque cells | world/LightBake.cpp, [bake guide](baked-lighting.md) |
+| Architectural window projection | Search 4 cells for sky, project up to 10 cells into a room | Drops one cell every two horizontal steps | world/LightBake.cpp |
 | Sun shadows, low (Settings > Shadows) | one map, 96 round, centred 40 ahead of the camera | the hills' shadows (terrain light) | OpenGLRenderer (shadows), render/Shadows.h |
 | Sun shadows, high | 48 round, 20 ahead | a far map 200 round, redrawn every few frames (Settings > Shadow far) | same |
 | Terrain light (hill shading and shadows) | the whole map, cells of 8 voxels or more (at most 1024 a side) | | render/TerrainLight.h |
@@ -92,6 +94,17 @@ No distance LOD yet: the waves, the web, foam and reflections are drawn the
 same at every distance (the lines are kept from shimmering by screen-space
 antialiasing, and the web is drawn nearer at a low look). Waterfalls: Settings
 > Water falls.
+
+### Caribbean atmosphere
+
+| Effect | Near | Further away | Owner |
+|---|---|---|---|
+| Sea color | With scene depth, use the water column behind the fragment up to 85 voxels | Blend to the existing vertex depth by 210 voxels. Without scene depth use vertex depth throughout | shaders/chunk.frag |
+| Shore wash | Main fringe near the waterline | Moving ring fades by shore distance 2.8 | shaders/chunk.frag |
+| Gulls | Full through 76% of 290 voxels | Fade out at 290 | ParticleRenderer.h |
+| Butterflies | Full through 76% of 55 voxels | Fade out at 55 | ParticleRenderer.h |
+| Surf and cascades | Sample coast at 16, 48 and 88 voxels. Surf fades with height above or below sea level | Surf cuts off at a vertical difference of 52. Falls fade out at 96 from the drop | CaribbeanGenerator.h |
+| Harbor | Centered at the port, x scaled by 0.58 | Fades out at weighted distance 120 | CaribbeanGenerator.h |
 
 ## Night haze
 
@@ -127,3 +140,11 @@ distance, and ragdolls query the ground every substep. A candidate for work.
 - Card reach All is the default: worth timing on a laptop (Settings > Card reach 300 is the old default).
 - data/settings.toml has chunk distance 12, double the default of 6. Grass,
   cards and plant reach don't depend on it, but the seam haze does.
+
+### Wave highlights and reef distance
+
+Wave normals lose fine detail from 28 to 132 voxels. Above 132 the second ripple sample is skipped on still water. The sun exponent widens from 105 to 18 and peak strength drops from 0.72 to 0.09. Open foam and sharp glints fade out. Shore contact and broad sky reflections remain. This applies to Waves in all worlds. Plain and cube water retain their paths.
+
+Coastal terrain caustics fade from 56 to 96 voxels. Schools fade from 50 to 82 and reject groups beyond 95. Idle characters beyond 360 voxels or behind the camera past 100 update poses every eighth frame. New poses, ragdolls and active attacks bypass the throttle.
+
+The detailed toon layer contributes progressively less to Caribbean sea water between 64 and 104 voxels. Beyond 104 the shader skips the web and ripple calculation, keeping depth color, shoreline wash, sky, sun and moon. Submerged wave views render back faces and estimate the sky window with a water-to-air ratio of 1.333. This does not distort scene geometry. A light seam remains where the underwater view reaches the horizon.

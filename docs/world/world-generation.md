@@ -17,6 +17,7 @@ written to the save.
 | Flat | `flat` | a level field, no structures: for testing | `FlatGenerator.h` |
 | Dungeon | `dungeon` | an undead crypt grown from tiles, boxed in by rock | `DungeonGenerator.h`, `dungeon/` |
 | Mushroom Islands | `sky` | floating mushroom islands over a void | `SkyGenerator.h` |
+| Caribbean Village | `caribbean` | [Resort layout, mountain trails, fishing and saved lots](caribbean.md) | `CaribbeanGenerator.h` |
 | Starter Island | `starter` | a small floating island: a lake, a home, a portal | `StarterGenerator.h` |
 | Valley | `valley` | a valley ringed by mountains; follow the river up to the high lake | `ValleyChart.h` → `ValleyGenerator.h` |
 | Vertical Slice | `slice` | the test map: six lakes joined by wide roads through maple country | `SliceChart.h` → `SliceGenerator.h` |

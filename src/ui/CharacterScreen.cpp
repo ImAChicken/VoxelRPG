@@ -398,7 +398,7 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             if (button(ui,"Copy",cx,y,cw*.48f,30)) copied=colour;
             if (button(ui,"Paste",cx+cw*.52f,y,cw*.48f,30)) colour=copied;
         } else if (stylePage==6) {
-            avStep(ui,"Outerwear",{"None","Crop moto","Sun plate","Bomber","Sailor crop","Harbor shirt"},s.outer);
+            avStep(ui,"Outerwear",{"None","Crop moto","Sun plate","Bomber","Sailor crop","Harbor shirt","Ranger tunic"},s.outer);
             avStep(ui,"Arms",{"None","Solo bolero","Pauldrons","Puff sleeves"},s.arms);
             avStep(ui,"Lower",{"None","Box pleats","Cargo","Sailor skirt","Trail shorts","Sweatpants"},s.lower);
             avStep(ui,"Boot tops",{"None","Laced","Greaves"},s.gaiters);

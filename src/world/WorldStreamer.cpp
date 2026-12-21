@@ -481,9 +481,11 @@ auto WorldStreamer::scheduleWork(int pcx, int pcz) -> void {
                 s.meshing   = true;
                 job.mask    = s.needMask;
                 s.needMask  = 0;
-                s.needLight = false;
                 job.version = s.version;
                 fillMeshJob(job);
+                // Mesh cuts and render-table changes preserve the resident light volume.
+                if(s.hasMesh && !s.needLight) job.lights.reset();
+                s.needLight = false;
             }
             newJobs.push_back(std::move(job));
         }

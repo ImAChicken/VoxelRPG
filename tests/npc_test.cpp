@@ -15,6 +15,10 @@ int main() {
     if (!loadData()) { std::printf("run from the repo root (needs data/)\n"); return 1; }
 
     {
+        for(auto id:{"coast_archer","coast_reef_guide","coast_dockwright","coast_innkeeper"}) {
+            auto p=gNpcTypes.look(id);
+            check(p && p->creatorLook && p->make(42).isAvatar() && p->make(42)==p->make(43),id);
+        }
         World sample;
         auto* guard=sample.sim.npcs().spawn("dusk_guard",{200,GROUND,200},{0,0,1});
         check(guard && guard->appearance.avatar==3 && guard->appearance.avHair==19 &&

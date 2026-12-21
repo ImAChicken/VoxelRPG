@@ -38,6 +38,7 @@ in float vDepthW;
 in float vShore;
 in float vShoreD;        // voxels from the land (0 .. 3.5: Mesher.h shoreDistances)
 uniform int   uWaterFalls;        // 1: a waterfall's face falls (Settings > Waterfalls), with the toon look
+uniform int uCoastal;
 uniform int   uWaterLook;         // 1: toon layers on the water (Settings > Water look)
 uniform int   uDepthOn;           // 1: the scene's depth behind the water is here (OpenGLRenderer::beginWater)
 uniform sampler2D uSceneDepth;
@@ -181,6 +182,7 @@ vec4 paintedPlant(int pc, vec2 spriteUV, vec3 info, vec3 w) {
 }
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
 
+#include "reef.glsl"
 void main() {
     vec2 facePos = vFacePos;
     float waterGlint = 0.0;
@@ -436,14 +438,27 @@ void main() {
     // sun's glint; darker and less see-through deep, clear in the shallows;
     // foam along the shore
     if (vWave > 0.5) {
+        // From below the sea, look through a refracted sky window.
+        if(uSubmerged!=0 && !gl_FrontFacing) {
+            vec2 tilt;
+            waveAt(vWorld.xz,uTime,tilt);
+            vec3 inward=normalize(vec3(tilt.x*vWaveAmp,-1.0,tilt.y*vWaveAmp));
+            vec3 ray=refract(viewDir,inward,1.333);
+            float window=smoothstep(0.0,0.36,ray.y);
+            vec3 ceiling=mix(vec3(0.01,0.26,0.48)*uSkyLight,
+                             fogColor(ray)*0.74+vec3(0.01,0.11,0.14)*uSkyLight,window);
+            outColor=vec4(reefFog(ceiling),1.0-0.55*window);
+            return;
+        }
         vec2 fl = texture(uFlow, (vLocal.xz * 0.5 + 1.0) / 66.0).rg;
         vec2 wp = vWorld.xz - fl * uTime * 9.0;
         vec2 g;
         waveAt(wp, uTime, g);
         g *= vWaveAmp;
-        vec2 g2;
-        waveAt(wp * 3.1 + vec2(17.0, 5.0), uTime * 1.7, g2);       // fine ripples
-        g += g2 * 0.035;
+        float detailW=1.0-smoothstep(28.0,132.0,vDist);
+        vec2 g2=vec2(0);
+        if(detailW>0.0) waveAt(wp * 3.1 + vec2(17.0, 5.0), uTime * 1.7, g2);       // fine ripples
+        g = g * mix(0.12,1.0,detailW) + g2 * (0.035*detailW);
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         float facingV = max(dot(-viewDir, n), 0.0);
         float fres = 0.02 + 0.98 * pow(1.0 - facingV, 5.0);
@@ -453,9 +468,14 @@ void main() {
         vec3 deepC = vec3(0.035, 0.13, 0.20), shallowC = vec3(0.16, 0.40, 0.40);
         vec3 body = mix(shallowC, deepC, vDepthW) * mix(vec3(1.0), color.rgb * 2.2, 0.25) * lit;
         float sunVisW = sunLight(vWorld + vec3(0.0, 0.5, 0.0));
-        float spec = pow(max(dot(r, uSunDir), 0.0), 180.0) * 2.5 * sunVisW * sky * (1.0 - uNight);
+        float spec = pow(max(dot(r, uSunDir), 0.0), mix(18.0,105.0,detailW)) * mix(0.09,0.72,detailW) * sunVisW * sky * (1.0 - uNight);
         float foam = smoothstep(0.3, 1.0, vCalm) * (0.55 + 0.45 * sin(dot(vWorld.xz, vec2(0.9, 1.3)) + uTime * 1.3));
-        if (uWaterLook >= 1) {
+        bool tropicalSea=uCoastal!=0 && abs(vWorld.y-160.0)<1.0;
+        if(tropicalSea && vDist>=104.0) {
+            // The coastal pass below supplies the whole color beyond the blend.
+            rgb=body;
+            alpha=1.0;
+        } else if (uWaterLook >= 1) {
             // ── Toon (Settings > Water look) ──
             // how much water is in front of the ground here (the scene's depth
             // behind it), straight down: the shore's line where it meets anything
@@ -479,7 +499,7 @@ void main() {
                 float hA = waveAt(wpA, uTime, gA), hB = waveAt(wpB, uTime, gB);
                 vec2 gm = mix(gA, gB, fw) * vWaveAmp, g2m;
                 waveAt(mix(wpA, wpB, step(0.5, fw)) * 3.1 + vec2(17.0, 5.0), uTime * 1.7, g2m);
-                gm += g2m * 0.035;
+                gm = gm * mix(0.12,1.0,detailW)+g2m*(0.035*detailW);
                 n = normalize(vec3(-gm.x, 1.0, -gm.y));
                 facingV = max(dot(-viewDir, n), 0.0);
                 fres = 0.02 + 0.98 * pow(1.0 - facingV, 5.0);
@@ -557,10 +577,10 @@ void main() {
             vec2 rs = wvRippleSlope(rp, uTime);
             // the ripples (and the glints off them) only where they're bigger than a pixel or
             // two: far off they only sparkle (Eddie: "specular effects are very visible from far away")
-            float rf = 1.0 - smoothstep(0.25, 0.8, length(fwidth(rp)));
+            float rf = detailW*(1.0 - smoothstep(0.25, 0.8, length(fwidth(rp))));
             n = normalize(n + vec3(-rs.x, 0.0, -rs.y) * 0.25 * rf);
             r = reflect(viewDir, n); r.y = abs(r.y);
-            spec = pow(max(dot(r, uSunDir), 0.0), 180.0) * 2.5 * sunVisW * sky * (1.0 - uNight);
+            spec = pow(max(dot(r, uSunDir), 0.0), mix(18.0,105.0,detailW)) * mix(0.09,0.72,detailW) * sunVisW * sky * (1.0 - uNight);
             // the shore's line: a crisp white band where the water thins to the
             // ground, broken up, breathing with the swash; and a thinner line
             // a little further out
@@ -588,13 +608,13 @@ void main() {
                 shoreFoam = max(max(band, ring), touch);
             }
             // a crisp glint: the highlight cut to a few bright flecks
-            float glint = smoothstep(0.55, 0.6, spec / 2.5) * 1.8 * rf;
+            float glint = smoothstep(0.32, 0.72, spec) * 0.32 * rf;
             vec3 white = vec3(0.92, 0.96, 1.0) * (lit * 0.6 + uSkyLight * 0.35 * (1.0 - uNight) + 0.05);
             float rw = clamp(fres + dot(skyRefl, vec3(0.333)) * 0.35 * (1.0 - facingV), 0.0, 1.0);   // (bright sky in it wins)
             if (uWaterLook == 1) rw *= 0.45;                                // (the web's look: flat colour first, a little sky)
             rgb = mix(body, skyRefl, rw);
             rgb += (spec * 0.35 + glint) * uSkyLight * sunVisW;
-            float f = max(openFoam, shoreFoam);
+            float f = max(openFoam*detailW, shoreFoam*mix(0.42,1.0,detailW));
             rgb = mix(rgb, white, f);
             alpha = clamp(mix(0.55, 0.93, vDepthW) + fres * 0.5, 0.0, 1.0);
             alpha = max(alpha * smoothstep(0.0, 0.22, thick), f * smoothstep(0.0, 0.05, thick));   // (soft where it meets the ground; the foam stays)
@@ -604,6 +624,30 @@ void main() {
             alpha = clamp(mix(0.62, 0.93, vDepthW) + fres * 0.5 + foam * 0.2, 0.0, 1.0);
             alpha *= 1.0 - smoothstep(0.75, 1.0, vShore);    // (its overlap onto the shore thins away at its outer edge; the ground cuts it first)
         }
+        if(tropicalSea) {
+            // Use actual scene depth near the camera, with mesh depth at the horizon.
+            float depth=vDepthW;
+            if(uDepthOn!=0) {
+                float behind=texture(uSceneDepth,gl_FragCoord.xy*uDepthInfo.zw).r;
+                float thickness=max(linDepth(behind)-linDepth(gl_FragCoord.z),0.0)*max(abs(viewDir.y),0.18);
+                depth=mix(smoothstep(1.0,24.0,thickness),depth,smoothstep(85.0,210.0,length(vWorld-uCamPos)));
+            }
+            vec3 sea=mix(vec3(0.035,0.72,0.96),vec3(0.012,0.32,0.86),smoothstep(0.0,0.60,depth));
+            sea=mix(sea,vec3(0.008,0.095,0.53),smoothstep(0.48,1.0,depth));
+            float swell=swashAt(vWorld.xz,uTime);
+            float edge=vShoreD+0.32*swell+0.38*(wvNoise(wp*0.68)-0.5);
+            float wash=1.0-smoothstep(0.20,0.74,edge);
+            float crest=abs(fract(edge*0.39+uTime*0.12)-0.5);
+            wash=max(wash,(1.0-smoothstep(0.02,0.10,crest))*(1.0-smoothstep(0.55,2.8,edge))*0.69);
+            float dusk=(1.0-smoothstep(0.0,0.36,abs(uSunDir.y)))*(1.0-uNight);
+            float path=pow(max(dot(r,uSunDir),0.0),12.0)*dusk*sunVisW;
+            vec3 copper=mix(vec3(1.0,0.22,0.34),vec3(1.0,0.61,0.22),max(0.0,n.y-abs(n.x)));
+            rgb=mix(mix(sea*lit,skyRefl,clamp(fres*0.62,0.0,0.65)),rgb,0.16*(1.0-smoothstep(64.0,104.0,vDist)));
+            rgb+=copper*path*mix(0.26,0.75,detailW)+uSkyLight*spec*0.12;
+            rgb=mix(rgb,vec3(0.85,0.98,1.0)*lit,wash*mix(0.38,0.93,detailW));
+            alpha=mix(0.36,0.96,depth)+0.42*fres;
+            alpha=min(1.0,max(alpha,wash*0.94))*(1.0-smoothstep(0.75,1.0,vShore));
+        }
         if (uFantasyNight > 0.001) {
             // A broken path of reflected moonlight across the wave normals.
             float facingMoon = max(dot(r, uLightDir), 0.0);
@@ -612,7 +656,7 @@ void main() {
             float facets = wvNoise(waveUV + vec2(uTime*0.32, -uTime*0.72));
             float glimmer = smoothstep(0.46, 0.84, facets + 0.14*sin(vWorld.z*1.2 + uTime*1.6));
             rgb += sky * uFantasyNight * (vec3(0.01,0.07,0.10) +
-                   vec3(0.53,0.79,0.81) * path * (0.22+0.78*glimmer));
+                   vec3(0.53,0.79,0.81) * path * mix(0.32,0.22+0.78*glimmer,detailW));
         }
     }
     // with waves, water's sides (where water stands over lower ground: a
@@ -641,6 +685,8 @@ void main() {
             alpha = mix(0.82, 0.96, streak);
         }
     }
+    if(vWave<0.5 && vSprite<0.5) rgb=reefLight(rgb,vNormal.y,sky*max(uSunDir.y,0.0));
+    rgb=reefFog(rgb);
     float fog = fogAmount(vDist);
     if (vGlow > 0.5) fog *= 0.3;                 // lights shine through the haze
     outColor = vec4(corruptVeil(mix(corruptSurface(rgb), fogColor(viewDir), fog)), alpha);

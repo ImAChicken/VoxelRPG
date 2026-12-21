@@ -71,7 +71,7 @@ struct AvatarStyle {
         take(gaze,4); take(irisSize,2); take(lips,2); take(browWidth,2);
         take(markX,4); take(markY,4); take(mask,2);
         take(sleevesL,2); take(sleevesR,2); take(extension,3); take(rightLeg,7);
-        take(outer,5); take(arms,3); take(lower,5); take(gaiters,2); take(cut,13);
+        take(outer,6); take(arms,3); take(lower,5); take(gaiters,2); take(cut,13);
         take(suit,1); take(jacket,2); take(noTie,1); take(irisDesign,8);
         take(moustache,3); take(beard,5); take(glasses,3); take(moustache3D,1); take(beard3D,2);
         for (int* field : {&jawWidth,&chinShape,&cheekFill,&noseSize,&eyeSpacing,&bellyDepth}) {

@@ -18,6 +18,10 @@ Esc, then Settings, opens the player's preferences. Every change shows at once a
 Every row is still there (Eddie, 2026-12-17: "Lets not delete or hide any features, just cleanup layout"). They're
 now grouped under headings rather than in one long Graphics list.
 
+## Light bake and falloff
+
+Light → Lamps and torches has two independent controls. Light bake selects Classic or Architectural (game.architectural_light, 0 or 1). Light fade changes the shader response (game.light_fade). For a low-cost comparison start with Classic and keep the same time of day. Ground and tree geometry are separate choices. See [baked lighting](../rendering/baked-lighting.md).
+
 ## The graphics preset
 
 The **Graphics preset** row (CPU (low), Recommended, Real-time light, Custom) heads every graphics tab. It's the same

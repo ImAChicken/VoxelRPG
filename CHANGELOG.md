@@ -5,6 +5,10 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-21 (Codex) — Added Archer, Maris, Teo and Inez to creator presets and registered their NPC looks. See docs/engine/avatars.md, hair_test and npc_test.
+- 2026-12-21 (Codex) — Softer distant wave reflections and bluer Caribbean water. Added reef lighting, fish schools, coral colors and palm and banana hammer pieces. Grass rows and mesh-only changes reuse work. See flat_test and the Caribbean rendering notes.
+- 2026-12-21 (Codex) — Caribbean atmosphere. Ocean depth colors, foam, warm reflections, reef patches, wind on cloth, gulls, butterflies and four synthesized ambience loops. World settings can turn the presentation off. See docs/world/caribbean.md.
+- 2026-12-21 (Codex) — Documented baked lighting, clock changes, cube fallbacks, pavement culling, Caribbean generator order, fishing zones and saved lots. Linked the guides from the shared handoff and docs index.
 - 2026-12-21 (Claude) — Ground effects, step 2: the spell zones moved onto them (Eddie: "Do 4"). Every area, wall
   and rune spell is now a ground effect `spell:<id>`, made from its spells.toml entry when ground_effects.toml loads:
   an area a circle acting every so often for its duration (once with none), a wall's effects a strip across the way,
