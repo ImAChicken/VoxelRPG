@@ -510,8 +510,8 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
         });
 
     // ── The combat layout (game/CombatKit.h) ─────────────
-    reg.add("kit", "kit [food | potions | combat | weapons | show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2> <item> | quick <1-8> <item> | reset]",
-        "weapons gives one of each, food/potions/combat give six each. Show or edit loadouts and quick slots",
+    reg.add("kit", "kit [give <kit> [equip] [bank] | food | potions | combat | weapons | show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2> <item> | quick <1-8> <item> | reset]",
+        "give hands out a kits.toml kit (equip: over what you have equipped and bound; bank: everything you carry into your bank first); weapons gives one of each, food/potions/combat give six each. Show or edit loadouts and quick slots",
         [](C& c, const Args& a) {
             CombatKit& k = c.player.kit;
             Inventory& inv = c.player.inventory;
@@ -540,6 +540,29 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
                 for (auto* d : pack) c.log("Gave " + std::to_string(count) + " " + d->displayName);
                 return;
             }
+            if (sub == "give") {                     // a kits.toml kit (Eddie, 2026-12-21)
+                std::string name;
+                bool over = false, bank = false;
+                for (size_t i = 1; i < a.size(); i++) {
+                    if (a[i] == "equip") over = true;
+                    else if (a[i] == "bank") bank = true;
+                    else name = a[i];
+                }
+                if (name.empty() || gKits.kit(name).empty()) {
+                    std::string all;
+                    for (const auto& [n, items] : gKits.named) if (!items.empty()) all += (all.empty() ? "" : ", ") + n;
+                    c.log((name.empty() ? std::string("usage: kit give <kit> [equip] [bank]") : "no kit " + name) + " (kits: " + all + ")");
+                    return;
+                }
+                if (bank) {
+                    const std::string moved = Kits::bankAll(inv, c.player.bank, &k);
+                    c.log(moved.empty() ? std::string("nothing carried to bank") : "into your bank: " + moved);
+                }
+                Kits::give(inv, gKits.kit(name), true, &k, over);
+                k.tidy(inv);
+                c.log("the " + name + " kit" + (over ? ", equipped over yours" : "") + (bank ? ", after banking what you carried" : ""));
+                return;
+            }
             if (sub == "reset") { k = CombatKit(); }
             else if (sub == "off" && a.size() >= 3) { int s = num(a[1], 2); if (s >= 0) k.sets[s].off = item(a[2]); }
             else if (sub == "slot" && a.size() >= 5) {
@@ -549,7 +572,7 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
                 int s = num(a[1], 2), i = num(a[2], 2);
                 if (s >= 0 && i >= 0) k.sets[s].charms[i] = item(a[3]);
             } else if (sub == "quick" && a.size() >= 3) { int i = num(a[1], 8); if (i >= 0) k.quick[i] = item(a[2]); }
-            else if (sub != "show") { c.log("usage: kit [food | potions | combat | weapons | show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2> <item> | quick <1-8> <item> | reset]"); return; }
+            else if (sub != "show") { c.log("usage: kit [give <kit> [equip] [bank] | food | potions | combat | weapons | show | off <1|2> <item> | slot <1|2> <x|y|b> <1-3> <item> | charm <1|2> <1-2> <item> | quick <1-8> <item> | reset]"); return; }
             k.tidy(inv);
             auto nm = [](uint16_t id) { return id ? gItems.get(id).name : std::string("-"); };
             for (int i = 0; i < CombatKit::SETS; i++) {

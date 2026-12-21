@@ -12,6 +12,12 @@ auto VoxelPhysics::init(ChunkManager& w) -> bool {
         for (size_t id = 1; id < gRegistry.size(); id++)
             solid[id] = gRegistry.get((uint16_t)id).isSolid()
                         ? 1 : 0;
+        // what can be swum in: fluids that don't burn (lava glows)
+        swimmable.assign(solid.size(), 0);
+        for (size_t id = 1; id < gRegistry.size(); id++) {
+            const auto& d = gRegistry.get((uint16_t)id);
+            swimmable[id] = d.isFluid() && !d.emitsLight() ? 1 : 0;
+        }
 
         std::cout << "VoxelPhysics initialized\n";
         return true;
@@ -129,6 +135,20 @@ auto VoxelPhysics::moveHuman(Human& h, const HumanIntent& intent,
         }
 
         updateCrouch(h, in, dt);
+
+        // ── In the water ─────────────────────────────────
+        probeWater(h);
+        // (pulled out onto a bank: on its way up, not swimming; falling back, it swims again)
+        if (h.climbedOut && (h.grounded || h.velocity.y < -2.0f || h.waterDepth <= 0.0f)) h.climbedOut = false;
+        if (h.swimming && !h.climbedOut && !h.flier && !h.grapple.active() && h.freeze == Human::Freeze::None) {
+            HumanIntent sw = in;
+            if (!h.isPlayer() && !h.dead()) sw.jumpHeld = true;      // NPCs and beasts keep afloat on their own
+            swimTick(h, sw, dt);
+            combat::advanceAttack(h, dt);
+            combat::regainStamina(h, dt);
+            combat::regainPoise(h, dt);
+            return;
+        }
 
         // ── A flier (a flying monster): no gravity while alive ──
         if (h.flier && !h.dead()) {
@@ -254,6 +274,9 @@ auto VoxelPhysics::moveHuman(Human& h, const HumanIntent& intent,
                                       : Human::WALK_SPEED) * in.speedScale
                           * (h.guarding ? combat::GUARD_SPEED : 1.0f)
                           * slopeFactor(h);
+        // wading: slower the deeper (to the chest, where swimming starts)
+        if (h.waterDepth > 0.0f && h.grounded)
+            speed *= 1.0f - (1.0f - Human::WADE_SLOW) * std::clamp(h.waterDepth / (Human::SWIM_DEPTH * h.standHeight), 0.0f, 1.0f);
         h.sprinting = in.sprint && moving && !h.crouching && in.speedScale >= 1.0f;
 
         glm::vec2 vh(h.velocity.x, h.velocity.z);
@@ -1032,4 +1055,85 @@ auto VoxelPhysics::followGround(Human& h) -> void {
             }
         }
         h.grounded = false;
+    }
+
+// ── Water (Eddie, 2026-12-21: "players should have to hold a in order not to sink") ──
+
+auto VoxelPhysics::probeWater(Human& h) const -> void {
+        h.waterDepth = 0.0f;
+        if (!world || swimmable.empty()) { h.swimming = false; return; }
+        const int x = (int)std::floor(h.position.x), z = (int)std::floor(h.position.z);
+        const int feet = (int)std::floor(h.position.y + 0.05f);
+        // water at the feet (or just under them: afloat between voxels), then up to its surface
+        int y = feet;
+        if (!waterAt(x, y, z)) {
+            if (!waterAt(x, y - 1, z)) { h.swimming = false; return; }
+            y--;
+        }
+        const int top = feet + (int)std::ceil(h.standHeight) + 4;
+        while (y < top && waterAt(x, y + 1, z)) y++;
+        if (y + 1 >= top) {                                  // under it all the way up: deep under
+            h.waterTop = (float)top;
+        } else {
+            h.waterTop = (float)(y + 1);
+        }
+        h.waterDepth = std::max(0.0f, h.waterTop - h.position.y);
+        // in over the chest: swimming; it stays so (a little shallower) until it stands on the bottom
+        const float deep = Human::SWIM_DEPTH * h.standHeight;
+        h.swimming = h.waterDepth > deep || (h.swimming && !h.grounded && h.waterDepth > deep - 2.5f);
+    }
+
+auto VoxelPhysics::swimTick(Human& h, const HumanIntent& in, float dt) -> void {
+        // nothing of the land's carries into the water
+        if (h.attack.active()) h.attack = AttackState();
+        h.move = Human::Move::None; h.moveTimer = 0.0f;
+        h.freeze = Human::Freeze::None;
+        h.crouching = false; h.height = h.standHeight;
+        h.sprinting = false; h.guarding = false;
+        h.hasDoubleJump = h.hasAirDodge = h.hasAirAttack = true;
+
+        // strokes: eased toward the way it means to go (the water drags)
+        const glm::vec2 wish = wishDir(in);
+        const float top = (in.sprint ? Human::SWIM_SPRINT : Human::SWIM_SPEED) * std::clamp(in.speedScale, 0.0f, 1.0f);
+        glm::vec2 vh(h.velocity.x, h.velocity.z);
+        vh += (wish * top - vh) * std::min(1.0f, dt * 3.5f);
+
+        // up and down: holding the button keeps it afloat (head and shoulders out), else it sinks
+        const float floatY = h.waterTop - Human::FLOAT_DEPTH * h.standHeight;
+        float vy = h.velocity.y;
+        if (in.jumpHeld) {
+            const float want = std::clamp((floatY - h.position.y) * 4.0f, -Human::SINK_SPEED, Human::RISE_SPEED);
+            vy += (want - vy) * std::min(1.0f, dt * 6.0f);
+        } else {
+            vy += (-Human::SINK_SPEED - vy) * std::min(1.0f, dt * 2.0f);
+        }
+        h.velocity = glm::vec3(vh.x, vy, vh.y);
+
+        const glm::vec2 before = vh;
+        h.grounded = false;
+        moveAndCollide(h, h.velocity * dt);
+
+        // climbing out: afloat, the button held, pushing into a bank that's low enough
+        const bool afloat = h.position.y > floatY - 1.5f;
+        const bool blocked = glm::length(wish) > 0.1f && glm::length(glm::vec2(h.velocity.x, h.velocity.z)) < glm::length(before) * 0.5f;
+        if (in.jumpHeld && afloat && blocked) {
+            const glm::vec2 ahead = glm::vec2(h.position.x, h.position.z) + wish * (h.radius() + 1.0f);
+            const int ax = (int)std::floor(ahead.x), az = (int)std::floor(ahead.y);
+            const int hi = (int)std::floor(h.waterTop + Human::CLIMB_OUT), lo = (int)std::floor(h.position.y);
+            for (int y = hi; y >= lo; y--) {
+                if (!isSolid(ax, y, az)) continue;
+                // the bank's top, with room to stand on it
+                bool room = true;
+                for (int k = 1; k <= (int)std::ceil(h.standHeight * 0.5f); k++) room = room && !isSolid(ax, y + k, az);
+                if (room) {
+                    const float rise = (float)(y + 1) - h.position.y + 1.0f;
+                    h.velocity.y = launchSpeed(std::max(rise, 1.0f));
+                    h.velocity.x = wish.x * Human::WALK_SPEED * 0.5f;
+                    h.velocity.z = wish.y * Human::WALK_SPEED * 0.5f;
+                    h.swimming = false;
+                    h.climbedOut = true;
+                }
+                break;
+            }
+        }
     }

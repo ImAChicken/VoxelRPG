@@ -463,7 +463,24 @@ auto StructureManager::toggleDoor(StructureInstance& s, EditSource src,
             // Leaves don't stop a door (you can walk through
             // them too); the swing clears them
             uint16_t here = world.typeAtVoxel(p.x, p.y, p.z);
-            if (here != BLOCK_AIR && here != BLOCK_LEAVES) return "the door is blocked";
+            if (here != BLOCK_AIR && here != BLOCK_LEAVES) {
+                // Old Caribbean awnings crossed the last four voxels of the
+                // hinge sweep. Only clear the matching original cloth on open.
+                const auto* shell=get(s.support);
+                const auto* shop=shell?typeOf(*shell):nullptr;
+                if(!next || !shop || shop->fittings.empty() || shop->name.find("coast_")!=0 ||
+                   shell->rot || s.rot) return "the door is blocked";
+                const auto size=shapeOf(*shell,0).size;
+                const auto rel=p-shell->origin;
+                const int k=p.z-s.origin.z-2, stripe=rel.x-2;
+                const int bottom=23-k/2;
+                if(rel.x!=size.x/2-5 || k<0 || k>6 ||
+                   !((rel.y>=bottom && rel.y<=bottom+1) ||
+                     (k==6 && stripe%3==1 && rel.y==19))) return "the door is blocked";
+                const auto original=gRegistry.getIDByName((stripe/3)%2?"canopy_white":
+                    (shop->name=="coast_store" || shop->name=="coast_ice")?"canopy_rose":"canopy_cyan");
+                if(here!=original) return "the door is blocked";
+            }
             if (bodyBlocks && bodyBlocks(p)) return "something is in the way";
         }
         // One batch: clear the old panel, then write the new

@@ -186,17 +186,22 @@ Slice world")
 - **to do** The slice's own loot table (loot.toml): which spells (18 exist), weapons (9 movesets), food and fish
   can drop or be bought here, and nothing else.
 - **built** Fish per lake (fish.toml `lakes`), cooking (no pot in the slice: the shack's? the starter island's).
-- **check** Money in and out: fish sell at the shack; what's worth buying.
+- **check** Money in and out: fish sell at the shack; what's worth buying. Eddie (2026-12-21): "I need to review
+  economy further before balancing this": wait for him before the slice's loot table, the fisherman's stock or prices.
 
 **Getting a new player through it**
-- **to do** A first five minutes: what the shack's vendor says, a hint for the ATV spell and the landmarks.
+- **to do** A first five minutes. Eddie (2026-12-21): "I want a lot of the player guidance to be based on visual
+  information and interactions with in game objects. I do not want info dumps. The portal on the island, trails,
+  and bonfires should be intuitive enough." So: what the world shows (the gate, the trails, the bonfires), not text.
 - **built** The map (2026-12-08): M, or Map in the inventory / pause menu; you and the landmarks on it, and a Fish
   tab (what bites in each lake). Layers (2026-12-09): places, altitude, biomes, forest, water. Later: only the
   landmarks you've found; zoom; a baked wind layer for worlds that get one.
 - **check** Controller from start to finish (menus, the build HUD, dialogue, the MP3 player).
 
 **Ending, saving, settings**
-- **to do** The ending (the golden pole's boss in the corrupted pocket world): what you see.
+- **to do** The ending (the golden pole's boss in the corrupted pocket world): what you see. Eddie (2026-12-21):
+  once the final boss falls, the large lake's water turns a bright blue, with its own fish table, and a further
+  boss can be fished out of it (a sea serpent?): its design to workshop with Eddie, and a model to find or make.
 - **built** Saving mid-run and coming back (CHANGELOG, 2026-12-09): back inside, where you stood; the instance's
   places, its dead and its clock as they were. Only its clock, closing it, a boss or `finishInstance` end it.
 - **built** Settings in a sensible order (2026-12-17: tabs, headings, a help line: docs/engine/settings.md). Card

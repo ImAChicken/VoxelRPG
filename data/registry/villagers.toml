@@ -46,3 +46,80 @@ building = "storage"
 id = "carpenter"
 title = "Carpenter"
 building = "work"
+
+[[shift]]
+type = "vendor_general"
+title = "Merchant"
+activity = "Idle_Talking_Loop"
+wake = 6
+start = 8
+finish = 18
+sleep = 22
+before = "coast_cafe"
+after = "coast_lounger"
+
+[[shift]]
+type = "vendor_tackle"
+title = "Reef guide"
+activity = "Fish_Reel"
+wake = 4
+start = 5
+finish = 15
+sleep = 20
+before = "coast_repairs"
+after = "coast_lounger"
+
+[[shift]]
+type = "vendor_cafe"
+title = "Cook"
+activity = "PickUp_Table"
+wake = 5
+start = 6
+finish = 16
+sleep = 21
+before = "coast_fish"
+after = "coast_bar"
+
+[[shift]]
+type = "vendor_bar"
+title = "Bartender"
+activity = "Interact"
+wake = 11
+start = 16
+finish = 2
+sleep = 3
+before = "coast_lounger"
+after = "coast_table"
+
+[[shift]]
+type = "vendor_smith"
+title = "Dockwright"
+activity = "Interact"
+wake = 6
+start = 7
+finish = 17
+sleep = 22
+before = "coast_repairs"
+after = "coast_bar"
+
+[[shift]]
+type = "vendor_spells"
+title = "Bookseller"
+activity = "Spell_Simple_Idle_Loop"
+wake = 8
+start = 10
+finish = 20
+sleep = 0
+before = "coast_bench"
+after = "coast_pavilion"
+
+[[shift]]
+type = "vendor_bank"
+title = "Innkeeper"
+activity = "Idle_Talking_Loop"
+wake = 6
+start = 8
+finish = 20
+sleep = 22
+before = "coast_table"
+after = "coast_bench"

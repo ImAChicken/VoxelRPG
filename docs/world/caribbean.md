@@ -149,3 +149,7 @@ Fish are daytime particle instances, independent of fishing and spawning. School
 ### Sharing coastal textures
 
 The five original grayscale patterns ship as source in src/render/CoastalPatterns.h. The pattern fields in data/registry/detailed.toml select them. src/render/DetailTextures.h generates the texture arrays at load time. A fresh checkout has all three files. No generated PNG export is required. Keep the optional Sunichawa image pack outside Git. To verify the built-in appearance, use a checkout without that pack, enable Detailed building textures and inspect painted walls, boards, tiled roofs, thatch and paving. Run flat_test to check pattern generation and tinting.
+
+### Service entrances
+
+New counter fittings start at local Z 11. The inn is 48 by 40 with a bank chest offset to the side at (6,1,15). The new awning starts four voxels higher so the 21-high hinged panel can swing outward. Old saves keep their placed blocks. Opening a supported shop door can clear matching legacy canopy cloth in the hinge sweep. Other obstructions still stop it. The shopfront steps down one voxel to the promenade. Test with the pathfinder across the step and check room doors on both floors. See [attendants](economy-hub.md#caribbean-attendants).

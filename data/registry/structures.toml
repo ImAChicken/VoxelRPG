@@ -2090,7 +2090,7 @@ part = "coast_inn"
 menu = true
 block = "planks"
 cost = { planks = 120 }
-fittings = [ { piece = "bank_chest", at = [18, 1, 15] } ]   # its shop (traders.toml)
+fittings = [ { piece = "bank_chest", at = [6, 1, 15] } ]   # its shop (traders.toml)
 
 [[structure]]
 name = "coast_ice"
@@ -2100,7 +2100,7 @@ part = "coast_ice"
 menu = true
 block = "planks"
 cost = { planks = 120 }
-fittings = [ { piece = "shop_counter_spells", at = [12, 1, 6] } ]   # its shop (traders.toml)
+fittings = [ { piece = "shop_counter_spells", at = [12, 1, 11] } ]   # its shop (traders.toml)
 
 [[structure]]
 name = "coast_fish"
@@ -2110,7 +2110,7 @@ part = "coast_fish"
 menu = true
 block = "planks"
 cost = { planks = 120 }
-fittings = [ { piece = "shop_counter_tackle", at = [12, 1, 6] } ]   # its shop (traders.toml)
+fittings = [ { piece = "shop_counter_tackle", at = [12, 1, 11] } ]   # its shop (traders.toml)
 
 [[structure]]
 name = "coast_cafe"
@@ -2120,7 +2120,7 @@ part = "coast_cafe"
 menu = true
 block = "planks"
 cost = { planks = 120 }
-fittings = [ { piece = "shop_counter_cafe", at = [12, 1, 6] } ]   # its shop (traders.toml)
+fittings = [ { piece = "shop_counter_cafe", at = [12, 1, 11] } ]   # its shop (traders.toml)
 
 [[structure]]
 name = "coast_store"
@@ -2130,7 +2130,7 @@ part = "coast_store"
 menu = true
 block = "planks"
 cost = { planks = 120 }
-fittings = [ { piece = "shop_counter_general", at = [12, 1, 6] } ]   # its shop (traders.toml)
+fittings = [ { piece = "shop_counter_general", at = [12, 1, 11] } ]   # its shop (traders.toml)
 
 [[structure]]
 name = "coast_repairs"
@@ -2140,7 +2140,7 @@ part = "coast_repairs"
 menu = true
 block = "planks"
 cost = { planks = 120 }
-fittings = [ { piece = "shop_counter_smith", at = [12, 1, 6] } ]   # its shop (traders.toml)
+fittings = [ { piece = "shop_counter_smith", at = [12, 1, 11] } ]   # its shop (traders.toml)
 
 [[structure]]
 name = "coast_bar"
@@ -2150,7 +2150,7 @@ part = "coast_bar"
 menu = true
 block = "planks"
 cost = { planks = 120 }
-fittings = [ { piece = "shop_counter_bar", at = [14, 1, 6] } ]   # its shop (traders.toml)
+fittings = [ { piece = "shop_counter_bar", at = [14, 1, 11] } ]   # its shop (traders.toml)
 
 [[structure]]
 name = "coast_shade"

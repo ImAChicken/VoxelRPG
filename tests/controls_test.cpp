@@ -11,6 +11,9 @@
 #include <fstream>
 #include <cstdio>
 #include <sstream>
+#include <fstream>
+#include <cctype>
+#include "../src/input/PadMappings.h"
 
 using namespace testworld;
 
@@ -378,6 +381,30 @@ int main() {
         w.sim.setIntent(p.uuid, dr);
         w.run(1.2f);
         check(p.inventory.count(BEER) == 5 && p.stamina > p.maxStamina - 2.0f, "  and the beer in the left hand is drunk");
+    }
+
+    std::printf("controller mappings (data/controls/gamecontrollerdb.txt)\n");
+    {
+        std::ifstream f("data/controls/gamecontrollerdb.txt");
+        std::stringstream all; all << f.rdbuf();
+        const std::string text = all.str();
+        const std::string eddie = "030000005e040000120b000009050000";      // Eddie's Xbox Series pad over USB, firmware 0509
+        check(text.find("\n" + eddie + ",") != std::string::npos, "Eddie's Xbox Series pad (firmware 0509) has its own line");
+        int bad = 0, lines = 0;
+        std::istringstream in(text);
+        for (std::string l; std::getline(in, l);) {
+            if (l.empty() || !std::isxdigit((unsigned char)l[0])) continue;
+            lines++;
+            bad += l.size() < 34 || l[32] != ',' || l.find("platform:") == std::string::npos || l.find("a:") == std::string::npos;
+        }
+        check(lines > 10 && bad == 0, "every line a GUID, a name, buttons and a platform (" + std::to_string(lines) + " lines)");
+        // a later firmware: found from the same model's line, under its own GUID
+        const std::string later = "030000005e040000120b000011050000";
+        const std::string got = padmap::sameModel(text, later, "Linux");
+        check(got.rfind(later + ",", 0) == 0 && got.find("lefttrigger:a2") != std::string::npos, "a newer firmware finds the Xbox Series pad's line");
+        check(padmap::sameModel(text, later, "Windows").empty(), "  but not on another platform");
+        check(padmap::sameModel(text, "030000005e040000ffff000001010000", "Linux").empty(), "  and not for another model");
+        check(padmap::model(eddie) == padmap::model("030000005e040000120b000005050000"), "  the model leaves out only the firmware");
     }
 
     std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

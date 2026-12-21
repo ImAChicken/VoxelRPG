@@ -34,6 +34,7 @@ struct HumanIntent {
     // One-shot requests. The controller sets them, physics
     // consumes them on the next tick, then they are cleared.
     bool jump  = false;    // ground: jump   air: double jump
+    bool jumpHeld = false; // the jump button held: a swimmer keeps afloat (VoxelPhysics swimTick)
     bool dodge = false;    // ground: roll (moving) or backstep
                            // (still)   air: aerial dodge
 
@@ -112,6 +113,15 @@ public:
     static constexpr float MAX_FALL_SPEED = 80.0f;
 
     // ── Jump ──────────────────────────────────────────────
+    // Swimming (VoxelPhysics::swimTick): shares of the body's height, vox/s
+    static constexpr float SWIM_DEPTH   = 0.62f;   // water this deep (over the chest): swimming
+    static constexpr float FLOAT_DEPTH  = 0.74f;   // afloat: the feet this far under the surface (head and shoulders out)
+    static constexpr float WADE_SLOW    = 0.55f;   // walking in water to the waist: the speed kept, at its deepest
+    static constexpr float SWIM_SPEED   = 16.0f;
+    static constexpr float SWIM_SPRINT  = 24.0f;
+    static constexpr float SINK_SPEED   = 7.0f;    // not holding the button: down this fast
+    static constexpr float RISE_SPEED   = 14.0f;   // holding it, under the surface: up this fast
+    static constexpr float CLIMB_OUT    = 5.0f;    // a bank up to this high over the water: climbed out onto
     static constexpr float JUMP_HEIGHT        = 15.0f;
     static constexpr float DOUBLE_JUMP_HEIGHT = 20.0f;  // 35 total from the peak
     static constexpr float DOUBLE_JUMP_FREEZE = 0.15f;
@@ -148,6 +158,13 @@ public:
     bool crouching = false;
     bool sprinting = false;
     bool flying    = false;
+    // In water (VoxelPhysics::probeWater, each tick; Eddie, 2026-12-21: "players should have to hold a in order not
+    // to sink"): waterDepth is how far its surface is over the feet (0: dry), waterTop the surface's height;
+    // swimming once it's over the chest (Human::SWIM_DEPTH of the body's height)
+    bool  swimming   = false;
+    float waterDepth = 0.0f;
+    float waterTop   = 0.0f;
+    bool  climbedOut = false;      // pulled out onto a bank: the swim's left until it lands (no swimming back at once)
     bool lying     = false;   // lying down (a villager asleep in bed): drawn on its back, not moved by physics
 
     // Air moves — each usable once, both refill on landing

@@ -35,6 +35,8 @@ struct AnimInput {
     bool  crouching = false;
     bool  sprinting = false;
     bool  flying    = false;
+    bool  swimming  = false;           // in deep water (VoxelPhysics::swimTick): the swim clips
+    float swimSpeed = 16.0f;           // its stroke at full speed (Human::SWIM_SPEED)
     bool  lying     = false;           // lying on its back (asleep in bed): the standing pose tipped over
     bool  combat    = false;
     bool  frozen    = false;           // double-jump / air-dodge freeze
@@ -257,6 +259,16 @@ private:
             const float u = span[0] + (span[1] - span[0]) * std::clamp(in.moveProgress, 0.0f, 1.0f);
             parts.push_back({ c, 1.0f, u * gAnims.info(c).duration });
             rolling = true;
+        } else if (in.swimming && M.swimIdle >= 0) {
+            // treading water, blended into strokes as it moves (anim_map.toml swim_idle, swim)
+            airT = 0.0f;
+            const float flat = glm::length(glm::vec2(in.velocity.x, in.velocity.z));
+            const float moving = M.swim >= 0 ? std::clamp(flat / std::max(1.0f, in.swimSpeed * 0.5f), 0.0f, 1.0f) : 0.0f;
+            parts.push_back({ M.swimIdle, 1.0f - moving, idleT += dt });
+            if (moving > 0.0f) {
+                cycleT = std::fmod(cycleT + dt * std::clamp(flat / std::max(1.0f, in.swimSpeed), 0.5f, 1.6f) / gAnims.info(M.swim).duration, 1.0f);
+                parts.push_back({ M.swim, moving, cycle(M.swim) });
+            }
         } else if (!in.grounded) {
             int c = in.velocity.y > 0.0f ? M.airUp : M.airDown;
             if (c < 0) return;
@@ -331,6 +343,7 @@ private:
         for (int bn = 0; bn < BONE_COUNT; bn++) if (gAnims.drives(bn)) t[bn] = acc[bn];
         rootOff.x = accRoot.x; rootOff.z = accRoot.z;
         if (!in.grounded || rolling) rootOff.y = accRoot.y;
+        if (in.swimming && M.swimIdle >= 0) rootOff.y += M.swimLift;
     }
 
     // ── Hit reactions over the pose ───────────────────────

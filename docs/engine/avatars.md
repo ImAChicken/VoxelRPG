@@ -501,10 +501,18 @@ Presets reads public looks from data/avatars/looks.txt. The NPC appearance regis
 | --- | --- | --- |
 | Archer | coast_archer | Ranger sweep, long pointed ears, blue tunic, leather gloves, folded boot tops and quiver |
 | Maris - reef guide | coast_reef_guide | Turquoise sailor crop, coral trim, trail shorts |
-| Teo - dockwright | coast_dockwright | Rust shirt, cargo trousers, laced boots |
-| Inez - innkeeper | coast_innkeeper | Plum shirt, gold trim, teal sailor skirt |
+| Teo - dockwright | coast_dockwright | Rust shirt, brown work apron, gloves, cargo shorts and laced boots |
+| Inez - innkeeper | coast_innkeeper | Gold harbor shirt, plum sailor skirt and teal tights |
+| Nia - merchant | coast_merchant | Mango harbor shirt, earrings and cargo shorts over teal leggings |
+| Rosa - cafe cook | coast_cook | Tomato shirt, cream apron with mint trim and sneakers |
+| Dante - bartender | coast_bartender | Turquoise shirt, midnight apron with gold trim and boots |
+| Luna - bookseller | coast_bookseller | Indigo tunic, lilac edging, split mantle and glasses |
 
 These are appearance choices only. A village may use the look IDs independently of equipment, schedules and housing. No residents spawn from a look record alone. Run hair_test for creator round trips and npc_test for registry resolution.
+
+### Work apron
+
+Outerwear 7 uses the Ranger cloth hem weights. Fabric colors the shirt, Apron colors the bib and skirt, and Trim picks out the pocket and edging. The Apron channel shares the hair accent. Applying just the outfit also copies this color, so dyed hair can change. Use a plain base top for a clean fit.
 
 ### Ranger tunic
 

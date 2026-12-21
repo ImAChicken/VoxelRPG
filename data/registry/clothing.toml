@@ -165,3 +165,9 @@ name = "ranger_boots"
 slot = "gaiters"
 id = 3
 material = "leather"
+
+[[garment]]
+name = "work_apron"
+slot = "outer"
+id = 7
+material = "cloth"

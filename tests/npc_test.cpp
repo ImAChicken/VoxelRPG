@@ -15,10 +15,14 @@ int main() {
     if (!loadData()) { std::printf("run from the repo root (needs data/)\n"); return 1; }
 
     {
-        for(auto id:{"coast_archer","coast_reef_guide","coast_dockwright","coast_innkeeper"}) {
+        for(auto id:{"coast_archer","coast_reef_guide","coast_dockwright","coast_innkeeper",
+                     "coast_merchant","coast_cook","coast_bartender","coast_bookseller"}) {
             auto p=gNpcTypes.look(id);
             check(p && p->creatorLook && p->make(42).isAvatar() && p->make(42)==p->make(43),id);
         }
+        auto resident = gNpcTypes.look("villager");
+        check(resident && resident->make(42).isAvatar() && resident->make(42)==resident->make(42),
+              "ordinary villagers use stable seeded avatars");
         World sample;
         auto* guard=sample.sim.npcs().spawn("dusk_guard",{200,GROUND,200},{0,0,1});
         check(guard && guard->appearance.avatar==3 && guard->appearance.avHair==19 &&

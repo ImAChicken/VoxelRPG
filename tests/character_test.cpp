@@ -78,6 +78,49 @@ int main() {
               "a kit with include: its items, then the list's (include_count of each)");
         check(k.kit("nope").empty() && k.forWorld("valley").empty(), "  a [world] row naming no kit gives nothing (and says so)");
         fs::remove(tmp, ec);
+        // the starter kit's places (Eddie, 2026-12-21: "Mp3 should be in item slot 1. Fishing rod in 3, the rest in the
+        // inventory not hotbar", the ATV spell on D-pad down, the staff and warhammer too)
+        {
+            Inventory inv; CombatKit ck;
+            Kits::give(inv, gKits.kit("starter"), true, &ck);
+            ck.tidy(inv);
+            const uint16_t mp3 = gItems.find("mp3_player"), rod = gItems.find("fishing_rod"), atv = gItems.find("book_spectral_atv");
+            bool hotbarElse = false;
+            for (int i = 0; i < Inventory::HOTBAR; i++) if (i != 0 && i != 2 && !inv.slots[i].empty()) hotbarElse = true;
+            check(inv.slots[0].itemID == mp3 && inv.slots[2].itemID == rod && !hotbarElse, "starter: the MP3 player in slot 1, the rod in 3, nothing else in the hotbar");
+            check(inv.count(gItems.find("quarterstaff")) == 1 && inv.count(gItems.find("iron_warhammer")) == 1, "  with the staff and the warhammer");
+            check(ck.quick[3] == atv && atv, "  the ATV spell on the quick option D-pad down");
+            check(inv.equipped(EquipSlot::Weapon1).itemID == gItems.find("iron_sword") && inv.equipped(EquipSlot::Weapon2).itemID == gItems.find("flaming_fist"),
+                  "  the sword and the fist equipped, as before");
+            // kit give: over what's equipped and bound, after banking everything
+            market::Bank bank;
+            const int64_t beer = inv.count(gItems.find("beer"));
+            const std::string moved = Kits::bankAll(inv, bank, &ck);
+            bool empty = true;
+            for (const ItemStack& s : inv.slots) empty = empty && s.empty();
+            check(empty && bank.count(gItems.find("beer")) == beer && bank.count(mp3) == 1 && !moved.empty() && !ck.quick[3],
+                  "bank: everything carried into the bank, equipped or not, the quick options cleared");
+            Inventory mine; CombatKit mk;
+            mine.add(gItems.find("spear"), 1); mine.equipFrom(mine.find(gItems.find("spear")), EquipSlot::Weapon1);
+            mk.quick[3] = gItems.find("spear");
+            Kits::give(mine, gKits.kit("starter"), true, &mk, false);
+            check(mine.equipped(EquipSlot::Weapon1).itemID == gItems.find("spear") && mk.quick[3] == gItems.find("spear"), "without equip: what you have stays equipped and bound");
+            Inventory mine2; CombatKit mk2;
+            mine2.add(gItems.find("spear"), 1); mine2.equipFrom(mine2.find(gItems.find("spear")), EquipSlot::Weapon1);
+            mk2.quick[3] = gItems.find("spear");
+            Kits::give(mine2, gKits.kit("starter"), true, &mk2, true);
+            check(mine2.equipped(EquipSlot::Weapon1).itemID == gItems.find("iron_sword") && mk2.quick[3] == atv, "with equip: the kit's in their place");
+            // a kit's slot already taken (Eddie: "items should just go other places in the inventory")
+            const uint16_t torch = gItems.find("torch");
+            Inventory t1; t1.slots[2] = { torch, 5 };
+            Kits::give(t1, gKits.kit("starter"), true, nullptr, false);
+            int rodAt = -1;
+            for (int i = 0; i < Inventory::SLOTS; i++) if (t1.slots[i].itemID == rod) rodAt = i;
+            check(t1.slots[2].itemID == torch && rodAt >= Inventory::HOTBAR, "  slot 3 taken, without equip: the torches stay, the rod goes in the pack");
+            Inventory t2; t2.slots[2] = { torch, 5 };
+            Kits::give(t2, gKits.kit("starter"), true, nullptr, true);
+            check(t2.slots[2].itemID == rod && t2.count(torch) == 5 && t2.find(torch) >= Inventory::HOTBAR, "  with equip: the rod takes slot 3, the torches move to the pack");
+        }
     }
 
     std::printf("a gate onto another game's server (Realm servers)\n");

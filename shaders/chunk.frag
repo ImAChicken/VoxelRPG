@@ -42,6 +42,8 @@ uniform int uCoastal;
 uniform int   uWaterLook;         // 1: toon layers on the water (Settings > Water look)
 uniform int   uDepthOn;           // 1: the scene's depth behind the water is here (OpenGLRenderer::beginWater)
 uniform sampler2D uSceneDepth;
+uniform sampler2D uBodyFoam;      // where bodies meet the water, seen from above (render/WaterMask.h; unit 24)
+uniform vec4  uBodyFoamRect;      // its corner x0, z0, 1 / span; w 1: drawn this frame
 uniform vec4  uDepthInfo;         // near, far, 1 / width, 1 / height
 uniform int   uReflOn;            // the painted sky, for the water to reflect (render/Sky.h gSkyRefl)
 uniform sampler2D uRefl0, uRefl1, uRefl2;
@@ -658,6 +660,32 @@ void main() {
             rgb=mix(rgb,vec3(0.85,0.98,1.0)*lit,wash*mix(0.38,0.93,detailW));
             alpha=mix(0.36,0.96,depth)+0.42*fres;
             alpha=min(1.0,max(alpha,wash*0.94))*(1.0-smoothstep(0.75,1.0,vShore));
+        }
+        if (uBodyFoamRect.w > 0.5) {
+            // ── Foam where a body meets the water (Eddie, 2026-12-21: "a white foam should fill that part of the
+            // waters surface and a bit out from the player") ──
+            // the mask holds each body's outline at the waterline; its blurrier levels reach out from it, about one
+            // and two voxels, broken up by drifting noise so the edge is ragged and moves
+            vec2 fuv = (vWorld.xz - uBodyFoamRect.xy) * uBodyFoamRect.z;
+            fuv.y = 1.0 - fuv.y;                                             // (the mask's picture runs with -z up)
+            if (all(greaterThan(fuv, vec2(0.0))) && all(lessThan(fuv, vec2(1.0)))) {
+                float core = textureLod(uBodyFoam, fuv, 0.0).a;
+                float near1 = textureLod(uBodyFoam, fuv, 2.0).a;            // (a voxel round)
+                float near2 = textureLod(uBodyFoam, fuv, 3.3).a;            // (two and a half)
+                float fn = wvNoise(vWorld.xz * 0.9 + vec2(uTime * 0.35, -uTime * 0.27));
+                float fn2 = wvNoise(vWorld.xz * 2.3 - vec2(uTime * 0.6, uTime * 0.45));
+                float reach = near1 * 2.2 + near2 * 3.0;
+                float edge = 0.18 + 0.22 * fn + 0.10 * fn2;
+                float fa = max(fwidth(reach) * 0.8, 0.02);
+                float bodyFoam = max(smoothstep(0.2, 0.5, core), smoothstep(edge - fa, edge + fa, reach));
+                // a thinner second line a little further out, breaking up
+                float ring = smoothstep(0.06 - fa, 0.06 + fa, near2 * 3.0) * (1.0 - smoothstep(edge - fa * 3.0, edge, reach));
+                ring *= smoothstep(0.55, 0.75, fn2);
+                bodyFoam = max(bodyFoam, ring * 0.85);
+                vec3 white = vec3(0.92, 0.96, 1.0) * (lit * 0.6 + uSkyLight * 0.35 * (1.0 - uNight) + 0.05);
+                rgb = mix(rgb, white, bodyFoam);
+                alpha = max(alpha, bodyFoam * 0.96);
+            }
         }
         if (uFantasyNight > 0.001) {
             // A broken path of reflected moonlight across the wave normals.

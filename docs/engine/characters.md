@@ -72,6 +72,38 @@ building tools. Eddie: "We need a starter kit. All world types should use a star
 able to change kit by world type." A server gives its own new players `[world]`'s kit for its world type too, unless
 its `server.toml` has a `starter_kit`.
 
+### Where a kit's items go
+
+(Claude, 2026-12-21; Eddie: "Mp3 should be in item slot 1. Fishing rod in 3, the rest in the inventory not hotbar",
+the ATV spell "bound to dpad down in the quick slot".) An entry can be a table with:
+
+| Key | What it does |
+|---|---|
+| `slot` | the hotbar key it goes in, 1-10 as the hotbar numbers them (1 and 2 are the left hand's) |
+| `pack = true` | into the pack, past the hotbar |
+| `quick` | the quick option it's bound to (held Start): `dpad_left`, `dpad_up`, `dpad_right`, `dpad_down`, `x`, `y`, `b`, `a`, or 1-8 |
+
+A kit's `rest = "pack"` sends every entry without a `slot` to the pack. The first two weapons still equip as
+loadouts 1 and 2, armour is worn, and drinks and spells still fill the combat X and Y buttons. The starter kit: the
+MP3 player in slot 1, the rod in 3, the ATV spell on D-pad down, the sword, Flaming Fist, Martial Staff and iron
+warhammer and the rest in the pack (the sword and fist equipped).
+
+A slot that's already taken: its item stays, and the kit's goes in the pack instead (Eddie: "items should just go
+other places in the inventory instead of assigned slots if they are taken"), unless the kit is given with `equip`.
+
+### The kit command
+
+`kit give <kit> [equip] [bank]` hands out any kit (`Kits::give`):
+
+- **`equip`:** the kit's weapons and armour replace what's equipped, its quick options replace what's bound there,
+  and its slots are taken (what was in one moves to the pack). Without it, only empty equip slots, quick options and
+  hotbar slots are filled.
+- **`bank`:** first, everything carried, equipped or not, goes into the player's bank (`Kits::bankAll`), and the
+  combat buttons are cleared.
+- With no kit, or one that isn't there, it lists the kits.
+
+Test: `character_test` (the starter kit's places, banking, with and without `equip`, a taken slot).
+
 ## On a server
 
 The character goes with you. `Hello` carries its lines (`proto::Hello::character`, protocol 23), and the server takes

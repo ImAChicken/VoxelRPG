@@ -76,6 +76,7 @@ auto PlayerController::readInput(Player& player, const Camera& camera,
         // on a frame that happens to run no tick
         if (gInput.isPressed(InputAction::Jump) && !seated)
             intent.jump = true;
+        intent.jumpHeld = gInput.isHeld(InputAction::Jump) && !seated;   // (swimming: held, it keeps afloat)
 
         if (!seated) readRollButton(player, frameDt);
 

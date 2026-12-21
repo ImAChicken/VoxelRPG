@@ -24,7 +24,10 @@ auto fx::Particles::load(const std::string& path) -> bool {
                     m.jitter   = (float)(*e)["jitter"].value_or((double)m.jitter);
                     m.additive = (*e)["additive"].value_or(false);
                     m.bounce   = (*e)["bounce"].value_or(false);
-                    m.shape    = (*e)["shape"].value_or(std::string("puff")) == "spark" ? Shape::Spark : Shape::Puff;
+                    {
+                        const std::string sh = (*e)["shape"].value_or(std::string("puff"));
+                        m.shape = sh == "spark" ? Shape::Spark : Shape::Puff;
+                    }
                     color(*e, "color", m.colorStart);
                     m.colorEnd = glm::vec4(glm::vec3(m.colorStart), 0.0f);
                     color(*e, "color_end", m.colorEnd);
@@ -111,7 +114,7 @@ auto fx::Particles::onEvent(const SimEvent& ev, Simulation& sim) -> void {
         }
     }
 
-auto fx::Particles::watch(const std::vector<Human*>& bodies) -> void {
+auto fx::Particles::watch(const std::vector<Human*>& bodies, float dt) -> void {
         std::unordered_map<EntityId, Seen> next;
         next.reserve(bodies.size());
         for (Human* h : bodies) {
@@ -122,6 +125,8 @@ auto fx::Particles::watch(const std::vector<Human*>& bodies) -> void {
             now.move = (uint8_t)h->move;
             now.attackT = h->attack.active() ? h->attack.t : -1.0f;
             now.attackDef = h->attack.active() ? h->attack.d : nullptr;
+            // in water to above the ankles, the surface below the head
+            now.wet = h->waterDepth > 1.5f && h->waterDepth < h->standHeight + 0.5f;
             auto it = seen.find(h->uuid);
             if (it != seen.end()) {
                 const Seen& was = it->second;
@@ -140,6 +145,15 @@ auto fx::Particles::watch(const std::vector<Human*>& bodies) -> void {
                     float from = started ? -1.0f : was.attackT;
                     if (d.stepDistance() >= 6.0f && from < d.lungeFrom && now.attackT >= d.lungeFrom)
                         burst("step_dust", feet, -h->attack.dir, L, std::clamp(d.stepDistance() / 10.0f, 0.6f, 1.8f));
+                }
+                // ── the water ──
+                if (now.wet) {
+                    const glm::vec3 surface(h->position.x, h->waterTop + 0.08f, h->position.z);
+                    const float Lw = lightAt(surface + glm::vec3(0, 1, 0));
+                    // going in: a splash, bigger the faster it fell
+                    if (!was.wet && was.fallSpeed > 12.0f)
+                        burst("water_splash", surface, glm::vec3(0, 1, 0), Lw, std::clamp(was.fallSpeed / 40.0f, 0.5f, 2.0f));
+                    (void)dt;
                 }
             }
             next[h->uuid] = now;

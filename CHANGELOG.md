@@ -5,6 +5,36 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-21 (Claude) — Swimming (Eddie: "I think players should have to hold a in order not to sink", and "white foam
+  on the surface of the water around where the player intersects the surface"). In water over the chest the body
+  swims: holding jump keeps it afloat, letting go sinks it, the strokes are slower than walking, and pushing into a
+  low bank with jump held climbs out. Wading is slowed, and NPCs float on their own. The two swim clips are blended by
+  speed. Foam where a body meets the water: Eddie didn't like the first try with particles ("The intersection
+  between the player and water surface should be traced and a white foam should fill that part of the waters surface
+  and a bit out from the player"). So each frame the bodies in water are drawn from above into a mask, cut to a thin
+  band at their waterline, and the water's shader whitens that outline and a little out from it, with a ragged,
+  drifting edge (render/WaterMask.h; Settings > World > Water foam). A splash going in. The held button goes to the
+  server (protocol 26). docs/engine/swimming.md.
+  Test: `swim_test`.
+- 2026-12-21 (Claude) — The starter kit laid out (Eddie: "I want the player to also have the staff and Warhammer.
+  Make sure the atv spell is bound to dpad down in the quick slot. Mp3 should be in item slot 1. Fishing rod in 3, the
+  rest in the inventory not hotbar"). Kit entries can now say `slot`, `pack` and `quick`, a kit `rest = "pack"`; a
+  taken slot sends the kit's item to the pack. New command `kit give <kit> [equip] [bank]`: `equip` puts the kit's
+  weapons, armour, quick options and slots in place of yours, `bank` moves everything you carry into your bank first.
+  game/Kits.h, kits.toml, docs/engine/characters.md "Where a kit's items go". Test: `character_test`.
+- 2026-12-21 (Claude) — The new Xbox controller works on Linux (Eddie: the controller worked in Dark Souls but not
+  in VoxelRPG). GLFW 3.4 only takes a pad whose model and firmware are both in its list; Eddie's Xbox Series pad has
+  firmware 0509, the list stops at 0505, and the game skipped it without a word. Now data/controls/gamecontrollerdb.txt
+  is handed to GLFW at start (input/PadMappings.cpp) with a line for his pad; an unknown pad borrows the line of the
+  same model with another firmware; and every pad found is written to logs/game.txt, an unknown one with the line to
+  add. Windows was never affected (XInput). docs/engine/settings.md "Which controllers work", BUILDING.txt. Test:
+  `controls_test`.
+- 2026-12-21 (Claude) — Checked Astra's Caribbean attendants (Eddie: "Think you can check and finish that code?"):
+  it builds and every test passes. Two fixes: the attendants' shift hours (villagers.toml `[[shift]]`, npc/Shift.h)
+  now reload with F6, and the staffing queue (GameSession `pendingShops`) is tried once a second rather than every
+  frame (a shop whose worker had no room yet rescanned every structure each frame).
+- 2026-12-21 (Codex) — All seven Caribbean vendors use creator outfits. Added Work apron and seeded villager avatars. See AvatarPieces, looks.txt, hair_test, npc_test and hub_test.
+- 2026-12-21 (Codex) — Seven Caribbean attendants, direct station service, roomier bank entrance, raised shop awnings and smooth floor culling. See GameSession, SmoothMesher, hub_test and smooth_test.
 - 2026-12-21 (Codex) — Added Ranger sweep hair, pointed ears, gloves, folded boots and a three-arrow quiver to Archer and the creator. See docs/engine/avatars.md and hair_test.
 - 2026-12-21 (Codex) — Archer uses the blue Ranger tunic with a cloth hem and shoulder strap. Updated the fit, boot colors and wardrobe notes. Covered by hair_test and npc_test.
 - 2026-12-21 (Codex) — Added Archer, Maris, Teo and Inez to creator presets and registered their NPC looks. See docs/engine/avatars.md, hair_test and npc_test.

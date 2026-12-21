@@ -341,7 +341,7 @@ faction = "villagers"
 look = "fisherman"
 health = 60
 poise = 20
-states = ["idle", "unavailable", "alert", "flee", "return", "dead"]
+states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
 idle = "stand"
 sight = { range = 40, fov = 160 }
 hearing = 1.0
@@ -1367,3 +1367,87 @@ voice = { pitch = 1.1, range = 0.8, size = 0.15, speed = 1.1, breath = 0.4, roug
 voice_vary = 0.2
 barks = { spot = ["Hwiii!"], hurt = ["Hwip!"], die = ["Hwiiirrr..."], idle = ["Hwrr."] }
 xp = 18
+
+[[npc]]
+id = "vendor_general"
+name = "Nia"
+look = "coast_merchant"
+faction = "villagers"
+health = 60
+poise = 20
+states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
+idle = "stand"
+on_menu_attack = "protected"
+barks = { greet = ["Tools and supplies at the counter."] }
+
+[[npc]]
+id = "vendor_cafe"
+name = "Rosa"
+look = "coast_cook"
+faction = "villagers"
+health = 60
+poise = 20
+states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
+idle = "stand"
+on_menu_attack = "protected"
+barks = { greet = ["The menu is right here on the counter."] }
+
+[[npc]]
+id = "vendor_bar"
+name = "Dante"
+look = "coast_bartender"
+faction = "villagers"
+health = 60
+poise = 20
+states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
+idle = "stand"
+on_menu_attack = "protected"
+barks = { greet = ["Cold drinks at the bar!"] }
+
+[[npc]]
+id = "vendor_tackle"
+name = "Maris"
+look = "coast_reef_guide"
+faction = "villagers"
+health = 60
+poise = 20
+states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
+idle = "stand"
+on_menu_attack = "protected"
+barks = { greet = ["Rods and bait are on the counter."] }
+
+[[npc]]
+id = "vendor_smith"
+name = "Teo"
+look = "coast_dockwright"
+faction = "villagers"
+health = 60
+poise = 20
+states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
+idle = "stand"
+on_menu_attack = "protected"
+barks = { greet = ["Need gear? Check the counter."] }
+
+[[npc]]
+id = "vendor_spells"
+name = "Luna"
+look = "coast_bookseller"
+faction = "villagers"
+health = 60
+poise = 20
+states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
+idle = "stand"
+on_menu_attack = "protected"
+barks = { greet = ["Spellbooks are on the counter."] }
+
+[[npc]]
+id = "vendor_bank"
+name = "Inez"
+look = "coast_innkeeper"
+faction = "villagers"
+health = 60
+poise = 20
+states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
+idle = "stand"
+on_menu_attack = "protected"
+barks = { greet = ["Use the bank chest for your deposits."] }

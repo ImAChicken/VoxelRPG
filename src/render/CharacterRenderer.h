@@ -220,6 +220,8 @@ public:
     bool paintedAvatars = true;
     int       runeGlow = 1;   // Settings > Rune glow (rune_glow): 0 plain, 1 the monsters' runes and casting eyes glow (main.cpp sets it)
     void resetPortal() { xform = glm::mat4(1.0f); clip = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f); }
+    // Drawing into the water's mask (render/WaterMask.h): no faces culled, so its line pass draws every edge
+    bool maskPass = false;
     bool init();
 
     void cleanup();

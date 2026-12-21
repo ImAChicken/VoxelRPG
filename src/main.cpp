@@ -39,6 +39,8 @@
 #include "game/PlayerInteraction.h"
 #include "game/DevKit.h"
 #include "server/GameSession.h"
+#include "npc/Shift.h"
+#include "input/PadMappings.h"
 #include "client/ClientWorld.h"
 #include "net/EnetTransport.h"
 #include "game/LockOn.h"
@@ -63,6 +65,7 @@
 #include "render/WeaponEffects.h"
 #include "render/ElementEffects.h"
 #include "render/ParticleRenderer.h"
+#include "render/WaterMask.h"
 #include "render/CameraShake.h"
 #include "render/Trails.h"
 #include "input/Rumble.h"
@@ -321,6 +324,7 @@ int main() {
         std::cerr << "GLFW init failed\n";
         return -1;
     }
+    padmap::install();                         // data/controls/gamecontrollerdb.txt, and every controller found logged
 
     glfwWindowHint(GLFW_STENCIL_BITS, 8);      // portals draw their far side through a stencil
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
@@ -468,6 +472,7 @@ int main() {
     struct GroundBolt { glm::vec3 at{ 0.0f }, color{ 1.0f }; float age = 0.0f, radius = 4.0f; uint32_t seed = 1; bool pillar = false; };   // (pillar: fire out of the ground instead)
     std::vector<GroundBolt> groundBolts;
     ParticleRenderer particleRenderer;        // sparks, puffs, dust (render/Particles.h)
+    WaterMask waterMask;                      // where bodies meet the water, for its foam (render/WaterMask.h)
     if (!particleRenderer.init()) std::cerr << "Particle renderer failed to start\n";
     Trails trails;                            // slash trails behind blades in their hit windows
     if (!trails.init()) std::cerr << "Trail renderer failed to start\n";
@@ -1089,6 +1094,7 @@ int main() {
             n->grounded = st.flags & B::F_GROUNDED; n->crouching = st.flags & B::F_CROUCH;
             n->sprinting = st.flags & B::F_SPRINT;  n->flying = st.flags & B::F_FLY;
             n->guarding = st.flags & B::F_GUARD;
+            if (into.sim.hasWorld()) into.sim.physicsRef().probeWater(*n);    // (swimming: its clips and foam, from the water here)
             n->move = (Human::Move)st.move; n->moveTimer = st.moveTimer;
             // a reaction shown here (set from the server's hit events, below)
             n->reactAge += dtFrame;
@@ -1612,7 +1618,7 @@ int main() {
             if (backFromServer) { backFromServer = false; away = true; portals.realm.here.clear(); }   // (home from a server: out at the gate)
             if (!kitPending.empty()) {
                 // its kit, once (kits.toml; Eddie: "We need a starter kit")
-                Kits::give(player.inventory, gKits.kit(kitPending), true);
+                Kits::give(player.inventory, gKits.kit(kitPending), true, &player.kit);
                 Kits::give(player.devInventory, gKits.dev, false);
                 say("you start with the " + kitPending + " kit");
             }
@@ -3072,6 +3078,31 @@ int main() {
                         const float stepDt = owed;
                         float glance=0;
                         bool listening=ch->isAvatar() && talkingTo && n.uuid==talkingTo;
+                        // Presentation only. Never replace movement, combat, sleep or a conversation.
+                        if (!listening && n.stateName=="routine" && !n.lying && nin.grounded &&
+                            nin.activityClip<0 && !n.attack.active() && glm::length(n.velocity)<1.f) {
+                            if(auto profile=shifts::find(n.typeId)) {
+                                float hour=here->sim.day.time*24.f;
+                                bool work=profile->working(hour) && glm::distance(n.position,n.home)<5.f;
+                                const char* clip=work?profile->activity.c_str():nullptr;
+                                if(!work && !profile->working(hour) && !profile->sleeping(hour)) {
+                                    for(auto* other:toPose) if(other!=&n && other->stateName=="routine" &&
+                                        !other->lying && glm::distance(other->position,n.position)<16.f &&
+                                        glm::dot(n.facing,other->position-n.position)>0.f) {
+                                        clip="Idle_Talking_Loop";
+                                        break;
+                                    }
+                                }
+                                if(clip) {
+                                    int c=gAnims.find(clip);
+                                    float t=std::fmod(float(glfwGetTime())+float(n.uuid%13),9.f);
+                                    if(c>=0 && t<gAnims.info(c).duration) {
+                                        nin.activityClip=c;
+                                        nin.activityTime=t;
+                                    }
+                                }
+                            }
+                        }
                         if (listening) glance=conversationGaze(nin,n,player);
                         else if (ch->isAvatar() && ch->expression.speech>.04f) {
                             auto delta=player.position-n.position;
@@ -3613,6 +3644,48 @@ int main() {
         }
 
         gpuTimers.mark("bodies");
+        // ── Where bodies meet the water: their waterline traced from above, for the water's foam ──
+        // (render/WaterMask.h; Settings > World > Water foam)
+        glr->bodyFoamRect = glm::vec4(0.0f);
+        if (gSettings.bodyFoam && here->world) {
+            const float near = WaterMask::SPAN * 0.5f - 2.0f;
+            auto wet = [&](const Human& h, glm::vec3 at) {
+                return !h.dead() && h.waterDepth > 0.3f && h.waterDepth < h.standHeight + WaterMask::BAND &&
+                       std::fabs(at.x - camera.position.x) < near && std::fabs(at.z - camera.position.z) < near;
+            };
+            const float alphaM = std::clamp(physicsTime / PHYSICS_STEP, 0.0f, 1.0f);
+            const bool me = rules.hasBody && playerBody && wet(player, controller.renderPosition);
+            std::vector<Npc*> wetNpcs;
+            for (auto& np : here->sim.npcs().all())
+                if (wet(*np, glm::mix(np->prevPosition, np->position, alphaM))) wetNpcs.push_back(np.get());
+            if (me || !wetNpcs.empty()) {
+                waterMask.begin(camera.position);
+                charRenderer.maskPass = true;
+                charRenderer.resetPortal();
+                if (me)
+                    waterMask.body(player.waterTop, [&](const glm::mat4& vp) {
+                        charRenderer.draw(*playerBody, vp, controller.renderPosition, camera.position, glm::vec3(0.0f), 0.0f);
+                    });
+                for (Npc* np : wetNpcs) {
+                    const glm::vec3 at = glm::mix(np->prevPosition, np->position, alphaM);
+                    auto ch = npcBodies.find(np->uuid);
+                    auto sk = monSkins.find(np->uuid);
+                    const MonsterModel* mm = np->type && !np->type->person() && !np->type->model.empty() ? gMonsters.find(np->type->model) : nullptr;
+                    if (ch != npcBodies.end() && ch->second && (!np->type || np->type->person()))
+                        waterMask.body(np->waterTop, [&](const glm::mat4& vp) {
+                            charRenderer.draw(*ch->second, vp, at, camera.position, glm::vec3(0.0f), 0.0f);
+                        });
+                    else if (mm && sk != monSkins.end() && !sk->second.empty())
+                        waterMask.body(np->waterTop, [&](const glm::mat4& vp) {
+                            charRenderer.drawMonster(*mm, sk->second, vp, camera.position, glm::vec3(0.0f), 0.0f);
+                        });
+                }
+                charRenderer.maskPass = false;
+                waterMask.end();
+                glr->bodyFoamTex = waterMask.texture();
+                glr->bodyFoamRect = waterMask.rect();
+            }
+        }
         // The grass round a point of a world: its maps read there, then the blades and, past them, the cards
         // (render/GrassField.h). For the world round you, and for what's through each portal, round where your eye
         // would be over there: so it thins with the distance through the opening, as it does on this side (Eddie,
@@ -5039,6 +5112,7 @@ int main() {
     //   newsky <name> <seed>  a new Mushroom Islands world
     //   wait <frames>
     //   walk <frames>       walk the way the camera looks
+    //   float 0|1           hold jump (in deep water: afloat) until float 0
     //   lookat x y z        turn the camera to look at a point
     //   grapple <frames>    throw the grapple where the camera looks, held that long (0: a tap)
     //   hold <item>         that item in hand
@@ -5058,6 +5132,7 @@ int main() {
     int scriptAttack = 0;                     // attack light|heavy: one press next frame (1 light, 2 heavy)
     int scriptDodge = 0;                  // dodge 1 forward, -1 back, 2 right, -2 left
     int scriptWalk = 0;                       // frames left walking (walk <frames>: the way the camera faces)
+    bool scriptFloat = false;                 // float 1: jump held (swimming: afloat)
     bool scriptGrapple = false;               // grapple <frames>: throw it, held that many frames
     int scriptGrappleHold = 0;
     if (const char* sp = std::getenv("VOXELRPG_SCRIPT")) {
@@ -5215,6 +5290,8 @@ int main() {
             scriptAttack = k == "heavy" ? 2 : 1;
         } else if (w == "dodge") {
             ls >> scriptDodge;
+        } else if (w == "float") {                 // float 0|1: jump held (in deep water: afloat), or let go
+            int on = 0; ls >> on; scriptFloat = on != 0;
         } else if (w == "walk") {
             ls >> scriptWalk;
             scriptWait = scriptWalk;
@@ -5948,7 +6025,7 @@ int main() {
                 gFactions.load("data/registry/factions.toml");
                 gLoot.load("data/registry/loot.toml");
                 gKits.load("data/registry/kits.toml");
-                gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml"); gVillagers.load(); dialogue::gDialogue.load(); gRoaming.load(); trails::gTable.load();
+                gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml"); gVillagers.load(); shifts::load(); dialogue::gDialogue.load(); gRoaming.load(); trails::gTable.load();
                 realm::gDungeonKinds.load();
                 encounterSky::rules.load();
                 gAnims.load("data/animations", "data/animations/retarget.toml");
@@ -6586,6 +6663,7 @@ int main() {
                     glm::vec2 f(camera.front.x, camera.front.z);
                     if (glm::length(f) > 1e-3f) controller.intent.move = glm::normalize(f);
                 }
+                if (scriptFloat) controller.intent.jumpHeld = true;
 
                 // 2. The simulation, in fixed 1/60 s ticks. A
                 //    fast frame may run none, a slow one several.
@@ -6666,7 +6744,7 @@ int main() {
                     int lit = std::max({ light::skyOf(L), light::rOf(L), light::gOf(L), light::bOf(L) });
                     return std::clamp(lit / 15.0f, 0.0f, 1.0f);
                 };
-                gParticles.watch(here->sim.bodies());
+                gParticles.watch(here->sim.bodies(), frameDt);
                 if (gSettings.particles > 0 && here->structs) {    // structures that spray (a fountain's jet: structures.toml spray)
                     static float sprayClock = 0.0f;
                     static uint64_t sprayRev = ~0ull;

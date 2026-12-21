@@ -196,6 +196,20 @@ private:
     // to that velocity and slides along what it bumps into
     static constexpr float FLIER_ACCEL = 70.0f;
     void flierTick(Human& h, const HumanIntent& in, float dt);
+public:
+    // ── Water (Eddie, 2026-12-21) ─────────────────────────
+    // Where the water's surface is at the body: sets waterDepth, waterTop and swimming (also for bodies others
+    // move: a client's copies of the server's, for their swim clips and foam)
+    void probeWater(Human& h) const override;
+    bool waterAt(int x, int y, int z) const {
+        uint16_t id = world->typeAtVoxel(x, y, z);
+        return id < swimmable.size() && swimmable[id];
+    }
+private:
+    // Swimming: afloat while the jump button's held, sinking when not; slow strokes; climbs out at a low bank.
+    // No attacks, rolls or jumps in the water
+    void swimTick(Human& h, const HumanIntent& in, float dt);
+    std::vector<uint8_t> swimmable;   // by block id: water (fluids that aren't lava)
 
     // ── The grapple (game/Grapple.h) ──────────────────────
     // true: the rope moved the body this tick (the rest of moveHuman

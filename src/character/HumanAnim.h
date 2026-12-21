@@ -25,6 +25,8 @@ inline AnimInput animInputFor(const Human& h, bool combat, float pitch) {
     in.crouching    = h.crouching;
     in.sprinting    = h.sprinting;
     in.flying       = h.flying;
+    in.swimming     = h.swimming;
+    in.swimSpeed    = Human::SWIM_SPEED;
     in.lying        = h.lying;
     in.combat       = combat;
     in.frozen       = h.freeze != Human::Freeze::None;

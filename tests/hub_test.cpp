@@ -7,6 +7,10 @@
 #include "server/ChunkKeeper.h"
 #include "world/Realm.h"
 #include "game/Trade.h"
+#include "game/ShopRequest.h"
+#include "npc/Pathfinder.h"
+#include "npc/Routine.h"
+#include <set>
 #include "game/Crops.h"
 #include "game/Palettes.h"
 #include "game/Portals.h"
@@ -99,7 +103,7 @@ int main() {
         std::vector<glm::vec3> lots;
         std::map<std::string, glm::ivec2> where;
         for (const auto& l : s.gen->villageSites())
-            if (const StructureType* t = gStructures.get(gStructures.find(l.name)); t && !t->fittings.empty()) {
+            if (const StructureType* t = gStructures.get(gStructures.find(l.name)); t && (!t->fittings.empty() || CaribbeanGenerator::lodging(l.name))) {
                 lots.push_back(glm::vec3((float)l.at.x, 164.0f, (float)l.at.y));
                 where[l.name] = l.at;
             }
@@ -137,6 +141,104 @@ int main() {
         bool each = found.size() == 7;
         for (const char* k : { "general", "tackle", "cafe", "bar", "smith", "spells", "bank" }) each = each && found[k] >= 1;
         check(each, "  the six shops and the bank are open:" + got);
+        std::map<std::string,EntityId> staff;
+        std::set<uint32_t> rooms;
+        int count=0;
+        for(auto& n:s.sim.npcs().all()) if(n->typeId.find("vendor_")==0) {
+            staff[n->typeId]=n->uuid; count++;
+            using Day=npcstates::Routine;
+            check(n->life.on && n->life.bed.lie && n->life.bed.door && rooms.insert(n->life.bed.door).second &&
+                  n->life.work.spot==n->home && n->life.haunts.size()==2,n->typeId+" private room and shift");
+            if(n->typeId=="vendor_bar") check(Day::doingAt(*n,1,false)==Day::Doing::Work &&
+                Day::doingAt(*n,3,false)==Day::Doing::Sleep && Day::doingAt(*n,12,false)==Day::Doing::Out,"overnight shift");
+            check(n->appearance.isAvatar(),n->typeId+" uses a creator avatar");
+            check(n->type && n->type->trader.empty() && villagers::standable(*s.world,int(n->home.x),int(n->home.y),int(n->home.z)),n->typeId+" has a clear post and no trade menu");
+        }
+        check(count==7 && staff.size()==7,"seven distinct attendants after repeated ticks: "+std::to_string(count));
+        std::vector<uint32_t> doors;
+        s.structs->forEachInstance([&](const StructureInstance& si){
+            if(s.structs->typeOf(si)->kind==StructureKind::Door) doors.push_back(si.id);
+        });
+        check(doors.size()==54,"four shops and fifty lodging doors: "+std::to_string(doors.size()));
+        nav::Pathfinder walk(*s.physics);
+        for(auto id:doors) {
+            auto* door=s.structs->get(id);
+            auto why=s.structs->toggleDoor(*door,EditSource::Script,[](glm::ivec3){return false;});
+            auto p=door->origin;
+            bool clear=why.empty();
+            auto* parent=s.structs->get(door->support);
+            bool shop=parent && !s.structs->typeOf(*parent)->fittings.empty();
+            if(shop) {
+                const auto& fit=s.structs->typeOf(*parent)->fittings.front();
+                auto dim=gStructures.get(gStructures.find(fit.piece))->shape(0,0).size;
+                auto goal=parent->origin+fit.at+glm::ivec3(dim.x/2,0,dim.z+3);
+                clear &= walk.find(glm::vec3(p)+glm::vec3(5,-1,12),glm::vec3(goal)).reached;
+            } else for(int z=-3;z<=9;z++) clear &= villagers::standable(*s.world,p.x+5,p.y,p.z+z);
+            if(shop && why.empty()) {
+                // Check the old canopy in the hinge sweep separately after closing.
+                auto block=[&](uint16_t mat) {
+                    EditBatch batch;
+                    batch.set(p.x,p.y+19,p.z+8,mat);
+                    s.editor->apply(std::move(batch));
+                };
+                auto toggle=[&](){return s.structs->toggleDoor(*door,EditSource::Script,[](glm::ivec3){return false;});};
+                check(toggle().empty(),"close before legacy check");
+                block(BLOCK_STONE);
+                check(!toggle().empty(),"a solid obstruction still blocks the door");
+                auto name=s.structs->typeOf(*parent)->name;
+                block(gRegistry.getIDByName(name=="coast_inn"?"canopy_white":name=="coast_repairs"?"canopy_cyan":"canopy_rose"));
+                check(toggle().empty(),"legacy canopy clears the hinge");
+            }
+            if(!clear) std::printf("blocked %d,%d,%d %s\n",p.x,p.y,p.z,why.c_str());
+            if(why.empty()) clear &= s.structs->toggleDoor(*door,EditSource::Script,[](glm::ivec3){return false;}).empty();
+            check(clear,"entrance opens, has a walkable lane and closes");
+        }
+        for(const auto& [name,at]:where) {
+            auto* type=gStructures.get(gStructures.find(name));
+            if(type->fittings.empty()) continue;
+            const auto& fit=type->fittings.front();
+            auto* counter=gStructures.get(gStructures.find(fit.piece));
+            auto dim=counter->shape(0,0).size;
+            int x=at.x+fit.at.x+dim.x/2, z=at.y+fit.at.z+dim.z+3;
+            std::string key=counter->station=="bank"?"bank":"trade:"+counter->trader;
+            if(name=="coast_cafe" || name=="coast_fish" || name=="coast_bar") {
+                auto size=type->shape(0,0).size;
+                check(walk.find({float(at.x+size.x/2),164.f,float(at.y+size.z+3)},
+                                {float(x),165.f,float(z)}).reached,name+" open shop access");
+            }
+            check(shopreq::nearStation(*s.structs,key,glm::vec3(float(x),165.f,float(z))),name+" direct service");
+        }
+        s.sim.day.frozen=true;
+        auto& observer=s.sim.addPlayer();
+        observer.position={2048,185,2048};
+        for(float hour:{3.5f,12.f,17.f}) {
+            s.sim.day.time=hour/24.f;
+            for(int frame=0;frame<3000;frame++) s.sim.step(1.f/30);
+            for(auto& n:s.sim.npcs().all()) if(n->life.on) {
+                if(hour<4) check(n->lying,n->typeId+" went to bed");
+                if((hour==12 && n->typeId!="vendor_bar") || (hour==17 && n->typeId=="vendor_bar"))
+                    check(glm::distance(n->position,n->home)<5,n->typeId+" back on shift");
+                auto p=n->position;
+                auto dest=hour<4?n->life.bed.spot:n->home;
+                std::printf("route %.0f %s %.0f %.0f %.0f -> %.0f %.0f %s\n",hour,n->typeId.c_str(),p.x,p.y,p.z,dest.x,dest.z,n->stateName.c_str());
+            }
+        }
+        check(s.save(true),"save staffed Caribbean");
+        {
+            GameSession reopened;
+            check(reopened.begin(NAME,false),"reopen staffed Caribbean");
+            reopened.buildGenerator(); reopened.attach();
+            ChunkKeeper loaded(*reopened.world,reopened.chunkSource());
+            loaded.loadNow(lots);
+            reopened.tickVillages(lots);
+            int after=0;
+            for(auto& n:reopened.sim.npcs().all()) if(n->typeId.find("vendor_")==0) {
+                ++after;
+                check(n->life.on && rooms.count(n->life.bed.door), "retains room "+n->typeId);
+                check(staff[n->typeId]==n->uuid,"retains "+n->typeId);
+            }
+            check(after==7,"no duplicate attendants on reload");
+        }
         check(outside.empty(), "  each inside its building" + outside);
         fs::remove_all("saves/" + NAME, ec);
     }

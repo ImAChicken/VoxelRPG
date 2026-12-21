@@ -873,6 +873,7 @@ auto CharacterRenderer::draw(const Character& ch, const glm::mat4& viewProj, glm
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LESS);
         glEnable(GL_CULL_FACE); glCullFace(GL_BACK); glFrontFace(GL_CCW);
+        if (maskPass) glDisable(GL_CULL_FACE);           // (the water's mask: every face, render/WaterMask.h)
         glUseProgram(body);
         glUniform1f(loc(body,"uHitWhite"),ch.effects.white());
         glUniformMatrix4fv(loc(body, "uViewProj"), 1, GL_FALSE, glm::value_ptr(viewProj));
@@ -948,6 +949,7 @@ auto CharacterRenderer::drawMonster(const MonsterModel& m, const std::vector<glm
         glEnable(GL_CLIP_DISTANCE0);
         glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LESS);
         glEnable(GL_CULL_FACE); glCullFace(GL_BACK); glFrontFace(GL_CCW);
+        if (maskPass) glDisable(GL_CULL_FACE);
         glUseProgram(monBody);
         glUniformMatrix4fv(loc(monBody, "uViewProj"), 1, GL_FALSE, glm::value_ptr(viewProj));
         glUniform3f(loc(monBody, "uCamPos"), camPos.x, camPos.y, camPos.z);
@@ -1257,7 +1259,7 @@ auto CharacterRenderer::drawAvatar(GLuint prog, const Character& ch, const std::
             }
             glUniform2f(loc(prog,"uBand"),p.hairLow,p.hairHigh);
             bool sheet = p.kind == AvatarPart::Hair || p.kind == AvatarPart::Cap || p.kind == AvatarPart::Wear || p.kind == AvatarPart::Shoes;
-            if (sheet) glDisable(GL_CULL_FACE); else glEnable(GL_CULL_FACE);
+            if (sheet || maskPass) glDisable(GL_CULL_FACE); else glEnable(GL_CULL_FACE);
             glBindTexture(GL_TEXTURE_2D, p.kind == AvatarPart::Face ? ch.avFaceNow() : p.tex);
             if (colour) {
                 glUniform1i(loc(prog,"uPainted"),paintedAvatars ? (p.kind==AvatarPart::Face ? 2 : 1) : 0);

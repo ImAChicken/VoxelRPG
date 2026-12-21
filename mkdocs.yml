@@ -62,6 +62,7 @@ nav:
       - Multiplayer: engine/multiplayer.md
       - Ground effects: engine/ground-effects.md
       - Dropped items: engine/dropped-items.md
+      - Swimming: engine/swimming.md
       - Settings and controls: engine/settings.md
   - World:
       - World generation: world/world-generation.md

@@ -2,6 +2,7 @@
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include <thread>
 #include "GameSession.h"
+#include "../game/StationLife.h"
 #include "../world/Realm.h"
 
 auto GameSession::begin(const std::string& name, bool dev) -> bool {
@@ -124,6 +125,22 @@ auto GameSession::attach() -> void {
             while (vf >> x >> z)
                 for (size_t i = 0; i < sites.size(); i++)
                     if (sites[i].at == glm::ivec2(x, z)) sitesBuilt[i] = true;
+        }
+        // Revisit existing generated shops once after load, including pre-staff saves.
+        pendingShops.clear();
+        if(dynamic_cast<const CaribbeanGenerator*>(gen.get())) {
+            structs->forEachInstance([&](const StructureInstance& si) {
+                const auto* shell=structs->get(si.support);
+                const auto* st=shell?structs->typeOf(*shell):nullptr;
+                if(!st || st->fittings.empty()) return;
+                for(size_t i=0;i<sites.size();++i) {
+                    if(!sitesBuilt[i] || sites[i].name!=st->name ||
+                       sites[i].at!=glm::ivec2(shell->origin.x,shell->origin.z)) continue;
+                    for(const auto& fit:st->fittings)
+                        if(si.type==gStructures.find(fit.piece)) pendingShops.push_back(si.id);
+                    break;
+                }
+            });
         }
         // the sky world's bowl: what's been done there (sky.dat)
         sky = SkyState();
@@ -265,7 +282,10 @@ auto GameSession::tickVillages(const std::vector<glm::vec3>& players, const std:
                     const uint16_t fid = gStructures.find(f.piece);
                     const glm::ivec3 o = fid ? pos + f.at + gStructures.shape(fid, "", 0, f.rot).anchor : pos;   // (at: its low corner)
                     const std::string why = fid ? structs->checkPlace(fid, o, f.rot, false) : "no piece " + f.piece;
-                    if (why.empty()) structs->place(fid, o, f.rot, EditSource::Script, support);
+                    if (why.empty()) {
+                        if(auto* station=structs->place(fid, o, f.rot, EditSource::Script, support))
+                            pendingShops.push_back(station->id);
+                    }
                     else std::cerr << sites[i].name << ": its " << f.piece << " didn't fit (" << why << ")\n";
                 }
                 sitesBuilt[i] = true;
@@ -308,6 +328,51 @@ auto GameSession::tickVillages(const std::vector<glm::vec3>& players, const std:
                       << " roads" << (vb.failed ? ", " + std::to_string(vb.failed) + " didn't fit: " + vb.why : std::string()) << ")\n";
             if (say) say(line);
         }
+        // Staffing is independent of station interaction. Only generated fittings
+        // enter this queue. Never run the bed-based village population pass here.
+        // (Once a second, not every frame: a shop whose worker has no room yet scans every structure. Claude)
+        if (!pendingShops.empty() && ++shopCheck % 60 != 1) return;
+        pendingShops.erase(std::remove_if(pendingShops.begin(),pendingShops.end(),[&](uint32_t id) {
+            const auto* si=structs->get(id);
+            const auto* t=si?structs->typeOf(*si):nullptr;
+            if(!t || (t->station!="trade" && t->station!="bank")) return true;
+            glm::ivec3 lo,hi;
+            structs->bounds(*si,lo,hi);
+            for(int x:{lo.x-7,hi.x+7}) for(int z:{lo.z-7,hi.z+7})
+                if(!world->isColumnLoaded(x,z)) return false;
+            const std::string role="vendor_"+(t->station=="bank"?std::string("bank"):t->trader);
+            if(!gNpcTypes.find(role)) return true;
+            auto assign=[&](Npc& n){
+                glm::ivec3 gate{};
+                int axis=0;
+                if(!gen->gateSite(gate,axis)) return true;
+                // The low bank chest invites a jump onto its lid. Staff it from
+                // the aisle instead, including attendants from standing-only saves.
+                if(t->station=="bank" && !n.life.on && villagers::standable(*world,hi.x+4,lo.y,(lo.z+hi.z)/2)) {
+                    auto old=n.home;
+                    n.home={hi.x+4.5f,float(lo.y),(lo.z+hi.z)/2+.5f};
+                    n.homeFacing={-1,0,0};
+                    if(n.position==old) n.position=n.prevPosition=n.home;
+                }
+                return villagers::assignShift(n,*si,sim.npcs(),*structs,*world,"coast_apartment",
+                    [&](VillageLife& life){villagers::resortRoads(life,gate.x-CaribbeanGenerator::GATE_X);});
+            };
+            // Match home rather than current position so a fleeing worker keeps the post.
+            for(const auto& n:sim.npcs().all()) if(n->typeId==role &&
+                n->home.x>=lo.x-6 && n->home.x<=hi.x+6 && n->home.z>=lo.z-6 &&
+                n->home.z<=hi.z+6 && std::abs(n->home.y-lo.y)<2.f)
+                return assign(*n);
+            int x=(lo.x+hi.x)/2,z=(lo.z+hi.z)/2;
+            // Older shops have a very narrow gap behind the counter.
+            for(glm::ivec2 spot:{glm::ivec2(x,lo.z-4),glm::ivec2(hi.x+4,z),glm::ivec2(lo.x-4,z)}) {
+                if(!villagers::standable(*world,spot.x,lo.y,spot.y)) continue;
+                glm::vec3 at(spot.x+.5f,float(lo.y),spot.y+.5f);
+                if(auto* n=sim.npcs().spawn(role,at,{0,0,1},id))
+                    return assign(*n);
+                break;
+            }
+            return true;
+        }),pendingShops.end());
     }
 
 auto GameSession::tickSky(const std::vector<glm::vec3>& players, const std::function<void(const std::string&)>& say) -> void {

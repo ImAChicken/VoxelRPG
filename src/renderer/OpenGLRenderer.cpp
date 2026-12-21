@@ -248,6 +248,7 @@ auto OpenGLRenderer::frameUniforms(GLuint p) -> void {
             glUniform1i(uniformLoc(p, "uWaterFalls"), gSettings.waterFalls);
             glUniform1i(uniformLoc(p, "uDepthOn"), 0);
             glUniform1i(uniformLoc(p, "uSceneDepth"), 10);
+            glUniform1i(uniformLoc(p, "uBodyFoam"), 24);
             glUniform1i(uniformLoc(p, "uRefl0"), 11);
             glUniform1i(uniformLoc(p, "uRefl1"), 12);
             glUniform1i(uniformLoc(p, "uRefl2"), 13);
@@ -841,6 +842,10 @@ auto OpenGLRenderer::beginWater() -> void {
             glUniform4f(uniformLoc(shader.id, "uDepthInfo"), Camera::NEAR_PLANE, Camera::FAR_PLANE,
                         1.0f / (float)depthCopyW, 1.0f / (float)depthCopyH);
         }
+        // where bodies meet the water (render/WaterMask.h): white over their waterline, a little out
+        const bool foam = bodyFoamTex && bodyFoamRect.w > 0.5f;
+        if (foam) { glActiveTexture(GL_TEXTURE24); glBindTexture(GL_TEXTURE_2D, bodyFoamTex); glActiveTexture(GL_TEXTURE0); }
+        glUniform4fv(uniformLoc(shader.id, "uBodyFoamRect"), 1, glm::value_ptr(foam ? bodyFoamRect : glm::vec4(0.0f)));
         extractFrustum(projMatrix * viewMatrix);
         atlas.bind(0);
         atlas.bindTiles(5); atlas.bindHeights(19); detail.bind(20, 21);

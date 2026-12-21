@@ -387,6 +387,8 @@ private:
     std::vector<Spawners::Placed> placed;
     std::vector<glm::vec3> built;              // every piece anyone built (syncSpawners), for roaming spawns
     std::vector<TerrainGenerator::VillageSite> sites;   // the generator's village sites
+    std::vector<uint32_t> pendingShops; // generated fitting IDs awaiting loaded terrain
+    uint32_t shopCheck = 0;             // (tickVillages calls: the queue is tried every 60th)
     std::vector<bool> sitesBuilt;                        // … built yet (villages.dat)
     std::unique_ptr<dungeon::Run> dungeonRun;            // a Dungeon world's markers (dungeon.dat)
 };

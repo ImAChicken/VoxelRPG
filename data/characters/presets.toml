@@ -26,6 +26,7 @@ bottomc_choices = ["58 50 44", "46 44 50"]
 [[preset]]
 id = "villager"
 random = true
+avatar_choices = ["0 5 0 2 9 6 1 0 0 0 2 0 0 1 0", "1 1 8 6 0 6 1 0 0 0 2 0 0 1 0", "2 28 3 1 1 6 3 0 0 0 4 0 0 2 0", "3 19 5 7 0 6 3 0 0 0 2 0 0 1 0"]
 
 [[preset]]
 # the Vertical Slice's fisherman: a straw hat (hair extra 4), denim and canvas
@@ -118,4 +119,24 @@ random = false
 [[preset]]
 id = "coast_innkeeper"
 creator = "Inez - innkeeper"
+random = false
+
+[[preset]]
+id = "coast_merchant"
+creator = "Nia - merchant"
+random = false
+
+[[preset]]
+id = "coast_cook"
+creator = "Rosa - cafe cook"
+random = false
+
+[[preset]]
+id = "coast_bartender"
+creator = "Dante - bartender"
+random = false
+
+[[preset]]
+id = "coast_bookseller"
+creator = "Luna - bookseller"
 random = false

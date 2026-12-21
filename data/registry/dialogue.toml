@@ -23,6 +23,13 @@ guard   = ["Halt. State your business.", "Move along, citizen.", "Stay out of tr
 # ── What do you do here? (by job: villagers.toml ids; "none" for
 # the ones who keep house; "guard" for guards) ────────────
 [about]
+vendor_general = ["I keep the general store stocked. You can use the counter any time."]
+vendor_tackle = ["I sell tackle at the fish market. I like the pier before sunrise."]
+vendor_cafe = ["I cook at Mango Cafe. The menu is on the counter."]
+vendor_bar = ["I tend the Hula Bar until two in the morning."]
+vendor_smith = ["I repair boats and sell gear down on the pier."]
+vendor_spells = ["I sell spellbooks at the ice cream stand. Look for the pink sign."]
+vendor_bank = ["I look after the inn. Your deposits are safe in the bank chest."]
 smith       = ["I work the forge. Blades, hinges, horseshoes - if it's iron, I hammer it.", "Smith, born and bred. My father ran this forge before me."]
 priest      = ["I keep the church and ring the bell. Someone has to pray for this lot.", "I tend the faithful. And the candles. Mostly the candles."]
 storekeeper = ["I keep the stores. Grain, rope, oil - and the tally of who owes what.", "Everything this village owns passes through my storehouse."]
@@ -38,6 +45,13 @@ quiet  = ["All quiet lately. Long may it last.", "Nothing much. The well water's
 
 # ── Who lives here? ───────────────────────────────────────
 [people]
+vendor_general = "{name}, at the general store to the {dir}"
+vendor_tackle = "{name}, at the fish market to the {dir}"
+vendor_cafe = "{name}, at the cafe to the {dir}"
+vendor_bar = "{name}, at the bar to the {dir}"
+vendor_smith = "{name}, at the repair shop to the {dir}"
+vendor_spells = "{name}, at the ice cream stand to the {dir}"
+vendor_bank = "{name}, at the inn to the {dir}"
 intro = ["Let me think...", "Well, there's", "You'll want to meet"]
 alone = ["Just me, I'm afraid. It's a small place."]
 # how each neighbour is told: {name}, {title}, {where} ("the smithy"), {dir}

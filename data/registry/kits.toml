@@ -8,8 +8,15 @@
 #            server.toml has its own starter_kit
 #   dev      the Test Play dev inventory (dev tools)
 #
-# Each entry is an item name, or { item = "name", count = n }.
-# Weapons equip into the first weapon slot, armour is worn.
+# Each entry is an item name, or { item = "name", count = n, slot = k, pack = true, quick = "dpad_down" }:
+#   slot   the hotbar key it goes in (1-10, as the hotbar numbers them: 1 and 2 are the left hand's)
+#   pack   into the pack, not the hotbar
+#   quick  the quick option it's bound to (hold Start: dpad_left, dpad_up, dpad_right, dpad_down, x, y, b, a)
+# A kit's `rest = "pack"` puts every entry without a slot in the pack.
+# Weapons equip into the first two weapon slots, armour is worn.
+# The `kit give <name> [equip] [bank]` command hands one out in game: equip puts its weapons, armour
+# quick options and slots in place of yours (what was in a slot moves to the pack); without it, an
+# item whose slot is taken goes in the pack instead; bank first moves everything you carry into your bank.
 #
 # Every table here with `items` is a kit, by its name (2026-12-20). A kit may also
 # `include` the `kit` command's lists: "weapons" (one of each), "food" (the best
@@ -21,17 +28,22 @@
 # The Starter Island world's own kit (in place of [player] there;
 # Eddie, 2026-11-29): a sword, the Flaming Fist (2026-12-12), a fishing rod, the healing spell, Fire
 # Bolt and the grappling hook. No building tools: the home is built.
+# Eddie, 2026-12-21: the staff and the warhammer too; the MP3 player in slot 1, the rod in 3, the
+# ATV spell on the quick option D-pad down, everything else in the pack.
 [starter]
+rest = "pack"
 items = [
-  "iron_sword",
+  { item = "mp3_player", slot = 1 },   # internet radio and your own music (game/MusicPlayer.h): the left hand
+  { item = "fishing_rod", slot = 3 },
+  "iron_sword",       # (the first two weapons equip: loadouts 1 and 2)
   "flaming_fist",     # punches, knees and kicks that burn (Eddie, 2026-12-12: "Players should start with it on the starter Island")
-  "fishing_rod",
+  "quarterstaff",     # the Martial Staff
+  "iron_warhammer",
   "book_mending",     # the healing spell
   "book_rekindle",    # heals those round you and revives a friend who fell in the last 30 s (game/Respawn.h; 2026-12-16)
   "book_firebolt",
   "grappling_hook",
-  "mp3_player",       # internet radio and your own music (game/MusicPlayer.h)
-  "book_spectral_atv", # calls your ATV (sim/Atv.h); Eddie, 2026-12-01: a starter item for now
+  { item = "book_spectral_atv", quick = "dpad_down" },   # calls your ATV (sim/Atv.h); Eddie, 2026-12-01: a starter item for now
   # a six-pack of each drink, in the combat X slots (game/Drinks.h, CombatKit; Eddie, 2026-12-03)
   { item = "beer", count = 6 }, { item = "soda", count = 6 }, { item = "energy_drink", count = 6 },
 ]

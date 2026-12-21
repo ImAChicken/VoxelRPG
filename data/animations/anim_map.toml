@@ -27,6 +27,9 @@ dodge_right   = "Dodge_Right"
 dodge_span    = [0.06, 0.62]
 guard         = "Sword_Block"
 guard_shield  = "Idle_Shield_Loop"   # guarding with a shield in the off hand
+swim_idle     = "Swim_Idle_Loop"     # treading water (deep water: hold jump to stay afloat; physics/VoxelPhysics swimTick)
+swim          = "Swim_Fwd_Loop"      # strokes, blended in by speed
+swim_lift     = 52.0                 # inches: the body raised in the swim clips (their root lies low: under the water without it)
 
 # Hit reactions (character/CharacterAnimator.h). The simulation picks
 # the reaction (game/CombatHits.h); these say how it looks. Every hit

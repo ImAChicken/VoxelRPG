@@ -34,6 +34,10 @@
 
 class OpenGLRenderer : public IRenderer {
 public:
+    // Where bodies meet the water this frame (render/WaterMask.h): its texture (unit 24) and rect (x0, z0, 1 / span,
+    // on); main.cpp sets them before the water's drawn, beginWater hands them to chunk.frag's uBodyFoam
+    GLuint bodyFoamTex = 0;
+    glm::vec4 bodyFoamRect{ 0.0f };
     bool init(int screenW, int screenH) override;
 
     void shutdown() override {

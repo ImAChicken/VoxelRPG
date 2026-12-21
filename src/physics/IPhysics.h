@@ -62,6 +62,9 @@ public:
     virtual bool columnLoaded(int x, int z) const = 0;
     // The block at a voxel (0: air, or no world)
     virtual uint16_t blockAt(int x, int y, int z) const { (void)x; (void)y; (void)z; return 0; }
+    // Where the water's surface is at a body (Human::swimming, waterDepth, waterTop): for bodies moved elsewhere
+    // (a client's copies of the server's), so they swim and foam the same
+    virtual void probeWater(Human& human) const { (void)human; }
     // Loose objects that bodies collide with, raycasts hit, etc.
     // (world/Woodcutting.h logs). Empty = none.
     virtual void setLooseSolids(std::function<bool(int, int, int)> fn) = 0;

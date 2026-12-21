@@ -58,6 +58,7 @@ struct GameSettings {
     int groundStyle   = 1;   // 0 blocky (cubes), 1 smooth: one skin over the ground blocks (render/SmoothMesher.h)
     int glassStyle    = 1;   // 0 plain cubes, 1 panes: one see-through sheet, tinting what's behind
     int waterFalls    = 1;   // a waterfall's face (with Water look: Toon): 0 plain, 1 falling (white streaks running down it, spray at its foot)
+    int bodyFoam      = 1;   // where bodies meet the water: 0 nothing, 1 white foam round their waterline (render/WaterMask.h)
     int vegetationShader = 0; // 0 classic, 1 anime foliage
     int coastalAtmosphere = 1;
     int waterLook     = 1;   // the water's top with Waves: 0 plain, 1 toon (the web of foam, the shore by its distance, swash, the painted sky in it, a crisp glint), 2 toon with the older blots
@@ -210,6 +211,7 @@ struct GameSettings {
         coastalAtmosphere = std::clamp(coastalAtmosphere,0,1);
         waterLook     = std::clamp(waterLook, 0, 2);
         waterFalls    = std::clamp(waterFalls, 0, 1);
+        bodyFoam      = std::clamp(bodyFoam, 0, 1);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
         skyWalls      = std::clamp(skyWalls, 0, 1);
         autosave      = std::clamp(autosave, 0, 1);
@@ -320,6 +322,7 @@ struct GameSettings {
             coastalAtmosphere = (int)t["world"]["coastal_atmosphere"].value_or((int64_t)coastalAtmosphere);
             waterLook     = (int)t["world"]["water_look"].value_or((int64_t)waterLook);
             waterFalls    = (int)t["world"]["water_falls"].value_or((int64_t)waterFalls);
+            bodyFoam      = (int)t["world"]["body_foam"].value_or((int64_t)bodyFoam);
             skyFarView    = (int)t["world"]["sky_far"].value_or((int64_t)skyFarView);
             skyFarShape   = (int)t["world"]["sky_far_shape"].value_or((int64_t)skyFarShape);
             skyWalls      = (int)t["world"]["sky_walls"].value_or((int64_t)skyWalls);
@@ -420,6 +423,7 @@ struct GameSettings {
           << "coastal_atmosphere = " << coastalAtmosphere << "\n"
           << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)\n"
           << "water_falls = " << waterFalls << "   # a waterfall's face with the toon look: 0 plain, 1 falling (streaks, spray)\n"
+          << "body_foam = " << bodyFoam << "   # where bodies meet the water: 0 nothing, 1 white foam round them\n"
           << "plant_slope = " << plantSlope << "   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope\n"
           << "plant_facing = " << plantFacing << "   # plants drawn as pictures: 0 two crossed, 1 one facing you\n"
           << "sky_far = " << skyFarView << "   # the sky world's distant islands: 0 off, 1 tops only (cheap), 2 full\n"

@@ -202,6 +202,8 @@ STEAM (launch the current build from Steam)
   Undo: flatpak override --user --reset com.valvesoftware.Steam
   The controller goes through Steam Input when started from Steam; if it
   acts oddly: Properties -> Controller -> "Disable Steam Input".
+  Started outside Steam, the game reads the pad itself: logs/game.txt has a
+  "controller" line for every pad it finds (see "If something goes wrong").
 
 Logs, settings and saves are where they are on Windows: logs/game.txt,
 data/settings.toml, saves/. Send logs/game.txt when something goes wrong.
@@ -217,3 +219,7 @@ If something goes wrong:
                Intel and AMD: Mesa's driver (Zorin's own). NVIDIA: the
                driver from Software & Updates > Additional Drivers.
     Controller rumble: Windows only for now (the controller itself works).
+    The controller does nothing: look in logs/game.txt for "controller".
+               "isn't known as a gamepad": add the line it prints to
+               data/controls/gamecontrollerdb.txt (check the buttons in game).
+               Your Xbox Series pad (firmware 0509) is already in there.

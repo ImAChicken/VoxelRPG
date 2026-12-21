@@ -16,7 +16,9 @@
 struct AnimMap {
     bool useClips = true;
     int idle = -1, walk = -1, run = -1, sprint = -1, crouchIdle = -1, crouchWalk = -1,
-        combatIdle = -1, airUp = -1, airDown = -1, roll = -1, guard = -1, guardShield = -1;
+        combatIdle = -1, airUp = -1, airDown = -1, roll = -1, guard = -1, guardShield = -1,
+        swimIdle = -1, swim = -1;
+    float swimLift = 0.0f;               // inches: the swim clips' body raised (so the head clears the water)
     // a roll across where the body faces: a hop to the side. The part of
     // each clip a roll plays (fractions: the dodge, not the stand-up after)
     int dodgeLeft = -1, dodgeRight = -1;
@@ -85,6 +87,8 @@ struct AnimMap {
             crouchIdle = clip("crouch_idle"); crouchWalk = clip("crouch_walk"); combatIdle = clip("combat_idle");
             airUp = clip("air_up"); airDown = clip("air_down"); roll = clip("roll"); guard = clip("guard"); guardShield = clip("guard_shield");
             dodgeLeft = clip("dodge_left"); dodgeRight = clip("dodge_right");
+            swimIdle = clip("swim_idle"); swim = clip("swim");
+            swimLift = (float)t["locomotion"]["swim_lift"].value_or(0.0);
             auto span = [&](const char* key, float* out) {
                 if (auto* a = t["locomotion"][key].as_array(); a && a->size() == 2) {
                     out[0] = (float)(*a)[0].value_or(0.0); out[1] = (float)(*a)[1].value_or(1.0);

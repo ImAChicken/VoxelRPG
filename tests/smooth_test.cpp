@@ -428,6 +428,13 @@ int main() {
         check(!smooth::groundHeight(solid2, smooth2, 22.5f, 44.5f, 22.5f, h2) && smooth::groundHeight(solid2, smooth2, 10.5f, 40.5f, 10.5f, h2) && std::fabs(h2 - 40.0f) < 0.01f,
               "  on a brick block: no answer (its cube top is the ground); on the grass beside it: 40");
 
+        auto shopSolid=[](int x,int y,int z) {
+            return y<40 || (x>=15 && x<=30 && z>=15 && z<=30 && (y==40 || (x==21 && y<48)));
+        };
+        auto sand=[](int,int y,int){return y<40;};
+        check(!smooth::groundHeight(shopSolid,sand,22.5f,41.f,22.5f,h2),
+              "hard floor owns the surface beside a shop wall");
+
         // world/GroundCache.h: the same answers, kept, and thrown out when the voxels change
         ChunkManager w(2, 2);
         for (int cx = 0; cx < 2; cx++) for (int cz = 0; cz < 2; cz++) {

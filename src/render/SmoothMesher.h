@@ -122,6 +122,14 @@ inline bool onShore(const At& at, int x, int y, int z) {
     if (at(x, y + 1, z) != 0) return false;
     return at(x + 1, y, z) == WATER_CELL || at(x - 1, y, z) == WATER_CELL || at(x, y, z + 1) == WATER_CELL || at(x, y, z - 1) == WATER_CELL;
 }
+// A continuous hard floor already covers the crossing, even where the
+// density bends up against furniture. Preserve skirts along exposed edges.
+template<class Hard>
+inline bool floorInterior(int x,int y,int z,const Hard& hard) {
+    for(int i=x-1;i<=x+1;i++) for(int j=z-1;j<=z+1;j++)
+        if(!hard(i,y,j)) return false;
+    return true;
+}
 // A flat crossing puts all four surface-net vertices exactly on the
 // corners of the block top. Keep non-planar skirts at walls and slopes.
 template<class Density>
@@ -514,7 +522,10 @@ public:
                 // The opaque cube already owns this face. Skip even vertex allocation.
                 if (a == 1 && s0 && raw(x, y, z) != mat && isSolid(raw(x, y, z)) &&
                     !isSolid(raw(x, y + 1, z)) &&
-                    flatBlockTop(x, y, z, [&](int i, int j, int k) { return density(i, j, k); }))
+                    (floorInterior(x,y,z,[&](int i,int j,int k){
+                        const auto id=raw(i,j,k);
+                        return isSolid(id) && !isSmooth(id);
+                    }) || flatBlockTop(x, y, z, [&](int i, int j, int k) { return density(i, j, k); })))
                     continue;
                 const int b = (a + 1) % 3, c = (a + 2) % 3;
                 int32_t v[4]; bool ok = true;
@@ -606,7 +617,9 @@ inline bool groundQuads(const SolidFn& solid, const SmoothFn& smoothAt, const Wa
         }
         // skin with a cube block sitting on it is hidden inside the block (its
         // skirt): the ground there is the block's top, not this
-        if (ok && S[qx - X0][k - Y0][qz - Z0] == 1 && flatBlockTop(qx, k, qz, dens)) ok = false;
+        if (ok && S[qx - X0][k - Y0][qz - Z0] == 1 &&
+            (floorInterior(qx,k,qz,[&](int x,int y,int z){return S[x-X0][y-Y0][z-Z0]==1;}) ||
+             flatBlockTop(qx, k, qz, dens))) ok = false;
         if (ok && solid(qx, k + 1, qz) && !smoothAt(qx, k + 1, qz)) ok = false;
         if (!ok) continue;
         // the quad's 4 vertices: cubes (qx-1 .. qx, k, qz-1 .. qz), in the mesher's order

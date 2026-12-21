@@ -1,6 +1,7 @@
 // Routine.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "Routine.h"
+#include "Shift.h"
 
 auto npcstates::Routine::enter(Npc& n, NpcWorld& w) -> void {
         steps.clear();
@@ -31,6 +32,8 @@ auto npcstates::Routine::locate(Npc& n, NpcWorld& w) -> void {
         if (!inside.door && n.life.bed.valid && n.life.bed.door &&
             glm::length(glm::vec2(n.position.x - n.life.bed.spot.x, n.position.z - n.life.bed.spot.z)) < 14.0f)
             inside = at = n.life.bed;
+        if (!at.valid && n.life.work.valid && !n.life.work.door &&
+            glm::distance(n.position,n.life.work.spot)<14.f) at=n.life.work;
         // outdoors at one of its places (the square, the well)?
         if (!at.valid)
             for (const LifePlace& h : n.life.haunts)
@@ -69,7 +72,7 @@ auto npcstates::Routine::tick(Npc& n, NpcWorld& w, float dt) -> void {
             else sinceBetter += dt;
             // in the right building but can't get the last few steps
             // (someone in the way): this'll do
-            if (last && inside.door == to->door && left <= 12.0f && sinceBetter > 8.0f) enough = 12.0f;
+            if (last && !(want==Doing::Work && shifts::find(n.typeId)) && inside.door == to->door && left <= 12.0f && sinceBetter > 8.0f) enough = 12.0f;
             // through a door: really through it (not stuck against it,
             // shut by someone else just ahead) — open it again
             if (s.close) {
@@ -125,6 +128,11 @@ auto npcstates::Routine::debug(const Npc& n) const -> std::string {
     }
 
 auto npcstates::Routine::doingAt(const Npc& n, float h, bool evenDay) -> Doing {
+        if (auto shift=shifts::find(n.typeId)) {
+            if (shift->working(h)) return Doing::Work;
+            if (shift->sleeping(h)) return Doing::Sleep;
+            return n.life.haunts.size()==2 ? Doing::Out : Doing::Home;
+        }
         if (h >= 22.0f || h < 6.0f) return Doing::Sleep;
         if (h < 8.0f) return Doing::Home;
         if (h < 12.0f || (h >= 13.5f && h < 18.0f)) {
@@ -143,7 +151,9 @@ auto npcstates::Routine::placeFor(const Npc& n, NpcWorld& w, Doing d, int& haunt
         case Doing::Work:  return n.life.work.valid ? &n.life.work : &n.life.bed;
         case Doing::Out:
             if (n.life.haunts.empty()) return &n.life.bed;
-            haunt = (int)(mix((uint32_t)n.uuid * 31u + (uint32_t)(w.now() / 300.0f)) % n.life.haunts.size());
+            if (auto shift=shifts::find(n.typeId); shift && n.life.haunts.size()==2)
+                haunt=shift->outing(std::fmod(w.hourOfDay()-n.life.lateBy+48.f,24.f));
+            else haunt = (int)(mix((uint32_t)n.uuid * 31u + (uint32_t)(w.now() / 300.0f)) % n.life.haunts.size());
             return &n.life.haunts[(size_t)haunt];
         }
         return &n.life.bed;
@@ -196,9 +206,14 @@ auto npcstates::Routine::settle(Npc& n, NpcWorld& w, const LifePlace& p, Doing d
                 n.lying = true;
                 n.position = n.prevPosition = p.lieAt;
                 n.velocity = glm::vec3(0.0f);
-                n.face(n.position + p.facing);
+                if(d!=Doing::Out || !shifts::find(n.typeId)) n.face(n.position + p.facing);
             }
             n.intent.move = glm::vec2(0);
+            return;
+        }
+        if (d==Doing::Work && shifts::find(n.typeId)) {
+            n.intent.move=glm::vec2(0);
+            n.face(n.position+p.facing);
             return;
         }
         // about the place: stand a while facing the work, now and then
@@ -206,6 +221,20 @@ auto npcstates::Routine::settle(Npc& n, NpcWorld& w, const LifePlace& p, Doing d
         if (!settled) { settled = true; fidget = n.randRange(4.0f, 10.0f); fidgetTo = p.spot; fidgetWalk = 0.0f; }
         fidget -= dt;
         if (fidget <= 0.0f) {
+            if(d==Doing::Out && shifts::find(n.typeId)) {
+                for(auto* body:w.bodies()) {
+                    auto* other=dynamic_cast<Npc*>(body);
+                    if(!other || other==&n || other->lying || other->stateName!="routine" ||
+                       glm::distance(n.position,other->position)>16.f) continue;
+                    glm::vec3 eye(0,10,0);
+                    if(!w.clearLine(n.position+eye,other->position+eye)) continue;
+                    n.face(other->position);
+                    n.intent.move=glm::vec2(0);
+                    fidget=6.f;
+                    fidgetTo=n.position;
+                    return;
+                }
+            }
             float r = d == Doing::Out ? 9.0f : 1.5f, a = n.randRange(0.0f, 6.2832f);
             fidgetTo = p.spot + glm::vec3(std::cos(a) * r * n.rand01(), 0, std::sin(a) * r * n.rand01());
             fidget = n.randRange(6.0f, 16.0f);
@@ -227,6 +256,6 @@ auto npcstates::Routine::settle(Npc& n, NpcWorld& w, const LifePlace& p, Doing d
         }
         if (left <= 1.3f) {
             n.intent.move = glm::vec2(0);
-            n.face(n.position + p.facing);
+            if(d!=Doing::Out || !shifts::find(n.typeId)) n.face(n.position + p.facing);
         }
     }

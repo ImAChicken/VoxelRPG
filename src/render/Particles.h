@@ -96,7 +96,8 @@ public:
     // ── Bodies moving ────────────────────────────────────
     // Once a tick (or frame): dust where a body lands hard, rolls,
     // or an attack's step kicks off
-    void watch(const std::vector<Human*>& bodies);
+    // Into the water from a fall: a splash (the foam where bodies meet the water is the water's own: render/WaterMask.h)
+    void watch(const std::vector<Human*>& bodies, float dt = 1.0f / 60.0f);
 
     // ── Moving them ──────────────────────────────────────
     // 'solid': is this point inside the ground (for those that bounce);
@@ -114,6 +115,7 @@ public:
 private:
     struct Seen {
         bool grounded = true; float fallSpeed = 0.0f; uint8_t move = 0;
+        bool wet = false;
         float attackT = -1.0f; const AttackDef* attackDef = nullptr;
     };
     std::unordered_map<std::string, Emitter> emitters;

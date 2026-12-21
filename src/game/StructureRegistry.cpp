@@ -386,7 +386,7 @@ VoxelVolume coastalModel(const std::string& name) {
                glass=id("glass"), straw=id("straw_thatch");
     const std::string key=name.substr(6);
     const bool inn=key=="inn", bar=key=="bar";
-    const int W=inn?48:bar?44:40, D=bar?38:34;
+    const int W=inn?48:bar?44:40, D=inn?40:bar?38:34;
     VoxelVolume v;
     auto box=[&](int x,int y,int z,int w,int h,int d,uint16_t mat){
         for(int j=y;j<y+h;j++) for(int k=z;k<z+d;k++) for(int i=x;i<x+w;i++)
@@ -674,7 +674,7 @@ VoxelVolume coastalModel(const std::string& name) {
             for(int x:{2,W-6}) shutter(x,y+8,D-7,paint==aqua?gold:aqua);
         }
         if(!inn) displayShelf(4,1,13);
-        awning(2,19,D-7,W-4,paint==pink?pink:aqua);
+        awning(2,23,D-7,W-4,paint==pink?pink:aqua);
         box(0,roof-1,0,W,3,D,bar?straw:deck);
         if(bar) for(int i=1;i<=17;i++)
             box(i,roof+i+1,i,W-2*i,2,D-2*i,straw);

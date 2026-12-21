@@ -784,8 +784,8 @@ private:
             proto::kvRead(look, [&](const std::string& k, const std::string& v) { p.appearance.read(k, v); });
             // server.toml's starter_kit, or the game's kit (kits.toml)
             std::vector<KitEntry> kit;
-            for (const std::string& item : starterKit) kit.push_back({ item, 1 });
-            Kits::give(p.inventory, kit.empty() ? gKits.forWorld(worldTypeKey(session.info.getWorldType())) : kit, true);   // (kits.toml [world])
+            for (const std::string& item : starterKit) { KitEntry e; e.item = item; kit.push_back(e); }
+            Kits::give(p.inventory, kit.empty() ? gKits.forWorld(worldTypeKey(session.info.getWorldType())) : kit, true, &p.kit);   // (kits.toml [world])
         }
         if (at) {
             p.position = *at; p.velocity = glm::vec3(0.0f);

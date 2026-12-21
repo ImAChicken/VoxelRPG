@@ -129,14 +129,14 @@ look_legc=28 62 87
 
 [Teo - dockwright]
 look_v=3
-look_avatar=3 19 5 7 0 6 3 0 0 0 2 0 0 1 0
-look_style=2 1 0 0 0 1 0 0 0 0 0 0 1 2 1 1 0 0 1 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 5 0 2 1 12 0 0 0 1
+look_avatar=3 19 5 7 0 6 3 0 0 0 2 0 0 0 0
+look_style=2 1 0 0 0 1 0 0 0 0 0 0 0 0 1 1 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 7 0 2 1 12 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 55 37 32 0 186 115 79 0 235 191 143 0 1
 look_skin=132 79 51
 look_hairc=38 27 22
 look_eyes=82 55 41
 look_avcloth=196 78 44
 look_avtrim=246 196 104
-look_avaccent=246 196 104
+look_avaccent=78 46 38
 look_avmetal=188 154 98
 look_bottomc=46 59 70
 look_legc=46 59 70
@@ -154,3 +154,59 @@ look_avaccent=248 188 69
 look_avmetal=188 154 98
 look_bottomc=45 101 104
 look_legc=45 101 104
+
+[Nia - merchant]
+look_v=3
+look_avatar=0 5 0 2 9 6 1 0 0 0 3 0 0 0 0
+look_style=2 1 0 0 0 1 0 0 0 0 0 0 0 2 0 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 5 0 2 0 2 0 0 0 1 0 0 0 0 0
+look_skin=106 59 45
+look_hairc=43 25 29
+look_eyes=105 68 38
+look_avcloth=246 158 42
+look_avtrim=34 170 149
+look_avaccent=255 187 61
+look_avmetal=230 172 73
+look_bottomc=29 81 83
+look_legc=29 81 83
+
+[Rosa - cafe cook]
+look_v=3
+look_avatar=1 1 8 6 0 6 1 0 0 0 3 0 0 0 0
+look_style=2 1 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 7 0 0 0 1 0 0 0 1 0 0 0 0 0
+look_skin=184 104 72
+look_hairc=65 29 24
+look_eyes=94 49 24
+look_avcloth=214 63 43
+look_avtrim=58 172 140
+look_avaccent=255 228 178
+look_avmetal=230 172 73
+look_bottomc=37 77 73
+look_legc=37 77 73
+
+[Dante - bartender]
+look_v=3
+look_avatar=2 28 3 1 1 6 3 0 0 0 2 0 0 0 0
+look_style=2 1 0 0 0 1 0 0 0 0 0 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 7 0 0 0 8 0 0 0 1 0 0 0 1 0
+look_skin=96 53 41
+look_hairc=31 21 29
+look_eyes=129 83 40
+look_avcloth=23 163 150
+look_avtrim=239 168 58
+look_avaccent=32 37 64
+look_avmetal=230 172 73
+look_bottomc=50 41 54
+look_legc=50 41 54
+
+[Luna - bookseller]
+look_v=3
+look_avatar=0 5 0 2 9 6 1 0 0 0 2 0 0 0 0
+look_style=2 1 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 3 0 0 0 0 1 0 0 0 0 0 0 0 6 0 0 0 3 0 0 0 1 0 0 2 0 0
+look_skin=158 91 67
+look_hairc=36 24 56
+look_eyes=102 165 176
+look_avcloth=68 57 149
+look_avtrim=211 167 251
+look_avaccent=101 67 114
+look_avmetal=230 172 73
+look_bottomc=36 29 66
+look_legc=36 29 66

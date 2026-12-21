@@ -319,8 +319,9 @@ int main() {
         Kits kits; kits.load("data/registry/kits.toml");
         std::string items;
         for (const KitEntry& e : kits.playerFor(true)) items += e.item + " ";
-        check(items == "iron_sword flaming_fist fishing_rod book_mending book_rekindle book_firebolt grappling_hook mp3_player book_spectral_atv beer soda energy_drink ",
-              "its kit: sword, the Flaming Fist, rod, healing, Rekindle (game/Respawn.h), Fire Bolt, grappling hook, MP3 player, Spectral ATV, a six-pack of each drink (" + items + ")");
+        // (Eddie, 2026-12-21: the staff and warhammer added, the MP3 player and rod first, in slots 1 and 3: character_test)
+        check(items == "mp3_player fishing_rod iron_sword flaming_fist quarterstaff iron_warhammer book_mending book_rekindle book_firebolt grappling_hook book_spectral_atv beer soda energy_drink ",
+              "its kit: MP3 player, rod, sword, the Flaming Fist, the Martial Staff, the warhammer, healing, Rekindle (game/Respawn.h), Fire Bolt, grappling hook, Spectral ATV, a six-pack of each drink (" + items + ")");
         check(kits.playerFor(false).size() > 5, "other worlds keep the player kit");
     }
 

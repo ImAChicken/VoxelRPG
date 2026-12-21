@@ -65,6 +65,7 @@ auto proto::putIntent(wire::Writer& w, const HumanIntent& in, const IdMap* ids) 
                  (use ? 512 : 0) | (in.heavyHeld ? 1024 : 0) | (in.grapple ? 2048 : 0) | (in.grappleHeld ? 4096 : 0) | (in.castHeld ? 8192 : 0);
     const bool ride = in.rideSteer != 0.0f || in.rideLean != 0.0f || in.rideGas || in.rideHop || in.rideTrick;
     if (ride) f |= 16384;                                                    // (an ATV's controls: sim/Atv.h)
+    if (in.jumpHeld) f |= 32768;                                             // (swimming: afloat while held)
     w.u16(f);
     w.vec2(in.move);
     w.f32(in.speedScale);
@@ -80,6 +81,7 @@ auto proto::getIntent(wire::Reader& r) -> HumanIntent {
     in.sprint = f & 1; in.crouch = f & 2; in.jump = f & 4; in.dodge = f & 8; in.fly = f & 16;
     in.flyFast = f & 32; in.attackLight = f & 64; in.attackHeavy = f & 128; in.guard = f & 256;
     in.heavyHeld = f & 1024;
+    in.jumpHeld = f & 32768;
     in.move = r.vec2();
     if (glm::length(in.move) > 1.001f) in.move = glm::normalize(in.move);        // no faster than walking allows
     in.speedScale = std::clamp(r.f32(), 0.0f, 1.0f);

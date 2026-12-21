@@ -1877,7 +1877,8 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
     }
     int jacket=-1, pleats=-1;
 
-    const bool ranger=s.outer==6;
+    const bool apron=s.outer==7;
+    const bool ranger=s.outer==6 || apron;
     if (ranger || (s.outer && s.outer<4) || s.lower==1) {
         size_t first=mesh.v.size();
         joint=AJ_PELVIS;
@@ -1897,7 +1898,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 return row;
             };
             Ring prev=tunic(hem);
-            jacket=hemDrivers(prev,true,AJ_PELVIS,gClothing.get("outer",6));
+            jacket=hemDrivers(prev,true,AJ_PELVIS,gClothing.get("outer",s.outer));
             float u=-4.f;
             for(float t:{-.27f,-.24f,-.14f,0.f,.09f,.11f,.18f,.20f,.31f,.43f,.55f,.64f,.70f,.81f,.92f,1.f}) {
                 Ring next=tunic(t);
@@ -1905,7 +1906,19 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                     int edge=std::min(i,N-1-i);
                     int tint=t<-.26f ? Trim : edge==5 ? Dark : Fabric;
                     if(t>.09f && t<=.20f) tint=t==.18f ? (edge==0?Metal:Accent) : AccentDark;
-                    if(t==1.f || (t==.92f && edge<3)) {
+                    if(apron) {
+                        // Two shoulder straps, brass studs, bib, waist tie and folded hem.
+                        if(edge<3 && t<=.70f) tint=Accent;
+                        if(edge==2 && t>.70f) tint=t==.81f?Metal:AccentDark;
+                        if(t==.70f && edge<3) tint=Trim;
+                        if(t==.18f || t==-.27f) tint=AccentDark;
+                        if(t==.20f) tint=Trim;
+                        if(edge<2 && t<=.09f && t>=-.14f) {
+                            V lip(0,0,.007f);
+                            quad(prev[i]+lip,prev[i+1]+lip,next[i+1]+lip,next[i]+lip,t==.09f?Trim:AccentDark);
+                        }
+                    }
+                    if(t==1.f || (!apron && t==.92f && edge<3)) {
                         auto line=[&](int k,float h) {
                             V p=glm::mix(prev[k],next[k],h);
                             return p+glm::normalize(V(p.x,.08f,p.z))*.004f;
@@ -1915,13 +1928,13 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                     }
                     quad(prev[i],prev[i+1],next[i+1],next[i],tint);
                     // Stitched chevrons follow the front panels and their skin weights.
-                    if((t==-.14f && edge<4) || (t==.70f && edge<2)) {
+                    if(!apron && ((t==-.14f && edge<4) || (t==.70f && edge<2))) {
                         auto stitch=[&](int n,float f){ return glm::mix(prev[n],next[n],f)+V(0,0,.003f); };
                         float l=i%2?.19f:.68f, r=.87f-l;
                         quad(stitch(i,l),stitch(i+1,r),stitch(i+1,r+.16f),stitch(i,l+.16f),Trim);
                     }
                 }
-                if(t>.20f && t<=.92f) {
+                if(!apron && t>.20f && t<=.92f) {
                     auto point=[&](const Ring& row,float f) {
                         f+=N;
                         int k=int(f);

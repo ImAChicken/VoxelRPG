@@ -56,6 +56,26 @@ binding, then press the new key (or button). The screen has a solid panel and a 
 than the window. A long action name narrows its key box to fit, down to 200 pixels, before it falls back to small
 type.
 
+## Which controllers work
+
+(Claude, 2026-12-21: Eddie's new Xbox controller was ignored on Linux.) The game reads a controller only when GLFW
+takes it as a gamepad, and GLFW 3.4 takes one only if its built-in list has that exact model *and firmware
+version*. A newer firmware than the list knows (Eddie's Xbox Series pad reports 0509; GLFW knows up to 0505) is
+skipped. Windows reads Xbox pads through XInput and doesn't have the problem.
+
+- **The mapping file**, `data/controls/gamecontrollerdb.txt` (SDL_GameControllerDB lines: a GUID, a name, which
+  button and axis is which, the platform), is handed to GLFW at start (`input/PadMappings.cpp`, `padmap::install`
+  after `glfwInit`). A line there wins over GLFW's own for the same controller. It holds Eddie's pad and GLFW 3.4's
+  Linux lines for Microsoft pads.
+- **A newer firmware:** for a controller GLFW still doesn't know, the game looks in the file for the same model with
+  another firmware version (the GUID without its 13th-16th hex digits, `padmap::model`) and gives GLFW that line
+  under the controller's own GUID, so a firmware update alone doesn't lose the pad.
+- **The log:** every controller found, at start and when plugged in, goes in `logs/game.txt` with its GUID: a
+  gamepad (and as what), or not known, with a line to add to the file (Xbox-style buttons to start from: check
+  them in game).
+- Test: `controls_test` (Eddie's line, every line well formed, a newer firmware found, not another platform's or
+  model's).
+
 ## Looking at them without playing
 
 A `VOXELRPG_SCRIPT` can open either screen for a screenshot:

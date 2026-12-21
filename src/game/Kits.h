@@ -1,5 +1,8 @@
 #pragma once
+#include "CombatKit.h"
 #include "Inventory.h"
+#include "Market.h"
+#include <cstdlib>
 #include "ItemRegistry.h"
 #include <toml++/toml.hpp>
 #include <algorithm>
@@ -24,9 +27,19 @@
 // the rest. A kit's `include` takes the `kit` command's lists (packOf: food,
 // drinks, potions, combat, weapons). A character is given its kit once, when
 // it's made (game/Characters.h).
+//
+// Where each goes (Claude, 2026-12-21; Eddie: "Mp3 should be in item slot 1. Fishing rod in 3, the rest in the
+// inventory not hotbar", the ATV spell "bound to dpad down in the quick slot"): an entry's `slot` is a hotbar key
+// (1-10, as the hotbar numbers them), `pack = true` keeps it out of the hotbar, `quick` binds it to a quick option
+// (dpad_left, dpad_up, dpad_right, dpad_down, x, y, b, a, or 1-8); a kit's `rest = "pack"` sends every entry
+// without a slot to the pack. The `kit give` command hands one out, optionally over what's equipped, or after
+// banking everything carried (game/Commands.cpp).
 struct KitEntry {
     std::string item;
     int count = 1;
+    int slot = -1;              // the inventory slot (hotbar key - 1); -1 the first free
+    bool pack = false;          // into the pack, past the hotbar
+    int quick = -1;             // CombatKit::quick index; -1 none
 };
 
 class Kits {
@@ -37,6 +50,7 @@ public:
     std::vector<KitEntry> starter;
     std::map<std::string, std::vector<KitEntry>> named;   // every kit by name (starter, player, dev among them)
     std::map<std::string, std::string> byWorld;           // [world]: world type key -> kit name
+    std::map<std::string, bool> restInPack;               // a kit's `rest = "pack"`
     std::string fallback = "starter";                     // [world] default
     const std::vector<KitEntry>& playerFor(bool starterWorld) const { return starterWorld && !starter.empty() ? starter : player; }
 
@@ -56,7 +70,7 @@ public:
     }
 
     bool load(const char* path) {
-        player.clear(); dev.clear(); starter.clear(); named.clear(); byWorld.clear(); fallback = "starter";
+        player.clear(); dev.clear(); starter.clear(); named.clear(); byWorld.clear(); restInPack.clear(); fallback = "starter";
         try {
             auto t = toml::parse_file(path);
             for (auto& [k, v] : t) {
@@ -64,6 +78,10 @@ public:
                 if (!kt || std::string(k.str()) == "world") continue;
                 std::vector<KitEntry>& out = named[std::string(k.str())];
                 read((*kt)["items"].as_array(), out);
+                if ((*kt)["rest"].value_or(std::string()) == "pack") {
+                    restInPack[std::string(k.str())] = true;
+                    for (KitEntry& e : out) if (e.slot < 0) e.pack = true;
+                }
                 if (const toml::array* inc = (*kt)["include"].as_array())
                     for (auto& n : *inc) if (auto s = n.value<std::string>()) {
                         const int count = (int)(*kt)["include_count"].value_or((int64_t)0);
@@ -121,16 +139,28 @@ public:
         return out;
     }
 
-    // Into an inventory: the hotbar in order, then the pack.
-    // equip: weapons into the first weapon slot, armour worn.
-    static void give(Inventory& inv, const std::vector<KitEntry>& kit, bool equip) {
+    // Into an inventory: each to its slot, the pack, or the first free (the hotbar, then the pack).
+    // equip: weapons into the first free weapon slot, armour worn. combat: the quick options the
+    // kit binds. over: the kit's weapons and armour in place of what's equipped, its quick options
+    // over what's bound there (else only empty ones are filled)
+    static void give(Inventory& inv, const std::vector<KitEntry>& kit, bool equip, CombatKit* combat = nullptr, bool over = false) {
+        if (equip && over) {
+            inv.unequip(EquipSlot::Weapon1); inv.unequip(EquipSlot::Weapon2);
+            for (int w = 0; w < WORN_SLOTS; w++) {
+                bool kitWears = false;
+                for (const KitEntry& e : kit) if (const uint16_t id = gItems.find(e.item)) kitWears = kitWears || gItems.get(id).worn == w;
+                if (kitWears) inv.unequip(equipForWorn((WornSlot)w));
+            }
+        }
         for (const KitEntry& e : kit) {
             uint16_t id = gItems.find(e.item);
             if (!id) { std::cerr << "kits.toml: no item " << e.item << "\n"; continue; }
-            inv.add(id, e.count);
+            int slot = place(inv, id, e, over);
+            if (combat && e.quick >= 0 && e.quick < CombatKit::QUICK && (over || !combat->quick[(size_t)e.quick]))
+                combat->quick[(size_t)e.quick] = id;
             if (!equip) continue;
             const ItemDef& d = gItems.get(id);
-            int slot = inv.find(id);
+            if (slot < 0) slot = inv.find(id);
             if (slot < 0) continue;
             // the first weapon is loadout 1's primary, the second loadout 2's
             if (d.canFight() && d.tool == ToolKind::None && inv.equip[(int)EquipSlot::Weapon1] < 0)
@@ -141,13 +171,88 @@ public:
         }
     }
 
+    // Everything carried into the bank, equipped or not (`kit give ... bank`): what was carried, as "3 Beer, ..."
+    static std::string bankAll(Inventory& inv, market::Bank& bank, CombatKit* combat = nullptr) {
+        for (int e = 0; e < EQUIP_SLOTS; e++) inv.unequip((EquipSlot)e);
+        std::string moved;
+        for (ItemStack& s : inv.slots) {
+            if (s.empty()) continue;
+            moved += (moved.empty() ? "" : ", ") + std::to_string(s.count) + " " + gItems.get(s.itemID).displayName;
+            bank.items[s.itemID] += s.count;
+            s = ItemStack();
+        }
+        if (combat) *combat = CombatKit();
+        return moved;
+    }
+
+    // A quick option by name (kits.toml `quick`): its index, -1 none
+    static int quickOf(const std::string& q) {
+        static const char* NAMES[CombatKit::QUICK] = { "dpad_left", "dpad_up", "dpad_right", "dpad_down", "x", "y", "b", "a" };
+        for (int i = 0; i < CombatKit::QUICK; i++) if (q == NAMES[i]) return i;
+        const int n = std::atoi(q.c_str());
+        return n >= 1 && n <= CombatKit::QUICK ? n - 1 : -1;
+    }
+
 private:
+    // A free pack slot (past the hotbar), else any free one: -1 none
+    static int freePackSlot(const Inventory& inv) {
+        for (int i = Inventory::HOTBAR; i < inv.capacity; i++) if (inv.slots[i].empty()) return i;
+        for (int i = Inventory::FIRST_MAIN; i < Inventory::HOTBAR; i++) if (inv.slots[i].empty()) return i;
+        return -1;
+    }
+
+    // One entry into the inventory: its slot, else the pack (pack), else the first free. Its slot, or -1.
+    // Its slot taken (Eddie, 2026-12-21): over (`kit give ... equip`) moves what's there to the pack, so the
+    // kit's item gets it; otherwise what's there stays and the kit's goes in the pack
+    static int place(Inventory& inv, uint16_t id, const KitEntry& e, bool over = false) {
+        const int cap = std::max<int>(1, gItems.get(id).maxStack);
+        if (e.slot >= 0 && e.slot < Inventory::SLOTS && !inv.slots[e.slot].empty() && over) {
+            const int to = freePackSlot(inv);
+            if (to >= 0) {
+                inv.slots[to] = inv.slots[e.slot];
+                inv.slots[e.slot] = ItemStack();
+                for (int& q : inv.equip) if (q == e.slot) q = to;     // (an equipped item keeps its link)
+            }
+        }
+        if (e.slot >= 0 && e.slot < Inventory::SLOTS && inv.slots[e.slot].empty()) {
+            const int n = std::min(cap, e.count);
+            inv.slots[e.slot] = { id, (uint16_t)n };
+            if (e.count > n) inv.add(id, e.count - n);
+            return e.slot;
+        }
+        if (e.pack || e.slot >= 0) {
+            int left = e.count, first = -1;
+            for (int i = Inventory::HOTBAR; i < inv.capacity && left > 0; i++)
+                if (inv.slots[i].empty()) {
+                    const int n = std::min(cap, left);
+                    inv.slots[i] = { id, (uint16_t)n };
+                    left -= n;
+                    if (first < 0) first = i;
+                }
+            if (left > 0) inv.add(id, left);
+            return first;
+        }
+        inv.add(id, e.count);
+        return -1;
+    }
+
     static void read(const toml::array* a, std::vector<KitEntry>& out) {
         if (!a) return;
         for (auto& n : *a) {
             if (auto s = n.value<std::string>()) out.push_back({ *s, 1 });
-            else if (auto* t = n.as_table())
-                out.push_back({ (*t)["item"].value_or(std::string()), (int)(*t)["count"].value_or((int64_t)1) });
+            else if (auto* t = n.as_table()) {
+                KitEntry e;
+                e.item = (*t)["item"].value_or(std::string());
+                e.count = (int)(*t)["count"].value_or((int64_t)1);
+                const int key = (int)(*t)["slot"].value_or((int64_t)0);
+                if (key >= 1 && key <= Inventory::HOTBAR) e.slot = key - 1;
+                else if (key) std::cerr << "kits.toml: " << e.item << ": slot is a hotbar key, 1-" << Inventory::HOTBAR << "\n";
+                e.pack = (*t)["pack"].value_or(false);
+                if (auto q = (*t)["quick"].value<std::string>()) e.quick = quickOf(*q);
+                else if (auto qi = (*t)["quick"].value<int64_t>()) e.quick = quickOf(std::to_string(*qi));
+                if ((*t)["quick"] && e.quick < 0) std::cerr << "kits.toml: " << e.item << ": no quick option by that name\n";
+                out.push_back(e);
+            }
         }
     }
 };

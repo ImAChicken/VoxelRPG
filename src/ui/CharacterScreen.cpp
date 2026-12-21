@@ -314,6 +314,7 @@ auto CharacterScreen::applyPart(const Appearance& source, int part) -> void {
             edit.avShoes=source.avShoes;
             d.suit=s.suit; d.jacket=s.jacket; d.noTie=s.noTie;
             d.coat=s.coat; d.shirt=s.shirt; d.trousers=s.trousers; d.tie=s.tie;
+            if (s.outer==7) d.accent=s.accent;
             d.outer=s.outer; d.arms=s.arms; d.lower=s.lower; d.gaiters=s.gaiters; d.gloves=s.gloves;
             d.rightLeg=s.rightLeg; d.rightLegColour=s.rightLegColour;
             d.mask=s.mask; d.sleevesL=s.sleevesL; d.sleevesR=s.sleevesR;
@@ -378,7 +379,7 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             auto legs=avPresets("legs");
             legs.insert(legs.begin(),"Match left");
             avStep(ui,"Right leg",legs,s.rightLeg);
-            avStep(ui,"Channel",{"Fabric","Trim","Metal","Hair dye","Right lock","Left eye","Mark ink","Base hair","Eyes","Right leg"},paletteSlot);
+            avStep(ui,"Channel",{"Fabric","Trim","Metal",s.outer==7?"Apron":"Hair dye","Right lock","Left eye","Mark ink","Base hair","Eyes","Right leg"},paletteSlot);
             glm::u8vec3* channels[]={&s.cloth,&s.trim,&s.metal,&s.accent,&s.second,&s.iris,&s.ink,&edit.hair,&edit.eyes,&s.rightLegColour};
             auto& colour=*channels[paletteSlot];
             label(ui,"Palette"); swatches(ui,gPalettes.cloth,colour);
@@ -399,7 +400,7 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             if (button(ui,"Copy",cx,y,cw*.48f,30)) copied=colour;
             if (button(ui,"Paste",cx+cw*.52f,y,cw*.48f,30)) colour=copied;
         } else if (stylePage==6) {
-            avStep(ui,"Outerwear",{"None","Crop moto","Sun plate","Bomber","Sailor crop","Harbor shirt","Ranger tunic"},s.outer);
+            avStep(ui,"Outerwear",{"None","Crop moto","Sun plate","Bomber","Sailor crop","Harbor shirt","Ranger tunic","Work apron"},s.outer);
             avStep(ui,"Arms",{"None","Solo bolero","Pauldrons","Puff sleeves"},s.arms);
             avStep(ui,"Lower",{"None","Box pleats","Cargo","Sailor skirt","Trail shorts","Sweatpants"},s.lower);
             avStep(ui,"Gloves",{"None","Leather"},s.gloves);
