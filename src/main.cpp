@@ -5521,6 +5521,8 @@ int main() {
             int page=0,channel=0; ls>>page>>channel;
             characterScreen.hairPage=std::clamp(page,0,2);
             characterScreen.hairChannel=std::clamp(channel,0,3);
+        } else if (w == "charfit") {
+            int mode=0; ls>>mode; characterScreen.previewFit=std::clamp(mode,0,2);
         } else if (w == "charwind") {
             int level=0; ls >> level; characterScreen.previewWind=std::clamp(level,0,2);
         } else if (w == "charlisten") {
@@ -8083,7 +8085,9 @@ int main() {
             // empty right-hand panel
             CharacterScreen::Rect pr = characterScreen.previewRect();
             if (pr.w > 0) {
-                previewBody->setAppearance(characterScreen.look(), hairMesh(),false,characterScreen.previewGear);
+                bool fitChanged=previewBody->fitView!=characterScreen.previewFit;
+                previewBody->fitView=characterScreen.previewFit;
+                previewBody->setAppearance(characterScreen.look(),hairMesh(),fitChanged,characterScreen.previewGear);
                 AnimInput idle;
                 idle.facingYawDeg = 90.0f;     // model faces +Z, toward the preview camera
                 // the Animations tab: a game state or a clip

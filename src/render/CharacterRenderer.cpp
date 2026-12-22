@@ -128,6 +128,20 @@ auto Character::uploadAvatar() -> void {
         auto add = [&](const AvatarMesh& m, GLuint tex, std::vector<AvatarVertex> v, std::vector<uint32_t> idx,const AvatarPieces* generated=nullptr) {
             if (idx.empty()) return;
             AvPart p; p.kind=m.kind; p.tex=tex;
+            if(fitView && m.kind==AvatarPart::Wear) {
+                // Reuse the private upload texture and UVs. Red is cloth motion,
+                // blue is spine, green is limbs. White shows blended weights.
+                const uint8_t colours[]={45,133,255,255, 53,213,124,255, 245,71,49,255, 254,250,224,255};
+                avTexture(tex,4,1,colours);
+                for(auto& q:v) {
+                    int k=int(std::max_element(q.weight,q.weight+4)-q.weight);
+                    int joint=q.bone[k];
+                    int band=joint>=AJ_COUNT?2:joint<=AJ_SPINE3?0:1;
+                    if(q.weight[k]<180) band=3;
+                    q.u=uint16_t((2*band+1)*8192);
+                    q.v=32768;
+                }
+            }
             bool shirt=!generated && shownTop && m.name==avlook::TOPS[shownTop];
             // Visibility flags have already been consumed. Reuse the upload copy's
             // byte for hair only, leaving the file format and original meshes alone.
@@ -207,7 +221,7 @@ auto Character::uploadAvatar() -> void {
             std::vector<uint32_t> idx, right;
             for (size_t i = 0; i + 2 < m->idx.size(); i += 3) {
                 const AvatarVertex *a = &m->v[m->idx[i]], *b = &m->v[m->idx[i + 1]], *c = &m->v[m->idx[i + 2]];
-                if(mask.covers(*a,B) && mask.covers(*b,B) && mask.covers(*c,B)) continue;
+                if(fitView!=1 && mask.covers(*a,B) && mask.covers(*b,B) && mask.covers(*c,B)) continue;
                 if (!display.style.suit && (display.style.lower==9 || display.style.lower==10)) {
                     // Both greaves enclose the shins. The scout's boots include feet.
                     auto enclosed=[&](const AvatarVertex& q) {
@@ -411,6 +425,7 @@ auto Character::uploadAvatar() -> void {
             auto* part=wardrobe::get(key,B.id);
             if(!part) return;
             auto vertices=shaped(part->mesh);
+            wardrobe::fitPanels(key,vertices,B,avShape,display);
             wardrobe::drape(key,vertices,avShape,display.style,cloth,AJ_COUNT+lockSim.bones()+mantleSim.bones());
             auto& img=part->image;
             add(part->mesh,avTexture(0,img.w,img.h,img.px.data()),std::move(vertices),part->mesh.idx);
@@ -1297,7 +1312,10 @@ auto CharacterRenderer::drawAvatar(GLuint prog, const Character& ch, const std::
                 glUniform1f(loc(prog, "uPart"), part);
             }
             glBindVertexArray(p.vao);
+            bool wire=ch.fitView==1 && p.kind==AvatarPart::Wear;
+            if(wire) glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
             glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, nullptr);
+            if(wire) glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
         }
         glBindVertexArray(0);
         glEnable(GL_CULL_FACE);

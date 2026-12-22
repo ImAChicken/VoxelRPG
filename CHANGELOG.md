@@ -5,6 +5,8 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-21 (Codex) Added Open Boardwalk and the Mica - lagoon beach preset. See docs/engine/garment-fitting.md and hair_test.
+- 2026-12-21 (Codex) Boardwalk, Sailor and Harbor shirts adapt to torso proportions. Added outfit Fit view, Boardwalk masking, adjustable suit clearance, torso fitting and secondary motion on Maple and Indigo. See docs/engine/garment-fitting.md and hair_test.
 - 2026-12-21 (Claude) — The sea serpent's reward (Eddie: "When the serpent dies, it should drop 20 legendary serpent meat and
   legendary serpent head. We will use that in the cooking pot. To make a serpent stew. I think it should have a stamina
   increase and a passive stamina regen"). The head and all the meat make one pot of ten bowls: +70 stamina, +24

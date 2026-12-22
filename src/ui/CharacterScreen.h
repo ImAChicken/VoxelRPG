@@ -44,7 +44,7 @@ public:
 
     FavoriteLooks favorites;
     std::vector<GearLook> previewGear;
-    int previewLight=0, previewWind=0, hairPage=0, hairChannel=0;
+    int previewLight=0, previewWind=0, previewFit=0, hairPage=0, hairChannel=0;
     void setStylePage(int page) { stylePage=std::clamp(page,0,7); }
 
     // Start editing a look

@@ -1528,7 +1528,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         return row;
     };
     const auto fitting=gClothing.get("outer",s.outer).fit;
-    TorsoSurface surface(b,shape,!s.suit && fitting.strength>0);
+    TorsoSurface surface(b,shape,!s.suit && (s.outer<=8 || s.outer==13) && fitting.strength>0);
     // Preserve the fitted body's clearance. Transfer the source silhouette
     // relative to its waist instead of scaling every avatar to the source rig.
     auto drape=[&](Ring row,const int (&section)[26],const int (&waist)[26],float strength) {
@@ -2578,8 +2578,13 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                 // The overlap moves with the same joint as the waistband.
                 if (p.bone[0]!=AJ_PELVIS) continue;
                 float spine=glm::smoothstep(.19f,.34f,(p.y-hip)/h);
-                p.weight[1]=uint8_t(spine*p.weight[1]);
-                p.weight[0]=255-p.weight[1];
+                // Surface transfer can populate all four influences. Fade each
+                // non-pelvis contribution into the waistband without adding mass.
+                p.weight[0]=255;
+                for(int k=1;k<4;k++) {
+                    p.weight[k]=uint8_t(spine*p.weight[k]);
+                    p.weight[0]-=p.weight[k];
+                }
             }
         }
         auto emit=[&](const auto& faces) {
@@ -2600,7 +2605,9 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         if (s.outer==5) emit(outfitMesh::tops);
         if (s.lower==4) emit(outfitMesh::bottoms);
     }
-    if ((s.outer==8 || s.lower==6) && !boardwalk::pack().faces.empty()) {
+    const bool openBoardwalk=s.outer==13;
+    const bool blouse=s.outer==8 || openBoardwalk;
+    if ((blouse || s.lower==6) && !boardwalk::pack().faces.empty()) {
         // Keep the first row of swatches and any other garment's UVs.
         const auto& source=boardwalk::pack();
         int w=palette.w,base=palette.h;
@@ -2620,13 +2627,15 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                                       s.trim[k]*src[0]/232.f;
                 dst[k]=uint8_t(glm::clamp(val,0.f,255.f));
             }
-            dst[3]=255;
+            // Cut away the donor skin in both render passes. The selected swim
+            // layer stays on the shaped body underneath, with no torso mask.
+            dst[3]=(openBoardwalk && part==0 && skin)?0:255;
         }
         std::array<Ring,33> hull;
         for(int k=0;k<=32;k++) hull[k]=ring(k/24.f-.25f,0,false);
         for(auto& f:source.faces) {
             bool pants=f.part==2 || f.part==3;
-            if(pants?s.lower!=6:s.outer!=8) continue;
+            if(pants?s.lower!=6:!blouse) continue;
             V p[3]; AvatarVertex q[3]{};
             for(int i=0;i<3;i++) {
                 auto v=f.corner[i];
@@ -2669,8 +2678,16 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                     V front=glm::normalize(glm::cross(axis,up))*sgn;
                     V offset=up*(v.z-2.905f)-front*(v.y-.06f);
                     float r=glm::length(offset);
-                    if(r>.001f) offset*=std::max(.68f,.077f/r);
+                    // Match the open shirt cap to the shoulder span before
+                    // blending onto the upper arm. Leave the neckline alone.
+                    float broad=openBoardwalk?glm::smoothstep(.158f,.215f,std::abs(j[arm].x)):0.f;
+                    point.x*=1.f+.28f*broad;
+                    point.y+=.033f*broad*glm::smoothstep(2.9f,3.04f,v.z);
+                    if(r>.001f) offset*=std::max(.68f+.15f*broad,(.077f+.025f*broad)/r);
                     point=glm::mix(point,glm::mix(j[arm],j[arm+1],u)+offset*shape.kArm,blend);
+                    // Round the back of wide deltoids where the sleeve joins
+                    // the torso. The front edge stays on the neckline.
+                    point.z-=.031f*broad*glm::smoothstep(.04f,.15f,v.y);
                     bind(AJ_SPINE3,arm,blend);
                 } else {
                     int bone=AJ_PELVIS;

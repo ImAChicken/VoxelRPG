@@ -169,7 +169,7 @@ int main() {
     FavoriteLooks samples;
     samples.path = "data/avatars/looks.txt";
     samples.load();
-    check(samples.list.size() >= 21, "showcase and island looks");
+    check(samples.list.size() >= 22, "showcase and island looks");
     for(const auto& base:gAvatars.bases) {
         for(const auto& [key,tris]:std::map<std::string,size_t>{
             {"amethyst",6632},{"maple",214},{"maple_skirt",220},{"indigo",282},
@@ -236,9 +236,23 @@ int main() {
             if(!part) continue;
             ClothSim sim;
             auto copy=part->mesh.v;
+            test.style.outer=(key=="indigo" || key=="haori")?10:9;
+            bool changed=false;
+            for(auto& q:copy) {
+                auto p=avatarMove(base,shape,{q.x,q.y,q.z},q.bone,q.weight);
+                q.x=p.x; q.y=p.y; q.z=p.z;
+            }
+            auto before=copy;
+            wardrobe::fitPanels(key,copy,base,shape,test);
+            for(size_t n=0;n<copy.size();n++) {
+                auto& v=copy[n];
+                changed |= v.x!=before[n].x || v.z!=before[n].z;
+            }
+            check(changed==(key!="maple_skirt"),base.id+" fit only upper panels "+key);
             wardrobe::drape(key,copy,shape,test.style,sim,AJ_COUNT);
             bool moves=false,valid=true;
             for(auto& q:copy) {
+                valid &= std::isfinite(q.x+q.y+q.z);
                 int total=0;
                 for(int i=0;i<4;i++) {
                     total+=q.weight[i];
@@ -307,7 +321,7 @@ int main() {
     std::string invalid;
     for (int i=0;i<34;i++) invalid+="0 ";
     malformed.read(invalid+"90 -1 98 55");
-    check(malformed.outer==12 && malformed.arms==0 && malformed.lower==10 && malformed.gaiters==3,
+    check(malformed.outer==13 && malformed.arms==0 && malformed.lower==10 && malformed.gaiters==3,
           "new wardrobe fields clamp independently");
     bool layered=true;
     for (int i=0;i<n;i++) {
@@ -930,6 +944,24 @@ int main() {
                 display.avEyes=8;
                 gAvatars.faceTexture(base,display,false,0,plain);
                 check(portrait!=plain,"Mica imported eye art");
+            }
+        }
+        if(item.first=="Mica - lagoon") {
+            check(sample.style.outer==13 && sample.avUnder==6 && !sample.style.lower,"open beach preset");
+            if(!boardwalk::pack().faces.empty()) {
+                const auto& base=gAvatars.bases[sample.avatar];
+                AvatarShape shape;
+                avatarShape(base,sample,shape);
+                AvatarPieces open(base,shape,sample);
+                auto original=sample;
+                original.style.outer=8;
+                AvatarPieces closed(base,shape,original);
+                int cut=0;
+                if(open.palette.px.size()==closed.palette.px.size())
+                    for(size_t i=3;i<open.palette.px.size();i+=4)
+                        if(!open.palette.px[i] && closed.palette.px[i]) cut++;
+                check(cut>0 && open.mesh.idx.size()>0 && gClothing.get("outer",13).fit.coverHigh==0,
+                      "open inset exposes swim layer and leaves body unmasked");
             }
         }
         if(item.first=="Solana - reef")

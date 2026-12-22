@@ -51,6 +51,7 @@ public:
     // edges, a portal's copy) use the same bones; the spheres it keeps out of (shaped, metres, on their joints)
     HairFit hairFit;
     mutable ClothSim cloth, shirtHem;
+    int fitView=0; // creator preview only, never part of Appearance
     unsigned clothingRevision=0, hairRevision=0;
     mutable HairSim hairSim, lockSim, mantleSim, fringeSim;
     bool groomFringe=false, accessoryFringe=false;

@@ -777,8 +777,8 @@ auto avatarMove(const AvatarBase& b, const AvatarShape& S, glm::vec3 p, const ui
 
 Appearance avatarOutfit(Appearance a,const std::vector<GearLook>& gear) {
     auto& s=a.style;
-    if((s.outer==8 || s.lower==6) && boardwalk::pack().faces.empty()) {
-        if(s.outer==8) s.outer=1;
+    if((s.outer==8 || s.outer==13 || s.lower==6) && boardwalk::pack().faces.empty()) {
+        if(s.outer==8 || s.outer==13) s.outer=1;
         if(s.lower==6) s.lower=1;
     }
     for (const auto& item:gear) {

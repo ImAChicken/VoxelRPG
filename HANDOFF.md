@@ -5,9 +5,11 @@ the map of the code (read it first); this file is what's happening now;
 ROADMAP.md is what's ahead and CHANGELOG.md what's built. Older session
 notes are in docs/project/handoff-history.md.
 
-## Creator wardrobe (Codex, local changes)
+## Creator wardrobe (Codex)
 
-Working from the uncommitted Boardwalk and Wardrobe imports. Preserve both data directories including credits. Mica now follows the torso in front and side preview at both slider limits. The pendant is part 4 in the regenerated mesh. Sailor and Harbor torso integration and the coverage mask still need regression checks. See [fit implementation and checks](docs/engine/garment-fitting.md). No commits or pushes requested.
+Open Boardwalk is outer 13, with Mica - lagoon as the beach example. Preserve the unmasked torso beneath the cutout. Release client/server built, hair_test and hub_test passed. Checked all four bases and both Bust limits on Mica. Retest raised-arm swims on the broad base when changing the sleeve cap.
+
+Boardwalk and Wardrobe imports are included in the checkout at 28d0bd8. Preserve both data directories including credits. Mica now follows the torso in front and side preview at both slider limits. The pendant is part 4 in the regenerated mesh. Harbor waistband now handles all four influences. Release hair_test and hub_test passed on the updated checkout. New Fit view is under the outfit tab. Wireframe and bone weights verified. Maple and Indigo upper panels now fit at upload. Release client and server built and both tests passed after narrowing the collar adjustment. Inspected Aki and Ren in front and angled creator views with gusts. Keep the original sleeve cap height outside the collar. Next inspect raised arms, rolls and the angular haori shoulders. Forest and Steel still use authored fits. See [fit implementation and checks](docs/engine/garment-fitting.md). No commits or pushes requested.
 
 ## Rendering and island reference
 

@@ -521,7 +521,7 @@ Open Presets to try the four looks. Outerwear and Lower can be changed independe
 | Kaia | Steel cuirass (11) | Plate boots (9) | Low-Poly Anime Style Knight |
 | Briar | Forest leathers (12) | Ranger boots (10) | Assassin-female |
 
-AvatarStyle appends choices to existing fields. Preserve the numeric IDs for saved appearances and keep the material entries in data/registry/clothing.toml in sync. Wardrobe.h caches meshes by piece and base. CharacterRenderer skins the meshes with the avatar and hides covered lower legs for the boot sets. The source textures retain their colors. These pieces follow the skeleton without independent cloth simulation. Test crouches and extreme proportions for clipping. Amber samples the iris inside the existing eye shape so blinking, gaze and speech still use the game face.
+AvatarStyle appends choices to existing fields. Preserve the numeric IDs for saved appearances and keep the material entries in data/registry/clothing.toml in sync. Wardrobe.h caches meshes by piece and base. CharacterRenderer skins the meshes with the avatar and hides covered lower legs for the boot sets. The source textures retain their colors. Maple and Indigo use [secondary cloth motion](garment-fitting.md) on loose panels. Armor and boots follow the skeleton. Test crouches and extreme proportions for clipping. Amber samples the iris inside the existing eye shape so blinking, gaze and speech still use the game face.
 
 #### Rebuilding the wardrobe
 
@@ -530,6 +530,10 @@ Use the supplied archive revisions only. Unpack assassin-female, annie-anime-gir
 Run hair_test from the repository root and inspect each preset from both sides in the creator. Keep data/avatars/wardrobe/ATTRIBUTION.txt with the converted assets in client packages. The dedicated server skips the visual directory. Keep the original archives outside Git.
 
 ### Beach presets
+
+Mica - lagoon pairs Open Boardwalk with a teal Reef bandeau. To build your own, choose Design > Layers > Outerwear > Open Boardwalk, then Outfit > Base / swim. Try Surf two-piece or Reef bandeau. The swatch below Base / swim controls the main color and the trim dye controls the edging. Set regular tops, jeans and Lower to None for a clear view of the swimsuit. The original Boardwalk blouse keeps its solid trim insert.
+
+![Closed blouse, open blouse over Reef and Surf, and Reef on its own](images/lagoon.png)
 
 Mica - boardwalk combines a silver bob, round ears, Boardwalk blouse and shorts, a pendant, a thigh band and cream leg warmers. Solana - reef uses Reed fall hair, a gold-edged bandeau and fishnet stockings. These two presets are available in the creator without spawning additional vendors.
 
@@ -542,7 +546,7 @@ Mica - boardwalk combines a silver bob, round ears, Boardwalk blouse and shorts,
 
 The client includes an adaptation of SickMayo's [low-poly Nazrin](https://sketchfab.com/3d-models/nazrin-as-a-shortstack-gyaru-low-poly-da4c7d3b7f7643a4b05c02d024796ff4) from the supplied archive. Extract source/gyarunazrin.zip into a private directory. From the repository root run `node tools/avatars/boardwalk.cjs "path/to/extracted/source"` and restart. The converter checks the exact FBX revision, extracts 448 triangles with per-corner UVs and copies the pixel atlas and six half-face frames to data/avatars/boardwalk. Keep ATTRIBUTION.txt with the converted files in Git and client builds. The server excludes this visual pack. The [model metadata](https://api.sketchfab.com/v3/models/da4c7d3b7f7643a4b05c02d024796ff4) lists CC BY 4.0. Check the [Touhou fan guidelines](https://touhou-project.news/guidelines_en/) separately for underlying character rights before public distribution.
 
-Outerwear 8 includes sleeves and pendant. Lower 6 includes the thigh band. The original garment shares faces with skin, so AvatarPieces adjusts skin pixels and extends denim over the exposed leg edges. The blouse follows the torso and arm joints. The shorts follow pelvis and thighs. These are skinned pieces. They do not have independent cloth simulation. The creator retains its own hair, ears, shoes and leg warmers.
+Outerwear 8 includes sleeves and pendant. Lower 6 includes the thigh band. The original garment shares faces with skin, so AvatarPieces replaces the imported chest skin tones with the trim color and extends denim over the exposed leg edges. The blouse uses [torso surface fitting](garment-fitting.md) and separate sleeve weights. The shorts follow pelvis and thighs. These are skinned pieces. They do not have independent cloth simulation. The creator retains its own hair, ears, shoes and leg warmers.
 
 Eyes 25 (Boardwalk) uses the original iris setting. The half sprites mirror around each socket and inherit skin and iris colors. Cat mouth uses the imported smile at rest. Speech uses the game's mouth frames. Other iris designs select the standard eye sprite path. Without local art the display falls back to the crop jacket, pleats and standard eyes. Run hair_test with and without the pack.
 

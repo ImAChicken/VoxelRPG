@@ -202,12 +202,18 @@ material = "cloth"
 
 [[garment]]
 name = "maple_kimono"
+fit = 0.65
+thickness = 0.017
+tension = 0.80
 slot = "outer"
 id = 9
 material = "cloth"
 
 [[garment]]
 name = "indigo_haori"
+fit = 0.52
+thickness = 0.016
+tension = 0.88
 slot = "outer"
 id = 10
 material = "cloth"
@@ -247,3 +253,12 @@ name = "ranger_boots"
 slot = "lower"
 id = 10
 material = "leather"
+
+[[garment]]
+name = "open_boardwalk"
+slot = "outer"
+id = 13
+material = "cloth"
+fit = 1
+thickness = 0.014
+tension = 0.83

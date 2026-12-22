@@ -400,7 +400,7 @@ auto CharacterScreen::styleTab(UIRenderer& ui) -> void {
             if (button(ui,"Copy",cx,y,cw*.48f,30)) copied=colour;
             if (button(ui,"Paste",cx+cw*.52f,y,cw*.48f,30)) colour=copied;
         } else if (stylePage==6) {
-            avStep(ui,"Outerwear",{"None","Crop moto","Sun plate","Bomber","Sailor crop","Harbor shirt","Ranger tunic","Work apron","Boardwalk blouse","Maple kimono","Indigo haori","Steel cuirass","Forest leathers"},s.outer);
+            avStep(ui,"Outerwear",{"None","Crop moto","Sun plate","Bomber","Sailor crop","Harbor shirt","Ranger tunic","Work apron","Boardwalk blouse","Maple kimono","Indigo haori","Steel cuirass","Forest leathers","Open Boardwalk"},s.outer);
             avStep(ui,"Arms",{"None","Solo bolero","Pauldrons","Puff sleeves"},s.arms);
             avStep(ui,"Lower",{"None","Box pleats","Cargo","Sailor skirt","Trail shorts","Sweatpants","Boardwalk shorts","Maple dress","Indigo pants","Plate boots","Ranger boots"},s.lower);
             avStep(ui,"Gloves",{"None","Leather"},s.gloves);
@@ -591,6 +591,7 @@ auto CharacterScreen::avHairTab(UIRenderer& ui) -> void {
     }
 
 auto CharacterScreen::avOutfitTab(UIRenderer& ui) -> void {
+        avStep(ui,"Fit view",{"Normal","Wireframe","Bone weights"},previewFit);
         avStep(ui, "Base / swim", avPresets("under"), edit.avUnder);
         label(ui, "  colour"); swatches(ui, gPalettes.cloth, edit.topColor);
         avStep(ui, edit.style.rightLeg ? "Left leg" : "Legwear", avPresets("legs"), edit.avLegs);

@@ -1,5 +1,5 @@
 #pragma once
-#include "AvatarPieces.h"
+#include "TorsoSurface.h"
 #include <fstream>
 #include <numeric>
 #include <map>
@@ -50,6 +50,62 @@ template<class Emit> void selected(const AvatarStyle& s,bool covered,Emit emit) 
     if(s.lower==8) emit("indigo_pants");
     if(s.lower==9) emit("plate");
     if(s.lower==10) emit("boots");
+}
+
+
+// The authored panels terminate at the shoulder seam. Keep the sleeves and
+// everything below the sash free for the motion controls.
+inline void fitPanels(const std::string& key,std::vector<AvatarVertex>& vertices,
+                      const AvatarBase& base,const AvatarShape& shape,const Appearance& look) {
+    if(key!="maple" && key!="indigo" && key!="haori") return;
+    auto fit=gClothing.get("outer",look.style.outer).fit;
+    if(!fit.strength) return;
+    bool coat=key=="haori";
+    if(coat) fit.thickness+=.026f;
+    std::vector<glm::vec3> support;
+    auto scan=[&](const AvatarMesh* mesh) {
+        if(!mesh) return;
+        for(const auto& v:mesh->v) {
+            if(v.bone[0]>AJ_SPINE3 && v.bone[0]!=AJ_CLAV_L && v.bone[0]!=AJ_CLAV_R) continue;
+            support.push_back(avatarMove(base,shape,{v.x,v.y,v.z},v.bone,v.weight));
+        }
+    };
+    scan(base.find(AvatarPart::Body,""));
+    if(look.avTop) scan(base.find(AvatarPart::Wear,avlook::TOPS[look.avTop]));
+    TorsoSurface surface(base,shape,true);
+    float hip=shape.rest[AJ_PELVIS].y,h=shape.rest[AJ_NECK].y-hip;
+    for(auto& v:vertices) {
+        float t=(v.y-hip)/h;
+        float amount=glm::smoothstep(.15f,.41f,t)*(1-glm::smoothstep(.13f,.23f,std::abs(v.x)));
+        if(amount<=0 || v.bone[0]>AJ_SPINE3) continue;
+        float radius=std::hypot(v.x,v.z);
+        if(radius<.005f) continue;
+        glm::vec3 dir(v.x/radius,0,v.z/radius);
+        // The outer shoulder needs the original sleeve cap height. Lower only
+        // the stand beside the neck, tapering off before the clavicle.
+        float collar=1-glm::smoothstep(.054f,.106f,std::abs(v.x));
+        amount*=1-glm::smoothstep(.73f,.92f,t)*(1-collar);
+        float drop=glm::smoothstep(.83f,1.12f,t)*amount*collar;
+        v.y-=drop*(key=="maple"?.043f:.019f);
+        float depth=.065f;
+        for(auto& p:support) {
+            float dy=std::abs(p.y-v.y);
+            if(dy<.07f) depth=std::max(depth,glm::dot(dir,p)-std::max(0.f,dy-.02f));
+        }
+        auto p=surface.wrap({v.x,v.y,v.z},dir*depth,fit,v,amount,coat || look.avTop!=0);
+        v.x=p.x; v.z=p.z;
+    }
+    // Each imported triangle owns its vertices, including the UV seams.
+    for(size_t i=0;i+2<vertices.size();i+=3) {
+        auto point=[&](int k){auto& v=vertices[i+k];return glm::vec3(v.x,v.y,v.z);};
+        auto n=glm::cross(point(1)-point(0),point(2)-point(0));
+        if(glm::dot(n,n)<1e-16f) continue;
+        n=glm::normalize(n)*127.f;
+        for(int k=0;k<3;k++) {
+            auto& v=vertices[i+k];
+            v.nx=int8_t(n.x); v.ny=int8_t(n.y); v.nz=int8_t(n.z);
+        }
+    }
 }
 
 // Split a share of a parent joint's influence onto a translated copy of that

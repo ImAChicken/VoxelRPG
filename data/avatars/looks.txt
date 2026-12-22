@@ -306,3 +306,19 @@ look_avmetal=222 164 75
 look_bottomc=36 34 56
 look_legc=51 35 33
 look_topc=43 41 71
+
+[Mica - lagoon]
+look_v=3
+look_body=1 16 -0.1 0.05 0.13 0 0.03 0
+look_avatar=1 1 25 6 6 6 6 4 0 0 0 0 0 0 0
+look_style=0 0 0 0 0 1 0 0 0 0 0 4 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 13 0 0 0 1 0 0 0 0 0 0 0 0 0
+look_skin=230 198 172
+look_hairc=205 202 211
+look_eyes=228 39 38
+look_avcloth=210 217 218
+look_avtrim=238 236 230
+look_avaccent=231 141 159
+look_avmetal=53 97 193
+look_bottomc=108 114 149
+look_legc=47 39 55
+look_topc=23 160 165
