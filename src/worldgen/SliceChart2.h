@@ -72,7 +72,45 @@ struct Params {
     int cell = 4, big = 7;
     double spawn = 28, rise = 220, mtn = 80, rough = 16, blend = 45, ring = 64, rugged = 50;
     int parkW = 640, parkD = 448;               // the ATV park's lot (voxels; 0: none), as the first slice
+    // Not the preview's: Vertical Slice 3's (below). As they stand here they change nothing
+    double extent = 128;                        // chunks: the island's square, in the world's middle, sea round it
+    bool thinBeach = false;                     // sand only by the spawn and as a strip along the water (else two rows of beach sections)
+    double wander = 0;                          // how far the roads and trails stray to follow the ground's own lines (0: not)
+    double hillShy = 6;                         // how hard they go round a slope rather than up it
+    double wanderSize = 11;                     // … how wide that noise is (samples): smaller, more bends
+    int lakeMin = 1, lakeMax = 3;               // a plain lake's sections
 };
+
+// ── Vertical Slice 3 (Eddie, 2026-12-21: "the vertical slice map is too big right now. Can we make slice 3 with a
+// few size toggles? Also we need toggles for the windiness of the trails. Less beach") ──
+// Slice 2's rules on a smaller island, its sections smaller with it, everything else in place. The world is as big as
+// Slice 2's (the chart's samples are); past the island it's open sea. Kept in world.vxrp: slice.size, slice.trails
+constexpr int SIZES3 = 3, WINDS3 = 4;
+struct Size3 { const char* key; const char* name; double extent; int cell, big, lakeMax; double spawn, rise, mtn; };
+inline const Size3& size3(int i) {
+    static const Size3 T[SIZES3] = {
+        { "small",  "Small",  56, 3, 4, 2, 4.5, 120, 50 },
+        { "medium", "Medium", 72, 3, 5, 2, 5.0, 150, 60 },
+        { "large",  "Large",  96, 4, 5, 3, 6.0, 180, 70 } };
+    return T[std::clamp(i, 0, SIZES3 - 1)];
+}
+struct Wind3 { const char* key; const char* name; double wander, wanderSize, hillShy; };
+inline const Wind3& wind3(int i) {
+    static const Wind3 T[WINDS3] = {
+        { "straight", "Straight", 0, 11, 2 }, { "gentle", "Gentle", 1.2, 13, 6 }, { "winding", "Winding", 6, 10, 6 }, { "twisty", "Twisty", 24, 7.5, 5 } };
+    return T[std::clamp(i, 0, WINDS3 - 1)];
+}
+inline int sizeFromKey3(const std::string& k) { for (int i = 0; i < SIZES3; i++) if (k == size3(i).key) return i; return 1; }
+inline int windFromKey3(const std::string& k) { for (int i = 0; i < WINDS3; i++) if (k == wind3(i).key) return i; return 2; }
+inline Params params3(int seed, int size, int trails) {
+    const Size3& s = size3(size); const Wind3& w = wind3(trails);
+    Params P;
+    P.seed = seed ? seed : (int)DEFAULT_SEED;
+    P.extent = s.extent; P.cell = s.cell; P.big = s.big; P.lakeMin = 2; P.lakeMax = s.lakeMax;
+    P.spawn = s.spawn; P.rise = s.rise; P.mtn = s.mtn;
+    P.thinBeach = true; P.wander = w.wander; P.wanderSize = w.wanderSize; P.hillShy = w.hillShy;
+    return P;
+}
 
 // ── JavaScript's numbers, exactly ──────────────────────────
 namespace js {

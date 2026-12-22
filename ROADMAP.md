@@ -101,6 +101,11 @@ to turn this vertical slice into a feature complete demo. What else do we need t
 agreed then and what's in the repo now; nothing here is decided until Eddie says so. Status: **built**, **part**
 (something stands in), **to do**.
 
+**The map:** Slice 2 was too big and too much open beach (Eddie, 2026-12-21), so Vertical Slice 3 is built: three
+sizes, four windings of the trails, little sand (docs/world/world-generation.md). Decided (Eddie,
+2026-12-21): Medium with Winding trails is the default; the other choices stay in the generator. Next: tune its
+trails' enemies to that map (it borrows Slice 2's now).
+
 The run, start to finish: through the gate from the starter island -> the fishing shack (shop, first rod and bait)
 -> fish the starter lake -> the road out, the ATV -> the landmarks, any order -> the golden pole and its boss ->
 back through the gate, or keep fishing.
@@ -201,7 +206,8 @@ Slice world")
 **Ending, saving, settings**
 - **to do** The ending (the golden pole's boss in the corrupted pocket world): what you see. Eddie (2026-12-21):
   once the final boss falls, the large lake's water turns a bright blue, with its own fish table, and a further
-  boss can be fished out of it (a sea serpent?): its design to workshop with Eddie, and a model to find or make.
+  boss can be fished out of it: the sea serpent, whose body, moves and hit boxes are built (docs/engine/chain-bodies.md,
+  `spawn sea_serpent`). Left: hooking it, where you stand to fight it, its tuning, its sounds and its reward.
 - **built** Saving mid-run and coming back (CHANGELOG, 2026-12-09): back inside, where you stood; the instance's
   places, its dead and its clock as they were. Only its clock, closing it, a boss or `finishInstance` end it.
 - **built** Settings in a sensible order (2026-12-17: tabs, headings, a help line: docs/engine/settings.md). Card

@@ -155,6 +155,8 @@ struct Chart {
     int rare = -1, desolate = -1;                   // samples: the rare landmark (only on a world with a trail), the desolate point
     int glimmer = -1;                               // sample: the middle of the Glimmer meadow (the rare landmark's section), or -1
     float seaY = 0.0f;                              // the sea's surface (world y)
+    int extent = MAP_CHUNKS;                        // chunks: the island's square in the middle (Vertical Slice 3: less than the map)
+    bool thinBeach = false;                         // (Slice 3) sand along the water only, no beach sections but the spawn's
 
     int sampleOf(int wx, int wz) const {
         return std::clamp(wz / SAMPLE, 0, G - 1) * G + std::clamp(wx / SAMPLE, 0, G - 1);

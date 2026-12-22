@@ -210,3 +210,99 @@ look_avaccent=101 67 114
 look_avmetal=230 172 73
 look_bottomc=36 29 66
 look_legc=36 29 66
+
+[Mica - boardwalk]
+look_v=3
+look_body=1 16 -0.1 0.05 0.13 0 0.03 0
+look_avatar=1 1 25 6 6 6 6 4 0 1 1 0 1 0 0
+look_style=0 0 0 0 0 1 0 0 0 0 0 4 0 0 0 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 8 0 6 0 1 0 0 0 0 0 0 0 0 0
+look_skin=230 198 172
+look_hairc=205 202 211
+look_eyes=228 39 38
+look_avcloth=210 217 218
+look_avtrim=238 236 230
+look_avaccent=231 141 159
+look_avmetal=53 97 193
+look_bottomc=108 114 149
+look_legc=47 39 55
+look_topc=73 55 96
+
+[Solana - reef]
+look_v=3
+look_body=1 18 0 0 0 0 0 0
+look_avatar=0 7 0 2 9 7 6 4 0 0 0 0 0 0 0
+look_style=2 1 0 0 0 1 0 0 0 0 0 0 2 0 1 1 0 0 0 0 0 0 1 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 3 0 0 0 1 0 0 0 0 0
+look_skin=168 100 70
+look_hairc=247 200 118
+look_eyes=55 163 163
+look_avcloth=30 47 55
+look_avtrim=254 186 62
+look_avaccent=64 219 204
+look_avmetal=250 179 70
+look_bottomc=28 25 49
+look_legc=41 28 51
+look_topc=26 24 46
+
+[Kaia - steel knight]
+look_v=3
+look_body=1 18 0 0 0 0 0 0
+look_avatar=0 5 0 2 9 6 1 0 0 0 2 0 0 1 1
+look_style=2 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 11 0 9 0 3 0 0 0 1 0 0 0 0 0
+look_skin=220 170 137
+look_hairc=147 41 48
+look_eyes=59 170 220
+look_avcloth=72 76 98
+look_avtrim=198 207 217
+look_avaccent=104 43 42
+look_avmetal=200 200 210
+look_bottomc=46 36 46
+look_legc=55 49 54
+look_topc=49 39 46
+
+[Briar - forest scout]
+look_v=3
+look_body=1 17 0 0 0 0 0 0
+look_avatar=0 5 0 2 9 6 1 0 0 0 0 0 0 1 1
+look_style=2 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12 0 10 0 1 0 0 0 2 0 0 0 0 0
+look_skin=146 87 64
+look_hairc=48 30 33
+look_eyes=109 192 129
+look_avcloth=36 65 40
+look_avtrim=175 127 77
+look_avaccent=136 70 38
+look_avmetal=181 148 79
+look_bottomc=58 57 55
+look_legc=54 42 43
+look_topc=31 61 40
+
+[Aki - maple dancer]
+look_v=3
+look_body=1 17 0 0 0 0 0 0
+look_avatar=0 5 0 2 9 6 1 4 0 0 2 0 0 0 0
+look_style=1 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 9 0 7 0 15 0 0 0 9 0 0 0 0 0
+look_skin=227 163 129
+look_hairc=106 39 115
+look_eyes=255 121 45
+look_avcloth=131 45 26
+look_avtrim=255 219 145
+look_avaccent=235 139 76
+look_avmetal=237 182 88
+look_bottomc=85 38 42
+look_legc=35 31 32
+look_topc=68 30 29
+
+[Ren - indigo traveler]
+look_v=3
+look_body=1 18 0 0 0 0 0 0
+look_avatar=2 28 3 1 1 6 3 0 0 0 2 0 0 0 0
+look_style=1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 10 0 8 0 10 0 0 0 1 0 0 0 0 0
+look_skin=195 133 98
+look_hairc=223 175 105
+look_eyes=61 120 159
+look_avcloth=34 52 112
+look_avtrim=239 194 115
+look_avaccent=99 64 41
+look_avmetal=222 164 75
+look_bottomc=36 34 56
+look_legc=51 35 33
+look_topc=43 41 71

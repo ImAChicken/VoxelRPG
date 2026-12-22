@@ -1,0 +1,154 @@
+// The sea serpent (entity/ChainBody.h, npc/Serpent.h; Eddie, 2026-12-21: "moved as a line with bones ... Each bone
+// should probably get its own hitbox and damage to do critical to the boss").
+//   the model has a bone a joint; the line keeps its lengths and never breaks or stands on its head, whatever it does
+//   it finds its lake and stays in it, swims, rears, strikes, dives and leaps
+//   a blade, an arrow, a spell each hurt it by the bone they meet: the head most, more with its mouth open
+//   it bites and slams; a roll saves you; its poise broken, it reels; killed, it sinks
+// SERPENT_DUMP=<dir> writes its mesh at moments of a strike (triangles, a corner a line). (Claude, 2026-12-21)
+#include "TestWorld.h"
+#include "app/Screenshot.h"
+#include "character/ChainSkin.h"
+#include "npc/Serpent.h"
+#include "npc/NpcManager.h"
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <map>
+using namespace testworld;
+
+int main() {
+    if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
+    gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml");
+    gMonsters.load("data/models/monsters");
+    const NpcType* ty = gNpcTypes.find("sea_serpent");
+    const MonsterModel* m = gMonsters.find("sea_serpent");
+    check(ty && ty->chain.on() && m, "its type and its model");
+    if (!ty || !m) return 1;
+    int spine = 0; for (const auto& b : m->bones) spine += b.name[0] == 's';
+    check(spine == ty->chain.joints && m->bones.size() <= 64, "a bone a joint (" + std::to_string(spine) + "), and few enough for the shader (" + std::to_string(m->bones.size()) + ")");
+    check(m->verts.size() / 3 < 3000, "low poly: " + std::to_string(m->verts.size() / 3) + " triangles");
+
+    World w;
+    const uint16_t water = gRegistry.getIDByName("water");
+    const glm::vec3 mid(192.0f, 0, 192.0f); const float R = 150.0f; const int DEEP = 30;
+    for (int x = 20; x < 364; x++) for (int z = 20; z < 364; z++) {
+        if (std::hypot(x + .5f - mid.x, z + .5f - mid.z) > R) continue;
+        if (Chunk* c = w.chunks.getChunk(x / VOXEL_DIM, z / VOXEL_DIM)) for (int y = GROUND - DEEP; y < GROUND; y++) c->setBlock(x % VOXEL_DIM, y, z % VOXEL_DIM, water);
+    }
+    std::printf("its lake\n");
+    Npc* n = w.sim.npcs().spawn("sea_serpent", glm::vec3(230, GROUND, 150), glm::vec3(1, 0, 0));
+    Player& p = w.player(glm::vec3(8, GROUND, 8));
+    if (!n || !n->chain || !n->serpent) { check(false, "spawned, with a chain"); return 1; }
+    // (near enough to be ticked, too far to hunt)
+    p.position = glm::vec3(8, GROUND, 8); p.infiniteStamina = true;
+    ChainBody& c = *n->chain; Serpent& s = *n->serpent;
+    w.run(0.1f);
+    check(s.found && glm::length(glm::vec2(s.middle.x - mid.x, s.middle.z - mid.z)) < 25.0f && s.reach > 110.0f && s.middle.y == (float)GROUND, "found: its middle, " + std::to_string((int)s.reach) + " across from it, the water's top");
+
+    std::string jumpIn, bentIn, gapIn; float gap = 1e9f, neckBend = 1; float worst = 0, bent = 1, away = 0, jump = 0; int bad = 0; bool humps = false; std::map<std::string, int> seen;
+    std::string lastMove; const char* dump = std::getenv("SERPENT_DUMP"); int dumped = 0;
+    auto watch = [&](float secs, const std::function<void()>& each = nullptr) {
+        for (int i = 0; i < (int)(secs / DT); i++) {
+            if (each) each();
+            w.sim.step(DT);
+            int over = 0, runs = 0; bool was = false;
+            for (int j = 0; j < (int)c.at.size(); j++) {
+                const glm::vec3 q = c.at[(size_t)j];
+                if (!std::isfinite(q.x + q.y + q.z)) bad++;
+                if (j) worst = std::max(worst, std::fabs(glm::length(q - c.at[(size_t)j - 1]) - c.def.step));
+                if (j > 1) { const float e = glm::dot(glm::normalize(c.at[(size_t)j - 2] - c.at[(size_t)j - 1]), glm::normalize(c.at[(size_t)j - 1] - q)); if (e < bent) { bent = e; bentIn = std::string(Serpent::name(s.move)) + " joint " + std::to_string(j) + " at " + std::to_string(s.t); } }
+                const float v = glm::length(q - c.was[(size_t)j]) / DT;
+                if (v > jump) { jump = v; jumpIn = std::string(Serpent::name(s.move)) + " joint " + std::to_string(j) + " at " + std::to_string(s.t); }
+                if ((s.move == Serpent::Move::Swim && s.t > 1.5f) || s.move == Serpent::Move::Breach) away = std::max(away, glm::length(glm::vec2(c.at[0].x - s.middle.x, c.at[0].z - s.middle.z)) - s.reach);
+                const bool up = q.y > s.middle.y + 2; over += up; runs += up && !was; was = up;
+            }
+            const bool up = s.move == Serpent::Move::Rise || s.move == Serpent::Move::Sway || s.move == Serpent::Move::Rear || s.move == Serpent::Move::Strike || s.move == Serpent::Move::Rest || s.move == Serpent::Move::Reel;
+            for (int j = 3; up && j < (int)c.at.size(); j++) if (const float g = c.fromHead(j) - c.thick(j) - c.def.head.x; g < gap) { gap = g; gapIn = std::string(Serpent::name(s.move)) + " joint " + std::to_string(j) + " at " + std::to_string(s.t); }
+            neckBend = std::min(neckBend, glm::dot(c.look, glm::normalize(c.at[0] - c.at[1])));
+            humps = humps || runs >= 2;
+            const std::string mv = Serpent::name(s.move); seen[mv]++;
+            if (dump && up && s.move != Serpent::Move::Rise && ++dumped % 12 == 0 && dumped < 400) {
+                std::vector<glm::mat4> sk; chainSkin(c, *m, 1.0f, 0.0f, sk);
+                std::string f = std::to_string(1000 + dumped / 12); std::ofstream o(std::string(dump) + "/" + f.substr(1) + "_" + mv + ".txt");
+                const glm::vec3 fw = glm::normalize(glm::vec3(c.look.x, 0, c.look.z)), rt(fw.z, 0, -fw.x);
+                for (const MonsterVertex& v : m->verts) {
+                    glm::mat4 M(0.0f), N(0.0f); for (int k = 0; k < 4; k++) M += sk[v.bone[k]] * (v.weight[k] / 255.0f);
+                    const glm::vec3 q = glm::vec3(M * glm::vec4(v.x, v.y, v.z, 1)) - glm::vec3(c.at[0].x, s.middle.y, c.at[0].z), nn = glm::mat3(M) * glm::vec3(v.nx, v.ny, v.nz) / 127.0f;
+                    o << glm::dot(q, rt) << ' ' << q.y << ' ' << glm::dot(q, fw) << ' ' << glm::dot(nn, rt) << ' ' << nn.y << ' ' << glm::dot(nn, fw) << ' ' << (int)v.r << ' ' << (int)v.g << ' ' << (int)v.b << '\n';
+                }
+            }
+            lastMove = mv;
+        }
+    };
+    std::printf("swimming alone\n");
+    watch(20);
+    check(seen.size() == 1 && seen.count("swim"), "no one near: it swims");
+    check(humps, "  in humps, two or more out of the water at once");
+    check(worst < 1.6f && bad == 0, "  every bone keeps its length (at most " + std::to_string(worst) + " off)");
+
+    std::printf("hunting someone on the shore\n");
+    const glm::vec3 shore(mid.x + R + 6.0f, (float)GROUND, mid.z);
+    const float hp = p.health; int bites = 0; float hurt = 0;
+    watch(70, [&] { p.position = shore; p.velocity = glm::vec3(0); if (p.health < hp) { bites++; hurt = std::max(hurt, hp - p.health); p.health = hp; } p.ragdoll.reset(); p.hitstun = 0; });
+    std::string mv; for (auto& [k, v] : seen) mv += k + " " + std::to_string((int)(v * DT)) + "s, ";
+    check(seen.count("rise") && seen.count("sway") && seen.count("rear") && seen.count("strike") && seen.count("rest"), "it rears up, warns, strikes and lies open (" + mv + ")");
+    check(bites > 0, "  its bite lands on someone standing still (" + std::to_string(bites) + " hits, " + std::to_string((int)hurt) + ")");
+    std::printf("hunting someone in the water\n");
+    bites = 0;
+    watch(70, [&] { p.position = mid + glm::vec3(20, (float)GROUND - 12, 0); p.velocity = glm::vec3(0); if (p.health < hp) { bites++; p.health = hp; } p.ragdoll.reset(); p.hitstun = 0; });
+    check(seen.count("dive") && seen.count("breach"), "it dives, and leaps over them");
+    check(bites > 0, "  and hits them (" + std::to_string(bites) + ")");
+    check(worst < 3.0f && bad == 0, "  every bone still its length (at most " + std::to_string(worst) + " off)");
+    check(bent > -0.25f, "  never folded back on itself (the sharpest bend " + std::to_string((int)glm::degrees(std::acos(std::clamp(bent, -1.0f, 1.0f)))) + " degrees, " + bentIn + ")");
+    check(gap > -1.5f, "  reared up, its neck never through its own head (" + std::to_string(gap) + " between them at the least, " + gapIn + ")");
+    check(neckBend > 0.2f, "  its head never turned round on its neck (" + std::to_string((int)glm::degrees(std::acos(std::clamp(neckBend, -1.0f, 1.0f)))) + " degrees at most)");
+    check(away < 12.0f, "  its head never out over the land by more than " + std::to_string((int)away));
+    check(jump < 850.0f, "  no bone jumps (the fastest " + std::to_string((int)jump) + " voxels a second, " + jumpIn + ")");
+
+    std::printf("where it's hit\n");
+    {
+        p.position = glm::vec3(8, GROUND, 8);
+        auto hit = [&](int joint, float jaw) {
+            c.jaw = jaw; n->health = n->maxHealth = 100000; n->poise = n->maxPoise = 1e9f;
+            combat::HitEvent ev;
+            const glm::vec3 at = c.box(joint).c;
+            combat::shotHit(*n, p.uuid, 10.0f, 0.0f, 0.0f, React::Flinch, 0.0f, at, glm::vec3(1, 0, 0), ev);
+            return std::pair<float, bool>(ev.damage, ev.crit);
+        };
+        const auto head = hit(0, 0), open = hit(0, 1), neck = hit(4, 0), body = hit(14, 0), tail = hit(24, 0);
+        char b[160]; std::snprintf(b, sizeof b, "10 of damage does %.0f to the head, %.0f in its open mouth, %.0f to the neck, %.0f to the body, %.0f to the tail", head.first, open.first, neck.first, body.first, tail.first);
+        check(head.first == 20 && open.first == 30 && neck.first == 10 && body.first == 6 && tail.first == 4, b);
+        check(head.second && open.second && !neck.second && !body.second, "  the head's marked critical");
+        // boxes: every bone's own, laid along it
+        bool own = true; for (int i = 1; i < (int)c.at.size(); i++) own = own && hitshape::contains(c.box(i), c.at[(size_t)i]) && glm::length(c.box(i).c - c.at[(size_t)i]) < 0.1f;
+        check(own, "  a box a bone, each its own place");
+        // a real sword, swung at a coil
+        const uint16_t sword = gItems.find("iron_sword");
+        p.inventory.add(sword, 1); p.inventory.equipFrom(p.inventory.find(sword), EquipSlot::Weapon1); p.refreshWeapon();
+        int landed = 0; std::map<int, int> where; w.sim.takeEvents();
+        for (int tryN = 0; tryN < 14; tryN++) {
+            const int j = 10 + tryN % 4;
+            for (int i = 0; i < 60; i++) {
+                const glm::vec3 side(0, 0, 1);
+                p.position = c.at[(size_t)j] + side * 9.0f - glm::vec3(0, 9, 0); p.velocity = glm::vec3(0); p.facing = -side; p.grounded = true;
+                HumanIntent in; in.attackLight = i == 0; w.sim.setIntent(p.uuid, in); w.sim.step(DT);
+                for (const SimEvent& e : w.sim.takeEvents()) if (e.kind == SimEvent::Kind::Hit && e.a == p.uuid && e.b == n->uuid) { landed++; where[ChainBody::jointOf(e.bone)]++; }
+            }
+        }
+        check(landed >= 3 && !where.count(-1), "  a sword's swings land on it, each on a bone (" + std::to_string(landed) + ")");
+    }
+    std::printf("reeling and dying\n");
+    n->health = n->maxHealth = 900; n->poise = 1.0f; n->maxPoise = 200;
+    for (int i = 0; i < 60 * 12 && s.move == Serpent::Move::Breach; i++) w.sim.step(DT);
+    { combat::HitEvent ev; combat::shotHit(*n, p.uuid, 1.0f, 50.0f, 0.0f, React::Flinch, 0.0f, c.at[0], glm::vec3(1, 0, 0), ev); }
+    p.position = glm::vec3(8, GROUND, 8);
+    w.run(0.1f);
+    check(s.move == Serpent::Move::Reel, "its poise broken, it reels");
+    w.run(2.0f);
+    check(std::fabs(c.at[0].y - s.middle.y) < 12.0f, "  its head down at the water");
+    n->health = 0; w.run(9.0f);
+    float high = -1e9f; for (const auto& q : c.at) high = std::max(high, q.y);
+    check(s.move == Serpent::Move::Dead && high < s.middle.y - 8.0f, "killed, it sinks (its highest bone " + std::to_string((int)(s.middle.y - high)) + " under)");
+    std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
+    return failures ? 1 : 0;
+}

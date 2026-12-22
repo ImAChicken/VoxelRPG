@@ -48,7 +48,7 @@ file(WRITE "${C}/version.txt" "${VERSION_TEXT}")
 # ── Server ──
 set(S "${DIST}/VoxelRPG-Server")
 file(COPY "${BIN}/VoxelRPG-Server${EXE}" DESTINATION "${S}")
-file(COPY "${ROOT}/data" DESTINATION "${S}" PATTERN "resourcepacks" EXCLUDE PATTERN "controls" EXCLUDE PATTERN "sunichawa" EXCLUDE)   # (the server draws nothing: no pictures)
+file(COPY "${ROOT}/data" DESTINATION "${S}" PATTERN "resourcepacks" EXCLUDE PATTERN "controls" EXCLUDE PATTERN "sunichawa" EXCLUDE PATTERN "boardwalk" EXCLUDE PATTERN "wardrobe" EXCLUDE)   # (the server draws nothing: no pictures)
 file(COPY "${ROOT}/tools/dist/README-Server.txt" DESTINATION "${S}")
 file(RENAME "${S}/README-Server.txt" "${S}/README.txt")
 if(EXE)

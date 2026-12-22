@@ -3,7 +3,8 @@
 #include "WorldMap.h"
 
 auto worldmap::slice2Colours(const slice::Chart& C, int S) -> std::vector<uint32_t> {
-    const int G = slice::G, st = std::max(1, G / S);
+    int from, span; slice2View(C, from, span);
+    const int G = slice::G, st = std::max(1, span / S);
     std::vector<uint32_t> out((size_t)S * S, 0);
     if (C.height.empty()) return out;
     std::vector<uint8_t> river((size_t)G * G, 0);
@@ -14,7 +15,7 @@ auto worldmap::slice2Colours(const slice::Chart& C, int S) -> std::vector<uint32
         }
     auto H = [&](int x, int y) { x = std::clamp(x, 0, G - 1); y = std::clamp(y, 0, G - 1); return C.height[(size_t)(y * G + x)]; };
     for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) {
-        const int x = i * st, y = j * st, k = y * G + x;
+        const int x = from + i * span / S, y = from + j * span / S, k = y * G + x;
         bool riv = false;
         for (int b = 0; b < st && !riv; b++) for (int a = 0; a < st && !riv; a++) riv = river[(size_t)((y + b) * G + x + a)];
         uint32_t c;
@@ -39,9 +40,10 @@ auto worldmap::slice2Map(const SliceGenerator& g) -> Map {
     const slice::Chart& C = g.map();
     const int G = slice::G, S = G / 2;
     Map m;
-    m.title = "Vertical Slice 2";
+    m.title = g.third() ? "Vertical Slice 3" : "Vertical Slice 2";
     m.n = S; m.cols = slice2Colours(C, S);
-    m.lo = glm::vec2(0.0f); m.size = (float)(G * slice::SAMPLE);
+    int from, span; slice2View(C, from, span);
+    m.lo = glm::vec2((float)(from * slice::SAMPLE)); m.size = (float)(span * slice::SAMPLE);
     auto mark = [&](int k, uint32_t c, const std::string& label, float r = 4.0f) {
         if (k < 0) return;
         Mark mk; mk.at = slice::Chart::world(k); setCol(mk.col, c); mk.label = label; mk.r = r;

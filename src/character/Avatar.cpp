@@ -3,6 +3,7 @@
 #include "Avatar.h"
 #include "FaceCue.h"
 #include "AvatarFace.h"
+#include "Boardwalk.h"
 
 auto AvatarBase::prepare() -> void {
         auto R = [&](int j) { return rest[(size_t)j]; };
@@ -77,7 +78,8 @@ auto AvatarLibrary::load(const std::string& dir) -> int {
                 sets[std::string(set.str())] = S;
             }
         }
-        spriteNames["irises"]={"Original","Sharp","Round","Wide","Tall iris","Heart","Slit","Star","Sparkle"};
+        spriteNames["eyes"].push_back("Boardwalk");
+        spriteNames["irises"]={"Original","Sharp","Round","Wide","Tall iris","Heart","Slit","Star","Sparkle","Amber"};
         for (const auto& m:avatarFace::mouths)
             if (*m.rest) spriteNames["mouths"].push_back(m.name);
         if (auto* c = t["colours"].as_table())
@@ -146,6 +148,29 @@ auto AvatarLibrary::load(const std::string& dir) -> int {
                         if (d && w == 256 && h == 256) B.layer[k + "/" + n].assign(d, d + 256 * 256);
                         if (d) stbi_image_free(d);
                     }
+                // Derive indexed masks once per rig. Append only, keeping saved layer IDs.
+                auto beachLayer=[&](std::string group, std::string source, std::string name,
+                                    std::string label, bool mesh) {
+                    auto original=B.layer.find(group+"/"+source);
+                    if(original==B.layer.end()) return;
+                    const auto& mask=original->second;
+                    auto pixels=mask;
+                    for(int y=0;y<256;y++) for(int x=0;x<256;x++) {
+                        int i=y*256+x;
+                        if(!mask[i]) continue;
+                        bool edge=x==0 || x==255 || y==0 || y==255 ||
+                                  !mask[i-1] || !mask[i+1] || !mask[i-256] || !mask[i+256];
+                        bool thread=(x+y)%8==0 || (x-y)%8==0;
+                        pixels[i]=mesh ? (edge || thread ? 1 : 0) : (edge ? 2 : 1);
+                    }
+                    B.layer[group+"/"+name]=std::move(pixels);
+                    B.presets[group].push_back(name);
+                    B.presetLabels[group].push_back(label);
+                };
+                beachLayer("legs","thigh","net","Fishnet stockings",true);
+                beachLayer("legs","tights","net_tights","Fishnet tights",true);
+                beachLayer("under","sports+briefs","surf","Surf two-piece",false);
+                beachLayer("under","bandeau+high","reef","Reef bandeau",false);
                 readHairBones((bd / "hair_bones.bin").string(), B);   // (optional: without it the hair stays on the head)
                 for (const AvatarMesh& m : B.meshes)
                     if (m.kind == AvatarPart::Hair || m.kind == AvatarPart::Cap) {
@@ -173,6 +198,7 @@ auto AvatarLibrary::bodyTexture(const AvatarBase& b, const Appearance& a, std::v
             auto s = layerSlots.find(ln);
             C[l] = s != layerSlots.end() ? s->second : std::array<glm::u8vec3, 3>{ glm::u8vec3(40), glm::u8vec3(200), glm::u8vec3(230) };
             C[l][0] = main[l];
+            if(l==1 && (pick[l]==5 || pick[l]==6)) C[l][1]=a.style.trim;
             if (l == 2) { C[l][1] = scale(main[l], 0.58f); C[l][2] = toward(main[l], glm::u8vec3(255), 0.45f); }   // denim: its seams and fades
         }
         for (int i = 0; i < 256 * 256; i++) {
@@ -219,10 +245,33 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
             if (x<0 || x>=FR || y<0 || y>=FR) return;
             for (int c=0;c<3;c++) out[(y*FR+x)*4+c]=rgb[c];
         };
+        const bool boardwalkEyes=a.avEyes==25 && !boardwalk::pack().faces.empty() && !st.irisDesign;
+        // Source faces are mirrored half sprites. Offset the skin palette relative
+        // to its base so the cheek shading survives skin tone changes.
+        auto facePixel=[&](const AvatarImage& image,int x,int y,glm::u8vec3 iris) {
+            auto* c=image.px.data()+4*(y*42+x);
+            if(c[0]>160 && c[1]>100 && c[2]<211)
+                return glm::u8vec3(glm::clamp(glm::ivec3(a.skin)+glm::ivec3(c[0],c[1],c[2])-glm::ivec3(232,211,188),glm::ivec3(0),glm::ivec3(255)));
+            if(c[0]>80 && c[1]<70 && c[2]<70) return scale(iris,c[0]/234.f);
+            return glm::u8vec3(c[0],c[1],c[2]);
+        };
         for (const glm::vec2& e : b.eyes) {
             bool flip = e.x > 0; float side = flip ? 1.0f : -1.0f;
             glm::vec2 p = px(e); p.x += side * (1.f+st.eyeSpacing*2.f); p.y += eyeY;
             const auto tint = flip && st.splitEyes ? st.iris : a.eyes;
+            if(boardwalkEyes) {
+                int pose=blink || reaction==faceCue::Flinch ? 1 :
+                         mood==faceCue::Happy ? 3 : mood==faceCue::Worried ? 4 :
+                         mood==faceCue::Angry ? 5 : mood==faceCue::Surprised ? 2 : 0;
+                auto& image=boardwalk::pack().eyes[pose];
+                for(int y=2;y<46;++y) for(int x=1;x<40;++x) {
+                    int X=int(p.x)+int(side)*(x-16)+(y>16?motion.x:0);
+                    int Y=int(p.y)+y-29+(y<16?lifts[std::clamp(st.browLift,0,4)]-motion.z:motion.y);
+                    auto c=facePixel(image,x,y,tint);
+                    if(c!=a.skin) paint(X,Y,c);
+                }
+                continue;
+            }
             col["eyesI"] = tint; col["eyesD"] = scale(tint, 0.42f);
             col["eyesH"] = toward(tint, glm::u8vec3(255), 0.88f);
             stamp(out, sprite("cheeks", name("cheeks", st.cheeks)), "cheeks", col, p.x, p.y+12, flip);
@@ -282,8 +331,8 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
             stamp(out, brow, "brows", col,
                   p.x + side, p.y - 13.0f - lift - motion.z + lifts[std::clamp(st.browLift,0,4)], flip);
             bool shut=blink || reaction==faceCue::Flinch;
-            AvatarSprite eye = sprite("eyes", shut ? std::string("Closed") : name("eyes", a.avEyes));
-            if (!shut && st.irisDesign)
+            AvatarSprite eye = sprite("eyes", shut ? std::string("Closed") : name("eyes", a.avEyes==25 ? 8 : a.avEyes));
+            if (!shut && st.irisDesign && st.irisDesign<9)
                 avatarFace::transplant(eye,sprite("eyes",name("irises",st.irisDesign)),name("eyes",a.avEyes)=="Heart");
             eye=resizeSprite(eye,0,st.gaze);
             if (!shut && reaction && eye.h>1) {
@@ -342,6 +391,28 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
                     int dx=std::abs(2*x-x0-x1), dy=std::abs(2*y-y0-y1);
                     bool dark=st.pupil==1 ? dx<=1 : st.pupil==2 ? dx+dy<=5 : (dx<=1 || dy<=1);
                     key=dark ? 'D' : 'I';
+                }
+            }
+            if(!shut && st.irisDesign==9) {
+                // Quantize the source iris into tintable keys before gaze clipping.
+                static const AvatarImage amber=[] {
+                    AvatarImage image;
+                    image.load("data/avatars/wardrobe/amber.png");
+                    return image;
+                }();
+                int l=eye.w,r=-1,t=eye.h,bottom=-1;
+                for(int y=0;y<eye.h;y++) for(int x=0;x<eye.w;x++) if(iris.k[y*eye.w+x]) {
+                    l=std::min(l,x);r=std::max(r,x);t=std::min(t,y);bottom=std::max(bottom,y);
+                }
+                if(amber.ok()) {
+                    for(int k=0;k<8;k++) col["eyes"+std::to_string(k)]=
+                        glm::u8vec3(glm::mix(glm::vec3(31,24,46),glm::vec3(tint),k/7.f));
+                    for(int y=t;y<=bottom;y++) for(int x=l;x<=r;x++) {
+                        auto& key=iris.k[y*eye.w+x];
+                        if(!key || key=='H' || (key=='D' && st.pupil)) continue;
+                        int u=(2*(x-l)+1)*amber.w/(2*(r-l+1)),v=(2*(y-t)+1)*amber.h/(2*(bottom-t+1));
+                        key=char('0'+amber.px[4*(v*amber.w+u)]/32);
+                    }
                 }
             }
             if (!blink && (motion.x || motion.y)) {
@@ -420,6 +491,14 @@ auto AvatarLibrary::faceTexture(const AvatarBase& b, const Appearance& a, bool b
                     paint(cx+x,cy+y,tone);
                 }
             }
+        }
+        if(boardwalkEyes && a.avMouth==6 && !mouthShape && !mood && !st.lips) {
+            auto& src=boardwalk::pack().eyes[0];
+            for(int y=46;y<=54;y++) for(int x=0;x<=9;x++) for(int sign:{-1,1}) {
+                auto c=facePixel(src,x,y,a.eyes);
+                if(c!=a.skin) paint(int(mp.x)+sign*x,int(mp.y)+y-50,c);
+            }
+            return;
         }
         stamp(out, resizeSprite(mouth,st.lips,0), "mouths", col, mp.x, mp.y, false);
     }
@@ -698,6 +777,10 @@ auto avatarMove(const AvatarBase& b, const AvatarShape& S, glm::vec3 p, const ui
 
 Appearance avatarOutfit(Appearance a,const std::vector<GearLook>& gear) {
     auto& s=a.style;
+    if((s.outer==8 || s.lower==6) && boardwalk::pack().faces.empty()) {
+        if(s.outer==8) s.outer=1;
+        if(s.lower==6) s.lower=1;
+    }
     for (const auto& item:gear) {
         const auto& id=item.shape;
         if (item.hidesHair()) {

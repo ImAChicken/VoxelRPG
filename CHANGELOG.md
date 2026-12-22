@@ -5,6 +5,26 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-21 (Claude) — The sea serpent, first pass (Eddie, with a picture: "It should be moved as a line with bones ...
+  We need a low poly model for this. Each bone should probably get its own hitbox and damage to do critical to the boss").
+  A low-poly serpent of our own (tools/gen_sea_serpent.py) on a line of 26 bones: it slithers, humps out of the water,
+  rears up and strikes, dives and leaps over you, reels when its poise breaks. Each bone has its own box and share of a
+  hit's damage, the head twice, three times with its mouth open. `spawn sea_serpent` over a lake; not placed in the
+  world yet. entity/ChainBody.h, npc/Serpent.h, docs/engine/chain-bodies.md. Test: `serpent_test`.
+- 2026-12-21 (Claude) — Bridges in Slices 2 and 3 (Eddie: "We need bridges over the rivers that cut through roads").
+  Every road and trail that meets a river now crosses it on a plank bridge as wide as the road, level with it, with
+  rails, posts and stone banks; the road ramps up where it was too low. Beach roads that dipped under the sea are
+  raised too. Part of the land (worldgen/SliceGenerator, GradedRoads `leastAt`), so worlds already made get them where
+  the ground hasn't been edited. docs/world/world-generation.md "Bridges". Test: `slice3_test`.
+- 2026-12-21 (Claude) — Vertical Slice 3 (Eddie: "the vertical slice map is too big right now. Can we make slice 3 with
+  a few size toggles? Also we need toggles for the windiness of the trails. Less beach"). Slice 2's places on a smaller
+  island: Small, Medium or Large (a sixth, under a third and half of Slice 2's land), trails Straight, Gentle, Winding
+  or Twisty, and sand on about 5% of it instead of 38%. New World > Slice > Version (the slices share one Type button
+  now), with the map redrawn as you choose; also on the starter island's gate (portals.toml). Slice 2 is unchanged.
+  worldgen/SliceChart2.h `params3`, docs/world/world-generation.md. Test: `slice3_test`.
+- 2026-12-21 (Codex) Added Aki, Ren, Kaia and Briar, eight clothing options, Amethyst hair and Amber irises. See docs/engine/avatars.md and data/avatars/wardrobe/ATTRIBUTION.txt.
+- 2026-12-21 (Codex) — Mica has a credited CC BY 4.0 outfit and pixel face in client packages. See tools/avatars/boardwalk.cjs, docs/engine/avatars.md and hair_test.
+- 2026-12-21 (Codex) — Added Mica and Solana beach presets, round crown ears, two swim layers and two fishnet patterns. See Avatar.cpp, AvatarPieces.cpp, docs/engine/avatars.md and hair_test. Documented resort shifts in docs/world/economy-hub.md.
 - 2026-12-21 (Claude) — Swimming, finished off (Eddie: "there's no easy transition out of the water. We also need to
   be able to swing weapons in the water. Maybe at a slower rate. Naturally, we need an underwater view as well").
   Swimming at a bank or a step climbs it, jump held or not, and a sloping shore walks out. While

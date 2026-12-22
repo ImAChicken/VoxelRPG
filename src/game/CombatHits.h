@@ -69,6 +69,7 @@ struct HitEvent {
     React      react    = React::None;   // what it did to the body (None: it shrugged it off)
     float      hitstun  = 0.0f;       // s the body is stuck reacting
     glm::vec3  dir{0.0f};             // the way it pushed the body
+    bool       crit     = false;      // it landed on a chain body's head (entity/ChainBody.h)
     int        combo    = 0;          // the attacker's hits in a row, this one included
     float      charge   = 0.0f;       // 0..1: how charged the attack was
     int        focus    = 0;          // focus pips the attack spent
@@ -109,6 +110,10 @@ float sideAngle(glm::vec3 facing, glm::vec3 d);
 
 // Would this attack, swept over (t0, t1], reach body b?
 bool sweeps(const Human& a, const Human& b, float t0, float t1);
+
+// A chain body (entity/ChainBody.h): the share of a hit's damage for where it lands, and what it's marked with (ev.bone,
+// ev.crit). `bone` from a blade's contact, else by the point. 1 for any other body
+float chainShare(Human& b, glm::vec3 point, HitEvent& ev, int bone = -1);
 
 // A body with no pose: its standing capsule as one upright box
 hitshape::OBB standingBox(const Human& b);

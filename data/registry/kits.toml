@@ -93,7 +93,7 @@ items = [
 # Which kit a new character gets, by the world type it's made for (Eddie, 2026-12-20:
 # "All world types should use a starter kit from now on, but we should be able to
 # change kit by world type"). Keys are world type keys (starter, island, flat,
-# valley, slice, slice2, caribbean, sky, classic, single, dungeon); `default` for
+# valley, slice, slice2, slice3, caribbean, sky, classic, single, dungeon); `default` for
 # the rest. A character made in Select Character starts on its own Starter fish
 # island, so it gets `starter`. The builders' worlds keep the building tools.
 [world]

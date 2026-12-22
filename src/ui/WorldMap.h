@@ -175,6 +175,12 @@ constexpr int LAYER_N = 128;            // samples a side for the layers (a colu
 // roads and trails, the rest its section's biome shaded by the ground's relief, the
 // sections' edges a shade darker. The New World preview draws the same
 std::vector<uint32_t> slice2Colours(const slice::Chart& C, int S);
+// The square of the chart its map shows (samples: the corner, the side): all of it, or a smaller island (Slice 3) and
+// the sea near it
+inline void slice2View(const slice::Chart& C, int& from, int& span) {
+    span = std::min(slice::G, (C.extent + 8) * 128 / slice::SAMPLE);
+    from = (slice::G - span) / 2;
+}
 Map slice2Map(const SliceGenerator& g);
 
 // ── The Vertical Slice: its chart, as the New World preview draws it ──

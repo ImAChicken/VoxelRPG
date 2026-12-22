@@ -175,6 +175,8 @@ auto WorldSaveManager::saveDescriptor() -> bool {
             f << "terrain=" << terrainStyleKey(worldTerrain) << "\n";
             worldParams.write(f, [](int b) { return island::biomeInfo(b).name; }, island::BIOME_COUNT);
         }
+        if (worldType == WorldType::Slice3)
+            f << "slice.size=" << slice2::size3(worldParams.sliceSize).key << "\nslice.trails=" << slice2::wind3(worldParams.sliceTrails).key << "\n";
         if (worldRoaming >= 0) f << "roaming=" << (worldRoaming ? "on" : "off") << "\n";
         if (worldPortal >= 0) f << "portal=" << (worldPortal ? "on" : "off") << "\n";
         if (worldPlan >= 0) f << "plan=" << (worldPlan ? "on" : "off") << "\n";
@@ -213,6 +215,8 @@ auto WorldSaveManager::loadDescriptor() -> bool {
                     worldParams.read(line.substr(0, eq), line.substr(eq + 1),
                                      [](int b) { return island::biomeInfo(b).name; }, island::BIOME_COUNT);
             }
+            if (line.rfind("slice.size=", 0) == 0) worldParams.sliceSize = slice2::sizeFromKey3(line.substr(11));
+            if (line.rfind("slice.trails=", 0) == 0) worldParams.sliceTrails = slice2::windFromKey3(line.substr(13));
             if (line.substr(0,8) == "roaming=")
                 worldRoaming = line.substr(8) == "off" ? 0 : 1;
             if (line.substr(0,7) == "portal=")

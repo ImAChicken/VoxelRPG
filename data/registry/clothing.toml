@@ -2,6 +2,8 @@
 # Stable creator slot and option numbers match look_style. Dye channels are independent.
 # travel = max free movement (metres), spring = pull toward pose per 60 Hz tick,
 # damping = velocity retained per tick, gravity in m/s^2. Zero travel is rigid.
+# fit and tension range from 0 to 1. Thickness is radial clearance in metres.
+# cover_low/high bound an opaque band as fractions of pelvis-to-neck height.
 # drag scales air acceleration from wind and movement.
 [materials.cloth]
 drag = 1.0
@@ -114,6 +116,9 @@ material = "cloth"
 
 [[garment]]
 name = "sailor_crop"
+fit = 0.78
+thickness = 0.011
+tension = 0.84
 slot = "outer"
 id = 4
 material = "canvas"
@@ -126,6 +131,9 @@ material = "cloth"
 
 [[garment]]
 name = "harbor_shirt"
+fit = 0.45
+thickness = 0.014
+tension = 0.95
 slot = "outer"
 id = 5
 material = "cloth"
@@ -138,6 +146,9 @@ material = "canvas"
 
 [[garment]]
 name = "suit_jacket"
+fit = 0
+thickness = 0.014
+tension = 1
 slot = "suit"
 id = 1
 material = "canvas"
@@ -171,3 +182,68 @@ name = "work_apron"
 slot = "outer"
 id = 7
 material = "cloth"
+
+[[garment]]
+name = "boardwalk_blouse"
+cover_low = 0.47
+cover_high = 0.64
+fit = 1
+thickness = 0.013
+tension = 0.82
+slot = "outer"
+id = 8
+material = "cloth"
+
+[[garment]]
+name = "boardwalk_shorts"
+slot = "lower"
+id = 6
+material = "cloth"
+
+[[garment]]
+name = "maple_kimono"
+slot = "outer"
+id = 9
+material = "cloth"
+
+[[garment]]
+name = "indigo_haori"
+slot = "outer"
+id = 10
+material = "cloth"
+
+[[garment]]
+name = "steel_cuirass"
+slot = "outer"
+id = 11
+material = "metal"
+
+[[garment]]
+name = "forest_leathers"
+slot = "outer"
+id = 12
+material = "leather"
+
+[[garment]]
+name = "maple_dress"
+slot = "lower"
+id = 7
+material = "cloth"
+
+[[garment]]
+name = "indigo_pants"
+slot = "lower"
+id = 8
+material = "cloth"
+
+[[garment]]
+name = "plate_boots"
+slot = "lower"
+id = 9
+material = "metal"
+
+[[garment]]
+name = "ranger_boots"
+slot = "lower"
+id = 10
+material = "leather"

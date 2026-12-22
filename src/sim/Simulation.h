@@ -91,7 +91,8 @@ struct SimEvent {
     React      react = React::None;   // the reaction (None: shrugged off, or blocked)
     float      hitstun = 0.0f;        // s the target is stuck in it
     glm::vec3  dir{0.0f};             // the way it pushed
-    int        bone = -1;             // the limb the blade met (-1: not known)
+    int        bone = -1;             // the limb the blade met (-1: not known; under -1 a chain body's joint: ChainBody::jointOf)
+    bool       crit = false;          // … and it was the head of one: its critical spot
     int        combo = 0;             // the attacker's hits in a row
     float      charge = 0.0f;         // 0..1
     int        window = 0;            // which hit of a multi-hit swing
@@ -369,6 +370,8 @@ public:
     static constexpr float CONTACT_BOUNCE = 14.0f;    // vox/s the toucher springs back
     size_t contactHits = 0;                           // (tests)
     void contactDamage(const std::vector<Human*>& all);
+    // Chain bodies (npc/Serpent.h): whom each is after, its next tick, and what its mouth and body touch
+    void serpentTick(const std::vector<Human*>& all, float dt);
 
     // ── Swings (NpcType::swings: a monster model's own attacks) ─
     // The brain starts one (npc/States.h); here its clip time runs on

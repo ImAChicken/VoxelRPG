@@ -95,7 +95,9 @@ public:
         return s.kind == Site::Bonfire ? "bonfire" : s.kind == Site::Shack ? "fish_market" : "stone_pillar";
     }
 
-    explicit SliceGenerator(uint64_t seed, int sizeChunks = SIZE_CHUNKS, int version = 1, bool glimmerStart = false);
+    explicit SliceGenerator(uint64_t seed, int sizeChunks = SIZE_CHUNKS, int version = 1, bool glimmerStart = false,
+                            const slice2::Params* plan = nullptr);     // (plan: Slice 3's, slice2::params3)
+    bool third() const { return second() && chart.thinBeach; }   // Vertical Slice 3
     const slice::Chart& map() const { return chart; }
     bool second() const { return chart.version == 2; }       // Vertical Slice 2
     bool glimmerStart() const { return glimmer; }             // (Slice 2) arrived by the Glimmer portal
@@ -123,7 +125,7 @@ public:
     }
 
     TerrainColumn column(int wx, int wz) const override;
-    int getSurfaceY(int wx, int wz) const override { return column(wx, wz).ground; }
+    int getSurfaceY(int wx, int wz) const override { const TerrainColumn c = column(wx, wz); return std::max(c.ground, c.deckY + 1); }   // (a bridge's deck: what's put there stands on it)
 
     float forestCover(int wx, int wz) const override {
         if (chart.park.on && chart.park.contains(glm::vec2((float)wx, (float)wz), 8.0f)) return 0.0f;
@@ -151,6 +153,8 @@ private:
     slice::Chart chart;
     bool glimmer = false;                               // (Slice 2) the Glimmer portal start
     int glimmerY = 0;
+    std::vector<float> shoreF;                          // (Slice 3) samples from the sea
+    static constexpr float SAND_WIDE = 4.0f;            // samples: how wide the spawn's sand is
     std::vector<float> heightF, seaF;                   // (Slice 2) per sample: the chart's ground; the sea, softened
     static constexpr float RIVER_HALF = 10.0f;          // (Slice 2) voxels: a river 20 wide
     static constexpr float RIVER_BANK = 72.0f;          // voxels past its edge a gorge's walls are graded back
@@ -168,6 +172,9 @@ private:
     uint16_t parkGround = BLOCK_DIRT, parkMud = BLOCK_MUD;
     uint16_t kingMat = [] { const uint16_t i = gRegistry.getIDByName("mycelium"); return i ? i : BLOCK_DIRT; }();     // the King's clearing's
     uint16_t pathBlock = [] { const uint16_t i = gRegistry.getIDByName("dirt_path"); return i ? i : BLOCK_DIRT; }();   // the roads' and pads' top
+    static uint16_t blockOr(const char* n, uint16_t def) { const uint16_t i = gRegistry.getIDByName(n); return i ? i : def; }
+    uint16_t bridgePlank = blockOr("planks", BLOCK_PLANKS), bridgeBeam = blockOr("dark_planks", BLOCK_PLANKS),
+             bridgePost = blockOr("dark_log", BLOCK_LOG_Y), bridgeStone = blockOr("cobblestone", BLOCK_STONE);
     struct Prop { int wx, wz, up; uint16_t id; };
     std::vector<Prop> parkProps;
     static constexpr float PARK_BANK = 24.0f;           // voxels past the lot's edge its grading reaches
@@ -221,7 +228,21 @@ private:
     void roadsIn();
 public:
     // voxels from the nearest road's middle (1e9 none near), and the road's height there
-    float roadAt(float wx, float wz, float& y, float* half = nullptr) const;
+    float roadAt(float wx, float wz, float& y, float* half = nullptr, GradedRoads::Where* where = nullptr) const;
+    // ── Bridges (Eddie, 2026-12-21: "We need bridges over the rivers that cut through roads") ──
+    // Wherever a road or trail comes over a river: a deck of planks at the road's own height, as wide as it and a rail
+    // each side, on beams and posts down to the bed. The road is raised to clear the water (roadsIn), and its bank kept
+    // up to the water's edge (column2), so every span is short. (column2: TerrainColumn::deckY; carveSection: the rest)
+    static constexpr float BRIDGE_CLEAR = 6.0f;         // voxels from the water's top to the deck, at least
+    static constexpr float BRIDGE_EDGE = 2.0f;          // voxels of deck past the road each side, for the rail
+    static constexpr float BRIDGE_ABUT = 2.0f;          // voxels past the river's edge the deck goes, onto the bank
+    static constexpr int   RAIL_H = 10;                 // voxels: the rail's top over the deck (a person is 17)
+    struct Bridge { glm::vec3 at{ 0.0f }; float half = 0; glm::vec2 way{ 1, 0 }; };      // its middle on the deck, half its width, the road's way
+    const std::vector<Bridge>& bridges() const { return bridgeList; }
+private:
+    std::vector<Bridge> bridgeList;
+    std::unordered_map<int64_t, int> bridgeTops;        // per chunk: the highest a bridge's rail is
+public:
     // (Slice 2) voxels from the nearest river's middle (1e9 none near), its water's top there, its way downstream
     float riverAt(float wx, float wz, float& y, glm::vec2* dir = nullptr) const;
     // (Slice 2) its rivers run downstream (the chunk shader moves their surface)
@@ -233,7 +254,11 @@ public:
     // (Slice 2) the section's biome here (an island::Biome), its edge jittered as the first slice's kinds
     int biomeAt(int wx, int wz) const {
         const int jx = wx + (int)(fine.n2(wx / 23.0f, wz / 23.0f) * 14.0f), jz = wz + (int)(fine.n2(wx / 23.0f + 7.7f, wz / 23.0f - 3.1f) * 14.0f);
-        return chart.biome[(size_t)chart.cellOf[(size_t)chart.sampleOf(jx, jz)]];
+        const int b = chart.biome[(size_t)chart.cellOf[(size_t)chart.sampleOf(jx, jz)]];
+        // (Slice 3: the spawn's beach is sand only near the water, meadow behind it. Eddie: "too much open beach with
+        // nothing to do")
+        if (b == island::Beach && !shoreF.empty() && at(shoreF, wx, wz) > SAND_WIDE + 1.2f * fine.n2(wx / 60.0f + 5.0f, wz / 60.0f)) return island::Plains;
+        return b;
     }
 private:
     // ── The places: a pad each, level with the ground at its middle ──

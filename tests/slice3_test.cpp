@@ -1,0 +1,239 @@
+// Vertical Slice 3 (worldgen/SliceChart2.h params3): Slice 2's rules on a smaller island, its size and its trails'
+// windiness chosen, little beach (Eddie, 2026-12-21).
+//   every size and windiness over several seeds: the start, gate, shack, five lakes, the big lake's pole, the landmarks
+//   and the ATV park all there, a road to every lake; the island its size; far less sand than Slice 2
+//   the windier the choice, the longer the roads for the same ground
+//   the choices kept in world.vxrp, and the world the same when it's opened again
+// SLICE3_MAP=<dir> writes each map as a picture (ppm). SLICE3_SEEDS=n tries more seeds. (Claude, 2026-12-21)
+#include "TestWorld.h"
+#include "server/GameSession.h"
+#include "server/ChunkKeeper.h"
+#include "game/Palettes.h"
+#include "game/Trade.h"
+#include "world/Realm.h"
+#include "worldgen/SliceChart2.h"
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+using namespace testworld;
+namespace fs = std::filesystem;
+
+namespace {
+const int G = slice::G;
+struct Sum { int land = 0, sand = 0; double roads = 0, wind = 0; int links = 0; };
+Sum measure(const slice::Chart& C) {
+    Sum s;
+    for (int k = 0; k < G * G; k++) if (!C.sea[(size_t)k]) { s.land++; const int b = C.biome[(size_t)C.cellOf[(size_t)k]]; s.sand += b == island::Beach || b == island::Ocean; }
+    for (const slice::Road& r : C.roads) {
+        if (r.ring || r.spur || r.pts.size() < 2) continue;
+        s.roads += r.length(); s.links++;
+        s.wind += r.length() / std::max(1.0f, glm::length(r.pts.back() - r.pts.front()) * slice::SAMPLE);
+    }
+    s.wind /= std::max(1, s.links);
+    return s;
+}
+std::string missing(const slice::Chart& C) {
+    std::string m;
+    if (C.start < 0) m += " start"; if (C.portal < 0) m += " gate"; if (C.shack < 0) m += " shack";
+    if (C.lakes.size() != 5) m += " lakes"; for (const auto& L : C.lakes) if (L.area < 12) m += " " + L.name;
+    int ring = 0; for (const auto& L : C.landmarks) ring += L.ring;
+    if (!ring) m += " pole"; if (C.landmarks.size() < 5) m += " landmarks(" + std::to_string(C.landmarks.size()) + ")";
+    if (!C.park.on) m += " park";
+    for (const auto& r : C.roads) if (r.pts.empty()) m += " road";
+    for (size_t i = 0; i < C.lakes.size(); i++) if (!(C.lakes[i].roadDist < 1e9f)) m += " road-to-" + C.lakes[i].key;
+    if (C.rivers.empty()) m += " rivers";
+    return m;
+}
+void picture(const slice::Chart& C, const std::string& file) {
+    std::ofstream o(file, std::ios::binary); o << "P6\n" << G << " " << G << "\n255\n";
+    std::vector<uint32_t> px((size_t)G * G);
+    for (int k = 0; k < G * G; k++) px[(size_t)k] = C.sea[(size_t)k] ? 0x23588f : C.water[(size_t)k] ? 0x3c8cd0 : C.road[(size_t)k] ? 0xf2deaa : C.trail[(size_t)k] ? 0xd6aa78 : C.cliff[(size_t)k] ? 0x2a2a2a
+                                                  : island::biomeInfo(C.biome[(size_t)C.cellOf[(size_t)k]]).color;
+    for (const auto& r : C.rivers) for (const glm::vec2& p : r.pts) px[(size_t)((int)p.y * G + (int)p.x)] = 0x60beff;
+    auto dot = [&](int k, uint32_t c) { if (k < 0) return; for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) { const int m = k + b * G + a; if (m >= 0 && m < G * G) px[(size_t)m] = c; } };
+    if (C.park.on) for (int y = (int)C.park.lo().y / 32; y < (int)C.park.hi().y / 32; y++) for (int x = (int)C.park.lo().x / 32; x < (int)C.park.hi().x / 32; x++) px[(size_t)(y * G + x)] = 0xb07030;
+    for (int f : C.fires) dot(f, 0xff9a1f); for (const auto& L : C.landmarks) dot(L.k, 0xffff00); dot(C.rare, 0xff5cf0); dot(C.shack, 0xffffff); dot(C.portal, 0x00ffff); dot(C.start, 0xff2060);
+    for (uint32_t c : px) { const char b[3] = { (char)(c >> 16), (char)(c >> 8), (char)c }; o.write(b, 3); }
+}
+}
+
+int main() {
+    if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
+    if (decor::current()->defs.empty()) decor::current() = decor::Loader::load(gRegistry, "data/registry/decorations.toml");
+    gStructures.load("data/registry/structures.toml");
+    gStructures.addDecorTrees(*decor::current());
+    gBlueprints.load(); gBuildPalettes.load();
+    trade::gTraders.load();
+    const char* out = std::getenv("SLICE3_MAP");
+    const char* sn = std::getenv("SLICE3_SEEDS");
+    const int seeds = sn ? std::atoi(sn) : 4;
+    slice2::Params P2; P2.seed = 7;
+    const Sum two = measure(slice2::build(P2));
+    std::printf("Slice 2, seed 7: %d chunks2 of land, %.0f%% sand, %.0f voxels of road\n", two.land / 16, 100.0 * two.sand / two.land, two.roads);
+    double lastLand = 0;
+    for (int size = 0; size < slice2::SIZES3; size++) {
+        double winds[slice2::WINDS3] = {}, land = 0, sand = 0, roads = 0; int whole = 0, all = 0;
+        for (int seed = 1; seed <= seeds; seed++) for (int w = 0; w < slice2::WINDS3; w++) {
+            const slice::Chart C = slice2::build(slice2::params3(seed, size, w));
+            const Sum s = measure(C);
+            winds[w] += s.wind / seeds; land += s.land; sand += s.sand; roads += w == 2 ? s.roads / seeds : 0; all++;
+            const std::string m = missing(C);
+            whole += m.empty();
+            if (!m.empty()) std::printf("    seed %d %s %s:%s missing\n", seed, slice2::size3(size).key, slice2::wind3(w).key, m.c_str());
+            if (out) picture(C, std::string(out) + "/s3_" + slice2::size3(size).key + "_" + slice2::wind3(w).key + "_" + std::to_string(seed) + ".ppm");
+        }
+        const std::string n = slice2::size3(size).name;
+        check(whole == all, n + ": every place there, on every map (" + std::to_string(whole) + " of " + std::to_string(all) + ")");
+        check(land / all > lastLand && land / all < two.land * 0.7, "  " + std::to_string((int)(100 * land / all / two.land)) + "% of Slice 2's land, " + std::to_string((int)roads) + " voxels of road");
+        check(sand / land < 0.12, "  sand on " + std::to_string((int)std::lround(100 * sand / land)) + "% of it");
+        bool longer = true; for (int w = 1; w < slice2::WINDS3; w++) longer = longer && winds[w] > winds[w - 1];
+        char b[120]; std::snprintf(b, sizeof b, "  roads this many times as long as straight lines: %.2f, %.2f, %.2f, %.2f", winds[0], winds[1], winds[2], winds[3]);
+        check(longer, b);
+        lastLand = land / all;
+    }
+
+    std::printf("the world\n");
+    {
+        const char* NAME = "_slice3_test"; std::error_code ec;
+        fs::remove_all(std::string("saves/") + NAME, ec);
+        WorldGenParams gp; gp.sliceSize = 0; gp.sliceTrails = 3;
+        std::vector<int> pts;
+        for (int pass = 0; pass < 2; pass++) {
+            Simulation sim; GameSession s(sim);
+            check(pass ? s.begin(NAME, false) : s.beginNew(NAME, 7, GameMode::Survival, WorldType::Slice3, 0, -1, TerrainStyle::NoErosion, gp, FlatOptions(), false), pass ? "opened again" : "a new Slice 3 world, small and twisty");
+            check(s.info.getWorldType() == WorldType::Slice3 && s.info.getGenParams().sliceSize == 0 && s.info.getGenParams().sliceTrails == 3, "  its choices kept");
+            s.buildGenerator();
+            const auto* g = dynamic_cast<const SliceGenerator*>(s.gen.get());
+            check(g && g->third() && g->map().extent == 56, "  its generator, a small island");
+            if (!g) return 1;
+            std::vector<int> now; for (const auto& r : g->map().roads) now.push_back((int)r.pts.size()); now.push_back(g->map().start); now.push_back(g->map().shack);
+            if (pass) check(now == pts, "  the same map");
+            pts = now;
+            const glm::ivec3 sp = g->spawnPoint(0, 0); const TerrainColumn c = g->column(sp.x, sp.z);
+            check(c.waterLevel <= c.ground && c.ground > slice2::SEA, "  the start dry, above the sea");
+            // walk in from the sea all round: how wide the sand is at the shore
+            int shores = 0, wide = 0; double sum = 0;
+            for (int a = 0; a < 72; a++) {
+                const float th = a * 6.2831853f / 72; const glm::vec2 d(std::cos(th), std::sin(th));
+                int sandW = 0; bool ashore = false, spawnB = false;
+                for (float r = 5200; r > 0; r -= 4) {
+                    const glm::ivec2 p(glm::vec2(8192.0f) + d * r); const TerrainColumn q = g->column(p.x, p.y);
+                    if (q.waterLevel > q.ground) { if (ashore) break; continue; }
+                    ashore = true; spawnB = spawnB || g->map().spawnBeach[(size_t)g->map().cellOf[(size_t)g->map().sampleOf(p.x, p.y)]];
+                    if (q.top != BLOCK_SAND) break; sandW += 4;
+                }
+                if (spawnB) continue; shores++; sum += sandW; wide += sandW > 200;
+            }
+            if (!pass) check(shores > 40 && sum / shores < 90, "  away from the spawn the sand is " + std::to_string((int)(sum / shores)) + " voxels wide on average (over 200 at " + std::to_string(wide) + " of " + std::to_string(shores) + ")");
+            s.close();
+        }
+        fs::remove_all(std::string("saves/") + NAME, ec);
+    }
+    std::printf("bridges where the roads cross the rivers\n");
+    for (int which = 0; which < 2; which++) {
+        const slice2::Params P = slice2::params3(5, 1, 2);
+        SliceGenerator g(which ? 4 : 5, slice::MAP_CHUNKS, 2, false, which ? nullptr : &P);
+        const std::string n = which ? "Slice 2, seed 4: " : "Slice 3's map: ";
+        // every road and trail walked end to end: always something under the feet, never the water, no step over 1 in 4
+        int wades = 0, drops = 0, pts = 0; float least = 1e9f; std::string at;
+        for (const slice::Road& r : g.map().roads) {
+            float was = 0; bool first = true;
+            std::vector<glm::vec2> p; for (const auto& q : r.pts) p.push_back(slice::Chart::world(q));
+            for (int it = 0; it < 2; it++) { std::vector<glm::vec2> s{ p.front() }; for (size_t i = 0; i + 1 < p.size(); i++) { s.push_back(p[i] * .75f + p[i + 1] * .25f); s.push_back(p[i] * .25f + p[i + 1] * .75f); } s.push_back(p.back()); p.swap(s); }
+            for (size_t i = 0; i + 1 < p.size(); i++) for (int t = 0; t < 4; t++) {
+                const glm::vec2 q = p[i] + (p[i + 1] - p[i]) * (t / 4.0f);
+                const TerrainColumn c = g.column((int)std::floor(q.x), (int)std::floor(q.y));
+                const int top = std::max(c.ground, c.deckY + 1); pts++;
+                if (c.waterLevel > top && std::getenv("SLICE3_BRIDGES") && wades % 12 == 0) { float ry = 0, y = 0; const float d = g.riverAt(q.x, q.y, ry), rd = g.roadAt(q.x, q.y, y);
+                    std::printf("    wades %d %d: ground %d deck %d water %d, river %.0f off at %.0f, road %.0f off at %.0f, %s%s%s, biome %d\n", (int)q.x, (int)q.y, c.ground, c.deckY, c.waterLevel, d, ry, rd, y, r.ring ? "ring" : "", r.trail ? "trail" : "", r.spur ? "spur" : "", (int)c.eco); }
+                if (c.waterLevel > top) { wades++; if (at.empty()) at = std::to_string((int)q.x) + " " + std::to_string((int)q.y); }
+                if (c.deckY >= 0 && c.waterLevel > c.ground) least = std::min(least, (float)(c.deckY + 1 - c.waterLevel));
+                if (!first && std::fabs(top - was) > 5) { drops++; if (at.empty()) at = std::to_string((int)q.x) + " " + std::to_string((int)q.y); }
+                was = (float)top; first = false;
+            }
+        }
+        check(!g.bridges().empty(), n + std::to_string(g.bridges().size()) + " bridges");
+        check(wades == 0 && drops == 0, "  no road wades or drops (" + std::to_string(wades) + ", " + std::to_string(drops) + " of " + std::to_string(pts) + " points" + (at.empty() ? "" : ", first at " + at) + ")");
+        check(least >= 4.0f, "  every deck clear of the water (at least " + std::to_string((int)least) + ")");
+        if (std::getenv("SLICE3_BRIDGES")) for (const auto& b : g.bridges()) std::printf("    bridge %d %d %d half %.0f way %.2f %.2f\n", (int)b.at.x, (int)b.at.y, (int)b.at.z, b.half, b.way.x, b.way.y);
+    }
+
+    std::printf("the portal's map: its places built\n");
+    {
+        const char* NAME = "_slice3_places"; std::error_code ec;
+        fs::remove_all(std::string("saves/") + NAME, ec);
+        realm::gDungeonKinds.load();
+        const auto* k = realm::gDungeonKinds.find("vertical_slice_3");
+        check(k && k->type == WorldType::Slice3 && k->seed, "portals.toml has it");
+        if (!k) return 1;
+        WorldGenParams gp; gp.sliceSize = k->sliceSize; gp.sliceTrails = k->sliceTrails;
+        Simulation sim; GameSession s(sim);
+        s.beginNew(NAME, k->seed, GameMode::Survival, WorldType::Slice3, 0, -1, TerrainStyle::NoErosion, gp, FlatOptions(), false);
+        s.buildGenerator(); s.attach(); sim.roaming.enabled = false;
+        const auto* g = dynamic_cast<const SliceGenerator*>(s.gen.get());
+        check(g && g->map().rare >= 0 && g->map().glimmer >= 0, "  with a Glimmer meadow and the rare landmark");
+        if (!g) return 1;
+        ChunkKeeper keeper(*s.world, s.chunkSource());
+        for (const auto& site : g->placeSites()) {
+            const glm::vec3 at(site.at);
+            const bool shack = site.kind == SliceGenerator::Site::Shack;
+            if (!shack && site.kind != SliceGenerator::Site::Landmark) continue;
+            std::vector<glm::vec3> around;
+            for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) around.push_back(at + glm::vec3(dx * 100.0f, 0, dz * 100.0f));
+            keeper.loadNow(around);
+            const size_t was = s.structs->count();
+            s.tickSlice({ at });
+            const bool king = SliceGenerator::isKing(site);       // (his clearing is ground and plants, and him)
+            int kings = 0; if (king) for (auto& n : sim.npcs().all()) kings += n->typeId == "mushroom_king";
+            check(king ? kings == 1 : s.structs->count() > was, std::string("  ") + SliceGenerator::siteStructure(site) + " (" + std::to_string(s.structs->count() - was) + " pieces)");
+            if (shack) { int f = 0; for (auto& n : sim.npcs().all()) f += n->typeId == "fisherman"; check(f == 1, "  the fisherman on his pier"); }
+        }
+        // over every bridge on foot and on an ATV, both ways
+        Player& p = sim.addPlayer();
+        int walked = 0, rode = 0, tries = 0; std::string bad;
+        for (const auto& b : g->bridges()) {
+            std::vector<glm::vec3> around;
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) around.push_back(b.at + glm::vec3(dx * 100.0f, 0, dz * 100.0f));
+            keeper.loadNow(around);
+            for (int dir : { 1, -1 }) for (bool atv : { false, true }) {
+                tries += !atv;
+                glm::vec3 way((float)dir * b.way.x, 0, (float)dir * b.way.y);
+                const float run = atv ? 46.0f : 34.0f;
+                glm::vec3 at = b.at - way * run;
+                {   // (on the road's middle there, headed for the bridge's: a trail bends)
+                    const glm::vec3 across(-way.z, 0, way.x); float best = 1e9f; glm::vec3 to = at;
+                    for (float o = -24; o <= 24; o += 1) { const glm::vec3 q = at + across * o; float y = 0; const float d = g->roadAt(q.x, q.z, y); if (d < best) { best = d; to = q; } }
+                    at = to; way = glm::normalize(glm::vec3(b.at.x - at.x, 0, b.at.z - at.z));
+                }
+                at.y = (float)g->getSurfaceY((int)std::floor(at.x), (int)std::floor(at.z)) + 1.0f;
+                p.position = at; p.velocity = glm::vec3(0.0f); p.grounded = false;
+                uint32_t ride = 0;
+                if (atv) if (Atv* a = sim.summonAtv(p.uuid, at, way)) { ride = a->id; p.position = a->pos; if (!sim.mountAtv(p, a->id)) ride = 0; }
+                bool wet = false, over = false;
+                for (int i = 0; i < 60 * 8 && !over; i++) {
+                    HumanIntent in; in.move = glm::vec2(way.x, way.z); in.rideGas = atv;
+                    if (atv) if (const Atv* a = sim.atvOf(p.uuid)) {      // (steered at a point down the bridge's middle, 24 ahead)
+                        const glm::vec3 line((float)dir * b.way.x, 0, (float)dir * b.way.y);
+                        const glm::vec3 to = b.at + line * std::max(-10.0f, glm::dot(a->pos - b.at, line) + 24.0f) - a->pos;
+                        in.rideSteer = std::clamp(glm::dot(glm::normalize(glm::vec3(to.x, 0, to.z)), a->right()) * 3.0f, -1.0f, 1.0f);
+                    }
+                    sim.setIntent(p.uuid, in); sim.step(DT);
+                    const TerrainColumn c = g->column((int)std::floor(p.position.x), (int)std::floor(p.position.z));
+                    wet = wet || p.swimming || (c.waterLevel > c.ground && p.position.y < (float)c.waterLevel - 0.5f);
+                    over = glm::dot(p.position - b.at, way) > 26.0f;
+                }
+                if (atv && ride && p.riding != ride) over = false;
+                (atv ? rode : walked) += over && !wet;
+                if (!over || wet) bad += "\n      " + std::string(atv ? "ATV" : "walk") + " at " + std::to_string((int)b.at.x) + " " + std::to_string((int)b.at.z) + (wet ? " wet" : " stuck") + " (" + std::to_string((int)glm::dot(p.position - b.at, way)) + " along, " + std::to_string((int)glm::dot(p.position - b.at, glm::vec3(-way.z, 0, way.x))) + " off, y " + std::to_string((int)(p.position.y - b.at.y)) + (atv && p.riding != ride ? ", thrown" : "") + "; from " + std::to_string((int)glm::length(at - b.at)) + ", way " + std::to_string(glm::dot(way, glm::vec3((float)dir * b.way.x, 0, (float)dir * b.way.y))) + ")";
+                if (p.riding) sim.dismountAtv(p);
+            }
+        }
+        check(tries > 0 && walked == tries, "  every bridge walked over, both ways (" + std::to_string(walked) + " of " + std::to_string(tries) + ")" + bad);
+        check(rode == tries, "  and ridden over on an ATV (" + std::to_string(rode) + " of " + std::to_string(tries) + ")");
+        s.close();
+        fs::remove_all(std::string("saves/") + NAME, ec);
+    }
+    std::printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
+    return failures ? 1 : 0;
+}

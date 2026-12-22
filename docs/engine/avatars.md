@@ -510,6 +510,42 @@ Presets reads public looks from data/avatars/looks.txt. The NPC appearance regis
 
 These are appearance choices only. A village may use the look IDs independently of equipment, schedules and housing. No residents spawn from a look record alone. Run hair_test for creator round trips and npc_test for registry resolution.
 
+### Imported wardrobe
+
+Open Presets to try the four looks. Outerwear and Lower can be changed independently. Disable Suit to see those layers. Head coverings suppress Amethyst. The presets do not add villagers or alter shop assignments.
+
+| Preset | Outerwear | Lower | Source |
+|---|---|---|---|
+| Aki | Maple kimono (9) | Maple dress (7) | Elven Couple with Annie's Amethyst cut (15) and tintable Amber iris (9) |
+| Ren | Indigo haori (10) | Indigo pants (8) | Elven Couple |
+| Kaia | Steel cuirass (11) | Plate boots (9) | Low-Poly Anime Style Knight |
+| Briar | Forest leathers (12) | Ranger boots (10) | Assassin-female |
+
+AvatarStyle appends choices to existing fields. Preserve the numeric IDs for saved appearances and keep the material entries in data/registry/clothing.toml in sync. Wardrobe.h caches meshes by piece and base. CharacterRenderer skins the meshes with the avatar and hides covered lower legs for the boot sets. The source textures retain their colors. These pieces follow the skeleton without independent cloth simulation. Test crouches and extreme proportions for clipping. Amber samples the iris inside the existing eye shape so blinking, gaze and speech still use the game face.
+
+#### Rebuilding the wardrobe
+
+Use the supplied archive revisions only. Unpack assassin-female, annie-anime-girl-2, low-poly-anime-style-knight and elven-couple-psxps1-style into separate folders named assassin, annie, low and elven under one private directory. Preserve source and textures subfolders. From the repository root with Node and sharp available run `node tools/avatars/wardrobe.cjs <private-directory>`. The converter uses source-specific FBX arrays, GLB primitives, connected components and coordinate cuts. Changing export order or units requires revisiting those selections. It simplifies the scout meshes, retains UVs and writes one weighted triangle stream per piece and base plus shared PNGs.
+
+Run hair_test from the repository root and inspect each preset from both sides in the creator. Keep data/avatars/wardrobe/ATTRIBUTION.txt with the converted assets in client packages. The dedicated server skips the visual directory. Keep the original archives outside Git.
+
+### Beach presets
+
+Mica - boardwalk combines a silver bob, round ears, Boardwalk blouse and shorts, a pendant, a thigh band and cream leg warmers. Solana - reef uses Reed fall hair, a gold-edged bandeau and fishnet stockings. These two presets are available in the creator without spawning additional vendors.
+
+- Hair > Crown > Round ears uses crest 4. The rim follows the hair palette and the inner panel uses the accent dye. It attaches to the head, independently of the natural and pointed ear options.
+- Base / swim adds Surf two-piece (5) and Reef bandeau (6). Top color sets the base and Design > Dyes > Trim controls piping. These are opaque body layers following the existing sports and bandeau masks.
+- Legwear adds Fishnet stockings (7) and Fishnet tights (8). Right leg 0 mirrors the main choice, 8 and 9 select the new masks independently.
+- AvatarLibrary derives the indexed masks once per base during load. Wear order stays legwear, base, denim, then mesh garments. There is no new transparent draw pass. Check UV joins and motion in the creator when changing masks. Test with hair_test.
+
+### Mica artwork and attribution
+
+The client includes an adaptation of SickMayo's [low-poly Nazrin](https://sketchfab.com/3d-models/nazrin-as-a-shortstack-gyaru-low-poly-da4c7d3b7f7643a4b05c02d024796ff4) from the supplied archive. Extract source/gyarunazrin.zip into a private directory. From the repository root run `node tools/avatars/boardwalk.cjs "path/to/extracted/source"` and restart. The converter checks the exact FBX revision, extracts 448 triangles with per-corner UVs and copies the pixel atlas and six half-face frames to data/avatars/boardwalk. Keep ATTRIBUTION.txt with the converted files in Git and client builds. The server excludes this visual pack. The [model metadata](https://api.sketchfab.com/v3/models/da4c7d3b7f7643a4b05c02d024796ff4) lists CC BY 4.0. Check the [Touhou fan guidelines](https://touhou-project.news/guidelines_en/) separately for underlying character rights before public distribution.
+
+Outerwear 8 includes sleeves and pendant. Lower 6 includes the thigh band. The original garment shares faces with skin, so AvatarPieces adjusts skin pixels and extends denim over the exposed leg edges. The blouse follows the torso and arm joints. The shorts follow pelvis and thighs. These are skinned pieces. They do not have independent cloth simulation. The creator retains its own hair, ears, shoes and leg warmers.
+
+Eyes 25 (Boardwalk) uses the original iris setting. The half sprites mirror around each socket and inherit skin and iris colors. Cat mouth uses the imported smile at rest. Speech uses the game's mouth frames. Other iris designs select the standard eye sprite path. Without local art the display falls back to the crop jacket, pleats and standard eyes. Run hair_test with and without the pack.
+
 ### Work apron
 
 Outerwear 7 uses the Ranger cloth hem weights. Fabric colors the shirt, Apron colors the bib and skirt, and Trim picks out the pocket and edging. The Apron channel shares the hair accent. Applying just the outfit also copies this color, so dyed hair can change. Use a plain base top for a clean fit.

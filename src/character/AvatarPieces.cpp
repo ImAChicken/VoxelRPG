@@ -2,6 +2,8 @@
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "AvatarPieces.h"
 #include "GarmentFit.h"
+#include "Boardwalk.h"
+#include "TorsoSurface.h"
 #include "OutfitMesh.h"
 #include <stdexcept>
 #include <iostream>
@@ -68,6 +70,17 @@ bool ClothingTable::load(const std::string& path) {
             };
             ClothMaterial m{number("travel",-1,0.18f),number("spring",0.16f,0.6f),
                             number("damping",0.80f,0.98f),number("gravity",0,15),number("drag",1,2)};
+            auto fitValue=[&](const char* key,float fallback,float high) {
+                if(!g.contains(key)) return fallback;
+                auto v=g[key].value<float>();
+                if(!v || !std::isfinite(*v) || *v<0 || *v>high) throw std::runtime_error(key);
+                return *v;
+            };
+            m.fit={fitValue("fit",0,1),fitValue("thickness",.014f,.08f),fitValue("tension",.5f,1),
+                   fitValue("cover_low",0,1),fitValue("cover_high",0,1)};
+            if(g.contains("cover_low")!=g.contains("cover_high") ||
+               (g.contains("cover_low") && m.fit.coverLow>=m.fit.coverHigh))
+                throw std::runtime_error("invalid garment coverage");
             if (!fresh.emplace(std::make_pair(slot,id),m).second) throw std::runtime_error("duplicate garment");
         }
         entries.swap(fresh);
@@ -1187,7 +1200,7 @@ AvatarPieces::AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Ap
         }
         bool custom=s.cut>0 && s.cut!=4;
         fringeBegin=mesh.v.size();
-        if (custom) haircut(b,a,origin,scale);
+        if (custom && s.cut!=15) haircut(b,a,origin,scale);
         fringeEnd=mesh.v.size();
         if (!custom && s.extension) for (int dir : {-1,1}) {
             if (s.extension==1 && dir>0) continue;
@@ -1232,6 +1245,23 @@ AvatarPieces::AvatarPieces(const AvatarBase& b,const AvatarShape& shape,const Ap
                 for (size_t i=first;i<mesh.v.size();i++)
                     if (mesh.v[i].y<mid.y) mesh.v[i].bone[0]++;
                 joint=AJ_HEAD;
+            }
+            if (s.crest==4) {
+                // Cupped ears with a rolled rim and a recessed dye panel.
+                auto ring=[&](int i,float r,float depth) {
+                    float x=r*std::cos(i*.5235988f);
+                    return head(d*.484f+x,.542f+r*std::sin(i*.5235988f),-.31f+depth-d*x*.32f);
+                };
+                for(int i=0;i<12;++i) {
+                    int j=i+1;
+                    auto a0=ring(i,.283f,0),a1=ring(j,.283f,0);
+                    auto b0=ring(i,.234f,.078f),b1=ring(j,.234f,.078f);
+                    auto c0=ring(i,.192f,.075f),c1=ring(j,.192f,.075f);
+                    triangle(a0,a1,b1,Base); triangle(a0,b1,b0,Base);
+                    triangle(b0,b1,c1,Dark); triangle(b0,c1,c0,Dark);
+                    triangle(c0,c1,ring(0,0,.038f),Accent);
+                    triangle(a1,a0,ring(0,0,-.088f),Base);
+                }
             }
             if (s.crest==2 || s.crest==3)
                 blade(head(d*0.18f,0.39f,-0.28f),head(d*0.34f,0.57f,-0.23f),
@@ -1497,6 +1527,8 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         row[N]=row[0];
         return row;
     };
+    const auto fitting=gClothing.get("outer",s.outer).fit;
+    TorsoSurface surface(b,shape,!s.suit && fitting.strength>0);
     // Preserve the fitted body's clearance. Transfer the source silhouette
     // relative to its waist instead of scaling every avatar to the source rig.
     auto drape=[&](Ring row,const int (&section)[26],const int (&waist)[26],float strength) {
@@ -1586,9 +1618,10 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
             return V((collarX+ease)*std::sin(a0),y,centreZ+(collarZ+ease)*std::cos(a0));
         };
         float breadth=glm::clamp(std::abs(j[AJ_UARM_L].x)*.38f,.066f,.094f);
+        float suitEase=gClothing.get("suit",1).fit.thickness;
         for (int k=0;k<=last;k++) {
             float t=levels[k];
-            body[k]=ring(t,.014f,false);
+            body[k]=ring(t,suitEase,false);
             for (int i=0;i<=N;i++) {
                 auto& p=body[k][i];
                 if (k>=11) p.y+=.023f-.15f*std::abs(p.x);
@@ -2336,7 +2369,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         if (s.lower==2) tube(leg,0.34f,0.90f,shape.kLeg*0.092f,4);
         if (!sweats && s.gaiters) tube(leg+1,0.25f,a.avShoes==2?0.81f:0.93f,shape.kLeg*0.065f,s.gaiters==3?6:s.gaiters==1?5:2);
     }
-    if ((s.outer>=4 && !ranger) || s.lower==3 || s.lower==4) {
+    if ((s.outer>=4 && s.outer<=5 && !ranger) || s.lower==3 || s.lower==4) {
         // Row zero retains the existing gear swatches and their normalized U.
         // Each imported vertex keeps its original UV in the remaining rows.
         auto swatches=palette.px;
@@ -2372,7 +2405,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         constexpr int rows=32;
         std::array<Ring,rows+1> envelope;
         for (int k=0;k<=rows;k++) envelope[k]=ring(-.4f+1.4f*k/rows,.009f,false);
-        auto fit=[&](V p,float amount) {
+        auto fit=[&](V p,float amount,AvatarVertex* torsoVertex=nullptr) {
             float t=glm::clamp(((p.y-hip)/h+.4f)*rows/1.4f,0.f,float(rows));
             int k=std::min(rows-1,int(t));
             V dir(p.x,0,p.z);
@@ -2383,7 +2416,10 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
             if (f<0) f+=N;
             int i=std::min(N-1,int(f));
             auto sample=[&](int r){return glm::mix(envelope[r][i],envelope[r][i+1],f-i);};
-            float target=glm::dot(dir,glm::mix(sample(k),sample(k+1),t-k));
+            V hull=glm::mix(sample(k),sample(k+1),t-k);
+            if(torsoVertex && fitting.strength>0)
+                return surface.wrap(p,hull-dir*.009f,fitting,*torsoVertex,amount,s.outer==5 && a.avTop!=0);
+            float target=glm::dot(dir,hull);
             return p+dir*(amount*std::max(0.f,target-radius));
         };
         int hem=-1;
@@ -2394,7 +2430,7 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         int sleeves[2]={-1,-1}, cuffs[2]={-1,-1};
         for (int side=0;side<2;side++) {
             int arm=side?AJ_UARM_R:AJ_UARM_L, leg=side?AJ_THIGH_R:AJ_THIGH_L;
-            if (s.outer>=4 && !ranger) {
+            if (s.outer>=4 && s.outer<=5 && !ranger) {
                 auto m=gClothing.get("outer",s.outer);
                 m.travel*=.21f;
                 sleeves[side]=driver(glm::mix(j[arm],j[arm+1],s.outer==4?.96f:.61f),arm,m);
@@ -2477,11 +2513,12 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                     p=V(v.x*width,hip+h*t,(v.z+.025f*lift)*(b.male?1.55f:1.38f));
                     p.z*=1.f+.15f*(1.f-glm::smoothstep(.08f,.33f,t));
                 }
-                p=fit(p,1.f-glm::smoothstep(.88f,1.f,t));
-                if (second && a.avTop) p.z*=1.08f;
+                float amount=1.f-glm::smoothstep(.88f,1.f,t);
                 float blend=glm::smoothstep(.064f,.139f,x)*glm::smoothstep(.0f,.48f,src.arm/255.f);
                 if (second) blend=glm::smoothstep(.123f,.21f,x)*glm::smoothstep(1.075f,1.145f,v.y);
                 if (blend>0) {
+                    p=fit(p,amount);
+                    if (second && a.avTop) p.z*=1.08f;
                     float u=second?(x-.148f)/.216f:(x-.107f)/.198f;
                     V axis=glm::normalize(j[arm+1]-j[arm]);
                     V up=glm::normalize(V(0,1,0)-axis*axis.y);
@@ -2500,6 +2537,8 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
                     int k=AJ_PELVIS;
                     while (k<AJ_SPINE3-1 && p.y>j[k+1].y) ++k;
                     bind(k,k+1,(p.y-j[k].y)/(j[k+1].y-j[k].y));
+                    p=fit(p,amount,&q);
+                    if (second && a.avTop) p.z*=1.08f;
                 }
             }
             q.x=p.x; q.y=p.y; q.z=p.z;
@@ -2560,5 +2599,102 @@ void AvatarPieces::layers(const AvatarBase& b,const AvatarShape& shape,const App
         if (s.lower==3) emit(outfitMesh::skirt);
         if (s.outer==5) emit(outfitMesh::tops);
         if (s.lower==4) emit(outfitMesh::bottoms);
+    }
+    if ((s.outer==8 || s.lower==6) && !boardwalk::pack().faces.empty()) {
+        // Keep the first row of swatches and any other garment's UVs.
+        const auto& source=boardwalk::pack();
+        int w=palette.w,base=palette.h;
+        auto old=std::move(palette.px);
+        palette.w=std::max(w,256); palette.h=base+128;
+        palette.px.resize(4*palette.w*palette.h);
+        for(auto& q:mesh.v) q.v=uint16_t((base==1?32767u:unsigned(q.v)*base)/palette.h);
+        for(int y=0;y<base;y++) for(int x=0;x<palette.w;x++)
+            std::copy_n(old.data()+4*(y*w+x*w/palette.w),4,palette.px.data()+4*(y*palette.w+x));
+        for(int y=0;y<128;y++) for(int x=0;x<128;x++) for(int part=0;part<2;part++) {
+            auto* src=source.fabric.px.data()+4*(128*y+x);
+            auto* dst=palette.px.data()+4*((base+y)*palette.w+x+128*part);
+            bool skin=src[0]>110 && src[0]>src[1]+10 && src[1]>src[2]+5;
+            for(int k=0;k<3;k++) {
+                float val=src[k];
+                if(skin) val=part ? a.bottomColor[k]*src[0]/232.f :
+                                      s.trim[k]*src[0]/232.f;
+                dst[k]=uint8_t(glm::clamp(val,0.f,255.f));
+            }
+            dst[3]=255;
+        }
+        std::array<Ring,33> hull;
+        for(int k=0;k<=32;k++) hull[k]=ring(k/24.f-.25f,0,false);
+        for(auto& f:source.faces) {
+            bool pants=f.part==2 || f.part==3;
+            if(pants?s.lower!=6:s.outer!=8) continue;
+            V p[3]; AvatarVertex q[3]{};
+            for(int i=0;i<3;i++) {
+                auto v=f.corner[i];
+                float x=std::abs(v.x),sgn=v.x<0?-1.f:1.f;
+                float t=pants?(v.z-1.88f)*.84f:.32f+(v.z-2.2f)*.80f;
+                float shoulder=glm::smoothstep(2.65f,3.f,v.z);
+                V point(v.x*(pants?.293f*shape.kHip:.324f-.011f*shoulder),hip+h*t,-v.y*(pants?.35f:(v.y<0?.418f:.372f)));
+                float angle=std::atan2(point.x,point.z)*N/tau;
+                if(angle<0) angle+=N;
+                int k=std::min(N-1,int(angle));
+                float row=glm::clamp((t+.25f)*24,0.f,31.999f);
+                auto section=[&](int r){return glm::mix(hull[r][k],hull[r][k+1],angle-k);};
+                V shell=glm::mix(section(int(row)),section(int(row)+1),row-int(row));
+                auto bind=[&](int a0,int a1,float amount){
+                    q[i].bone[0]=uint8_t(a0); q[i].bone[1]=uint8_t(a1);
+                    q[i].weight[1]=uint8_t(255*glm::clamp(amount,0.f,1.f));
+                    q[i].weight[0]=255-q[i].weight[1];
+                };
+                if(f.part==3) {
+                    float u=.36f+(1.55f-v.z)*.86f;
+                    point=glm::mix(j[AJ_THIGH_R],j[AJ_CALF_R],u)+
+                          V((v.x+.36f)*.352f,0,.022f-v.y*.42f)*shape.kLeg;
+                    bind(AJ_THIGH_R,AJ_CALF_R,0.f);
+                } else if(pants) {
+                    int leg=v.x>0?AJ_THIGH_L:AJ_THIGH_R;
+                    float drop=glm::smoothstep(0.f,.21f,-t);
+                    V center=glm::mix(j[leg],j[leg+1],-t);
+                    V radial((v.x-sgn*.36f)*.298f,0,-(v.y-.032f)*.369f);
+                    float r=glm::length(radial);
+                    if(r>.001f) radial*=std::max(1.f,.106f*shape.kLeg/r);
+                    point=glm::mix(point,center+radial,drop*glm::smoothstep(0.f,.15f,x));
+                    if(v.y<-.12f) point.z=std::max(point.z,.137f+.004f*drop-.035f*glm::smoothstep(.37f,.64f,x));
+                    if(v.y>.12f) point.z=std::min(point.z,-.154f+.03f*drop+.04f*glm::smoothstep(.37f,.64f,x));
+                    bind(AJ_PELVIS,leg,drop*glm::smoothstep(.0f,.14f,x));
+                } else if(x>.35f && v.z>2.74f) {
+                    int arm=v.x>0?AJ_UARM_L:AJ_UARM_R;
+                    float u=(x-.45f)*1.54f,blend=glm::smoothstep(.35f,.62f,x);
+                    V axis=glm::normalize(j[arm+1]-j[arm]);
+                    V up=glm::normalize(V(0,1,0)-axis*axis.y);
+                    V front=glm::normalize(glm::cross(axis,up))*sgn;
+                    V offset=up*(v.z-2.905f)-front*(v.y-.06f);
+                    float r=glm::length(offset);
+                    if(r>.001f) offset*=std::max(.68f,.077f/r);
+                    point=glm::mix(point,glm::mix(j[arm],j[arm+1],u)+offset*shape.kArm,blend);
+                    bind(AJ_SPINE3,arm,blend);
+                } else {
+                    int bone=AJ_PELVIS;
+                    while(bone<AJ_SPINE3-1 && point.y>j[bone+1].y) ++bone;
+                    bind(bone,bone+1,(point.y-j[bone].y)/(j[bone+1].y-j[bone].y));
+                }
+                if(!pants) {
+                    float sleeve=glm::smoothstep(.35f,.62f,x)*glm::smoothstep(2.7f,2.9f,v.z);
+                    float amount=(1-sleeve)*(1-glm::smoothstep(.87f,1.04f,t));
+                    auto profile=fitting;
+                    if(f.part==4) profile.thickness+=.009f;
+                    point=surface.wrap(point,shell,profile,q[i],amount,a.avTop!=0);
+                }
+                p[i]=point;
+                q[i].u=uint16_t(65535*(128*int(pants)+128*glm::clamp(v.u,0.f,.99999f))/palette.w);
+                q[i].v=uint16_t(65535*(base+128*glm::clamp(v.v,0.f,.99999f))/palette.h);
+            }
+            auto first=mesh.v.size();
+            triangle(p[0],p[1],p[2],Fabric);
+            for(size_t i=first;i<mesh.v.size();i++) {
+                auto& dst=mesh.v[i]; auto& src=q[i-first];
+                dst.u=src.u; dst.v=src.v;
+                for(int k=0;k<4;k++) {dst.bone[k]=src.bone[k]; dst.weight[k]=src.weight[k];}
+            }
+        }
     }
 }

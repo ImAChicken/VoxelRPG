@@ -1,6 +1,7 @@
 // CombatHits.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "CombatHits.h"
+#include "../entity/ChainBody.h"
 #include "Impact.h"
 
 auto combat::invulnerable(const Human& h) -> bool {
@@ -36,6 +37,17 @@ auto combat::sweeps(const Human& a, const Human& b, float t0, float t1) -> bool 
     const AttackDef& d = a.attack.def();
     float lo = std::max(t0, d.activeStart), hi = std::min(t1, d.activeEnd);
     if (hi < lo || t1 < d.activeStart) return false;
+    if (b.chain) {                                              // a line of bones: any of its boxes in reach, in front
+        const float reach = d.reach * a.attack.grow(a.isPlayer());
+        const bool round = d.arcFrom <= -179.0f && d.arcTo >= 179.0f;
+        for (int i = 0; i < (int)b.chain->at.size(); i++) {
+            const glm::vec3 q = hitshape::closest(b.chain->box(i), a.bodyPoint(0.6f)), o = q - a.position;
+            if (std::sqrt(o.x * o.x + o.z * o.z) > reach || o.y < d.yLo || o.y > d.yHi) continue;
+            const float g = sideAngle(a.attack.dir, o);
+            if (round || (g >= std::min(d.arcFrom, d.arcTo) && g <= std::max(d.arcFrom, d.arcTo))) return true;
+        }
+        return false;
+    }
     glm::vec3 off = b.position - a.position;
     float dist = std::sqrt(off.x * off.x + off.z * off.z);
     if (dist > d.reach * a.attack.grow(a.isPlayer()) + b.hitRadius) return false;   // (a grown weapon reaches further)
@@ -53,6 +65,16 @@ auto combat::sweeps(const Human& a, const Human& b, float t0, float t1) -> bool 
     return ang >= std::min(a0, a1) - pad && ang <= std::max(a0, a1) + pad;
 }
 
+auto combat::chainShare(Human& b, glm::vec3 point, HitEvent& ev, int bone) -> float {
+    if (!b.chain || b.chain->at.empty()) return 1.0f;
+    int i = ChainBody::jointOf(bone);
+    if (i < 0 || i >= (int)b.chain->at.size()) i = b.chain->nearest(point);
+    ev.bone = ChainBody::boneOf(i);
+    ev.crit = b.chain->critical(i);
+    b.chain->struck(i);
+    return b.chain->share(i);
+}
+
 auto combat::standingBox(const Human& b) -> hitshape::OBB {
     hitshape::OBB o;
     float h = b.hitHeight > 0.0f ? b.hitHeight : b.height;
@@ -64,6 +86,10 @@ auto combat::standingBox(const Human& b) -> hitshape::OBB {
 auto combat::limbBoxes(const Human& b, const hitshape::Posed* pb,
                       std::vector<std::pair<int, hitshape::OBB>>& out) -> void {
     out.clear();
+    if (b.chain) {                                              // the head first: it wins where two overlap
+        for (int i = 0; i < (int)b.chain->at.size(); i++) out.push_back({ ChainBody::boneOf(i), b.chain->box(i) });
+        return;
+    }
     if (pb && pb->now && pb->body) {
         for (int i = 0; i < BONE_COUNT; i++)
             if (pb->body->has[i]) out.push_back({ i, pb->body->world(i, *pb->now) });
@@ -209,6 +235,12 @@ auto combat::land(Human& a, Human& b, const Contact* contact) -> HitEvent {
         if (glm::length(flat) > 1e-3f) push = glm::normalize(glm::normalize(flat) * 0.6f + away * 0.4f);
     }
 
+    if (b.chain) {                                              // where on it: its share (the head's its critical spot)
+        if (!contact) ev.point = hitshape::closest(b.chain->box(b.chain->nearest(a.bodyPoint(0.6f))), a.bodyPoint(0.6f));
+        const float share = chainShare(b, ev.point, ev, contact ? contact->bone : -1);
+        dmg *= share; poiseDmg *= share;
+    }
+
     // guard: held, standing, the attacker in front
     glm::vec2 bf(b.facing.x, b.facing.z);
     const Human::GuardStyle& gs = b.guardStyle;
@@ -335,6 +367,7 @@ auto combat::shotHit(Human& b, uint64_t attacker, float dmg, float poiseDmg, flo
     ev = HitEvent();
     ev.attacker = attacker; ev.target = b.uuid; ev.kind = AttackKind::Shot;
     ev.point = point; ev.charge = charge;
+    if (b.chain) { const float share = chainShare(b, point, ev); dmg *= share; poiseDmg *= share; }
     glm::vec3 flat(dir.x, 0.0f, dir.z);
     flat = glm::length(flat) > 1e-3f ? glm::normalize(flat) : glm::vec3(0, 0, 1);
     ev.dir = flat;
@@ -444,7 +477,7 @@ auto combat::separate(const std::vector<Human*>& bodies, const std::function<boo
             Human& b = *bodies[j];
             const float minD = a.radius() + b.radius();
             if (a.ragdoll.controlsLocked() || b.ragdoll.controlsLocked()) continue;   // a fallen body is a ragdoll
-            if (a.flying || b.flying) continue;
+            if (a.flying || b.flying || a.chain || b.chain) continue;
             glm::vec3 d = b.position - a.position;
             if (d.y > a.height || -d.y > b.height) continue;
             glm::vec2 h(d.x, d.z);

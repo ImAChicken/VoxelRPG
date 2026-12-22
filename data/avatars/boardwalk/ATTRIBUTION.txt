@@ -1,0 +1,14 @@
+Mica / Boardwalk artwork
+
+"Nazrin As A Shortstack Gyaru Low-Poly" by SickMayo
+https://sketchfab.com/3d-models/nazrin-as-a-shortstack-gyaru-low-poly-da4c7d3b7f7643a4b05c02d024796ff4
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+VoxelRPG extracted garment and accessory triangles, converted UVs, fitted the
+mesh to its avatar rig and adapted the texture colors and mirrored facial
+sprites for expressions, blinking and speech.
+
+The source artist credits ZUN / Touhou Project for Nazrin and Zedrinbot for
+the gyaru interpretation. This is an unofficial fan adaptation. No endorsement
+is implied. The license applies to rights the source artist can grant.

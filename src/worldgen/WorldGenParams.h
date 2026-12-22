@@ -54,8 +54,12 @@ struct WorldGenParams {
     std::array<float, 16> v{};
     std::array<float, BIOMES> biomeWeight{};   // 1 = as tuned; 0 = as rare as the rules allow
 
+    // Vertical Slice 3's two choices (worldgen/SliceChart2.h size3, wind3): not sliders; saved as slice.size, slice.trails
+    int sliceSize = 1, sliceTrails = 2;
+
     WorldGenParams() { reset(); }
     void reset() {
+        sliceSize = 1; sliceTrails = 2;
         for (size_t i = 0; i < v.size(); i++) v[i] = params()[i].def;
         biomeWeight.fill(1.0f);
     }

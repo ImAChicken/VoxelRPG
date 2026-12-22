@@ -1,6 +1,12 @@
 // SpellSystem.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "SpellSystem.h"
+#include "../entity/ChainBody.h"
+
+// Where a spell meets a body: a chain body's nearest bone (entity/ChainBody.h), else the point given
+static glm::vec3 nearestOn(const Human& b, glm::vec3 from, glm::vec3 other) {
+    return b.chain && !b.chain->at.empty() ? hitshape::closest(b.chain->box(b.chain->nearest(from)), from) : other;
+}
 #include "../entity/Player.h"
 #include "../game/GroundEffects.h"
 
@@ -126,7 +132,7 @@ auto SpellSystem::aimOf(Human& c, const spell::Def& d) -> glm::vec3 {
         glm::vec3 pick = aim;
         for (Human* b : world.spellBodies()) {
             if (b == &c || !reaches(d, c.uuid, *b) || d.targets != spell::Targets::Enemies) continue;
-            glm::vec3 to = b->position + glm::vec3(0.0f, b->height * 0.5f, 0.0f) - from;
+            glm::vec3 to = nearestOn(*b, from, b->position + glm::vec3(0.0f, b->height * 0.5f, 0.0f)) - from;
             float dist = glm::length(to);
             if (dist < 1e-3f || dist > d.range) continue;
             glm::vec3 fl = glm::normalize(glm::vec3(to.x, 0.0f, to.z) + glm::vec3(1e-6f));
@@ -156,14 +162,14 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
             float cosArc = std::cos(glm::radians(std::clamp(d.arc, 0.0f, 180.0f)));
             for (Human* b : world.spellBodies()) {
                 if (!reaches(d, owner, *b)) continue;
-                glm::vec3 off = b->position - (c ? c->position : from); off.y = 0.0f;
-                float dist = glm::length(off) - b->hitRadius;
+                glm::vec3 off = nearestOn(*b, from, b->position) - (c ? c->position : from); off.y = 0.0f;
+                float dist = glm::length(off) - (b->chain ? 0.0f : b->hitRadius);
                 if (dist > reach) continue;
                 if (glm::length(off) > 1e-3f && glm::dot(glm::normalize(off), flat) < cosArc && dist > 1.0f) continue;
                 if (dist < bestD) { bestD = dist; best = b; }
             }
             if (best) {
-                glm::vec3 at = best->bodyPoint(0.6f);
+                glm::vec3 at = nearestOn(*best, from, best->bodyPoint(0.6f));
                 apply(d, owner, *best, at, flat, power);
                 world.spellFx(d, Hit, at, flat, owner, best->uuid);
                 castChild(d.onHit, owner, at, flat, power, depth);
@@ -175,13 +181,13 @@ auto SpellSystem::deliver(const spell::Def& d, uint64_t owner, Human* c, glm::ve
             glm::vec3 base = c ? c->position : from;
             for (Human* b : world.spellBodies()) {
                 if (!reaches(d, owner, *b)) continue;
-                glm::vec3 to = b->position - base; to.y = 0.0f;
+                glm::vec3 to = nearestOn(*b, from, b->position) - base; to.y = 0.0f;
                 float dist = glm::length(to);
                 if (dist > d.range || dist < 1e-3f) continue;
                 glm::vec3 bd = to / dist;
                 if (glm::dot(bd, flat) < cosArc) continue;
-                if (!world.spellClear(from, b->position + glm::vec3(0.0f, b->height * 0.6f, 0.0f))) continue;
-                glm::vec3 at = b->bodyPoint(0.6f);
+                if (!world.spellClear(from, nearestOn(*b, from, b->position + glm::vec3(0.0f, b->height * 0.6f, 0.0f)))) continue;
+                glm::vec3 at = nearestOn(*b, from, b->bodyPoint(0.6f));
                 apply(d, owner, *b, at, bd, power, 1.0f - dist / d.range);
                 world.spellFx(d, Hit, at, bd, owner, b->uuid);
             }

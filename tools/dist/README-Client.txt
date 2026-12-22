@@ -102,3 +102,7 @@ Send the host (or whoever gave you the game):
 - if the game crashed: the logs\crash-....txt it left (a message box
   says which), and the crash-....dmp beside it if they ask for it
 - version.txt, which says which build this is
+
+Mica uses adapted artwork by SickMayo under CC BY 4.0. See data/avatars/boardwalk/ATTRIBUTION.txt for credits, source and changes.
+
+Wardrobe artwork by milakpro, Tatenashi, Seifert and Ngakau Blake (CC BY 4.0). See data/avatars/wardrobe/ATTRIBUTION.txt for sources and changes.

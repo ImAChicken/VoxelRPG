@@ -1451,3 +1451,25 @@ states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
 idle = "stand"
 on_menu_attack = "protected"
 barks = { greet = ["Use the bank chest for your deposits."] }
+
+# ── The sea serpent (Eddie, 2026-12-21, from a picture: a spiny fish's head on a long finned body) ──
+# A line of bones (chain = { … }: entity/ChainBody.h), each with its own box and its share of a hit's damage: the head
+# twice, three times with its mouth open, the neck as it is, the coils 0.6, the tail 0.4. It's moved by npc/Serpent.h and
+# needs deep water: `spawn sea_serpent` over a lake. joints, step: as its model was made (tools/gen_sea_serpent.py).
+# bite, slam: damage. rise: how far up it rears. Break its poise and it lies dazed on the water a while.
+[[npc]]
+id = "sea_serpent"
+name = "Sea Serpent"
+faction = "beasts"
+look = ""
+health = 900
+poise = 260
+armor = 9
+boss = true
+body = { shape = "monster", model = "sea_serpent", height = 12, width = 18, hit_height = 12, mass = 2400, color = [0.55, 0.22, 0.18] }
+chain = { joints = 26, step = 9, girth = 7.5, tail = 1.2, neck = 9, head = [9, 10, 15], head_ahead = 8, head_share = 2.0, mouth_share = 3.0, neck_share = 1.0, body_share = 0.6, tail_share = 0.4, speed = 26, fast = 52, turn = 1.5, rise = 44, bite = 30, slam = 20, sight = 170 }
+states = ["idle", "dead"]
+idle = "stand"
+sight = { range = 170, fov = 360 }
+voice = { pitch = 0.4, range = 0.3, size = 1.0, speed = 0.7, breath = 0.6, rough = 0.8, nasal = 0.1, style = "growl", volume = 1.0 }
+xp = 600

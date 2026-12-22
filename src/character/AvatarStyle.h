@@ -65,14 +65,14 @@ struct AvatarStyle {
         auto take = [&](int& v, int limit) { int n; v = (in >> n) ? std::clamp(n,0,limit) : 0; };
         take(nose,6); take(cheeks,3); take(marks,5); take(side,2); take(splitEyes,1);
         take(pupil,3); take(mood,5); take(browLift,4); take(dye,5); take(locks,4);
-        take(fringe,3); take(crest,3); take(collar,3); take(belt,2);
+        take(fringe,3); take(crest,4); take(collar,3); take(belt,2);
         take(wristL,3); take(wristR,3); take(cuffL,3); take(cuffR,3);
         take(fabric,3); take(pattern,4); take(shine,1); take(wings,4); take(earrings,3);
         take(gaze,4); take(irisSize,2); take(lips,2); take(browWidth,2);
         take(markX,4); take(markY,4); take(mask,2);
-        take(sleevesL,2); take(sleevesR,2); take(extension,3); take(rightLeg,7);
-        take(outer,7); take(arms,3); take(lower,5); take(gaiters,3); take(cut,14);
-        take(suit,1); take(jacket,2); take(noTie,1); take(irisDesign,8);
+        take(sleevesL,2); take(sleevesR,2); take(extension,3); take(rightLeg,9);
+        take(outer,12); take(arms,3); take(lower,10); take(gaiters,3); take(cut,15);
+        take(suit,1); take(jacket,2); take(noTie,1); take(irisDesign,9);
         take(moustache,3); take(beard,5); take(glasses,3); take(moustache3D,1); take(beard3D,2);
         for (int* field : {&jawWidth,&chinShape,&cheekFill,&noseSize,&eyeSpacing,&bellyDepth}) {
             int n;

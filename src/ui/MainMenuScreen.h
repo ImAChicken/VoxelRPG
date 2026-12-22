@@ -40,6 +40,10 @@ public:
     bool        getCharacterNew() const { return charMade; }
     void setTab(int t) { tab = t == 1 ? 1 : 0; state = tab == 0 ? State::Characters : State::Main; scanCharacters(); }   // (scripts)
 
+    void showNew(WorldType t, int size, int trails) {      // (scripts: the New World page on that type)
+        state = State::NewWorld; worldType = t; genParams.sliceSize = size; genParams.sliceTrails = trails;
+    }
+
     // The character's Join page (Eddie, 2026-12-20: "The join server tab should allow a connection to a new server or
     // open your home worlds as well"): a server's worlds, asked for by main.cpp (takeListRequest, then
     // setServerWorlds), the busiest first; picked: JoinCharacter (getCharacter, getJoinWorldAddress, getJoinWorld).
@@ -169,6 +173,7 @@ private:
     std::vector<uint32_t> slice2Cols;
     uint64_t      slice2Seed = ~0ull;
     bool          slice2Glim = false;
+    int           slice3Shown = -1;               // (Slice 3) the size and trails the preview is of; -1 Slice 2's
     int           slice2Found = -1;               // (the Glimmer portal: the seed it stepped to, -1 none)
     std::vector<uint32_t> sliceCols;
     uint64_t      sliceSeed = ~0ull;
@@ -371,7 +376,7 @@ private:
         // ── World type, and what it is ────────────────────
         rowLabel(ui, theme, "Type", lx, ly, bh, true);
         {
-            static const WorldType ORDER[] = { WorldType::Starter, WorldType::Island, WorldType::Valley, WorldType::Slice, WorldType::Slice2,
+            static const WorldType ORDER[] = { WorldType::Starter, WorldType::Island, WorldType::Valley, WorldType::Slice,   // (Slice: which of them is the Version row below)
                                                WorldType::Caribbean, WorldType::Sky, WorldType::SingleBiome, WorldType::Classic, WorldType::Flat, WorldType::Dungeon };
             constexpr int TYPES = (int)(sizeof(ORDER) / sizeof(ORDER[0]));
             // two rows: the names don't fit in one (shorter names
@@ -381,12 +386,12 @@ private:
                 std::vector<std::string> names;
                 int sel = -1;
                 for (int k = k0; k < k1; k++) {
-                    names.push_back(ORDER[k] == WorldType::Caribbean ? "Caribbean" : ORDER[k] == WorldType::Sky ? "Mushroom" : ORDER[k] == WorldType::Starter ? "Starter" : ORDER[k] == WorldType::Slice ? "Slice" :
-                                    ORDER[k] == WorldType::Slice2 ? "Slice 2" : worldTypeName(ORDER[k]));
-                    if (ORDER[k] == worldType) sel = k - k0;
+                    names.push_back(ORDER[k] == WorldType::Caribbean ? "Resort" : ORDER[k] == WorldType::SingleBiome ? "Biome" : ORDER[k] == WorldType::Sky ? "Mushroom" : ORDER[k] == WorldType::Starter ? "Starter" : ORDER[k] == WorldType::Slice ? "Slice" :
+                                    worldTypeName(ORDER[k]));
+                    if (ORDER[k] == worldType || (ORDER[k] == WorldType::Slice && isSlice2(worldType))) sel = k - k0;
                 }
                 int c = choiceRow(ui, theme, cx, ly, cw, names, sel);
-                if (c >= 0) worldType = ORDER[k0 + c];
+                if (c >= 0) worldType = ORDER[k0 + c] == WorldType::Slice ? (isSlice2(worldType) || worldType == WorldType::Slice ? worldType : WorldType::Slice3) : ORDER[k0 + c];
                 if (row == 0) ly += bh + 4.0f;
             }
         }
@@ -407,6 +412,13 @@ private:
             if (c >= 0) islandSize = ISLAND_SIZES[c];
             ly += bh + rowGap;
         }
+        if (worldType == WorldType::Slice || isSlice2(worldType)) {
+            rowLabel(ui, theme, "Version", lx, ly, bh, true);
+            static const WorldType V[3] = { WorldType::Slice, WorldType::Slice2, WorldType::Slice3 };
+            int c = choiceRow(ui, theme, cx, ly, cw, { "Slice 1", "Slice 2", "Slice 3" }, worldType == V[0] ? 0 : worldType == V[1] ? 1 : 2);
+            if (c >= 0) worldType = V[c];
+            ly += bh + rowGap;
+        }
         if (worldType == WorldType::Slice2) {
             // where you start: the spawn beach, or the Glimmer portal (the first seed up with a
             // Glimmer meadow; Eddie, 2026-12-13: "an option to open the world normally or open
@@ -414,6 +426,21 @@ private:
             rowLabel(ui, theme, "Start", lx, ly, bh, true);
             int c = choiceRow(ui, theme, cx, ly, cw, { "Beach", "Glimmer portal" }, glimmerStart ? 1 : 0);
             if (c >= 0) glimmerStart = c == 1;
+            ly += bh + rowGap;
+        }
+        if (worldType == WorldType::Slice3) {
+            // (Eddie, 2026-12-21: "a few size toggles ... toggles for the windiness of the trails")
+            std::vector<std::string> names;
+            for (int i = 0; i < slice2::SIZES3; i++) names.push_back(slice2::size3(i).name);
+            rowLabel(ui, theme, "Size", lx, ly, bh, true);
+            int c = choiceRow(ui, theme, cx, ly, cw, names, genParams.sliceSize);
+            if (c >= 0) genParams.sliceSize = c;
+            ly += bh + rowGap;
+            names.clear();
+            for (int i = 0; i < slice2::WINDS3; i++) names.push_back(slice2::wind3(i).name);
+            rowLabel(ui, theme, "Trails", lx, ly, bh, true);
+            c = choiceRow(ui, theme, cx, ly, cw, names, genParams.sliceTrails);
+            if (c >= 0) genParams.sliceTrails = c;
             ly += bh + rowGap;
         }
         if (worldType == WorldType::SingleBiome) {
@@ -807,19 +834,23 @@ private:
     // with a Glimmer meadow) and the portal there
     void drawSlice2Preview(UIRenderer& ui, const UITheme& theme, float x, float y, float w, float h) {
         const uint64_t seed = getNewWorldSeed();
-        const int G = slice::G, S = G / 2;
-        if (seed != slice2Seed || glimmerStart != slice2Glim || !slice2Chart) {
-            slice2Seed = seed; slice2Glim = glimmerStart; slice2Found = -1;
+        const int S = slice::G / 2;
+        const bool three = worldType == WorldType::Slice3, glimmerStart = !three && this->glimmerStart;
+        const int want3 = three ? genParams.sliceSize * 16 + genParams.sliceTrails : -1;
+        if (seed != slice2Seed || glimmerStart != slice2Glim || want3 != slice3Shown || !slice2Chart) {
+            slice2Seed = seed; slice2Glim = glimmerStart; slice2Found = -1; slice3Shown = want3;
             slice2::Params P;
             P.seed = (int)(seed % 1000000007ull);
             if (!P.seed) P.seed = (int)slice2::DEFAULT_SEED;
+            if (three) P = slice2::params3(P.seed, genParams.sliceSize, genParams.sliceTrails);
             slice2Chart = std::make_unique<slice::Chart>();
             if (glimmerStart) slice2Found = slice2::glimmerSeed(P.seed, slice2Chart.get());
             if (!glimmerStart || slice2Found < 0) *slice2Chart = slice2::build(P);
             slice2Cols = worldmap::slice2Colours(*slice2Chart, S);
         }
         const slice::Chart& C = *slice2Chart;
-        ui.drawText("Vertical Slice 2", x, y, theme.title, 2);
+        ui.drawText(three ? "Vertical Slice 3" : "Vertical Slice 2", x, y, theme.title, 2);
+        int from, G; worldmap::slice2View(C, from, G);          // (the part of the chart shown: its corner, its side)
         const float top = y + 32;
         const float side = std::min(w, h - (top - y) - 60.0f);
         const float cell = side / S, mx = x + (w - side) * 0.5f, my = top;
@@ -833,7 +864,7 @@ private:
         const float k = side / G;
         auto dot = [&](int s, float r, const float c[4]) {
             if (s < 0) return;
-            ui.drawRect(mx + (s % G + 0.5f) * k - r, my + (s / G + 0.5f) * k - r, r * 2, r * 2, c);
+            ui.drawRect(mx + (s % slice::G - from + 0.5f) * k - r, my + (s / slice::G - from + 0.5f) * k - r, r * 2, r * 2, c);
         };
         static const float FIRE[4] = { 255, 154, 31, 255 }, LANDMARK[4] = { 255, 210, 63, 255 }, PORTAL[4] = { 124, 242, 224, 255 },
                            SHACK[4] = { 255, 255, 255, 255 }, START[4] = { 255, 92, 138, 255 }, RARE[4] = { 255, 92, 240, 255 };
@@ -845,7 +876,7 @@ private:
         if (!glimmerStart) dot(C.start, 4.0f, START);
         for (const slice::Lake& L : C.lakes) {
             const float tw = (float)ui.textWidth(L.name, 1);
-            ui.drawText(L.name, mx + (L.cx + 0.5f) * k - tw * 0.5f, my + (L.cy + 0.5f) * k - 6.0f, theme.text, 1);
+            ui.drawText(L.name, mx + (L.cx - from + 0.5f) * k - tw * 0.5f, my + (L.cy - from + 0.5f) * k - 6.0f, theme.text, 1);
         }
         ui.drawBorder(mx, my, side, side, theme.border, 1.0f);
         const float ty = my + side + 8;
@@ -857,7 +888,7 @@ private:
             std::snprintf(buf, sizeof buf, "%d lakes, %d rivers, %d landmarks%s", (int)C.lakes.size(), (int)C.rivers.size(), (int)C.landmarks.size(),
                           C.rare >= 0 ? ", and a Glimmer meadow" : "");
         fitText(ui, buf, x, ty, w, theme.text);
-        fitText(ui, glimmerStart ? "cyan: the Glimmer portal  pink: rare landmark  white: shack  orange: bonfires  yellow: landmarks"
+        wrapText(ui, glimmerStart ? "cyan: the Glimmer portal  pink: rare landmark  white: shack  orange: bonfires  yellow: landmarks"
                                  : "pink: start  cyan: portal  magenta: rare landmark  white: shack  orange: bonfires  yellow: landmarks", x, ty + 22, w, theme.textDim);
     }
 
@@ -1034,7 +1065,7 @@ private:
                 ui.drawRect(x+w*(.5f+(lot.at.x-2048)/3840.f),y+h*(.5f+(lot.at.y-2048)/3840.f),4,4,colors[4]);
             return;
         }
-        if (worldType == WorldType::Slice2) { drawSlice2Preview(ui, theme, x, y, w, h); return; }
+        if (worldType == WorldType::Slice2 || worldType == WorldType::Slice3) { drawSlice2Preview(ui, theme, x, y, w, h); return; }
 
         // Rebuild the chart when the seed, size or biome changes
         uint64_t seed = getNewWorldSeed() % 1000000ull;

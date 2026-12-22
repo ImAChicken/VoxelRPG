@@ -58,11 +58,13 @@ nav:
   - Engine:
       - Overview: engine/overview.md
       - Characters: engine/characters.md
+      - Garment fitting: engine/garment-fitting.md
       - Death and respawning: engine/death-and-respawn.md
       - Multiplayer: engine/multiplayer.md
       - Ground effects: engine/ground-effects.md
       - Dropped items: engine/dropped-items.md
       - Swimming: engine/swimming.md
+      - Chain bodies: engine/chain-bodies.md
       - Settings and controls: engine/settings.md
   - World:
       - World generation: world/world-generation.md

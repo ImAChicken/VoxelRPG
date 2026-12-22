@@ -199,9 +199,9 @@ int main(int argc, char** argv) {
         WorldType type = cfg.newWorld == "island" ? WorldType::Island : cfg.newWorld == "classic" ? WorldType::Classic :
                          cfg.newWorld == "dungeon" ? WorldType::Dungeon : cfg.newWorld == "sky" ? WorldType::Sky : cfg.newWorld == "starter" ? WorldType::Starter :
                          cfg.newWorld == "caribbean" ? WorldType::Caribbean : cfg.newWorld == "valley" ? WorldType::Valley : cfg.newWorld == "slice" ? WorldType::Slice :
-                         cfg.newWorld == "slice2" ? WorldType::Slice2 : cfg.newWorld == "slice2_glimmer" ? WorldType::Slice2Glimmer : WorldType::Flat;
+                         cfg.newWorld == "slice3" ? WorldType::Slice3 : cfg.newWorld == "slice2" ? WorldType::Slice2 : cfg.newWorld == "slice2_glimmer" ? WorldType::Slice2Glimmer : WorldType::Flat;
         if (cfg.newWorld != "flat" && cfg.newWorld != "classic" && cfg.newWorld != "island" && cfg.newWorld != "dungeon" && cfg.newWorld != "sky" &&
-            cfg.newWorld != "caribbean" && cfg.newWorld != "starter" && cfg.newWorld != "valley" && cfg.newWorld != "slice" && cfg.newWorld != "slice2" && cfg.newWorld != "slice2_glimmer") {
+            cfg.newWorld != "caribbean" && cfg.newWorld != "starter" && cfg.newWorld != "valley" && cfg.newWorld != "slice" && cfg.newWorld != "slice2" && cfg.newWorld != "slice3" && cfg.newWorld != "slice2_glimmer") {
             std::cerr << "No world '" << cfg.world << "' in " << WorldSaveManager::rootFor(cfg.dev)
                       << "/ (copy one in, make one in the game, or set new_world in server.toml)\n";
             return 1;

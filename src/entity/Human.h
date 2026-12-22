@@ -5,6 +5,7 @@
 #include "../game/Combat.h"
 #include "../game/GrappleState.h"
 #include "../game/Spells.h"
+#include <memory>
 #include <string>
 #include <vector>
 #include <cmath>
@@ -243,6 +244,7 @@ public:
         hitRadius = RADIUS * s;
         eyeHeight = STAND_EYE * s;
     }
+    std::shared_ptr<struct ChainBody> chain;   // a body that's a line of bones, each with its own box (entity/ChainBody.h); else none
     float hitRadius   = RADIUS;        // half width of its hit box when it has no limbs
     float hitHeight   = 0.0f;          // how tall that box is (0: its height). A slime's is taller than
                                        // it is: swings at a person's height still meet it

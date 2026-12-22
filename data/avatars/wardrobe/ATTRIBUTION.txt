@@ -1,0 +1,21 @@
+Adaptations of the following works under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Assassin-female by milakpro
+https://sketchfab.com/3d-models/assassin-female-0729f35020284e218f70bd5c9f4fb1a7
+Forest leathers and ranger boots, cropped and simplified.
+
+Annie Anime Girl (2) by Tatenashi
+https://sketchfab.com/3d-models/annie-anime-girl-2-6e0bf5735f604ad2ab80e4acddcfc3cc
+Amethyst hair and a cropped, quantized iris for the Amber option.
+
+Elven Couple -PSX/PS1 style by Seifert
+https://sketchfab.com/3d-models/elven-couple-psxps1-style-c127f3028dcb4ed4b4a39f2564744884
+Maple and Indigo clothing separated into layers.
+
+Low-Poly Anime Style Knight by Ngakau Blake
+https://sketchfab.com/3d-models/low-poly-anime-style-knight-71c4c8f9e8f143d0852ad3aadeba7d75
+Steel armor and plate boots isolated from the knight.
+
+Meshes were refitted and reweighted for VoxelRPG. Textures were resampled.
+These credits cover the listed artwork. No endorsement is implied.

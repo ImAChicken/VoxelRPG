@@ -137,6 +137,7 @@ set(CORE_SOURCES
     src/net/Protocol.cpp
     src/npc/Encounters.cpp
     src/npc/NpcManager.cpp
+    src/npc/Serpent.cpp
     src/npc/NpcTypes.cpp
     src/npc/Pathfinder.cpp
     src/npc/Routine.cpp
@@ -373,6 +374,8 @@ if(VOXELRPG_TESTS)
     add_executable(hub_test tests/hub_test.cpp)
     add_executable(character_test tests/character_test.cpp)
     add_executable(slice2_test tests/slice2_test.cpp)
+    add_executable(slice3_test tests/slice3_test.cpp)
+    add_executable(serpent_test tests/serpent_test.cpp)
     add_executable(portal_test tests/portal_test.cpp)
     add_executable(corruption_test tests/corruption_test.cpp)
     add_executable(worlds_test tests/worlds_test.cpp)
@@ -388,7 +391,7 @@ if(VOXELRPG_TESTS)
         target_link_libraries(sound_test PRIVATE ${CMAKE_DL_LIBS} m)
     endif()
     voxelrpg_link_net(sound_test)
-    foreach(t atv_test smooth_test tree_impostors impostor_test biome_colors_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test swim_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test ground_effect_test shack_test king_test trail_test hub_test character_test slice2_test portal_test corruption_test worlds_test seamless_test server_test net_test net_bot sound_test hair_test dev_menu_test completion_test respawn_test)
+    foreach(t atv_test smooth_test tree_impostors impostor_test biome_colors_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test swim_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test ground_effect_test shack_test king_test trail_test hub_test character_test slice2_test slice3_test serpent_test portal_test corruption_test worlds_test seamless_test server_test net_test net_bot sound_test hair_test dev_menu_test completion_test respawn_test)
         target_link_libraries(${t} PRIVATE voxelrpg_core)
         if(MSVC)
             target_compile_options(${t} PRIVATE /utf-8)

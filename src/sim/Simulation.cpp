@@ -1,6 +1,7 @@
 // Simulation.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "Simulation.h"
+#include "../npc/Serpent.h"
 #include "../game/GroundEffects.h"
 
 auto Simulation::crossPortals() -> void {
@@ -136,6 +137,7 @@ auto Simulation::spellHit(uint64_t from, Human& b, float damage, float poise, bo
         if (damage > 0.0f) fights.hit(from, b.uuid, damage);
         combat::HitEvent ev;
         ev.attacker = from; ev.target = b.uuid; ev.point = at;
+        { const float share = combat::chainShare(b, at, ev); damage *= share; poise *= share; }     // (a chain body: by where)
         float got = damage > 0.0f ? b.takeDamage(damage) : 0.0f;
         b.sinceHurt = 0.0f;
         b.lastHitBy = from;
@@ -144,7 +146,7 @@ auto Simulation::spellHit(uint64_t from, Human& b, float damage, float poise, bo
         if (b.dead()) { ev.killed = true; b.attack = AttackState(); b.ragdoll.stayDown = true; fights.killed(from, b.uuid, xpFor(b.uuid)); }
         if (k > 0.0f && glm::length(dir) > 1e-3f) combat::knockBody(b, at, dir, lift, k);
         SimEvent e;
-        e.kind = SimEvent::Kind::Hit; e.a = from; e.b = b.uuid; e.amount = got; e.attack = AttackKind::Cast; e.at = at;
+        e.kind = SimEvent::Kind::Hit; e.a = from; e.b = b.uuid; e.amount = got; e.attack = AttackKind::Cast; e.at = at; e.bone = ev.bone; e.crit = ev.crit;
         e.poiseBroken = ev.poiseBroken; e.knockedDown = ev.knockedDown;
         events.push_back(e);
         if (ev.killed) { SimEvent kk; kk.kind = SimEvent::Kind::Killed; kk.a = from; kk.b = b.uuid; events.push_back(kk); }
@@ -384,6 +386,7 @@ auto Simulation::step(float dt) -> void {
         });
         landPending(dt, all, hits);
         contactDamage(all);
+        serpentTick(all, dt);
         swingTick(all, dt);
         prizes();
         // knocked into walls (physics marks them)
@@ -433,7 +436,7 @@ auto Simulation::step(float dt) -> void {
             e.parried = h.parried; e.riposte = h.riposte;
             e.poiseBroken = h.poiseBroken; e.knockedDown = h.knockedDown;
             e.at = h.point;
-            e.react = h.react; e.hitstun = h.hitstun; e.dir = h.dir; e.bone = h.bone;
+            e.react = h.react; e.hitstun = h.hitstun; e.dir = h.dir; e.bone = h.bone; e.crit = h.crit;
             e.combo = h.combo; e.charge = h.charge; e.window = h.window;
             events.push_back(e);
             if (h.killed) {
@@ -604,6 +607,7 @@ auto Simulation::toolHit(EntityId attacker, EntityId target, float damage, float
         fights.hit(attacker, target, damage);
         combat::HitEvent ev;
         ev.attacker = attacker; ev.target = target; ev.point = point;
+        { const float share = combat::chainShare(*b, point, ev); damage *= share; poiseDmg *= share; }
         damage = b->takeDamage(damage);
         b->sinceHurt = 0.0f;
         b->lastHitBy = attacker;
@@ -613,10 +617,74 @@ auto Simulation::toolHit(EntityId attacker, EntityId target, float damage, float
         combat::knockBody(*b, point, glm::length(flat) > 1e-3f ? glm::normalize(flat) : glm::vec3(0, 0, 1), 0.15f, knock);
         ev.damage = damage;
         SimEvent e;
-        e.kind = SimEvent::Kind::Hit; e.a = attacker; e.b = target; e.amount = damage; e.attack = kind;
+        e.kind = SimEvent::Kind::Hit; e.a = attacker; e.b = target; e.amount = damage; e.attack = kind; e.bone = ev.bone; e.crit = ev.crit; e.at = ev.crit ? point : glm::vec3(0.0f);
         e.poiseBroken = ev.poiseBroken; e.knockedDown = ev.knockedDown;
         events.push_back(e);
         if (ev.killed) { SimEvent k; k.kind = SimEvent::Kind::Killed; k.a = attacker; k.b = target; events.push_back(k); }
+    }
+
+auto Simulation::serpentTick(const std::vector<Human*>& all, float dt) -> void {
+        for (auto& np : npcList.all()) {
+            Npc& n = *np;
+            if (!n.chain || !n.serpent || n.puppet || n.tier == (uint8_t)NpcManager::Tier::Frozen) continue;
+            ChainBody& c = *n.chain; Serpent& s = *n.serpent;
+            if (!s.found) {
+                if (!s.findWater(*physics, n.position)) continue;            // (no water, or not here yet: it waits)
+                n.home = s.middle;
+                c.lay(glm::vec3(n.position.x, s.middle.y - 8.0f, n.position.z), n.facing);
+            }
+            // whom it's after: whoever hurt it last, else the nearest it can see
+            const Human* prey = nullptr; float best = c.def.sight;
+            for (Human* b : all) {
+                if (b == &n || b->dead() || b->chain || friendly(n, *b) || (b->isPlayer() && !static_cast<Player*>(b)->rules().hasBody)) continue;
+                const float d = glm::length(b->position - c.at[0]), ashore = glm::length(glm::vec2(b->position.x - s.middle.x, b->position.z - s.middle.z)) - s.reach;
+                if (ashore > c.def.step * (float)c.def.neck + 20.0f) continue;       // (out of its neck's reach)
+                const float w = d * (b->uuid == n.lastHitBy ? 0.4f : 1.0f);
+                if (w < best) { best = w; prey = b; }
+            }
+            s.hunting = prey != nullptr;
+            if (prey) s.prey = prey->position;
+            s.angry = n.health < n.maxHealth * 0.5f;
+            if (n.dead()) { if (s.move != Serpent::Move::Dead) s.go(Serpent::Move::Dead); }
+            else if (n.hitstun > 0.0f && s.move != Serpent::Move::Reel && s.move != Serpent::Move::Breach) s.go(Serpent::Move::Reel);
+            n.hitstun = 0.0f; n.pendingShove = glm::vec3(0.0f); n.pendingLift = 0.0f; n.hitStop = 0.0f;
+            s.tick(c, dt, [&] { return n.randRange(0.0f, 1.0f); });
+            combat::regainPoise(n, dt);
+            n.stateName = n.dead() ? "dead" : prey ? "combat" : "idle";
+            const glm::vec3 was = n.position;
+            n.position = c.at[0] - glm::vec3(0, 6, 0);
+            n.velocity = (n.position - was) / std::max(dt, 1e-4f);
+            if (glm::length(glm::vec2(c.look.x, c.look.z)) > 0.2f) n.facing = glm::normalize(glm::vec3(c.look.x, 0, c.look.z));
+            n.grounded = false;
+            // what it touches: its mouth in a strike, its moving body as it swims at you or comes down on you
+            if (n.dead() || (!s.biting && !s.slamming)) continue;
+            if (s.blow != n.serpentBlow) { n.serpentBlow = s.blow; n.serpentHit.clear(); }
+            for (Human* b : all) {
+                if (b == &n || b->dead() || b->chain || friendly(n, *b) || b->flying) continue;
+                if (b->isPlayer() && !static_cast<Player*>(b)->rules().hasBody) continue;
+                if (std::find(n.serpentHit.begin(), n.serpentHit.end(), b->uuid) != n.serpentHit.end()) continue;
+                const hitshape::OBB body = combat::standingBox(*b);
+                int with = -1;
+                if (s.biting) { hitshape::OBB m = c.box(0); m.h += glm::vec3(2.0f); if (hitshape::overlap(m, body)) with = 0; }
+                if (with < 0 && s.slamming && clock >= n.contactReadyAt)
+                    for (int i = 1; i < (int)c.at.size() * 4 / 5 && with < 0; i++)
+                        if (glm::length(c.at[(size_t)i] - c.was[(size_t)i]) > 14.0f * dt && hitshape::overlap(c.box(i), body)) with = i;
+                if (with < 0 || combat::invulnerable(*b)) continue;
+                if (with == 0) n.serpentHit.push_back(b->uuid); else n.contactReadyAt = clock + 1.4f;
+                glm::vec3 dir = b->position - c.at[(size_t)with]; dir.y = 0;
+                dir = with == 0 ? glm::normalize(glm::vec3(c.look.x, 0, c.look.z) + glm::vec3(1e-4f)) : glm::length(dir) > 1e-3f ? glm::normalize(dir) : n.facing;
+                const glm::vec3 point = hitshape::closest(c.box(with), b->bodyPoint(0.6f));
+                const glm::vec2 face(b->facing.x, b->facing.z);
+                if (b->guarding && glm::length(face) > 1e-3f && glm::dot(glm::normalize(face), -glm::vec2(dir.x, dir.z)) > 0.3f) {
+                    b->stamina = std::max(0.0f, b->stamina - 35.0f);
+                    SimEvent e; e.kind = SimEvent::Kind::Hit; e.a = n.uuid; e.b = b->uuid; e.blocked = true; e.at = point;
+                    events.push_back(e);
+                    continue;
+                }
+                toolHit(n.uuid, b->uuid, with == 0 ? c.def.bite : c.def.slam, with == 0 ? 60.0f : 35.0f, point, dir, with == 0);
+                if (!b->dead()) b->hit(point, (dir + glm::vec3(0, 0.4f, 0)) * (with == 0 ? 26.0f : 18.0f) * b->mass);
+            }
+        }
     }
 
 auto Simulation::contactDamage(const std::vector<Human*>& all) -> void {
@@ -1249,7 +1317,8 @@ auto Simulation::flyProjectiles(float dt, const std::vector<Human*>& all, std::v
                     if (!owner && !b->isPlayer()) continue;     // its caster is gone: players only
                     glm::vec2 off(q.x - b->position.x, q.z - b->position.z);
                     float hh = b->hitHeight > 0.0f ? std::max(b->height, b->hitHeight) : b->height;
-                    if (glm::length(off) > b->hitRadius + 0.6f || q.y < b->position.y - 0.3f || q.y > b->position.y + hh + 0.3f) continue;
+                    if (b->chain) { float o = 1e9f; b->chain->nearest(q, &o); if (o > 0.6f) continue; }       // (each bone's own box)
+                    else if (glm::length(off) > b->hitRadius + 0.6f || q.y < b->position.y - 0.3f || q.y > b->position.y + hh + 0.3f) continue;
                     glm::vec3 dir = glm::length(p.vel) > 1e-3f ? glm::normalize(p.vel) : glm::vec3(0, 0, 1);
                     if (p.arrow) {
                         combat::HitEvent ev;

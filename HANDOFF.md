@@ -5,6 +5,10 @@ the map of the code (read it first); this file is what's happening now;
 ROADMAP.md is what's ahead and CHANGELOG.md what's built. Older session
 notes are in docs/project/handoff-history.md.
 
+## Creator wardrobe (Codex, local changes)
+
+Working from the uncommitted Boardwalk and Wardrobe imports. Preserve both data directories including credits. Mica now follows the torso in front and side preview at both slider limits. The pendant is part 4 in the regenerated mesh. Sailor and Harbor torso integration and the coverage mask still need regression checks. See [fit implementation and checks](docs/engine/garment-fitting.md). No commits or pushes requested.
+
 ## Rendering and island reference
 
 [Lighting](docs/rendering/baked-lighting.md) covers the two bake modes, world clocks and regression checks. [Caribbean Village](docs/world/caribbean.md) covers generation, fishing, hammer models, saved lots and compatibility. These pages describe shipped behavior separately from the in-progress list below.

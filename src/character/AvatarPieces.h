@@ -2,8 +2,18 @@
 #include "Avatar.h"
 
 // Material is independent of a piece's painted colours. Unknown pieces stay rigid.
+struct GarmentFit {
+    float strength=0, thickness=.014f, tension=.5f;
+    float coverLow=0, coverHigh=0;
+    bool covers(const AvatarVertex& q,const AvatarBase& base) const {
+        if(coverHigh<=coverLow || q.bone[0]>AJ_SPINE3) return false;
+        float hip=base.rest[AJ_PELVIS].y, h=base.rest[AJ_NECK].y-hip;
+        return q.y>hip+h*coverLow && q.y<hip+h*coverHigh;
+    }
+};
 struct ClothMaterial {
     float travel=0, spring=0.16f, damping=0.8f, gravity=0, drag=1;
+    GarmentFit fit{};
 };
 struct ClothingTable {
     std::map<std::pair<std::string,int>,ClothMaterial> entries;

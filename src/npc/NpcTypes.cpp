@@ -229,6 +229,20 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                         if (auto* pn = (*sp)["rest"].as_table())
                             for (auto& [k, v] : *pn) d->packNpcs.push_back({ std::string(k.str()), std::max(0.0f, (float)v.value_or(1.0)) });
                     }
+                    if (auto* c = t["chain"].as_table()) {
+                        ChainDef& k = d->chain;
+                        auto num = [&](const char* key, float& v) { v = (float)(*c)[key].value_or((double)v); };
+                        k.joints = std::clamp((int)(*c)["joints"].value_or((int64_t)26), 4, 48);
+                        k.neck = std::clamp((int)(*c)["neck"].value_or((int64_t)k.neck), 2, k.joints - 2);
+                        num("step", k.step); num("girth", k.girth); num("tail", k.tail); num("head_ahead", k.headAhead);
+                        if (auto* a = (*c)["head"].as_array(); a && a->size() == 3)
+                            k.head = { (float)a->get(0)->value_or(9.0), (float)a->get(1)->value_or(10.0), (float)a->get(2)->value_or(14.0) };
+                        num("head_share", k.headShare); num("mouth_share", k.mouthShare); num("neck_share", k.neckShare);
+                        num("body_share", k.bodyShare); num("tail_share", k.tailShare);
+                        num("speed", k.speed); num("fast", k.fast); num("turn", k.turn); num("rise", k.rise);
+                        num("bite", k.bite); num("slam", k.slam); num("sight", k.sight);
+                        k.step = std::max(1.0f, k.step);
+                    }
                     if (auto* h = t["hop"].as_table()) {
                         d->hops = true;
                         d->hopEvery = (float)(*h)["every"].value_or(0.45);

@@ -191,6 +191,9 @@ public:
     bool        swingSlammed = false;  // been driven down from the top of it
     float       swingAir = 0.0f;       // s it has been up
     bool        swingTriedNext = false;// … and whether it has rolled for the swing after it
+    std::shared_ptr<struct Serpent> serpent;       // what moves its chain (npc/Serpent.h), if it has one
+    std::vector<EntityId> serpentHit;  // whom this bite or breach has hit (Serpent::blow)
+    uint32_t    serpentBlow = 0;
     std::vector<float> swingReady;     // world time each may be picked again (Swing::every)
     void startSwing(int k, float nowAt) {
         swing = k; swingT = swingAir = 0.0f; swingDone = swingLeapt = swingLanded = swingSlammed = swingTriedNext = false;

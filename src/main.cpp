@@ -59,6 +59,8 @@
 #include "game/Grapple.h"
 #include "render/CharacterRenderer.h"
 #include "character/HumanAnim.h"
+#include "character/ChainSkin.h"
+#include "npc/Serpent.h"
 #include "render/OutlineFx.h"
 #include "render/Wind.h"
 #include "render/Particles.h"
@@ -704,6 +706,7 @@ int main() {
     // each plays, and its bones' matrices this frame (CharacterRenderer)
     std::unordered_map<uint64_t, MonsterAnimator> monAnims;
     std::unordered_map<uint64_t, MonsterMotion> monMotions;
+    std::unordered_map<uint64_t, std::vector<uint8_t>> chainOver;     // (a chain body's joints over the water, for its splashes)
     std::unordered_map<uint64_t, std::vector<glm::mat4>> monSkins;
     std::unique_ptr<WorldStreamer>    streamer;
     // other worlds seen through a portal here (world/PortalLinks.h): a
@@ -1094,6 +1097,7 @@ int main() {
             n->grounded = st.flags & B::F_GROUNDED; n->crouching = st.flags & B::F_CROUCH;
             n->sprinting = st.flags & B::F_SPRINT;  n->flying = st.flags & B::F_FLY;
             n->guarding = st.flags & B::F_GUARD;
+            if (n->chain) Serpent::drag(*n->chain, st.pos + glm::vec3(0, 6, 0), st.facing);   // (its head where the server says, the line after it)
             if (into.sim.hasWorld()) into.sim.physicsRef().probeWater(*n);    // (swimming: its clips and foam, from the water here)
             n->move = (Human::Move)st.move; n->moveTimer = st.moveTimer;
             // a reaction shown here (set from the server's hit events, below)
@@ -3501,9 +3505,42 @@ int main() {
                 auto it = npcBodies.find(np->uuid);
                 if (it == npcBodies.end() && !blob) continue;
                 glm::vec3 at = glm::mix(np->prevPosition, np->position, alpha);
-                if (glm::length(at - camera.position) > 220.0f) continue;
+                if (glm::length(at - camera.position) > (np->chain ? 600.0f : 220.0f)) continue;
                 const MonsterModel* mm = blob && !np->type->model.empty() ? gMonsters.find(np->type->model) : nullptr;
-                if (mm) {
+                if (mm && np->chain) {
+                    // a line of bones (entity/ChainBody.h): the model skinned to them
+                    const ChainBody& ch = *np->chain;
+                    std::vector<glm::mat4>& skin = monSkins[np->uuid];
+                    chainSkin(ch, *mm, alpha, np->dead() ? 0.0f : (float)glfwGetTime(), skin);
+                    lightCharacters(at);
+                    charRenderer.clip = bodyCut(here, *np, at);
+                    const bool hurt = ch.hitAge < 0.13f && !np->dead();        // (brighter for its head: the critical spot)
+                    charRenderer.drawMonster(*mm, skin, proj * view, camera.position, OpenGLRenderer::FOG_COLOR, OpenGLRenderer::fogDensity,
+                                             hurt ? (ch.critical(ch.lastHit) ? glm::vec4(1.0f, 0.86f, 0.45f, 0.6f) : glm::vec4(1.0f, 1.0f, 1.0f, 0.22f)) : glm::vec4(0.0f));
+                    const glm::vec4 cut = charRenderer.clip;
+                    charRenderer.resetPortal();
+                    float close = 1e9f;
+                    for (const glm::vec3& j : ch.at) close = std::min(close, glm::length(j - camera.position));
+                    const glm::vec4 glow = gOutlineFx.glowFor(*np);
+                    if (close < EDGE_RANGE || glow.a > 0.0f) {
+                        placed.push_back({ nullptr, at, glow });
+                        placed.back().clip = cut; placed.back().mon = mm; placed.back().skin = &skin;
+                    }
+                    // splashes where it breaks the surface, in or out
+                    if (np->serpent && np->serpent->found) {
+                        std::vector<uint8_t>& over = chainOver[np->uuid];
+                        const bool fresh = over.size() != ch.at.size();
+                        if (fresh) over.assign(ch.at.size(), 0);
+                        const float top = np->serpent->middle.y;
+                        for (size_t j = 0; j < ch.at.size(); j++) {
+                            const uint8_t up = ch.at[j].y > top;
+                            const float v = (ch.at[j].y - ch.was[j].y) / PHYSICS_STEP;
+                            if (!fresh && up != over[j] && std::fabs(v) > 9.0f)
+                                gParticles.burst("water_splash", glm::vec3(ch.at[j].x, top, ch.at[j].z), glm::vec3(0, 1, 0), 1.0f, 1.0f, std::clamp(std::fabs(v) / 22.0f, 0.5f, 2.6f));
+                            over[j] = up;
+                        }
+                    }
+                } else if (mm) {
                     // a monster model: its own clips, the characters' toon light and lines
                     const Npc& n = *np;
                     MonsterAnimInput mi;
@@ -3659,6 +3696,7 @@ int main() {
         if (gSettings.bodyFoam && here->world) {
             const float near = WaterMask::SPAN * 0.5f - 2.0f;
             auto wet = [&](const Human& h, glm::vec3 at) {
+                if (h.chain) return std::fabs(at.x - camera.position.x) < near + 220.0f && std::fabs(at.z - camera.position.z) < near + 220.0f;   // (long: any of it)
                 return !h.dead() && h.waterDepth > 0.3f && h.waterDepth < h.standHeight + WaterMask::BAND &&
                        std::fabs(at.x - camera.position.x) < near && std::fabs(at.z - camera.position.z) < near;
             };
@@ -3685,7 +3723,7 @@ int main() {
                             charRenderer.draw(*ch->second, vp, at, camera.position, glm::vec3(0.0f), 0.0f);
                         });
                     else if (mm && sk != monSkins.end() && !sk->second.empty())
-                        waterMask.body(np->waterTop, [&](const glm::mat4& vp) {
+                        waterMask.body(np->serpent ? np->serpent->middle.y : np->waterTop, [&](const glm::mat4& vp) {
                             charRenderer.drawMonster(*mm, sk->second, vp, camera.position, glm::vec3(0.0f), 0.0f);
                         });
                 }
@@ -5140,6 +5178,7 @@ int main() {
     size_t scriptAt = 0;
     int scriptWait = 0;
     std::string pendingShot;
+    std::string scriptWatch;                  // watch <npc type>|off: the camera kept on the nearest of those
     int scriptAttack = 0;                     // attack light|heavy: one press next frame (1 light, 2 heavy)
     int scriptDodge = 0;                  // dodge 1 forward, -1 back, 2 right, -2 left
     int scriptWalk = 0;                       // frames left walking (walk <frames>: the way the camera faces)
@@ -5166,7 +5205,7 @@ int main() {
                 enterWorld(true, name, 1, GameMode::Dev, WorldType::Flat, 32, -1, TerrainStyle::NoErosion, WorldGenParams(), fo, false);
             }
             changeMode(GameMode::Dev);
-        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley|slice|slice2|slice2glimmer] [bare]: a new world (survival): classic, an island, the starter island, a valley, the vertical slice, slice 2 (at its beach, or by its Glimmer portal)
+        } else if (w == "newworld") {              // newworld <name> <seed> [island|starter|valley|slice|slice2|slice2glimmer|slice3 [size] [trails]] [bare]: a new world (survival): classic, an island, the starter island, a valley, the vertical slice, slice 2 (at its beach, or by its Glimmer portal)
             std::string name, kind, bare; uint64_t seed = 1; ls >> name >> seed >> kind >> bare;
             playingAs.clear();                     // (as World Generator: the world type's default character)
             newLandPlants = bare != "bare";        // (... bare: no plants on dry land)
@@ -5176,6 +5215,11 @@ int main() {
             else if (kind == "caribbean") enterWorld(true, name, seed, GameMode::Survival, WorldType::Caribbean, worldSizeFor(WorldType::Caribbean, 0));
             else if (kind == "slice") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice, worldSizeFor(WorldType::Slice, 0));
             else if (kind == "slice2") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice2, worldSizeFor(WorldType::Slice2, 0));
+            else if (kind == "slice3") {           // slice3 [small|medium|large] [straight|gentle|winding|twisty]
+                std::string wind; ls >> wind;
+                WorldGenParams gp; gp.sliceSize = slice2::sizeFromKey3(bare); gp.sliceTrails = slice2::windFromKey3(wind);
+                enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice3, worldSizeFor(WorldType::Slice3, 0), -1, TerrainStyle::NoErosion, gp);
+            }
             else if (kind == "slice2glimmer") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice2Glimmer, worldSizeFor(WorldType::Slice2Glimmer, 0));
             else enterWorld(true, name, seed, GameMode::Survival, WorldType::Classic, 32);
         } else if (w == "play") {                  // play <character> [new]: Select Character's Play (made first with "new")
@@ -5195,6 +5239,9 @@ int main() {
         } else if (w == "menutab") {               // menutab 0|1: the main menu's Select Character / World Generator tab (testing)
             int t = 0; ls >> t;
             mainMenu.setTab(t);
+        } else if (w == "newpage") {               // newpage <type> [size] [trails]: the New World page on that type (testing)
+            std::string t, a, b; ls >> t >> a >> b;
+            mainMenu.showNew(worldTypeFromKey(t), slice2::sizeFromKey3(a), slice2::windFromKey3(b));
         } else if (w == "charclose") {             // charclose: the creator closed as it is (testing)
             if (gState == GameState::Character) { firstLook = false; gState = GameState::Playing; }
         } else if (w == "newvalley") {             // newvalley <name> <seed>: a new Headwater Valley world (survival)
@@ -5217,6 +5264,8 @@ int main() {
             player.position = p; player.velocity = glm::vec3(0.0f);
             controller.reset(player);
             camera.position = p + glm::vec3(0.0f, player.eyeHeight, 0.0f);
+        } else if (w == "watch") {                 // watch <npc type>|off: the camera kept on it (testing)
+            ls >> scriptWatch; if (scriptWatch == "off") scriptWatch.clear();
         } else if (w == "look") {
             float y = 0, pt = 0; ls >> y >> pt;
             camera.setLook(y, pt);
@@ -6656,6 +6705,11 @@ int main() {
                         controller.intent.grappleSwing = grappleAim.swingable;
                     }
                 }
+                if (!scriptWatch.empty()) {
+                    const Npc* see = nullptr; float d = 1e9f;
+                    for (auto& n : here->sim.npcs().all()) if (n->typeId == scriptWatch) { const float e = glm::length(n->position - camera.position); if (e < d) { d = e; see = n.get(); } }
+                    if (see) { const glm::vec3 to = see->position + glm::vec3(0, 4, 0) - camera.position; camera.setLook(glm::degrees(std::atan2(to.z, to.x)), glm::degrees(std::atan2(to.y, glm::length(glm::vec2(to.x, to.z))))); }
+                }
                 if (scriptAttack) {                    // a test script's attack press (VOXELRPG_SCRIPT attack)
                     if (scriptAttack == 2) controller.intent.attackHeavy = true; else controller.intent.attackLight = true;
                     scriptAttack = 0;
@@ -7035,7 +7089,7 @@ int main() {
                         unsigned hsh = (unsigned)(e.b * 2654435761u + (unsigned)popups.size() * 40503u);
                         p.vel = glm::vec3(((hsh & 255) / 255.0f - 0.5f) * 8.0f, 14.0f, (((hsh >> 8) & 255) / 255.0f - 0.5f) * 8.0f);
                         p.text = std::to_string((int)std::lround(e.amount));
-                        bool big = e.riposte || e.charge >= 0.99f || e.react == React::Launch || e.react == React::Knockdown;
+                        bool big = e.riposte || e.crit || e.charge >= 0.99f || e.react == React::Launch || e.react == React::Knockdown;
                         if (e.combo > 1 && e.a == player.uuid) p.text += " x" + std::to_string(e.combo);
                         p.scale = big ? 3 : 2;
                         float onYou[3] = {255, 90, 80}, yours[3] = {255, 235, 200}, blockedC[3] = {170, 170, 190}, crit[3] = {255, 200, 60};

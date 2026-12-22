@@ -57,23 +57,24 @@
 //             has a Glimmer meadow, the gate home in its middle, you arriving
 //             by it (Eddie, 2026-12-13: an unlock, later)
 enum class WorldType : uint8_t { Classic = 0, Island = 1, SingleBiome = 2, Flat = 3, Dungeon = 4, Sky = 5, Starter = 6, Valley = 7, Slice = 8,
-                                 Slice2 = 9, Slice2Glimmer = 10, Pocket = 11, Caribbean = 12, COUNT };   // (Pocket: a corrupted pocket world, worldgen/PocketGenerator.h)
-inline bool isSlice2(WorldType t) { return t == WorldType::Slice2 || t == WorldType::Slice2Glimmer; }
+                                 Slice2 = 9, Slice2Glimmer = 10, Pocket = 11, Caribbean = 12, Slice3 = 13, COUNT };   // (Pocket: a corrupted pocket world, worldgen/PocketGenerator.h)
+// Slice 2 and what's made by its rules (Slice 3: a smaller island, its size and its trails' windiness chosen, little beach)
+inline bool isSlice2(WorldType t) { return t == WorldType::Slice2 || t == WorldType::Slice2Glimmer || t == WorldType::Slice3; }
 
 inline const char* worldTypeKey(WorldType t) {
-    return t == WorldType::Caribbean ? "caribbean" : t == WorldType::Island ? "island" : t == WorldType::SingleBiome ? "single" : t == WorldType::Flat ? "flat" :
+    return t == WorldType::Slice3 ? "slice3" : t == WorldType::Caribbean ? "caribbean" : t == WorldType::Island ? "island" : t == WorldType::SingleBiome ? "single" : t == WorldType::Flat ? "flat" :
            t == WorldType::Dungeon ? "dungeon" : t == WorldType::Sky ? "sky" : t == WorldType::Starter ? "starter" :
            t == WorldType::Valley ? "valley" : t == WorldType::Slice ? "slice" : t == WorldType::Slice2 ? "slice2" :
            t == WorldType::Slice2Glimmer ? "slice2_glimmer" : t == WorldType::Pocket ? "pocket" : "classic";
 }
 inline const char* worldTypeName(WorldType t) {
-    return t == WorldType::Caribbean ? "Caribbean Village" : t == WorldType::Island ? "Island" : t == WorldType::SingleBiome ? "One biome" : t == WorldType::Flat ? "Flat" :
+    return t == WorldType::Slice3 ? "Vertical Slice 3" : t == WorldType::Caribbean ? "Caribbean Village" : t == WorldType::Island ? "Island" : t == WorldType::SingleBiome ? "One biome" : t == WorldType::Flat ? "Flat" :
            t == WorldType::Dungeon ? "Dungeon" : t == WorldType::Sky ? "Mushroom Islands" : t == WorldType::Starter ? "Starter Island" :
            t == WorldType::Valley ? "Valley" : t == WorldType::Slice ? "Vertical Slice" : t == WorldType::Slice2 ? "Vertical Slice 2" :
            t == WorldType::Slice2Glimmer ? "Vertical Slice 2 (Glimmer portal)" : t == WorldType::Pocket ? "Corrupted pocket world" : "Classic";
 }
 inline WorldType worldTypeFromKey(const std::string& k) {
-    return k == "caribbean" ? WorldType::Caribbean : k == "island" ? WorldType::Island : k == "single" ? WorldType::SingleBiome : k == "flat" ? WorldType::Flat :
+    return k == "slice3" ? WorldType::Slice3 : k == "caribbean" ? WorldType::Caribbean : k == "island" ? WorldType::Island : k == "single" ? WorldType::SingleBiome : k == "flat" ? WorldType::Flat :
            k == "dungeon" ? WorldType::Dungeon : k == "sky" ? WorldType::Sky : k == "starter" ? WorldType::Starter :
            k == "valley" ? WorldType::Valley : k == "slice" ? WorldType::Slice : k == "slice2" ? WorldType::Slice2 :
            k == "slice2_glimmer" ? WorldType::Slice2Glimmer : k == "pocket" ? WorldType::Pocket : WorldType::Classic;
@@ -90,6 +91,7 @@ inline const char* worldTypeBlurb(WorldType t) {
     case WorldType::Starter:     return "A small floating island to start from: a lake, a home, a portal. The seed changes its shape, the trees and the lake.";
     case WorldType::Valley:      return "A valley ringed by mountains. Follow the river up from the gate to the high lake.";
     case WorldType::Slice:       return "The test map: six lakes joined by wide roads through maple country, ringed by mountains.";
+    case WorldType::Slice3:      return "Slice 2's places on a smaller island, with little beach.";
     case WorldType::Slice2:
     case WorldType::Slice2Glimmer: return "An island in the sea: from a wide beach the land climbs past lakes, rivers and mountains to the big lake's plateau.";
     default:                     return "Rolling hills and forest.";
@@ -174,6 +176,10 @@ inline std::unique_ptr<TerrainGenerator> makeGenerator(WorldType t, uint64_t see
         return std::make_unique<ValleyGenerator>(seed, size, valleyStyle, flushBanks);
     if (t == WorldType::Slice)
         return std::make_unique<SliceGenerator>(seed, size);
+    if (t == WorldType::Slice3) {
+        const slice2::Params P = slice2::params3((int)(seed % 1000000007ull), params.sliceSize, params.sliceTrails);
+        return std::make_unique<SliceGenerator>(seed, size, 2, false, &P);
+    }
     if (isSlice2(t))
         return std::make_unique<SliceGenerator>(seed, size, 2, t == WorldType::Slice2Glimmer);
     if (t == WorldType::Pocket)

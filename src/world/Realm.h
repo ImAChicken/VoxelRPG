@@ -58,6 +58,7 @@ struct DungeonKind {
     float minutes = 60.0f, afterBoss = 5.0f, closeWarn = 30.0f;
     bool plan = true;     // a trip world: its sites and trails planned in the land (ValleyGenerator::plan); false: placed at runtime
     bool landPlants = true;   // false: no plants, bushes, logs or stones on its dry land (WorldSaveManager getLandPlants)
+    int sliceSize = 1, sliceTrails = 2;   // (type slice3) its size and its trails: map_size, trails (worldgen/SliceChart2.h)
     uint64_t seed = 0;    // a fixed seed (the Vertical Slice: the same map every time); 0: a new one each time
     // a corrupted pocket world (type = "pocket": world/Corruption.h), all in voxels / seconds
     float radius = 320.0f;        // the corrupted circle round the pole (hidden by the veil in the world it came from)
@@ -121,6 +122,8 @@ public:
                     k.closeWarn = (float)(*d)["close_warn"].value_or(30.0);
                     k.plan = (*d)["plan"].value_or(true);
                     k.landPlants = (*d)["land_plants"].value_or(true);
+                    k.sliceSize = slice2::sizeFromKey3((*d)["map_size"].value_or(std::string("medium")));
+                    k.sliceTrails = slice2::windFromKey3((*d)["trails"].value_or(std::string("winding")));
                     k.seed = (uint64_t)(*d)["seed"].value_or((int64_t)0);
                     k.radius = (float)(*d)["radius"].value_or((double)k.radius);
                     k.rim = (float)(*d)["rim"].value_or((double)k.rim);
@@ -426,8 +429,10 @@ public:
         }
         i.kind = kind; i.seed = seed; i.left = k->minutes * 60.0f; i.parent = parent;
         WorldSaveManager w;             // its own (every open world has its own)
+        WorldGenParams gp;
+        gp.sliceSize = k->sliceSize; gp.sliceTrails = k->sliceTrails;
         if (!w.createWorld(worldName(i), seed, GameMode::Survival, k->type, size, -1, TerrainStyle::NoErosion,
-                           WorldGenParams(), FlatOptions(), dev)) {
+                           gp, FlatOptions(), dev)) {
             if (why) *why = "couldn't make its folder";
             return nullptr;
         }

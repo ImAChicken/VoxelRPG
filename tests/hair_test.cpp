@@ -6,6 +6,8 @@
 #include "character/FaceMotion.h"
 #include "character/FaceCue.h"
 #include "character/AvatarPieces.h"
+#include "character/Boardwalk.h"
+#include "character/Wardrobe.h"
 #include <cstdio>
 #include <chrono>
 #include <string>
@@ -167,7 +169,87 @@ int main() {
     FavoriteLooks samples;
     samples.path = "data/avatars/looks.txt";
     samples.load();
-    check(samples.list.size() >= 15, "showcase and island looks");
+    check(samples.list.size() >= 21, "showcase and island looks");
+    for(const auto& base:gAvatars.bases) {
+        for(const auto& [key,tris]:std::map<std::string,size_t>{
+            {"amethyst",6632},{"maple",214},{"maple_skirt",220},{"indigo",282},
+            {"haori",70},{"indigo_pants",166},{"steel",1412},{"plate",492},
+            {"forest",6886},{"boots",5784}}) {
+            auto piece=wardrobe::get(key,base.id);
+            check(piece && piece->mesh.v.size()==tris*3 && piece->image.ok(),key.c_str());
+        }
+    }
+    {
+        AvatarStyle style{};
+        style.cut=15; style.outer=10; style.lower=8;
+        std::string items;
+        auto append=[&](const char* name){items+=name;};
+        wardrobe::selected(style,false,append);
+        check(items=="amethystindigohaoriindigo_pants","layered traveler");
+        items.clear();
+        style.suit=1;
+        wardrobe::selected(style,true,append);
+        check(items.empty(),"suit and headwear suppress wardrobe");
+    }
+    for(const auto& base:gAvatars.bases) {
+        int id=int(&base-gAvatars.bases.data());
+        Appearance test=Appearance::starter(id);
+        test.avTop=0;
+        test.style=AvatarStyle{};
+        test.style.outer=8;
+        const auto band=gClothing.get("outer",8).fit;
+        bool covered=false,open=true;
+        for(auto& q:base.find(AvatarPart::Body,"")->v) {
+            covered |= band.covers(q,base);
+            if(q.y>=base.rest[AJ_NECK].y || q.y<=base.rest[AJ_PELVIS].y)
+                open &= !band.covers(q,base);
+        }
+        check(covered && open,base.id+" blouse coverage leaves neck and waist");
+        float extent[2]{};
+        for(int k=0;k<2;k++) {
+            test.avBust=k?1.f:-1.f;
+            if(id>1) test.avChest=test.avBust;
+            AvatarShape shape;
+            avatarShape(base,test,shape);
+            AvatarPieces blouse(base,shape,test);
+            bool valid=true;
+            for(size_t i=blouse.garmentBegin;i<blouse.mesh.v.size();i++) {
+                auto& v=blouse.mesh.v[i];
+                int total=0;
+                for(int j=0;j<4;j++) {
+                    total+=v.weight[j];
+                    valid &= v.bone[j]<AJ_COUNT;
+                }
+                valid &= total==255 && std::isfinite(v.x+v.y+v.z);
+                if(std::abs(v.x)<.15f) extent[k]=std::max(extent[k],v.z);
+            }
+            check(valid,base.id+" fitted blouse skin weights");
+        }
+        if(!boardwalk::pack().faces.empty())
+            check(extent[1]>extent[0]+.003f,base.id+" blouse follows torso size");
+        test.style.lower=7;
+        test.style.outer=9;
+        AvatarShape shape;
+        avatarShape(base,test,shape);
+        for(std::string key:{"maple_skirt","maple","indigo","haori"}) {
+            auto* part=wardrobe::get(key,base.id);
+            if(!part) continue;
+            ClothSim sim;
+            auto copy=part->mesh.v;
+            wardrobe::drape(key,copy,shape,test.style,sim,AJ_COUNT);
+            bool moves=false,valid=true;
+            for(auto& q:copy) {
+                int total=0;
+                for(int i=0;i<4;i++) {
+                    total+=q.weight[i];
+                    valid &= q.bone[i]<AJ_COUNT+sim.points.size();
+                    moves |= q.bone[i]>=AJ_COUNT && q.weight[i]!=0;
+                }
+                valid &= total==255;
+            }
+            check(valid && moves,base.id+" drape weights "+key);
+        }
+    }
     if (samples.list.size()>=7) {
         FavoriteLooks saved;
         saved.path=std::filesystem::temp_directory_path()/
@@ -225,11 +307,15 @@ int main() {
     std::string invalid;
     for (int i=0;i<34;i++) invalid+="0 ";
     malformed.read(invalid+"90 -1 98 55");
-    check(malformed.outer==7 && malformed.arms==0 && malformed.lower==5 && malformed.gaiters==3,
+    check(malformed.outer==12 && malformed.arms==0 && malformed.lower==10 && malformed.gaiters==3,
           "new wardrobe fields clamp independently");
     bool layered=true;
     for (int i=0;i<n;i++) {
         auto& b=gAvatars.bases[i];
+        for(auto key:{"legs/net","legs/net_tights","under/surf","under/reef"}) {
+            auto it=b.layer.find(key);
+            check(it!=b.layer.end() && std::count(it->second.begin(),it->second.end(),1)>0,b.id+": "+key);
+        }
         Appearance a=Appearance::starter(i);
         AvatarShape shape; avatarShape(b,a,shape);
         std::vector<GearLook> kit;
@@ -806,7 +892,7 @@ int main() {
             gAvatars.faceTexture(base,a,false,2,wide);
             poses &= rest!=soft && soft!=wide && rest!=wide;
         }
-        for (int i=0;i<8;i++) {
+        for (int i=0;i<9;i++) {
             a.style.irisDesign=0;
             gAvatars.faceTexture(base,a,true,0,rest);
             gAvatars.faceTexture(base,a,false,0,soft);
@@ -827,6 +913,27 @@ int main() {
     check(layered, "optional layers, independent iris, dyes and moving extensions on every base");
     for (const auto& item : samples.list) {
         const Appearance& sample=item.second;
+        if(item.first=="Mica - boardwalk") {
+            check(sample.style.crest==4 && sample.avUnder==6 && sample.style.lower==6 && sample.style.outer==8 && sample.avEyes==25,"Mica layers");
+            check(gAvatars.spriteNames.at("eyes").at(sample.avEyes)=="Boardwalk","Mica eye picker");
+            auto display=avatarOutfit(sample,{});
+            if(boardwalk::pack().faces.empty()) {
+                check(display.style.outer==1 && display.style.lower==1,"Mica local artwork fallback");
+            } else {
+                auto& base=gAvatars.bases[sample.avatar];
+                AvatarShape fit;
+                avatarShape(base,sample,fit);
+                AvatarPieces outfit(base,fit,display);
+                check(outfit.mesh.idx.size()>1200 && outfit.palette.h>=129,"Mica source mesh and pixel atlas");
+                std::vector<uint8_t> portrait,plain;
+                gAvatars.faceTexture(base,sample,false,0,portrait);
+                display.avEyes=8;
+                gAvatars.faceTexture(base,display,false,0,plain);
+                check(portrait!=plain,"Mica imported eye art");
+            }
+        }
+        if(item.first=="Solana - reef")
+            check(sample.avLegs==7 && sample.avUnder==6,"Solana layers");
         if(item.first=="Archer") {
             auto& style=sample.style;
             check(style.cut==14 && style.ears==2 && style.gloves==1 && style.wings==4 &&

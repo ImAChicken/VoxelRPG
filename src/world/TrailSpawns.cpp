@@ -154,7 +154,7 @@ bool Table::remove(size_t i, const std::string& path) {
 std::vector<Placed> resolve(const Table& t, const std::vector<Trail>& list, const std::string& world) {
     auto here = [&](const Spawn& s) {
         if (s.worlds.empty()) return true;
-        for (const std::string& w : s.worlds) if (w == world || (w == "slice2" && world == "slice2_glimmer")) return true;
+        for (const std::string& w : s.worlds) if (w == world || (w == "slice2" && (world == "slice2_glimmer" || world == "slice3"))) return true;
         return false;
     };
     std::set<std::string> own;

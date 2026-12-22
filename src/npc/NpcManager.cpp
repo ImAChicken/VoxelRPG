@@ -1,6 +1,7 @@
 // NpcManager.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "NpcManager.h"
+#include "Serpent.h"
 
 auto NpcManager::spawnPack(const std::string& typeId, glm::vec3 at, glm::vec3 facing, uint32_t seed) -> std::vector<Npc*> {
         std::vector<Npc*> made;
@@ -114,6 +115,12 @@ auto NpcManager::applyBody(Npc& n, const NpcType& t) -> void {
         n.hop.on = t.hops;
         n.hop.every = t.hopEvery; n.hop.speed = t.hopSpeed; n.hop.height = t.hopHeight; n.hop.climb = t.hopClimb;
         n.hop.lungeSpeed = t.lungeSpeed; n.hop.lungeHeight = t.lungeHeight;
+        if (t.chain.on() && !n.chain) {                      // a line of bones (entity/ChainBody.h), laid out behind it
+            n.chain = std::make_shared<ChainBody>();
+            n.chain->def = t.chain;
+            n.chain->lay(n.position, glm::length(n.facing) > 1e-3f ? n.facing : glm::vec3(0, 0, 1));
+            n.serpent = std::make_shared<Serpent>();
+        }
         n.flier = t.flies; n.flySpeed = t.flySpeed; n.flyFast = t.flyFast;
         for (int i = 0; i < (int)spell::Element::COUNT; i++) n.resist[i] = t.resist[i];
         if (!t.person()) n.eyeHeight = std::max(1.0f, n.height - 1.0f);
@@ -149,6 +156,7 @@ auto NpcManager::tick(float dt, IPhysics& physics, NpcWorld& world, const std::v
             n.healthSeen = n.health;
             if (n.type && n.type->healsAfter > 0.0f && !n.dead() && n.sinceHurt > n.type->healsAfter)
                 n.health = n.healthSeen = n.maxHealth;
+            if (n.chain) { n.intent.clearOneShots(); continue; }     // (Simulation::serpentTick moves it)
             // senses
             n.senseTimer -= dt;
             if (n.senseTimer <= 0.0f && !n.dead()) {

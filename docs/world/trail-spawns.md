@@ -31,7 +31,7 @@ npcs = { wolf = 2, wolf_blade = 1, wolf_rune_fire = 1 }
 
 | Key | |
 |---|---|
-| `worlds` | `["slice"]`, `["slice2"]` (the Glimmer start too). Left out: any |
+| `worlds` | `["slice"]`, `["slice2"]` (the Glimmer start and Slice 3 too). Left out: any |
 | `trail` | its name. `"*"` is every trail with no spawn of its own |
 | `at` | how far along, 0 (the end nearer the start) to 1. The landmarks are all at about 0.5 |
 | `side` | voxels off the middle, + to the right going out from the start |

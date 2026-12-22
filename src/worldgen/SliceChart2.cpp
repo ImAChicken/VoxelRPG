@@ -36,6 +36,8 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
     C.version = 2;
     C.P.seed = (uint32_t)opt.seed; C.P.cell = opt.cell; C.P.bigLake = opt.big; C.P.ring = (float)opt.ring;
     C.P.parkW = opt.parkW; C.P.parkD = opt.parkD;
+    C.extent = (int)jround(opt.extent); C.thinBeach = opt.thinBeach;
+    const double E = opt.extent * VOX, ES = E / N;                    // (the island's square: Slice 2's is the whole map, ES 1)
     // ── sections: a jittered grid of points, the edges warped ──
     const double S = (double)opt.cell * VOX;
     const int n = (int)std::ceil(N / S);
@@ -67,19 +69,19 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
     const double cx0 = N / 2, cy0 = N / 2, pw = opt.round, irr = opt.irr / 100;
     auto coastR = [&](double th) { const double cx = std::cos(th), cy = std::sin(th);
         const double lobes = (fbm(cx * 1.3 + 3, cy * 1.3 + 3, seed + 21) - .5) * 2, bumps = (fbm(cx * 3.6 + 7, cy * 3.6 + 7, seed + 23) - .5) * 2;
-        return N * .47 * (0.9 - irr * .08 + (0.1 + irr * .22) * lobes + irr * .1 * bumps); };
-    auto shapeR = [&](double x, double y) { const double dx = (x - cx0) / (N / 2), dy = (y - cy0) / (N / 2);
-        return std::pow(std::pow(std::fabs(dx), pw) + std::pow(std::fabs(dy), pw), 1 / pw) * (N / 2); };
+        return E * .47 * (0.9 - irr * .08 + (0.1 + irr * .22) * lobes + irr * .1 * bumps); };
+    auto shapeR = [&](double x, double y) { const double dx = (x - cx0) / (E / 2), dy = (y - cy0) / (E / 2);
+        return std::pow(std::pow(std::fabs(dx), pw) + std::pow(std::fabs(dy), pw), 1 / pw) * (E / 2); };
     auto inside = [&](double x, double y) {
-        const double wx = x + irr * N * .09 * (fbm(x / 3200 + 11, y / 3200, seed + 25) - .5) * 2;
-        const double wy = y + irr * N * .09 * (fbm(x / 3200, y / 3200 + 11, seed + 27) - .5) * 2;
+        const double wx = x + irr * E * .09 * (fbm(x / (3200 * ES) + 11, y / (3200 * ES), seed + 25) - .5) * 2;
+        const double wy = y + irr * E * .09 * (fbm(x / (3200 * ES), y / (3200 * ES) + 11, seed + 27) - .5) * 2;
         return shapeR(wx, wy) < coastR(std::atan2(wy - cy0, wx - cx0)); };
     for (int c = 0; c < NS; c++) if (!inside(sx[(size_t)c], sy[(size_t)c])) role[(size_t)c] = R_OCEAN;
     for (int t = 0; t < G; t++) for (int k : { t, (G - 1) * G + t, t * G, t * G + G - 1 }) role[(size_t)cellOf[(size_t)k]] = R_OCEAN;
     std::vector<int> oceanD((size_t)NS, -1);
     { std::vector<int> q; for (int c = 0; c < NS; c++) if (role[(size_t)c] == R_OCEAN) { oceanD[(size_t)c] = 0; q.push_back(c); }
       for (size_t i = 0; i < q.size(); i++) { const int c = q[i]; for (int o : nb[(size_t)c]) if (oceanD[(size_t)o] < 0) { oceanD[(size_t)o] = oceanD[(size_t)c] + 1; q.push_back(o); } } }
-    for (int c = 0; c < NS; c++) if (!role[(size_t)c] && oceanD[(size_t)c] >= 1 && oceanD[(size_t)c] <= 2) role[(size_t)c] = R_BEACH;
+    if (!opt.thinBeach) for (int c = 0; c < NS; c++) if (!role[(size_t)c] && oceanD[(size_t)c] >= 1 && oceanD[(size_t)c] <= 2) role[(size_t)c] = R_BEACH;
     // the corners
     auto coastAt = [&](double dx, double dy) { double r = 0; while (r < N && inside(cx0 + dx * r, cy0 + dy * r)) r += 16; return glm::dvec2(cx0 + dx * r, cy0 + dy * r); };
     const double SQ2 = 1.4142135623730951;
@@ -139,14 +141,14 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
         for (int t = 0, made = 0; made < 3 && t < 2000; t++) {
             const int c = (int)std::floor(R() * NS);
             if (lakeOf[(size_t)c] >= 0 || offLimits(c) || near(c)) continue;
-            const double spread = N * .24 * (1 - .7 * std::min(1.0, t / 1500.0));
+            const double spread = E * .24 * (1 - .7 * std::min(1.0, t / 1500.0));
             bool far = true;
             for (const L2& L : lakes) if (!L.cells.empty() && !(std::hypot(sx[(size_t)L.cells[0]] - sx[(size_t)c], sy[(size_t)L.cells[0]] - sy[(size_t)c]) > spread)) { far = false; break; }
             far = far && std::hypot(sx[(size_t)c] - spawnC.x, sy[(size_t)c] - spawnC.y) > spawnR + S;
             if (!far) continue;
             if (mDist[(size_t)c] >= 0 && mDist[(size_t)c] < (t < 1200 ? 5 : 3)) continue;
             L2 L; L.name = "Lake " + std::to_string(made + 1);
-            const int cnt = 1 + (int)std::floor(R() * 3);
+            const int cnt = opt.lakeMin + (int)std::floor(R() * (opt.lakeMax - opt.lakeMin + 1));
             L.cells = grow(c, cnt, (int)lakes.size());
             lakes.push_back(L); made++;
         }
@@ -159,7 +161,7 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
         const int c = cellOf[(size_t)k];
         if (role[(size_t)c] == R_OCEAN) {
             const bool o2 = role[(size_t)second[(size_t)k]] == R_OCEAN;
-            if (o2 || gap[(size_t)k] > 1.5 + fbm((k % G) / 7.0, (k / G) / 7.0, seed + 44) * 3) { sea[(size_t)k] = 1; water[(size_t)k] = 1; }
+            if (o2 || gap[(size_t)k] > (opt.thinBeach ? .4 + fbm((k % G) / 7.0, (k / G) / 7.0, seed + 44) * 1.6 : 1.5 + fbm((k % G) / 7.0, (k / G) / 7.0, seed + 44) * 3)) { sea[(size_t)k] = 1; water[(size_t)k] = 1; }
             continue;
         }
         const int L = lakeOf[(size_t)c]; if (L < 0) continue;
@@ -323,12 +325,16 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
         std::vector<int> out; if (end < 0) return out;
         for (int k = end; k >= 0; k = from[(size_t)k]) out.push_back(k);
         std::reverse(out.begin(), out.end()); return out; };
+    // the wander: ground that costs more off the lines where a slow noise crosses its middle, so a road follows those
+    std::vector<float> stray;
+    if (opt.wander > 0) { stray.resize((size_t)GG);
+        for (int k = 0; k < GG; k++) stray[(size_t)k] = f32(1 + opt.wander * std::min(1.0, 3.2 * std::fabs(fbm((k % G) / opt.wanderSize, (k / G) / opt.wanderSize, seed + 131) - .5))); }
     auto roadStep = [&](int k, int m, int dx, int dy) -> double {
         if (water[(size_t)m]) return 1e30;
         if (std::abs(dx) + std::abs(dy) == 3 && water[(size_t)((k / G + dy / 2) * G + k % G + dx / 2)]) return 1e30;
         const double len = std::hypot((double)dx, (double)dy), steep = std::fabs((double)H[(size_t)m] - H[(size_t)k]) / (len * SAMPLE);
         if (steep > CLIFF_STEP) return 1e30;
-        return len * (1 + (steep * 6) * (steep * 6)) + (shore[(size_t)m] ? .6 : 0); };
+        return len * (1 + (steep * opt.hillShy) * (steep * opt.hillShy)) * (stray.empty() ? 1.0 : (double)stray[(size_t)m]) + (shore[(size_t)m] ? .6 : 0); };
     // ── the start, the nodes, the links ──
     int spawnK = -1;
     { const double dC = std::hypot(cx0 - spawnC.x, cy0 - spawnC.y); const glm::dvec2 sp = toward(spawnC, std::min(.9, spawnR * .5 / dC));
@@ -389,7 +395,12 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
     // ── the portal ──
     int portal = -1;
     { double bd = 1e18; const int px0 = spawnK % G, py0 = spawnK / G, startCell = spawnK >= 0 ? cellOf[(size_t)spawnK] : -1;
-      for (int c = 0; c < NS; c++) { if (!spawnBeach[(size_t)c] || oceanD[(size_t)c] != 2 || c == startCell) continue;
+      if (opt.thinBeach) {       // (a small beach: the free sample of it nearest the start that's 9 off, clear of the water)
+          for (int k = 4 * G; k < GG - 4 * G; k++) { if (!spawnBeach[(size_t)cellOf[(size_t)k]] || road[(size_t)k]) continue;
+              const double d = std::hypot((double)(k % G - px0), (double)(k / G - py0)); if (d < 9 || d >= bd) continue;
+              bool clear = true; for (int b = -3; b <= 3 && clear; b++) for (int a = -3; a <= 3; a++) clear = clear && !water[(size_t)(k + b * G + a)] && (std::abs(a) > 1 || std::abs(b) > 1 || !road[(size_t)(k + b * G + a)]);
+              if (clear) { bd = d; portal = k; } } }
+      else for (int c = 0; c < NS; c++) { if (!spawnBeach[(size_t)c] || oceanD[(size_t)c] != 2 || c == startCell) continue;
           const int ci = std::max(1, std::min(G - 2, (int)std::floor(sx[(size_t)c] / SAMPLE))), cj = std::max(1, std::min(G - 2, (int)std::floor(sy[(size_t)c] / SAMPLE)));
           int k = cj * G + ci;
           if (water[(size_t)k] || road[(size_t)k] || cellOf[(size_t)k] != c) { int md = 1 << 30; k = -1;
@@ -453,7 +464,7 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
       for (int k = G; k < GG - G; k++) { if (water[(size_t)k] || road[(size_t)k] || !spawnBeach[(size_t)cellOf[(size_t)k]]) continue;
           if (!(sea[(size_t)k - 1] || sea[(size_t)k + 1] || sea[(size_t)(k - G)] || sea[(size_t)(k + G)])) continue;
           const double dp = portal >= 0 ? std::hypot((double)(k % G - portal % G), (double)(k / G - portal / G)) : 99, ds = std::hypot((double)(k % G - spawnK % G), (double)(k / G - spawnK / G));
-          if (ds > spawnR / SAMPLE) continue; const double sc = std::min(dp, 24.0) - ds * .4; if (sc > bs) { bs = sc; shack = k; } } }
+          if (ds > (opt.thinBeach ? 40.0 : spawnR / SAMPLE)) continue; const double sc = std::min(dp, 24.0) - ds * .4; if (sc > bs) { bs = sc; shack = k; } } }
     if (shack >= 0 && portal >= 0) {
         const R2* spur = nullptr; for (const R2& r : roads) if (r.spur) { spur = &r; break; }
         const int shx = shack % G, shy = shack / G;
@@ -704,11 +715,14 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
             return road[(size_t)k] || trail[(size_t)k] || water[(size_t)k] || shore[(size_t)k] || cliff[(size_t)k] || rAtRi[(size_t)k] >= 0 ||
                    C.kind[(size_t)c] == slice::MOUNTAIN || C.kind[(size_t)c] == slice::HOLLOW || role[(size_t)c] == R_OCEAN; };
         float best = 1e18f;
+        // (Slice 3, with less room: further off, then on less level ground, until there's a lot)
+        for (int tryN = 0; tryN < (opt.thinBeach ? 4 : 1) && !C.park.on; tryN++) {
+        const int reach = tryN == 0 ? 24 : 72; const float level = tryN < 2 ? 40.0f : tryN == 2 ? 60.0f : 90.0f;
         for (int q = 0; q < 4; q++) {
             const int hw = (int)std::ceil(((q & 1) ? C.P.parkD : C.P.parkW) / 2.0f / SAMPLE), hd = (int)std::ceil(((q & 1) ? C.P.parkW : C.P.parkD) / 2.0f / SAMPLE);
             static const int OX[4] = { 0, -1, 0, 1 }, OY[4] = { 1, 0, -1, 0 };
             const int hh = (q & 1) ? hw : hd;
-            for (int b = -24; b <= 24; b++) for (int a = -24; a <= 24; a++) {
+            for (int b = -reach; b <= reach; b++) for (int a = -reach; a <= reach; a++) {
                 const int cx = x0 + a, cy = y0 + b;
                 if (cx - hw - 2 < 2 || cy - hd - 2 < 2 || cx + hw + 2 >= G - 2 || cy + hd + 2 >= G - 2) continue;
                 int roadK = -1, steps = 0;
@@ -719,7 +733,7 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
                 bool clear = true; float lo = 1e9f, hi = -1e9f;
                 for (int y = cy - hd - 1; y <= cy + hd && clear; y++) for (int x = cx - hw - 1; x <= cx + hw && clear; x++) {
                     clear = !bad(y * G + x); lo = std::min(lo, H[(size_t)(y * G + x)]); hi = std::max(hi, H[(size_t)(y * G + x)]); }
-                if (hi - lo > 40.0f) clear = false;                      // (fairly level: the lot is graded flat)
+                if (hi - lo > level) clear = false;                      // (fairly level: the lot is graded flat)
                 if (C.portal >= 0) { const int px = C.portal % G, py = C.portal / G; if (std::abs(px - cx) <= hw + 4 && std::abs(py - cy) <= hd + 4) clear = false; }
                 if (C.start >= 0) { const int spx = C.start % G, spy = C.start / G; if (std::abs(spx - cx) <= hw + 2 && std::abs(spy - cy) <= hd + 2) clear = false; }
                 for (size_t li = 1; li < C.landmarks.size() && clear; li++) { const int lx = C.landmarks[li].k % G, ly = C.landmarks[li].k / G;
@@ -733,6 +747,7 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
                 pk.gate = pk.toWorld(glm::vec2(C.P.parkW * 0.5f, (float)C.P.parkD));
                 pk.road = slice::Chart::world(roadK);
             }
+        }
         }
         if (C.park.on) C.landmarks[0].k = C.sampleOf((int)C.park.centre.x, (int)C.park.centre.y);
     }

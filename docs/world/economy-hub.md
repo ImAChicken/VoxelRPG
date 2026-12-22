@@ -147,6 +147,28 @@ GameSession::tickVillages queues placed fitting IDs and waits for loaded ground.
 
 On load, GameSession checks fitted structures supported by completed generated lots. NpcManager restores saved identities. A matching role with a home near that station counts as staffed, including workers away from home. This is a spatial match, not a saved contract. Missing workers can be replaced on reload. A blocked post is skipped until the next load. Removing or moving a counter does not retire its worker. Old islands without fittings remain unstaffed.
 
+### Staff routines
+
+Each shift uses local world hours. Workers start travelling at the boundary. Counters and banking stay available during the commute, visits and sleep.
+
+| Worker | Wake | Shift | Sleep | Before and after work |
+| --- | --- | --- | --- | --- |
+| Nia | 06 | 08–18 | 22 | Cafe, beach |
+| Maris | 04 | 05–15 | 20 | Pier, beach |
+| Rosa | 05 | 06–16 | 21 | Fish market, bar |
+| Dante | 11 | 16–02 | 03 | Beach, tables |
+| Teo | 06 | 07–17 | 22 | Pier, bar |
+| Luna | 08 | 10–20 | 00 | Bench, pavilion |
+| Inez | 06 | 08–20 | 22 | Tables, bench |
+
+To add another worker, give the NPC the routine state and add a [[shift]] table in data/registry/villagers.toml. Set type, title, activity (a loaded animation clip), wake, start, finish, sleep and two destination structure names in before and after. Use integer hours 0–23 in that order around the clock. F6 reloads shift hours and activities. Saved room assignments and visit points remain in place. Add matching about and people entries to dialogue.toml. Roles without a profile retain the original village schedule when given VillageLife.
+
+StationLife.h binds a worker to a free ground-floor room and two outdoor visit spots. A missing visit falls back to home. Workers can face nearby neighbors when out. The local client plays occasional existing interaction or conversation clips. These are cosmetic gestures without held props, inventory transfers or persistent relationships. Doors, sleeping, danger responses and walking use the regular Routine state. Full, Lite and Frozen distance limits still apply.
+
+The station stays in Npc::home for staffing checks. VillageLife saves apartment, workplace, doors and routes separately in npcs.dat. Existing standing attendants can take an assignment on load. Saved places persist when shift hours change. Rebuilding a street or changing destination tags does not rewrite saved routes. The smaller layout has no staff apartments and keeps standing attendants.
+
+For another town, supply its housing type, room geometry and road planner at assignment. The resort adapter assumes south-facing doors and a flat promenade. Keep each route leg within nav::MAX_RANGE and each saved approach within 16 points. Update resortRoads with CaribbeanGenerator::promenade and dock when changing the layout. Test travel with simulation steps as well as checking empty door openings.
+
 ### Reuse from the village audit
 
 The original villagers::populate fills beds and assigns smith, priest, storekeeper and carpenter jobs by blueprint tags. Its routines use homes, doorways, roads and a square. The Caribbean branch runs separately. It reuses standability checks, NPC saves and the existing Full, Lite and Frozen simulation tiers.

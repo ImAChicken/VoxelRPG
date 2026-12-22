@@ -3,6 +3,7 @@
 #include "../audio/Voice.h"
 #include "../character/Appearance.h"
 #include "../character/MonsterAnim.h"
+#include "../entity/ChainBody.h"
 #include <toml++/toml.hpp>
 #include <glm/glm.hpp>
 #include <algorithm>
@@ -244,6 +245,10 @@ struct NpcType {
     float flySpeed = 20.0f, flyFast = 42.0f, hover = 18.0f;
     bool  grapplePoint = false;
     glm::vec3 grappleAt{ 0.0f };
+
+    // chain = { … }: its body is a line of bones, each its own hit box and share of the damage (entity/ChainBody.h),
+    // moved by npc/Serpent.h: it lives in water
+    ChainDef chain;
 
     bool person() const { return shape == "human"; }
 

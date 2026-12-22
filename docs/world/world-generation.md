@@ -22,6 +22,7 @@ written to the save.
 | Valley | `valley` | a valley ringed by mountains; follow the river up to the high lake | `ValleyChart.h` → `ValleyGenerator.h` |
 | Vertical Slice | `slice` | the test map: six lakes joined by wide roads through maple country | `SliceChart.h` → `SliceGenerator.h` |
 | Vertical Slice 2 | `slice2`, `slice2_glimmer` | an island in the sea: from a wide beach the land climbs past lakes, rivers and mountains to the big lake's plateau. Started at the beach, or by the Glimmer portal | `SliceChart2.h` → `SliceGenerator.h` (version 2) |
+| Vertical Slice 3 | `slice3` | Slice 2's places on a smaller island: its size and how much its trails wind are chosen, with little beach |
 
 ## Columns: the one question a world type answers
 
@@ -151,6 +152,63 @@ graded back), and each section's biome.
 world's seed is the first one up from the one given whose world has a Glimmer
 meadow (`slice2::glimmerSeed`, saved as the world's seed). The gate home stands
 in the meadow's middle and you arrive by it. It will become an unlock later.
+
+### Bridges (Slices 2 and 3)
+
+Eddie, 2026-12-21: "We need bridges over the rivers that cut through roads". Wherever a road or a trail comes over a
+river there's a bridge, made with the land (no structures placed, nothing saved):
+
+- **The deck** is planks at the road's own height and along its own line (`TerrainColumn::deckY`, set in
+  `SliceGenerator::column2`), as wide as the road and a rail each side: 36 voxels for a road, 18 for a trail.
+- **The road clears the water.** Its height is never less than `BRIDGE_CLEAR` (6) over the river, and it climbs to that
+  at the roads' usual 1 in 4 (`GradedRoads::add`, `leastAt`). The same rule keeps beach roads out of the sea.
+- **Its banks stay up** to the water's edge, faced in cobblestone, so a span is short even across a gorge.
+- **Beams, posts to the riverbed and the rails** are stamped with the chunk (`carveSection`).
+- `getSurfaceY` is the deck on a bridge, so what's spawned there stands on it.
+
+`slice3_test` walks every road of both maps for water and drops, then crosses every bridge of the gate's map on foot and
+on an ATV, both ways. `SLICE3_BRIDGES=1` lists where they are.
+
+## Vertical Slice 3
+
+Eddie, 2026-12-21: "I think the vertical slice map is too big right now. Can we make slice 3 with a few size toggles? Also
+we need toggles for the windiness of the trails. Less beach. There was too much open beach with nothing to do."
+
+It's Slice 2's planner with other numbers (`slice2::params3` in `SliceChart2.h`), so every place carries over: five
+lakes, the shack, the ATV park, the tower, the fountain, the King's clearing, the golden pole. New World > Slice >
+Version: Slice 3 has the two rows, with the map drawn beside them as you choose.
+
+The default is Medium with Winding trails (Eddie: "the default way to go but let's leave the other options in the
+generator").
+
+| Size | Across | Land next to Slice 2's |
+|---|---|---|
+| Small | 56 chunks | about a sixth |
+| Medium | 72 chunks | under a third |
+| Large | 96 chunks | half |
+
+| Trails | How much longer than straight lines |
+|---|---|
+| Straight | 2%: only round cliffs and water |
+| Gentle | about 10% |
+| Winding | about 25% |
+| Twisty | about 40% |
+
+- **The world is still 128 chunks**, with the island in the middle and open sea round it. The map shows only the island.
+- **Trails** wind because the ground costs more away from the lines where a slow noise crosses its middle
+  (`Params::wander`, `wanderSize`), so a road follows those lines. It still never crosses water or a cliff.
+- **Beach:** Slice 2 has two rows of beach sections all round and a wide one at the spawn, 38% of its land. Here
+  there's none but a small one at the spawn, and even that is sand for only about 130 voxels from the water, meadow
+  behind (`SliceGenerator::biomeAt`). Elsewhere low ground meets the sea in a strip about 30 voxels wide. About 5% of
+  the land in all.
+- The ATV park looks further off, then on rougher ground, until it finds a lot; plain lakes are two sections or more.
+- The choices are kept in world.vxrp (`slice.size`, `slice.trails`; `WorldGenParams::sliceSize`, `sliceTrails`), which
+  a server sends its clients.
+- The gate's list has one (portals.toml `vertical_slice_3`: `map_size`, `trails`, `seed`): medium, winding, seed 5,
+  which has the Glimmer meadow and its second golden pole.
+- The browser preview is Slice 2's only: New World's is the one to use here.
+- Script: `newworld <name> <seed> slice3 [size] [trails]`, `newpage slice3 [size] [trails]`. Test: `slice3_test`
+  (`SLICE3_SEEDS=10` for more maps, `SLICE3_MAP=<dir>` to draw them).
 
 ## Trees and decorations
 

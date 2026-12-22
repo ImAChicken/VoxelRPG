@@ -2,9 +2,9 @@
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "SliceGenerator.h"
 
-SliceGenerator::SliceGenerator(uint64_t seed, int sizeChunks, int version, bool glimmerStart) : TerrainGenerator((int)(seed % 1000000)), size(sizeChunks), fine((uint32_t)(seed * 2654435761u + 77u)) {
+SliceGenerator::SliceGenerator(uint64_t seed, int sizeChunks, int version, bool glimmerStart, const slice2::Params* plan) : TerrainGenerator((int)(seed % 1000000)), size(sizeChunks), fine((uint32_t)(seed * 2654435761u + 77u)) {
         if (version == 2) {
-            slice2::Params P2;
+            slice2::Params P2 = plan ? *plan : slice2::Params();
             P2.seed = (int)(seed % 1000000007ull);
             if (!P2.seed) P2.seed = (int)slice2::DEFAULT_SEED;
             park = atvpark::load();
@@ -12,8 +12,8 @@ SliceGenerator::SliceGenerator(uint64_t seed, int sizeChunks, int version, bool 
             chart = slice2::build(P2);
             glimmer = glimmerStart && chart.glimmer >= 0;
             fields2();
+            riversIn();                                  // (before the roads: they're raised over the rivers)
             roadsIn();
-            riversIn();
             sitesIn();
             landmarkScale = 0.0f;
             return;
@@ -356,6 +356,19 @@ auto SliceGenerator::fields2() -> void {
         seaF.assign((size_t)GG, 0);
         for (int k = 0; k < GG; k++) seaF[(size_t)k] = chart.sea[(size_t)k] ? 1.0f : 0.0f;
         blur(seaF, 1, 2);
+        if (chart.thinBeach) {
+            shoreF.assign((size_t)GG, 1e6f);
+            std::vector<int> q;
+            for (int k = 0; k < GG; k++) if (chart.sea[(size_t)k]) { shoreF[(size_t)k] = 0; q.push_back(k); }
+            for (size_t i = 0; i < q.size(); i++) {
+                const int k = q[i], x = k % G, z = k / G;
+                for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) {
+                    if (x + a < 0 || z + b < 0 || x + a >= G || z + b >= G) continue;
+                    const int m = k + b * G + a; const float d = shoreF[(size_t)k] + (a && b ? 1.414f : 1.0f);
+                    if (d < shoreF[(size_t)m] - 0.01f) { shoreF[(size_t)m] = d; q.push_back(m); }
+                }
+            }
+        }
         waterF.assign((size_t)GG, 0); depthF.assign((size_t)GG, 0); lakeNear.assign((size_t)GG, -1);
         auto lakeWater = [&](int k) { return chart.water[(size_t)k] && !chart.sea[(size_t)k]; };
         {
@@ -482,6 +495,7 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
             }
         }
         bool onRoad = false, onPad = false, inKing = false;
+        float roadD = 1e9f, roadY = 0.0f, roadH = slice::ROAD_HALF;       // (this road's middle, its height, half its width)
         if (!wet) {
             for (const Site& s : siteList) {
                 const float d = glm::length(glm::vec2((float)(wx - s.at.x), (float)(wz - s.at.z)));
@@ -497,6 +511,7 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
                 const float allow = std::max(0.0f, rd - rh);
                 ground = ry + std::clamp(ground - ry, -allow, allow);
                 onRoad = rd < rh - 0.5f + fine.n2(wx / 7.0f, wz / 7.0f) * 1.5f;
+                roadD = rd; roadY = ry; roadH = rh;
             }
         }
         int parkMat = -1;
@@ -525,13 +540,23 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
             }
         }
         // the rivers: cut in, their water's top falling along them; a gorge's walls graded back
-        bool river = false, riverBank = false;
+        bool river = false, riverBank = false, abutment = false;
         {
             float ry = 0.0f;
             const float d = riverAt((float)wx + 0.5f, (float)wz + 0.5f, ry);
             if (d < RIVER_HALF + RIVER_BANK) {
                 const float wall = ry + 1.0f + std::max(0.0f, d - RIVER_HALF) * 1.4f;
                 if (ground > wall) ground = wall;
+                // a road over it (Eddie: "bridges over the rivers that cut through roads"): its bank stays up to the
+                // water's edge, falling away at its sides; over the water, the deck
+                if (roadD < roadH + ROAD_BANK) {
+                    if (d >= RIVER_HALF + BRIDGE_ABUT) {
+                        ground = std::max(ground, roadY - std::max(0.0f, roadD - roadH - BRIDGE_EDGE) * 1.5f);
+                        abutment = d < RIVER_HALF + BRIDGE_ABUT + 5.0f && roadD < roadH + BRIDGE_EDGE + 3.0f;
+                    } else if (roadD < roadH + BRIDGE_EDGE) {
+                        c.deckY = (int)std::floor(roadY) - 1; c.deck = bridgePlank;    // (level with the road: ground is the first air over it)
+                    }
+                }
                 if (d < RIVER_HALF) {
                     const float u = d / RIVER_HALF;
                     ground = std::min(ground, ry - 2.0f - 3.0f * (1.0f - u * u));
@@ -541,6 +566,7 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
             }
         }
         c.ground = (int)std::floor(ground);
+        if (c.deckY >= 0 && c.ground > c.deckY) c.deckY = -1;         // (ground there already)
         // the sea
         bool inSea = false;
         if (!wet && c.ground < slice2::SEA && c.waterLevel <= c.ground) { c.waterLevel = slice2::SEA; inSea = true; }
@@ -582,6 +608,11 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
         if (b != Ocean && b != Beach && b != Peak && b != HighMountain && (cliffy || steep > 1.4f)) {   // (sheer ground: bare rock)
             c.top = rn > 0.4f ? rockLichen() : BLOCK_STONE; c.sub = BLOCK_STONE; c.subDepth = 2;
         }
+        // (Slice 3) a strip of sand where low ground meets the sea; no wider
+        if (chart.thinBeach && !wet && !river && !inSea && b != Ocean && b != Beach && seaW > 0.02f && !cliffy && steep < 1.0f &&
+            c.ground <= slice2::SEA + 4 + (int)(rn * 2.0f)) {
+            c.top = BLOCK_SAND; c.sub = BLOCK_SAND; c.subDepth = 4; c.eco = Beach;
+        }
         if (wet) {
             c.eco = PlainsLake;
             c.top = c.waterLevel - c.ground > 3 ? (rn > 0.2f ? BLOCK_GRAVEL : BLOCK_SAND) : BLOCK_SAND;
@@ -600,6 +631,8 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
             c.top = pathBlock; c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
             c.eco = decor::ECO_NONE;
         }
+        if (c.deckY >= 0) c.eco = decor::ECO_NONE;                 // (nothing grows through a bridge)
+        if (abutment && !river) { c.sub = bridgeStone; c.subDepth = 48; if (!onRoad) { c.top = bridgeStone; c.eco = decor::ECO_NONE; } }
         if (inKing && !onRoad && !wet && !river) {                 // (the Mushroom King's clearing: fungal mat, nothing growing but his)
             c.top = kingMat; c.sub = BLOCK_DIRT; c.subDepth = DIRT_DEPTH;
             c.eco = decor::ECO_NONE;
@@ -618,12 +651,49 @@ auto SliceGenerator::roadsIn() -> void {
             std::vector<glm::vec2> points;
             for (const auto& q : r.pts) points.push_back(slice::Chart::world(q));
             roads.add(std::move(points),r.trail ? slice2::TRAIL_HALF : slice::ROAD_HALF,
-                      [&](float x,float z){return bedAt(x,z);});
+                      [&](float x,float z){return bedAt(x,z);},
+                      [&](float x,float z){
+                          if (!second()) return -1e9f;
+                          float w=0;                       // (over a river: its bridge; by the sea: out of it)
+                          return riverAt(x,z,w)<RIVER_HALF+10.0f ? std::floor(w)+BRIDGE_CLEAR : (float)slice2::SEA+2.0f; },0.f,0.f);
+        }
+        // the bridges: each run of a road's middle over water, once (roads that share a stretch share its bridge)
+        if (rsegs.empty()) return;
+        for (const slice::Road& r : chart.roads) {
+            glm::vec2 from(0.0f), last(0.0f); bool over = false;
+            auto end = [&] {
+                if (!over) return;
+                over = false;
+                const glm::vec2 m = (from + last) * 0.5f;
+                Bridge b; float y = 0, half = slice::ROAD_HALF;
+                roadAt(m.x, m.y, y, &half);
+                b.at = glm::vec3(m.x, std::floor(y), m.y); b.half = half;
+                if (glm::length(last - from) > 0) b.way = glm::normalize(last - from);
+                for (const Bridge& o : bridgeList) if (glm::length(o.at - b.at) < 40.0f) return;
+                bridgeList.push_back(b);
+            };
+            for (size_t i = 0; i + 1 < r.pts.size(); i++) {
+                const glm::vec2 a = slice::Chart::world(r.pts[i]), c = slice::Chart::world(r.pts[i + 1]);
+                const int n = std::max(1, (int)std::ceil(glm::length(c - a) / 4.0f));
+                for (int t = 0; t < n; t++) {
+                    const glm::vec2 p = a + (c - a) * ((float)t / (float)n);
+                    float w = 0;
+                    if (riverAt(p.x, p.y, w) >= RIVER_HALF || chart.water[(size_t)chart.sampleOf((int)p.x, (int)p.y)]) { end(); continue; }
+                    if (!over) { over = true; from = p; }
+                    last = p;
+                    float y = 0; roadAt(p.x, p.y, y);
+                    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                        int& top = bridgeTops[key((int)std::floor((p.x + dx * 48.0f) / VOXEL_DIM), (int)std::floor((p.y + dz * 48.0f) / VOXEL_DIM))];
+                        top = std::max(top, (int)y + RAIL_H + 12);
+                    }
+                }
+            }
+            end();
         }
     }
 
-auto SliceGenerator::roadAt(float wx, float wz, float& y, float* half) const -> float {
-        return roads.at(wx,wz,y,half);
+auto SliceGenerator::roadAt(float wx, float wz, float& y, float* half, GradedRoads::Where* where) const -> float {
+        return roads.at(wx,wz,y,half,where);
     }
 
 auto SliceGenerator::riverAt(float wx, float wz, float& y, glm::vec2* dir) const -> float {
@@ -779,8 +849,28 @@ auto SliceGenerator::keptClear(int wx, int wz, float margin) const -> bool {
     }
 
 auto SliceGenerator::carveSection(uint16_t* vox, int x0, int z0, int y0, const std::vector<TerrainColumn>& cols) const -> void {
-        if (parkProps.empty()) return;
         const int D = VOXEL_DIM;
+        // the bridges' beams, posts and rails, from each column's deck
+        if (bridgeTops.count(key(x0 / D, z0 / D)))
+            for (int lx = 0; lx < D; lx++) for (int lz = 0; lz < D; lz++) {
+                const TerrainColumn& c = cols[(size_t)lx * D + lz];
+                if (c.deckY < 0 || c.deckY + RAIL_H + 1 < y0 || c.ground >= y0 + D) continue;
+                float ry = 0, half = slice::ROAD_HALF; GradedRoads::Where w;
+                const float d = roadAt((float)(x0 + lx) + 0.5f, (float)(z0 + lz) + 0.5f, ry, &half, &w);
+                auto put = [&](int wy, uint16_t b) {
+                    const int y = wy - y0; if (y < 0 || y >= D) return;
+                    uint16_t& v = vox[((size_t)y * D + lx) * D + lz];
+                    if (v == BLOCK_AIR || v == BLOCK_WATER) v = b;
+                };
+                auto every = [](float v, float step, float wide) { return v - std::floor(v / step) * step < wide; };
+                const bool edge = d >= half, lane = edge || (half > 12.0f && every(w.side + 1.0f, 9.0f, 2.0f)), row = every(w.along, 14.0f, 2.0f);
+                if (lane) { put(c.deckY - 1, bridgeBeam); put(c.deckY - 2, bridgeBeam); }
+                if (lane && row) for (int y = c.deckY - 3; y >= c.ground; y--) put(y, bridgePost);
+                if (!edge) continue;
+                if (row) for (int k = 1; k <= RAIL_H + 1; k++) put(c.deckY + k, bridgePost);
+                else if (d < half + 1.5f) { put(c.deckY + RAIL_H, bridgeBeam); put(c.deckY + RAIL_H - 1, bridgeBeam); put(c.deckY + RAIL_H / 2, bridgeBeam); }
+            }
+        if (parkProps.empty()) return;
         const glm::vec2 lo = chart.park.lo() - 2.0f, hi = chart.park.hi() + 2.0f;
         if (hi.x < (float)x0 || lo.x >= (float)(x0 + D) || hi.y < (float)z0 || lo.y >= (float)(z0 + D)) return;
         for (const Prop& p : parkProps) {
@@ -794,11 +884,13 @@ auto SliceGenerator::carveSection(uint16_t* vox, int x0, int z0, int y0, const s
     }
 
 auto SliceGenerator::partsTop(int cx, int cz) const -> int {
-        if (parkProps.empty()) return 0;
+        const auto bt = bridgeTops.find(key(cx, cz));
+        const int bridge = bt != bridgeTops.end() ? bt->second : 0;
+        if (parkProps.empty()) return bridge;
         const int D = VOXEL_DIM;
         const glm::vec2 lo = chart.park.lo() - 2.0f, hi = chart.park.hi() + 2.0f;
-        if (hi.x < (float)(cx * D) || lo.x >= (float)(cx * D + D) || hi.y < (float)(cz * D) || lo.y >= (float)(cz * D + D)) return 0;
+        if (hi.x < (float)(cx * D) || lo.x >= (float)(cx * D + D) || hi.y < (float)(cz * D) || lo.y >= (float)(cz * D + D)) return bridge;
         float top = 0.0f;
         for (const atvpark::Feature& f : park.features) top = std::max(top, f.h + f.rim);
-        return parkY + (int)std::ceil(top) + 20;            // (the tallest shape, a fence or a bale stack on it)
+        return std::max(bridge, parkY + (int)std::ceil(top) + 20);            // (the tallest shape, a fence or a bale stack on it)
     }

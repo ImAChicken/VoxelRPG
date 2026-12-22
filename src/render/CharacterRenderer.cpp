@@ -1,6 +1,7 @@
 // CharacterRenderer.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "CharacterRenderer.h"
+#include "../character/Wardrobe.h"
 
 auto uploadPartMesh(const std::vector<PartVertex>& v, GLuint& vao, GLuint& vbo) -> void {
     if (!vao) { glGenVertexArrays(1, &vao); glGenBuffers(1, &vbo); }
@@ -189,7 +190,7 @@ auto Character::uploadAvatar() -> void {
         if (const AvatarMesh* m = B.find(AvatarPart::Body, "")) {
             gAvatars.bodyTexture(B, display, px);
             GLuint t = avTexture(0, 256, 256, px.data());
-            const uint8_t hideBit = (uint8_t)((display.style.suit || display.style.lower>=4 || shownBottom == 1 ? 1 : shownBottom == 2 ? 2 : 0) | avlook::TOP_HIDE[std::clamp(shownTop, 0, 3)]);
+            const uint8_t hideBit = (uint8_t)((display.style.suit || (display.style.lower==4 || display.style.lower==5) || shownBottom == 1 ? 1 : shownBottom == 2 ? 2 : 0) | avlook::TOP_HIDE[std::clamp(shownTop, 0, 3)]);
             bool boots=false, chest=false;
             for (const auto& g:wearing) {
                 boots |= g.shape=="boots";
@@ -202,9 +203,22 @@ auto Character::uploadAvatar() -> void {
                 return chest && (b<=AJ_SPINE3 || b==AJ_CLAV_L || b==AJ_CLAV_R) &&
                        q.y>B.rest[AJ_PELVIS].y-.025f && q.y<B.rest[AJ_NECK].y-.018f;
             };
+            const auto mask=display.style.suit ? GarmentFit{} : gClothing.get("outer",display.style.outer).fit;
             std::vector<uint32_t> idx, right;
             for (size_t i = 0; i + 2 < m->idx.size(); i += 3) {
                 const AvatarVertex *a = &m->v[m->idx[i]], *b = &m->v[m->idx[i + 1]], *c = &m->v[m->idx[i + 2]];
+                if(mask.covers(*a,B) && mask.covers(*b,B) && mask.covers(*c,B)) continue;
+                if (!display.style.suit && (display.style.lower==9 || display.style.lower==10)) {
+                    // Both greaves enclose the shins. The scout's boots include feet.
+                    auto enclosed=[&](const AvatarVertex& q) {
+                        int joint=q.bone[0];
+                        if(joint==AJ_CALF_L || joint==AJ_CALF_R) return true;
+                        if(display.style.lower==10 && (joint==AJ_FOOT_L || joint==AJ_FOOT_R ||
+                           joint==AJ_BALL_L || joint==AJ_BALL_R)) return true;
+                        return (joint==AJ_THIGH_L || joint==AJ_THIGH_R) && q.y<B.rest[AJ_PELVIS].y-.12f;
+                    };
+                    if(enclosed(*a) && enclosed(*b) && enclosed(*c)) continue;
+                }
                 if ((boots || chest) && underGear(*a) && underGear(*b) && underGear(*c)) continue;
                 // The suit covers the torso and legs continuously. Keep the neck,
                 // hands and feet visible past the three garment openings.
@@ -250,7 +264,7 @@ auto Character::uploadAvatar() -> void {
                     p.x+=offset.x; p.y+=offset.y; p.z+=offset.z;
                 }
             }
-            if (display.avShoes > 0) {
+            if (display.avShoes > 0 && (display.style.suit || display.style.lower!=10)) {
                 static const float TOP[5] = { 0, 0.10f, 0.25f, 0.10f, 0.14f };   // (the builder's: how far up the shoe comes)
                 const float top = TOP[display.avShoes] * B.shoeK;
                 std::map<int, glm::vec3> bins;   // (side, 1 cm of height) → x, z sums and a count
@@ -284,6 +298,7 @@ auto Character::uploadAvatar() -> void {
             if (!m || !im.ok()) return;
             add(*m, avTexture(0, im.w, im.h, im.px.data()), shaped(*m), m->idx);
         };
+
         AvatarImage im;
         const AvatarMesh* cap = B.find(AvatarPart::Cap, "");
         if (cap && !coveredHead) { gAvatars.hairTexture(B, cap->name, display.hair, im); withTex(cap, im); }
@@ -364,7 +379,7 @@ auto Character::uploadAvatar() -> void {
                 }
             }
         }
-        if (display.avShoes > 0) {
+        if (display.avShoes > 0 && (display.style.suit || display.style.lower!=10)) {
             const char* n = avlook::SHOES[display.avShoes];
             auto it = gAvatars.shoes.find(n);
             if (it != gAvatars.shoes.end()) withTex(B.find(AvatarPart::Shoes, n), it->second);
@@ -390,6 +405,17 @@ auto Character::uploadAvatar() -> void {
         lockSim.maxBend=0.22f;
         mantleSim.setup(pieces.tails,{{0,1}});
         cloth=std::move(pieces.cloth);
+        // Imported garments share the accessory matrix palette. Keep their
+        // draws after all library hair, which reuses the same extra slots.
+        wardrobe::selected(display.style,coveredHead,[&](const char* key) {
+            auto* part=wardrobe::get(key,B.id);
+            if(!part) return;
+            auto vertices=shaped(part->mesh);
+            wardrobe::drape(key,vertices,avShape,display.style,cloth,AJ_COUNT+lockSim.bones()+mantleSim.bones());
+            auto& img=part->image;
+            add(part->mesh,avTexture(0,img.w,img.h,img.px.data()),std::move(vertices),part->mesh.idx);
+            avParts.back().accessory=true;
+        });
         auto mantle=gClothing.get("back",3);
         mantleDrag=mantle.drag;
         accessoryFringe=bindBangs(pieces,AJ_COUNT+lockSim.bones()+mantleSim.bones()+(int)cloth.points.size());
