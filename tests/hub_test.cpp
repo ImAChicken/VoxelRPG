@@ -8,6 +8,8 @@
 #include "world/Realm.h"
 #include "game/Trade.h"
 #include "game/ShopRequest.h"
+#include "game/Cooking.h"
+#include "game/CraftRequest.h"
 #include "npc/Pathfinder.h"
 #include "npc/Routine.h"
 #include <set>
@@ -47,6 +49,7 @@ int main() {
         { "cafe", "carrot", true }, { "cafe", "wheat_seeds", true }, { "cafe", "bread", true }, { "cafe", "perch", false }, { "cafe", "wolf_pelt", false },
         { "spells", "book_firebolt", true }, { "spells", "iron_sword", false },
         { "bar", "beer", false },
+        { "soup", "serpent_stew", true }, { "soup", "perch", false }, { "soup", "iron_sword", false },
     };
     bool all = true;
     for (const Want& w : wants) {
@@ -66,31 +69,56 @@ int main() {
         std::vector<std::string> prizes = { "storm_warhammer", "inferno_blade", "book_call_mushnubs" };
         for (const auto& k : realm::gDungeonKinds.all()) for (const auto& p : k.coursePrizes) prizes.push_back(p);
         std::string sold;
-        for (const char* id : { "general", "tackle", "cafe", "bar", "smith", "spells" })
+        for (const char* id : { "general", "tackle", "cafe", "bar", "smith", "spells", "soup" })
             if (const trade::Trader* t = trader(id))
                 for (const auto& o : t->stock)
                     for (const auto& p : prizes) if (o.item == gItems.find(p)) sold += std::string(" ") + id + ":" + p;
         check(sold.empty(), "  no prize is sold" + sold);
+    }
+    {
+        // no money from nothing: buying what a pot needs and selling what it makes never pays, whichever shops you use
+        check(cooking::gRecipes.load(), "the pot's recipes");
+        const char* shops[] = { "general", "tackle", "cafe", "bar", "smith", "spells", "soup" };
+        std::map<uint16_t, int> cost;                       // (the least one costs, bought or cooked)
+        for (const char* id : shops) if (const trade::Trader* t = trader(id))
+            for (const auto& o : t->stock) { auto it = cost.find(o.item); if (it == cost.end() || o.price < it->second) cost[o.item] = o.price; }
+        auto best = [&](uint16_t i) { int b = 0; for (const char* id : shops) if (const trade::Trader* t = trader(id)) b = std::max(b, t->payFor(gItems.get(i))); return b; };
+        std::string pays, said; int priced = 0;
+        for (int pass = 0; pass < 3; pass++) for (const cooking::Recipe* r : cooking::gRecipes.at("pot")) {
+            int sum = 0; bool all = true;
+            for (const auto& in : r->takes) {
+                int least = 1 << 20;
+                for (const auto& [i, c] : cost) if (in.takes(gItems.get(i))) least = std::min(least, c - (gItems.get(i).leaves.empty() ? 0 : best(gItems.find(gItems.get(i).leaves))));
+                if (least == 1 << 20) all = false; else sum += least * in.count;
+            }
+            if (!all) continue;                             // (something in it can't be bought: the serpent's)
+            const int each = (sum + r->count - 1) / r->count;
+            if (auto it = cost.find(r->makes); it == cost.end() || each < it->second) cost[r->makes] = each;
+            if (pass < 2) continue;
+            priced++; said += " " + r->id + " " + std::to_string(sum) + " for " + std::to_string(best(r->makes) * r->count);
+            if (best(r->makes) * r->count > sum) pays += " " + r->id;
+        }
+        check(priced == 4 && pays.empty(), "  cooking bought food to sell it never pays:" + said + (pays.empty() ? "" : "; these do:" + pays));
     }
 
     std::printf("the counters\n");
     {
         std::string bad;
         int counters = 0;
-        for (const char* id : { "general", "tackle", "cafe", "bar", "smith", "spells" }) {
+        for (const char* id : { "general", "tackle", "cafe", "bar", "smith", "spells", "soup" }) {
             const StructureType* t = gStructures.get(gStructures.find(std::string("shop_counter_") + id));
             if (!t) { bad += std::string(" no shop_counter_") + id; continue; }
             counters++;
             if (t->station != "trade" || t->trader != id || !trader(id)) bad += std::string(" ") + id + " opens '" + t->trader + "'";
         }
-        check(bad.empty() && counters == 6, "one counter piece per shop, each opening its own trader (" + std::to_string(counters) + ")" + bad);
+        check(bad.empty() && counters == 7, "one counter piece per shop, each opening its own trader (" + std::to_string(counters) + ")" + bad);
         int fitted = 0; std::string missing;
-        for (const char* b : { "coast_inn", "coast_ice", "coast_fish", "coast_cafe", "coast_store", "coast_repairs", "coast_bar" }) {
+        for (const char* b : { "coast_inn", "coast_ice", "coast_fish", "coast_cafe", "coast_store", "coast_repairs", "coast_bar", "coast_soup" }) {
             const StructureType* t = gStructures.get(gStructures.find(b));
             if (!t || t->fittings.empty()) { missing += std::string(" ") + b; continue; }
             for (const auto& f : t->fittings) { if (!gStructures.find(f.piece)) missing += " " + f.piece; else fitted++; }
         }
-        check(missing.empty() && fitted == 7, "every shop building has its counter (" + std::to_string(fitted) + ")" + missing);
+        check(missing.empty() && fitted == 9, "every shop building has its counter (" + std::to_string(fitted) + ")" + missing);
     }
 
     std::printf("built on a new island\n");
@@ -138,9 +166,9 @@ int main() {
         });
         std::string got;
         for (const auto& [k, n] : found) got += " " + k + (n > 1 ? " x" + std::to_string(n) : "");
-        bool each = found.size() == 7;
-        for (const char* k : { "general", "tackle", "cafe", "bar", "smith", "spells", "bank" }) each = each && found[k] >= 1;
-        check(each, "  the six shops and the bank are open:" + got);
+        bool each = found.size() == 8;
+        for (const char* k : { "general", "tackle", "cafe", "bar", "smith", "spells", "soup", "bank" }) each = each && found[k] >= 1;
+        check(each, "  the seven shops and the bank are open:" + got);
         std::map<std::string,EntityId> staff;
         std::set<uint32_t> rooms;
         int count=0;
@@ -154,7 +182,7 @@ int main() {
             check(n->appearance.isAvatar(),n->typeId+" uses a creator avatar");
             check(n->type && n->type->trader.empty() && villagers::standable(*s.world,int(n->home.x),int(n->home.y),int(n->home.z)),n->typeId+" has a clear post and no trade menu");
         }
-        check(count==7 && staff.size()==7,"seven distinct attendants after repeated ticks: "+std::to_string(count));
+        check(count==8 && staff.size()==8,"eight distinct attendants after repeated ticks: "+std::to_string(count));
         std::vector<uint32_t> doors;
         s.structs->forEachInstance([&](const StructureInstance& si){
             if(s.structs->typeOf(si)->kind==StructureKind::Door) doors.push_back(si.id);
@@ -201,12 +229,25 @@ int main() {
             auto dim=counter->shape(0,0).size;
             int x=at.x+fit.at.x+dim.x/2, z=at.y+fit.at.z+dim.z+3;
             std::string key=counter->station=="bank"?"bank":"trade:"+counter->trader;
-            if(name=="coast_cafe" || name=="coast_fish" || name=="coast_bar") {
+            if(name=="coast_cafe" || name=="coast_fish" || name=="coast_bar" || name=="coast_soup") {
                 auto size=type->shape(0,0).size;
                 check(walk.find({float(at.x+size.x/2),164.f,float(at.y+size.z+3)},
                                 {float(x),165.f,float(z)}).reached,name+" open shop access");
             }
             check(shopreq::nearStation(*s.structs,key,glm::vec3(float(x),165.f,float(z))),name+" direct service");
+        }
+        {   // The Soup Pot's own pot (Eddie, 2026-12-21: "We should have a shop in the Caribbean island with a cooking pot")
+            const StructureInstance* pot=nullptr;
+            s.structs->forEachInstance([&](const StructureInstance& si){ if(gStructures.get(si.type)->station=="pot") pot=&si; });
+            const auto shack=where["coast_soup"];
+            check(pot!=nullptr,"a cooking pot at The Soup Pot");
+            if(pot) {
+                glm::ivec3 lo,hi; s.structs->bounds(*pot,lo,hi);
+                check(lo.x>=shack.x && hi.x<shack.x+30 && lo.z>=shack.y && hi.z<shack.y+38,"  under its roof");
+                for(auto& n:s.sim.npcs().all()) if(n->typeId=="vendor_soup") check(n->home.z<shack.y+11 && n->home.x<shack.x+20,"  its cook behind the counter, clear of the pot");
+                const glm::vec3 by(float((lo.x+hi.x)/2),165.f,float(lo.z-4));
+                check(walk.find({float(shack.x+8),164.f,float(shack.y+44)},by).reached && craftreq::nearStation(*s.structs,"pot",by),"  walked up to from the street, and cooked at");
+            }
         }
         s.sim.day.frozen=true;
         auto& observer=s.sim.addPlayer();
@@ -237,7 +278,28 @@ int main() {
                 check(n->life.on && rooms.count(n->life.bed.door), "retains room "+n->typeId);
                 check(staff[n->typeId]==n->uuid,"retains "+n->typeId);
             }
-            check(after==7,"no duplicate attendants on reload");
+            check(after==8,"no duplicate attendants on reload");
+            // an island made before it had The Soup Pot: the lot's still to build, so it's built on the next visit
+            std::vector<uint32_t> gone; uint32_t shell=0;
+            reopened.structs->forEachInstance([&](const StructureInstance& si){ if(gStructures.get(si.type)->name=="coast_soup") shell=si.id; });
+            reopened.structs->remove(shell,EditSource::Script);
+            reopened.sim.npcs().removeIf([](const Npc& n){return n.typeId=="vendor_soup";});
+            check(reopened.save(true),"  saved without it");
+        }
+        {
+            std::string lines, l; const std::string file="saves/"+NAME+"/villages.dat", mine=std::to_string(where["coast_soup"].x)+" "+std::to_string(where["coast_soup"].y);
+            { std::ifstream in(file); while(std::getline(in,l)) if(l!=mine) lines+=l+"\n"; }
+            { std::ofstream(file)<<lines; }
+            GameSession old;
+            check(old.begin(NAME,false),"an island from before The Soup Pot");
+            old.buildGenerator(); old.attach();
+            ChunkKeeper loaded(*old.world,old.chunkSource());
+            loaded.loadNow(lots);
+            for(int i=0;i<70;i++) old.tickVillages(lots);
+            int pots=0, counters=0, cooks=0;
+            old.structs->forEachInstance([&](const StructureInstance& si){ auto* t=gStructures.get(si.type); pots+=t->station=="pot"; counters+=t->trader=="soup"; });
+            for(auto& n:old.sim.npcs().all()) cooks+=n->typeId=="vendor_soup";
+            check(pots==1 && counters==1 && cooks==1,"  gets the shack, its pot and its cook ("+std::to_string(pots)+", "+std::to_string(counters)+", "+std::to_string(cooks)+")");
         }
         check(outside.empty(), "  each inside its building" + outside);
         fs::remove_all("saves/" + NAME, ec);

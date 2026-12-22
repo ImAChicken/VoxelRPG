@@ -28,7 +28,7 @@ meal is on, so nothing else should set them then.
 
 ![The pot's menu: what each takes, what it gives, and Cook 1 or Cook all](images/cooking-pot.png)
 
-Interact with a cooking pot (there's one by the Starter Island's bonfire, and the hammer builds them) for its list. Each
+Interact with a cooking pot (there's one by the Starter Island's bonfire and one at the Caribbean island's [Soup Pot](../world/economy-hub.md#the-soup-pot), and the hammer builds them) for its list. Each
 recipe is an entry in `data/registry/recipes.toml`:
 
 - `takes` is what goes in: an item by name, or `any` of a kind (`fish`, `vegetable`). For a kind, the cheapest you

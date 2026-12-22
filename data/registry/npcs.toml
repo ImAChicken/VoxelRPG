@@ -1393,6 +1393,18 @@ on_menu_attack = "protected"
 barks = { greet = ["The menu is right here on the counter."] }
 
 [[npc]]
+id = "vendor_soup"
+name = "Briar"
+look = "coast_forager"
+faction = "villagers"
+health = 60
+poise = 20
+states = ["idle", "routine", "unavailable", "alert", "flee", "return", "dead"]
+idle = "stand"
+on_menu_attack = "protected"
+barks = { greet = ["Pot's hot. Use it as long as you like."] }
+
+[[npc]]
 id = "vendor_bar"
 name = "Dante"
 look = "coast_bartender"

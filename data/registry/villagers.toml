@@ -81,6 +81,17 @@ before = "coast_fish"
 after = "coast_bar"
 
 [[shift]]
+type = "vendor_soup"
+title = "Soup cook"
+activity = "PickUp_Table"
+wake = 7
+start = 9
+finish = 20
+sleep = 23
+before = "coast_fish"
+after = "coast_table"
+
+[[shift]]
 type = "vendor_bar"
 title = "Bartender"
 activity = "Interact"

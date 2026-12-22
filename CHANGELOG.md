@@ -5,6 +5,11 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-21 (Claude) — The Soup Pot, a shop with a cooking pot on the Caribbean island (Eddie: "We should have a shop in
+  the Caribbean island with a cooking pot"; "It should say soup not stew"). An open cook-shack by the General Store: a pot
+  anyone can cook at, a counter selling vegetables, fish, beer and broth, and its cook, Briar. Islands already made get
+  it on the next visit. Its prices are set so cooking bought food to sell never pays. structures.toml `coast_soup`,
+  traders.toml `soup`, CaribbeanGenerator `villageSites`; docs/world/economy-hub.md. Test: `hub_test`.
 - 2026-12-21 (Codex) Added Open Boardwalk and the Mica - lagoon beach preset. See docs/engine/garment-fitting.md and hair_test.
 - 2026-12-21 (Codex) Boardwalk, Sailor and Harbor shirts adapt to torso proportions. Added outfit Fit view, Boardwalk masking, adjustable suit clearance, torso fitting and secondary motion on Maple and Indigo. See docs/engine/garment-fitting.md and hair_test.
 - 2026-12-21 (Claude) — The sea serpent's reward (Eddie: "When the serpent dies, it should drop 20 legendary serpent meat and

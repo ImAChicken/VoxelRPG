@@ -3,7 +3,7 @@
 The Caribbean island ([Caribbean Village](caribbean.md)) is the game's trading
 town: one island, kept for good behind the starter gate, with a shop in each of
 its buildings. Eddie, 2026-12-20: "I'm thinking about making this our main
-economy hub." Seven attendants staff the main resort. Use the counter or bank chest directly. Service stays available when a worker steps away. The planned move to NPC menus has no effect on current transactions.
+economy hub." Eight attendants staff the main resort. Use the counter or bank chest directly. Service stays available when a worker steps away. The planned move to NPC menus has no effect on current transactions.
 
 ## Getting there
 
@@ -51,10 +51,25 @@ island's folder, so everything built there goes too.
 | General Store | General | bread, seeds, the hoe and watering can, iron tools, the travel pack, the MP3 player | anything with a price, for half |
 | Fish Market | Tackle | rods, bait, lures, the grappling hook | fish, roasted fish, junk |
 | Mango Cafe | Cafe | meals: bread, pies, soups, stews, roasted fish | crops, seeds, meals and drinks |
+| The Soup Pot | Soup | raw vegetables, seaweed, sardines and perch, beer, broth | meals and drinks |
 | Hula Bar | Bar | beer, soda, energy drinks | nothing |
 | Boat Repairs (on the dock) | Smith | weapons, shields, leather and iron armour | weapons, worn gear, shields, loot (pelts, bones) |
 | Ice Cream Stand | Spells | thirteen spellbooks | spellbooks |
 | Ocean View Inn | the bank chest | (your bank) | |
+
+### The Soup Pot
+
+![The Soup Pot, with its cook and its pot](images/soup-pot.jpg)
+
+Eddie, 2026-12-21: "We should have a shop in the Caribbean island with a cooking pot." It's an open cook-shack in the first row, east
+of the General Store. The pot at the front is a real one: interact with it to [cook](../engine/cooking.md), any time
+of day. The counter behind it sells what goes in.
+
+Its raw food is priced on purpose so that buying it, cooking it and selling the result (here or at the Mango Cafe) always loses a little.
+Fish you catch and crops you grow are what make cooking pay. `hub_test` checks every pot recipe against every shop's prices,
+so a new recipe or a price change that breaks this fails the test.
+
+It's a lot of its own, so an island made before it gets it the next time you're near.
 
 Prices are fixed: an item's `value` (items.toml) times the trader's `markup`
 to buy, times `pays` to sell. A specialist pays the full value for its own
@@ -110,7 +125,7 @@ after the shell, held up by the shell. A fitting that doesn't fit is skipped and
 logged. A building placed by hand with the hammer is the bare shell.
 
 Fittings are placed when a lot is first built. An island made before the shops
-existed keeps its empty buildings: `portal reset caribbean` (or a new Caribbean
+existed keeps its empty buildings (a whole new building, like The Soup Pot, does appear): `portal reset caribbean` (or a new Caribbean
 world) builds them with their counters.
 
 ## In the code
@@ -134,6 +149,7 @@ world) builds them with their counters.
 | General Store | shop_counter_general | Nia, vendor_general | coast_merchant |
 | Fish Market | shop_counter_tackle | Maris, vendor_tackle | coast_reef_guide |
 | Mango Cafe | shop_counter_cafe | Rosa, vendor_cafe | coast_cook |
+| The Soup Pot | shop_counter_soup | Briar, vendor_soup | coast_forager |
 | Hula Bar | shop_counter_bar | Dante, vendor_bar | coast_bartender |
 | Boat Repairs | shop_counter_smith | Teo, vendor_smith | coast_dockwright |
 | Ice Cream Stand | shop_counter_spells | Luna, vendor_spells | coast_bookseller |
@@ -156,6 +172,7 @@ Each shift uses local world hours. Workers start travelling at the boundary. Cou
 | Nia | 06 | 08–18 | 22 | Cafe, beach |
 | Maris | 04 | 05–15 | 20 | Pier, beach |
 | Rosa | 05 | 06–16 | 21 | Fish market, bar |
+| Briar | 07 | 09–20 | 23 | Fish market, tables |
 | Dante | 11 | 16–02 | 03 | Beach, tables |
 | Teo | 06 | 07–17 | 22 | Pier, bar |
 | Luna | 08 | 10–20 | 00 | Bench, pavilion |

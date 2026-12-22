@@ -2073,7 +2073,7 @@ station = "trade"
 trader = "{m}"                 # the trader is the material's key
 menu = true
 cost = { planks = 30 }
-materials = { general = "planks", tackle = "lagoon_paint", cafe = "mango_paint", bar = "straw_thatch", smith = "chest_iron", spells = "wool_blue" }
+materials = { general = "planks", tackle = "lagoon_paint", cafe = "mango_paint", bar = "straw_thatch", smith = "chest_iron", spells = "wool_blue", soup = "hibiscus_paint" }
 legend = { d = "dark_planks", p = "planks", t = "oak_boards", l = "lamp_amber", a = "$" }
 layers = [
   [ "dddddddddddddddd", "dddddddddddddddd", "dddddddddddddddd", "dddddddddddddddd", "dddddddddddddddd", "dddddddddddddddd" ],
@@ -2121,6 +2121,17 @@ menu = true
 block = "planks"
 cost = { planks = 120 }
 fittings = [ { piece = "shop_counter_cafe", at = [12, 1, 11] } ]   # its shop (traders.toml)
+
+# Its pot is a real one: E on it cooks (Eddie, 2026-12-21: "We should have a shop in the Caribbean island with a cooking pot")
+[[structure]]
+name = "coast_soup"
+display = "The Soup Pot"
+kind = "build"
+part = "coast_soup"
+menu = true
+block = "planks"
+cost = { planks = 120 }
+fittings = [ { piece = "shop_counter_soup", at = [4, 1, 11] }, { piece = "cooking_pot", at = [15, 1, 25] } ]   # its shop (traders.toml) and its pot
 
 [[structure]]
 name = "coast_store"

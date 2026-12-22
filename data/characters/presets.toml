@@ -132,6 +132,11 @@ creator = "Rosa - cafe cook"
 random = false
 
 [[preset]]
+id = "coast_forager"
+creator = "Briar - forest scout"
+random = false
+
+[[preset]]
 id = "coast_bartender"
 creator = "Dante - bartender"
 random = false

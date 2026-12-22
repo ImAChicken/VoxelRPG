@@ -105,7 +105,7 @@ WorldType.h registers the key `caribbean` and constructs CaribbeanGenerator. The
 | Pavilion gate | (−132, +13) at 164 | gateSite and the portal system |
 | Apartment origins | x −215, −61, +93 at z −168 | villageSites |
 | Hotel origins | x −356, +234 at z −55 | villageSites |
-| First shop row | Inn, ice cream and general store at z −61 | villageSites and coastalModel |
+| First shop row | Inn, ice cream, general store and The Soup Pot (x +123, between two palms: its roof stays under their fronds) at z −61 | villageSites and coastalModel |
 | Beach row | Fish and café at z +3, bar at +9 | villageSites and coastalModel |
 | Pier | Repairs at (+69, +143) | villageSites and deck generation |
 
@@ -134,7 +134,7 @@ The lodging shell has two floors separated by 28 voxels. Each has five rooms on 
 ### Checks after a change
 
 - Run `flat_test` for the island, travel lanes, stairs, gate and hammer models. Run `plan_test` for wall thickness and `build_test` for the sign save round trip.
-- In a new resort, visit both lodging wings before counting placed objects. A fully loaded village has 30 green beds, 20 blue beds, 54 ledged doors, six shop counters, 12 streetlights and six pier-style lanterns. The latter include the hotel approaches.
+- In a new resort, visit both lodging wings before counting placed objects. A fully loaded village has 30 green beds, 20 blue beds, 54 ledged doors, seven shop counters, one cooking pot, 12 streetlights and six pier-style lanterns. The latter include the hotel approaches.
 - Walk the two routes from the apartment gaps. Inspect the four drops from upstream and downstream, then inspect the shore in Blocky and Smooth modes. A ground mesh problem belongs in the renderer if the voxel and column data agree.
 - Reload the same world and check for duplicate structures. Test an existing save separately from new generation. Record the seed, world dimensions, game revision and whether the save was fresh when reporting differences.
 

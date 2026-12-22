@@ -26,7 +26,7 @@ class CaribbeanGenerator final : public TerrainGenerator {
         lane(44,-195,202,x,z);
         for(int u : {-193,-67,0,57,191}) lane(u,-85,45,z,x);
         for(int u : {-78,77,-155,6,160}) lane(u,-112,-82,z,x);
-        for(int u : {-96,-10,77}) lane(u,-28,-14,z,x);
+        for(int u : {-96,-10,77,138}) lane(u,-28,-14,z,x);
         for(int u : {-38,30,121}) lane(u,36,45,z,x);
         for(int u : {-294,295}) lane(u,2,16,z,x);
         lane(16,-350,-188,x,z); lane(16,188,350,x,z);
@@ -343,6 +343,7 @@ public:
         std::vector<VillageSite> lots;
         auto put=[&](int x,int z,const char* part){lots.push_back({{mid+x,mid+z},std::string("coast_")+part,true});};
         put(-120,-61,"inn"); put(-30,-61,"ice"); put(57,-61,"store");
+        if (resort()) put(123,-61,"soup");                       // (the cook-shack, between two palms)
         put(-58,3,"fish"); put(10,3,"cafe"); put(99,9,"bar"); put(69,143,"repairs");
         if (resort()) put(GATE_X-PAVILION_RADIUS,GATE_Z-PAVILION_RADIUS,"pavilion");
         else put(-160,0,"bar");

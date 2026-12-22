@@ -190,7 +190,7 @@ Slice world")
 **Loot and money** (Eddie: "this map should have a limited loot table anyways. Not everything")
 - **to do** The slice's own loot table (loot.toml): which spells (18 exist), weapons (9 movesets), food and fish
   can drop or be bought here, and nothing else.
-- **built** Fish per lake (fish.toml `lakes`), cooking (no pot in the slice: the shack's? the starter island's).
+- **built** Fish per lake (fish.toml `lakes`), cooking (pots on the starter island and at the Caribbean's Soup Pot, 2026-12-21; none in the slice yet: the shack's?).
 - **check** Money in and out: fish sell at the shack; what's worth buying. Eddie (2026-12-21): "I need to review
   economy further before balancing this": wait for him before the slice's loot table, the fisherman's stock or prices.
 
@@ -358,7 +358,7 @@ controls: Eddie and Claude discussed, not asked for yet), an MP3 player model in
 ### Money
 A **coin** item (stackable). Every item has a fixed `value` (items.toml, `default_value = 1`;
 Eddie, 2026-11-30: "a default price value in the table. We can create dynamic prices later").
-Built: selling at the fish market; the trade menu (buy and sell) at a trade chest (traders.toml); the Caribbean island's six shops, each buying its own kind of goods (docs/world/economy-hub.md, 2026-12-20). Later: shopkeepers behind the counters, mark-ups / downs,
+Built: selling at the fish market; the trade menu (buy and sell) at a trade chest (traders.toml); the Caribbean island's seven shops, each buying its own kind of goods (docs/world/economy-hub.md, 2026-12-20). Later: shopkeepers behind the counters, mark-ups / downs,
 fish value scaling with size, dynamic prices.
 
 ### Registries (draft: formats to settle when building)

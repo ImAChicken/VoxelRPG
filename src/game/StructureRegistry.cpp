@@ -617,8 +617,58 @@ VoxelVolume coastalModel(const std::string& name) {
         for(int dz:{-3,2}) box(14+3*sign,38,15+dz,2,2,2,wood);
         return v;
     }
+    // The sign's letters in neon tubes, on a dark board 7 high (its top at 'top', its face at z)
+    auto neonSign=[&](const std::string& label,int top,int z,uint16_t neon) {
+        const char* letters="ABCEFHILNOPRSTUVW";
+        const int glyph[]={0x7bed,0x7bef,0x7927,0x79e7,0x79e4,0x5bed,0x7497,0x4927,0x5ffd,
+                            0x7b6f,0x7be4,0x7bac,0x79cf,0x7492,0x5b6f,0x5b6a,0x5bfd};
+        // Stair-step diagonals stay connected on the four-way tube grid.
+        auto wide=[](char ch)->const char* {
+            if(ch=='W') return "10001" "10001" "10101" "10101" "11111";
+            if(ch=='N') return "10001" "11001" "11111" "10011" "10001";
+            if(ch=='V') return "10001" "10001" "10001" "11011" "01110";
+            if(ch=='R') return "11110" "10010" "11110" "10110" "10011";
+            return nullptr;
+        };
+        int width=0;
+        for(char ch:label) width+=wide(ch)?6:4;
+        int start=(v.size.x-width)/2;
+        box(start-1,top-6,z,width+1,7,1,id("dark_planks"));
+        for(char ch:label){
+            if(auto rows=wide(ch)) {
+                for(int j=0;j<25;j++) if(rows[j]=='1') v.set(start+j%5,top-1-j/5,z+1,neon);
+                start+=6;
+                continue;
+            }
+            if(auto p=std::strchr(letters,ch)) for(int j=0;j<15;j++)
+                if(glyph[p-letters] & (1<<(14-j))) v.set(start+j%3,top-1-j/3,z+1,neon);
+            start+=4;
+        }
+    };
     v.anchor={0,0,0};
-    if(key=="shade" || key=="table") {
+    if(key=="soup") {
+        // The Soup Pot (Eddie, 2026-12-21: "We should have a shop in the Caribbean island with a cooking pot"): an open
+        // cook-shack. The counter's at the back, the pot (both are its structures.toml fittings) at the front right, a
+        // lane beside the counter for the cook. Kept under the palms either side: the roof's top is 33
+        const int w=30,d=38;
+        v.resize({w,34,d});
+        box(2,0,2,w-4,1,d-2,deck);
+        box(2,1,2,w-4,25,1,pink); box(2,1,3,w-4,25,1,trim);
+        for(int x:{2,w-4}) {
+            box(x==2?2:w-3,1,4,1,8,19,pink); box(x==2?3:w-4,1,4,1,8,19,trim);     // low sides, open over them
+            box(x,9,4,2,1,19,wood);
+            for(int z:{2,21,d-4}) box(x,1,z,2,25,2,wood);
+            box(x,24,4,2,2,d-6,wood);
+        }
+        box(2,24,d-4,w-4,2,2,wood);
+        // strung along the back, over the cook's head: peppers, mangoes and fish, drying
+        for(int k=0;4+3*k<w-5;k++) box(5+3*k,k%2?21:22,4,1,k%2?3:2,1,k%3==0?pink:k%3==1?gold:aqua);
+        box(4,24,4,w-8,1,1,wood);
+        for(int k=0;k<8;k++) box(2*k,26+k,2*k,w-4*k,1,d-4*k,k%4==3?deck:straw);
+        for(int z:{8,28}) box(w/2-1,25,z,2,1,2,id("lamp_amber"));
+        for(int z:{8,28}) box(w/2-1,24,z,2,1,2,id("lamp_amber"));
+        neonSign("SOUP",30,d-2,id("neon_pink"));
+    } else if(key=="shade" || key=="table") {
         bool shade=key=="shade";
         int r=shade?9:6;
         v.resize({2*r+1,shade?27:10,2*r+1});
@@ -691,31 +741,7 @@ VoxelVolume coastalModel(const std::string& name) {
         const auto neon=id(bar || key=="ice" || key=="store" ? "neon_pink" : "neon_cyan");
         const std::string label=inn?"OCEAN VIEW":bar?"HULA BAR":key=="ice"?"ICE":key=="fish"?"FISH":
                                 key=="repairs"?"REPAIRS":key=="store"?"STORE":"CAFE";
-        const char* letters="ABCEFHILNOPRSTUVW";
-        const int glyph[]={0x7bed,0x7bef,0x7927,0x79e7,0x79e4,0x5bed,0x7497,0x4927,0x5ffd,
-                            0x7b6f,0x7be4,0x7bac,0x79cf,0x7492,0x5b6f,0x5b6a,0x5bfd};
-        // Stair-step diagonals stay connected on the four-way tube grid.
-        auto wide=[](char ch)->const char* {
-            if(ch=='W') return "10001" "10001" "10101" "10101" "11111";
-            if(ch=='N') return "10001" "11001" "11111" "10011" "10001";
-            if(ch=='V') return "10001" "10001" "10001" "11011" "01110";
-            if(ch=='R') return "11110" "10010" "11110" "10110" "10011";
-            return nullptr;
-        };
-        int width=0;
-        for(char ch:label) width+=wide(ch)?6:4;
-        int start=(W-width)/2;
-        box(start-1,roof-7,D-2,width+1,7,1,id("dark_planks"));
-        for(char ch:label){
-            if(auto rows=wide(ch)) {
-                for(int j=0;j<25;j++) if(rows[j]=='1') v.set(start+j%5,roof-2-j/5,D-1,neon);
-                start+=6;
-                continue;
-            }
-            if(auto p=std::strchr(letters,ch)) for(int j=0;j<15;j++)
-                if(glyph[p-letters] & (1<<(14-j))) v.set(start+j%3,roof-2-j/3,D-1,neon);
-            start+=4;
-        }
+        neonSign(label,roof-1,D-2,neon);
     }
     v.anchor={0,0,0};
     return v;

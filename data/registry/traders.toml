@@ -108,6 +108,25 @@ stock = [
   { item = "roasted_tuna" },
 ]
 
+# What goes in the pot beside its counter. Priced so that cooking to sell never pays for itself: the cheapest pot of
+# broth costs more than the 5 it sells for (hub_test checks every recipe against every shop)
+[[trader]]
+id = "soup"
+name = "The Soup Pot"
+markup = 1.5
+buys = "food"          # meals and drinks
+pays = 1.0
+stock = [
+  { item = "carrot", price = 6 },
+  { item = "potato", price = 6 },
+  { item = "cabbage", price = 6 },
+  { item = "seaweed", price = 6 },
+  { item = "sardine", price = 7 },
+  { item = "perch", price = 7 },
+  { item = "beer" },
+  { item = "broth" },
+]
+
 [[trader]]
 id = "bar"
 name = "Hula Bar"

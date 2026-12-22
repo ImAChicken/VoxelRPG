@@ -16,7 +16,7 @@ int main() {
 
     {
         for(auto id:{"coast_archer","coast_reef_guide","coast_dockwright","coast_innkeeper",
-                     "coast_merchant","coast_cook","coast_bartender","coast_bookseller"}) {
+                     "coast_merchant","coast_cook","coast_forager","coast_bartender","coast_bookseller"}) {
             auto p=gNpcTypes.look(id);
             check(p && p->creatorLook && p->make(42).isAvatar() && p->make(42)==p->make(43),id);
         }
