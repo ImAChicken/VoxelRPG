@@ -62,6 +62,20 @@ struct State {
     int         duel = 0;                // (the duel: its room won, 0 or 1) and its prize put there
     bool        duelPrize = false;
     bool        again = false;           // (Done) left without being won (the fountain): what began it isn't spent
+    // Water turned to light by this pole's boss falling (Eddie, 2026-12-21: "after defeating the final boss and the pocket
+    // clears, the big lake should turn to glowing water"; portals.toml `lake`): which lake it will turn; and once it has,
+    // which, by which pocket's kind (its colours), from where the ring runs out, and s since. Kept for good
+    std::string lake;
+    std::string glowLake, glowKind;
+    glm::vec3   glowFrom{ 0.0f };
+    float       glowAge = -1.0f;
+    static constexpr float GLOW_WAIT = 6.0f, GLOW_SPEED = 85.0f, GLOW_FULL = 40.0f;   // s first (the red's fading to night), voxels/s, s when it's all done
+    bool  glows() const { return glowAge >= 0.0f && !glowLake.empty(); }
+    float glowRing() const { return glowAge >= GLOW_FULL ? 1.0e6f : std::max(0.0f, glowAge - GLOW_WAIT) * GLOW_SPEED; }
+    // has the ring been over this point (of that lake)?
+    bool  glowsAt(glm::vec3 p) const { return glows() && glm::length(glm::vec2(p.x - glowFrom.x, p.z - glowFrom.z)) < glowRing(); }
+    void  glowTick(float dt) { if (glows() && glowAge < GLOW_FULL) glowAge = std::min(GLOW_FULL, glowAge + dt); }
+    void  turnLake(const std::string& which, const std::string& byKind, glm::vec3 from) { glowLake = which; glowKind = byKind; glowFrom = from; glowAge = 0.0f; }
     std::vector<glm::vec3> spent;        // the poles beaten here before this one (a world can have several, one at a time)
 
     // Is the pole at 'p' (its centre) spent: this one's done, or it was before?

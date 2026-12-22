@@ -909,7 +909,8 @@ color = [0.50, 0.90, 0.60]
 # vigor = stamina back faster, haste, regen), amount, buff_time (s) }:
 # use with it in hand to eat one. A meal instead (like Valheim):
 # food = { health (more max health), stamina (more max stamina), regen
-# (health back a second), duration (s) }: it takes one of the 4 food
+# (health back a second, for its first 15 s), stamina_regen (stamina back
+# a second for as long as it lasts, even mid-swing), duration (s) }: it takes one of the 4 food
 # slots, fading near its end; never the same one twice at once.
 [[item]]
 id = 1600
@@ -2131,6 +2132,41 @@ max_stack = 16
 value = 24
 food = { health = 50, stamina = 32, regen = 3.0, duration = 1500 }
 color = [0.62, 0.36, 0.20]
+
+# The sea serpent's (npcs.toml prize; Eddie, 2026-12-21: "it should drop 20 legendary serpent meat and legendary
+# serpent head. We will use that in the cooking pot. To make a serpent stew. I think it should have a stamina
+# increase and a passive stamina regen"). One serpent makes one pot, ten bowls (recipes.toml). Prices: as the legendary
+# fish, till the economy's balanced
+[[item]]
+id = 1976
+name = "serpent_meat"
+display = "Serpent Meat"
+description = "Firm, sea-blue at the edges, and still faintly glowing. For the cooking pot."
+rarity = "legendary"
+value = 10
+max_stack = 20
+color = [0.36, 0.62, 0.72]
+
+[[item]]
+id = 1977
+name = "serpent_head"
+display = "Serpent Head"
+description = "The sea serpent's own head. It's what gives a serpent stew its strength."
+rarity = "legendary"
+value = 60
+max_stack = 4
+color = [0.50, 0.16, 0.20]
+
+[[item]]
+id = 1978
+name = "serpent_stew"
+display = "Serpent Stew"
+description = "The head and all the meat of a sea serpent. Your stamina runs deep, and keeps coming back even as you fight."
+rarity = "legendary"
+max_stack = 16
+value = 30
+food = { health = 24, stamina = 70, regen = 2.0, stamina_regen = 5.0, duration = 1800 }
+color = [0.20, 0.58, 0.72]
 
 # ── Drinks (game/Drinks.h) ───────────────────────────────────
 # Drunk mid-fight from the combat X / Y / B slots (or the hotbar: right

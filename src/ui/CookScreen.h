@@ -33,7 +33,9 @@ public:
         char b[96];
         std::snprintf(b, sizeof(b), "+%d health  +%d stamina  %d min  %.1f HP/s x 15s", (int)std::lround(d.foodHealth),
                       (int)std::lround(d.foodStamina), (int)std::lround(d.foodDuration / 60.0f), d.foodRegen);
-        return b;
+        std::string s = b;
+        if (d.foodStaminaRegen > 0.0f) { std::snprintf(b, sizeof(b), "  %.1f ST/s", d.foodStaminaRegen); s += b; }
+        return s;
     }
 
     ScreenResult update(UIRenderer& ui, float dt) override {
@@ -69,13 +71,14 @@ public:
             std::string takes = "takes ";
             for (size_t i = 0; i < r->takes.size(); i++) takes += (i ? " + " : "") + r->takes[i].label();
             const float b2 = list.x + list.w - wAll, b1 = b2 - 10 - wOne;
-            list.item(ui, r->makes, y, b1, made.displayName, takes,
-                      mealLine(made) + (inv ? "    you have " + std::to_string(inv->count(r->makes)) : std::string()), can <= 0, mx, my);
+            const int have = inv ? inv->count(r->makes) : 0;             // (said on the right: a meal's line fills the row)
+            const std::string own = have > 0 ? "you have " + std::to_string(have) : std::string();
+            list.item(ui, r->makes, y, b1, made.displayName + (r->count > 1 ? " x" + std::to_string(r->count) : std::string()), takes, mealLine(made), can <= 0, mx, my);
             if (can > 0) {
                 const bool h1 = hovered(b1, y + 4, wOne), h2 = hovered(b2, y + 4, wAll);
                 drawButton(ui, one, b1, y + 4, h1, 2, wOne);
                 drawButton(ui, all, b2, y + 4, h2, 2, wAll);
-                ui.drawText("can make " + std::to_string(can), b1, y + 8 + theme.buttonH, theme.textDim, 1);
+                ui.drawText("can make " + std::to_string(can) + (own.empty() ? own : "    " + own), b1, y + 8 + theme.buttonH, theme.textDim, 1);
                 if (click && h1) cook(*r, 1);
                 if (click && h2) cook(*r, can);
             } else if (inv) {
@@ -83,6 +86,7 @@ public:
                 std::string why;
                 cooking::plan(*inv, *r, take, &why);
                 ui.drawText(ItemList::fit(ui, why, list.x + list.w - b1, 1), b1, y + 14, theme.textDim, 1);
+                if (!own.empty()) ui.drawText(own, b1, y + 30, theme.textDim, 1);
             }
         }
         list.end(ui);

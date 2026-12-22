@@ -800,7 +800,11 @@ int main() {
         s.water = fishWaterKind(at);
         const glm::ivec3 c(glm::floor(at.x), (int)std::floor(at.y - 0.5f), glm::floor(at.z));
         s.tier = here->gen->climbTier(c.x, c.z);
-        if (auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get())) s.lake = sg->lakeKeyAt(at.x, at.z);   // (the Vertical Slice: each lake its own fish)
+        if (auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get())) {       // (the Vertical Slice: each lake its own fish; one turned to light, others again)
+            s.lake = sg->lakeKeyAt(at.x, at.z);
+            if (!s.lake.empty() && s.lake == here->corruption.glowLake && here->corruption.glowsAt(at)) s.lake += "_glow";
+        }
+        for (const auto& n : here->sim.npcs().all()) if (!n->dead()) s.out.push_back(n->typeId);        // (a monster there's only one of)
         if (auto* cg = dynamic_cast<const CaribbeanGenerator*>(here->gen.get())) s.lake = cg->fishKeyAt(at.x, at.z);   // (the Caribbean: the reef and the stream their own)
         const uint8_t eco = here->gen->column(c.x, c.z).eco;
         if (eco != decor::ECO_NONE) {
@@ -969,8 +973,7 @@ int main() {
                 const glm::vec3 from = rod.bobber + glm::vec3(0.0f, 1.0f, 0.0f);
                 glm::vec3 to = player.position - from; to.y = 0.0f;
                 const glm::vec3 dir = glm::length(to) > 1e-3f ? glm::normalize(to) : glm::vec3(0, 0, 1);
-                if (Npc* m = here->sim.npcs().spawn(c->npc, from, dir)) {
-                    m->velocity = dir * std::min(40.0f, glm::length(to) * 1.1f) + glm::vec3(0.0f, 45.0f, 0.0f);   // (a leap out at you)
+                if (here->sim.landMonster(c->npc, rod.bobber, player)) {
                     gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 2.5f, 1.0f);
                     rumble::gRumble.kick(0.8f, 1.0f, 0.5f);
                 }
@@ -1812,6 +1815,12 @@ int main() {
     const float CORRUPT_RISE_S = 1.6f, CORRUPT_SINK_S = 2.5f;
     float corruptRise = 1.0f;
     float corruptWall = 0.0f;
+    // ... and home again, the red fading into the night the pocket leaves (portals.toml ends_at): 1 to 0, once the wall's
+    // well down (the sky, the light and the ground together)
+    float corruptRed = 0.0f;
+    const float CORRUPT_FADE_S = 5.0f;
+    SkyState skyUnder, skyOver; float skyFade = 1.0f;         // (this frame's: the sky under the fading one, that one, how much of it is left)
+    auto fadeRed = [&](float dt) { if (corruptWall < 0.55f) corruptRed = std::max(0.0f, corruptRed - dt / CORRUPT_FADE_S); };
     // Over to the other side where you stand: the same land, copied, so nothing moves
     auto crossCorruption = [&](GameSession* to, const std::string& toInstance) -> bool {
         if (!to || !to->world || to == here) return false;
@@ -1834,6 +1843,7 @@ int main() {
         portals.realm.save();
         corruptCooldown = 2.0f;
         corruptWall = 1.0f;                                   // (standing on this side too; it sinks after)
+        corruptRed = 1.0f;
         std::cout << "corruption: crossed from " << from << " to " << to->name() << "\n";
         return true;
     };
@@ -1847,6 +1857,7 @@ int main() {
     auto tickCorruptionHere = [&](float dt) {
         corruptCooldown = std::max(0.0f, corruptCooldown - dt);
         corruptWall = std::max(0.0f, corruptWall - dt / CORRUPT_SINK_S);
+        fadeRed(dt);
         corruptRise = std::min(1.0f, corruptRise + dt / CORRUPT_RISE_S);
         if (!pocketDrop.empty()) { const std::string id = pocketDrop; pocketDrop.clear(); portals.removeInstance(id); }
         corruption::State& c = here->corruption;
@@ -1871,6 +1882,8 @@ int main() {
         if (c.phase != corruption::Phase::Open) { pocketReady = 0.0f; return; }
         if (!portals.realm.find(c.instance)) {                // (closed while you were away: the land is itself again)
             c.phase = corruption::Phase::Done;
+            here->pocketSkyEnds();
+            corruptRed = 1.0f;
             c.save(here->info.getWorldPath());
             say(realm::gDungeonKinds.pocket(c.kind).sayGone);
             return;
@@ -1900,15 +1913,19 @@ int main() {
         c.read(lines);
         if (was.phase == corruption::Phase::Spreading && c.phase == corruption::Phase::Spreading && std::fabs(was.t - c.t) < 0.75f)
             c.t = was.t;                                      // (its clock runs here between)
+        if (was.glows() && c.glows() && std::fabs(was.glowAge - c.glowAge) < 0.75f) c.glowAge = was.glowAge;
         if (!c.pocket && was.phase == corruption::Phase::Spreading && c.phase == corruption::Phase::Open) corruptRise = 0.0f;
+        if (!was.pocket && !c.pocket && was.phase == corruption::Phase::Open && c.phase == corruption::Phase::Done) corruptRed = 1.0f;
     };
     auto tickCorruptionRemote = [&](float dt) {
         corruptWall = std::max(0.0f, corruptWall - dt / CORRUPT_SINK_S);
+        fadeRed(dt);
         corruptRise = std::min(1.0f, corruptRise + dt / CORRUPT_RISE_S);
         corruption::State& c = here->corruption;
         if (c.phase == corruption::Phase::Spreading) c.t += dt;
+        c.glowTick(dt);
         if (here->name() != corruptLastWorld) {               // moved across (the server's Swap): the wall stands, then sinks
-            if (corruptLastSide && !corruptLastWorld.empty()) corruptWall = 1.0f;
+            if (corruptLastSide && !corruptLastWorld.empty()) corruptWall = corruptRed = 1.0f;
             corruptLastWorld = here->name();
         }
         corruptLastSide = c.pocket || c.phase == corruption::Phase::Open;
@@ -1919,6 +1936,7 @@ int main() {
         GameSession* src = worlds.open(c.world, portals.realm.dev);
         if (!src || !src->world || !crossCorruption(src, c.instance)) return false;
         src->corruption.finish(c);                            // (the land is itself again, the pole spent)
+        src->pocketSkyEnds();                                 // (midnight, behind the wall of mist as it sinks)
         src->corruption.save(src->info.getWorldPath());
         pocketDrop = id;
         corruptCooldown = 3.0f;
@@ -2648,8 +2666,8 @@ int main() {
             } else if (cs.phase == corruption::Phase::Open) {
                 mode = 1.0f; redR = cs.radius; glow = 1.0f;
                 top = wallAt(corruptRise); amt = 1.0f;                    // (rising when it's just complete; else standing)
-            } else if (cs.phase == corruption::Phase::Done && corruptWall > 0.0f) {   // (home from the pocket: the wall sinks, the red goes with it)
-                mode = 1.0f; redR = cs.radius; glow = corruptWall; top = sinkAt(corruptWall); amt = 1.0f; red = 1.0f;
+            } else if (cs.phase == corruption::Phase::Done && (corruptWall > 0.0f || corruptRed > 0.0f)) {   // (home from the pocket: the wall sinks, the red fades after it)
+                mode = 1.0f; redR = cs.radius; glow = corruptWall; top = sinkAt(corruptWall); amt = corruptWall > 0.0f ? 1.0f : 0.0f; red = 1.0f;
             }
             if (mode > 0.0f) {
                 fl.corruptA = glm::vec4(cs.centre.x, cs.centre.z, redR, mode);
@@ -2660,10 +2678,28 @@ int main() {
                 fl.corruptRing = pk.ring;
                 fl.lawn = glm::vec4(0.0f);
                 if (pk.lawn && mode > 0.0f) {                         // (home again: fading as the wall sinks)
-                    fl.lawn = glm::vec4(cs.centre.x, cs.centre.z, cs.pocket ? 1.0e6f : redR, cs.phase == corruption::Phase::Done && !cs.pocket ? corruptWall : 1.0f);
+                    fl.lawn = glm::vec4(cs.centre.x, cs.centre.z, cs.pocket ? 1.0e6f : redR, cs.phase == corruption::Phase::Done && !cs.pocket ? corruptRed : 1.0f);
                     fl.lawnPal[0] = pk.lawnBase; fl.lawnPal[1] = pk.lawnTip;
                 }
             }
+            // the lake turned to light (world/Corruption.h glow*): its ring now, the lake it's over, its colours; and at night
+            // some of that light on the shore and on whoever's near it
+            fl.glowLake = fl.glowPool = glm::vec4(0.0f); fl.eyeGlow = 0.0f;
+            if (cs.glows())
+                if (const auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get()); sg && sg->lakeCircle(cs.glowLake, fl.glowPool)) {
+                    const realm::DungeonKind& gk = realm::gDungeonKinds.pocket(cs.glowKind);
+                    fl.glowLake = glm::vec4(cs.glowFrom.x, cs.glowFrom.z, cs.glowRing(), 1.0f);
+                    fl.glowPal[0] = gk.lakeDeep; fl.glowPal[1] = gk.lakeBright;
+                    if (gSettings.glowWater == 1 && std::fabs(camera.position.y - fl.glowPool.w) < 90.0f) {
+                        if (fl.submerged && camera.position.y < fl.glowPool.w + 1.0f && cs.glowsAt(camera.position) && sg->lakeWaterAt(cs.glowLake, camera.position.x, camera.position.z)) fl.eyeGlow = 1.0f;
+                        const float bright = 0.12f + 0.75f * fl.sky.night;
+                        for (int i = 0; i < 10; i++) {
+                            const float a = 0.6283185f * (float)i, r = i % 2 ? 20.0f : 52.0f;
+                            const glm::vec3 q(player.position.x + std::cos(a) * r, fl.glowPool.w + 3.0f, player.position.z + std::sin(a) * r);
+                            if (cs.glowsAt(q) && sg->lakeWaterAt(cs.glowLake, q.x, q.z)) fl.pools.add(camera.position, q, 46.0f, fl.glowPal[1] * (0.45f * bright));
+                        }
+                    }
+                }
             const auto look = [&]() {
                 using namespace encounterSky;
                 if (const pocket::Course* k = here->course()) {     // (a sky room or the duel's: its own, portals.toml arena / duel)
@@ -2694,6 +2730,10 @@ int main() {
                     return Registry::lookup(rules.instances, instance->kind);
                 return Look::World;
             }();
+            // (fading: the sky it goes back to, kept to draw under it)
+            const SkyState plainSky = fl.sky;
+            const bool fading = cs.phase == corruption::Phase::Done && !cs.pocket && red > 0.0f && corruptRed < 1.0f;
+            const float left = fading ? corruptRed * corruptRed * (3.0f - 2.0f * corruptRed) : 1.0f;
             if (look == encounterSky::Look::RedMoon) encounterSky::redMoon(fl.sky);
             if (look == encounterSky::Look::PurpleMoon) encounterSky::purpleMoon(fl.sky);
             if (look == encounterSky::Look::Day || look == encounterSky::Look::Night) {
@@ -2702,11 +2742,13 @@ int main() {
             }
             {   // (after the sky's chosen: under a red or purple moon it's night, whatever the clock says)
                 const realm::DungeonKind& pk = realm::gDungeonKinds.pocket(cs.kind);
-                fl.corruptMist = glm::vec4(glm::mix(pk.mist, pk.mistNight, fl.sky.night), pk.blood);
+                fl.corruptMist = glm::vec4(glm::mix(pk.mist, pk.mistNight, fl.sky.night), pk.blood * left);
             }
+            skyFade = 1.0f;
+            if (fading) { skyUnder = plainSky; skyOver = fl.sky; skyFade = left; fl.sky = SkyState::mix(plainSky, fl.sky, left); }
             if (farView) { farView->lightMap().update(fl.sky.lightDir()); fl.terrain = &farView->lightMap(); }
             skyRenderer.red = look == encounterSky::Look::RedMoon || look == encounterSky::Look::PurpleMoon ? 1.0f : 0.0f;
-            fl.fantasyNight = skyRenderer.red > 0 ? 0.f : fl.sky.night;
+            fl.fantasyNight = skyRenderer.red > 0 ? fl.sky.night * (1.0f - left) : fl.sky.night;
             skyRenderer.moon = encounterSky::moonPaint(look);
             skyRenderer.camPos = camera.position;
             skyRenderer.corruptA = fl.corruptA; skyRenderer.corruptB = fl.corruptB; skyRenderer.corruptMist = glm::vec3(fl.corruptMist);
@@ -2716,7 +2758,8 @@ int main() {
             glm::mat4 skyProj = glm::perspective(glm::radians(Camera::FOV_DEG), aspect, 0.5f, 10.0f);
             glm::mat4 v = glr->getViewMatrix();
             v[3] = glm::vec4(0, 0, 0, 1);
-            skyRenderer.draw(skyProj * v, gFrameLight.sky);
+            if (skyFade < 1.0f) skyRenderer.drawFading(skyProj * v, skyUnder, skyOver, skyFade);
+            else skyRenderer.draw(skyProj * v, gFrameLight.sky);
             // the sky walls show it (shaders/chunk.frag): only in a world with sky rooms, so no copy anywhere else
             const pocket::Course* rooms = here->course();
             glr->copySky(gSettings.skyWalls == 1 && rooms && (rooms->arena.on || rooms->duel.on));
@@ -3640,7 +3683,7 @@ int main() {
                 // a boss's across the top of the screen while it fights
                 float dist = glm::length(at - camera.position);
                 const bool isBoss = np->type && np->type->boss;
-                if (isBoss && !np->dead() && dist < 200.0f && (np->stateName == "combat" || np->sinceHurt < 10.0f)) {
+                if (isBoss && !np->dead() && dist < (np->chain ? 340.0f : 200.0f) && (np->stateName == "combat" || (np->chain && np->stateName == "search") || np->sinceHurt < 10.0f)) {
                     float f = np->health / std::max(np->maxHealth, 1.0f);
                     if (!hud.boss.on || hud.boss.name != np->name) hud.boss.lag = f;
                     hud.boss.on = bossShown = true;
@@ -3869,7 +3912,7 @@ int main() {
                         gFrameLight.outdoorLights=fw->sim.day.outdoorLights();
                         gFrameLight.sky = SkyState::at(fw->sim.day.time);
                         gFrameLight.fantasyNight = gFrameLight.sky.night;
-                        gFrameLight.corruptA = gFrameLight.corruptB = gFrameLight.lawn = glm::vec4(0.0f);   // (that world's own: not this one's corruption)
+                        gFrameLight.corruptA = gFrameLight.corruptB = gFrameLight.lawn = gFrameLight.glowLake = glm::vec4(0.0f);   // (that world's own: not this one's corruption)
                         skyRenderer.tint(gFrameLight.sky);
                         auto fk = farKept.find(fw->name());
                         gFrameLight.terrain = fk != farKept.end() && fk->second.view ? &fk->second.view->lightMap() : nullptr;
@@ -4992,6 +5035,13 @@ int main() {
                         (found ? "; the pole at " + std::to_string(pole.x) + " " + std::to_string(pole.y) + " " + std::to_string(pole.z) : "; no pole here"));
                     return;
                 }
+                if (a.size() > 1 && a[1] == "lake") {                     // (testing: the big lake turned to light now, from its pole; again: back to water)
+                    corruption::State& w = here->corruption;
+                    if (w.glows()) { w.glowLake.clear(); w.glowAge = -1.0f; say("the lake's water again"); }
+                    else { w.turnLake("big", "corrupted_pocket", found ? glm::vec3(pole) : player.position); say("the big lake turns"); }
+                    w.save(here->info.getWorldPath());
+                    return;
+                }
                 if (a.size() > 1 && a[1] == "win") {                      // (testing: the pocket's boss falls)
                     if (!c.pocket) { say("not in a pocket world"); return; }
                     if (c.boss.empty()) {                                // (the fountain's: won, so it's spent)
@@ -5264,6 +5314,9 @@ int main() {
             player.position = p; player.velocity = glm::vec3(0.0f);
             controller.reset(player);
             camera.position = p + glm::vec3(0.0f, player.eyeHeight, 0.0f);
+        } else if (w == "wound") {                 // wound <npc type> <0..1>: every one of those at that share of its health (testing)
+            std::string k; float f = 0.4f; ls >> k >> f;
+            for (auto& n : here->sim.npcs().all()) if (n->typeId == k) n->health = n->maxHealth * f;
         } else if (w == "watch") {                 // watch <npc type>|off: the camera kept on it (testing)
             ls >> scriptWatch; if (scriptWatch == "off") scriptWatch.clear();
         } else if (w == "look") {
@@ -5303,6 +5356,8 @@ int main() {
         } else if (w == "mouse") {                 // mouse <x> <y>: the pointer there (a menu's hover: the item card, ui/ItemCard.h)
             double x = 0, y = 0; ls >> x >> y;
             glfwSetCursorPos(window, x, y);
+        } else if (w == "waterplants") {           // waterplants 0|1: Settings > Water plants (still, floating)
+            int g = 1; ls >> g; gSettings.waterPlants = std::clamp(g, 0, 1);
         } else if (w == "waterfalls") {            // waterfalls 0|1: Settings > Waterfalls (plain, falling)
             int g = 1; ls >> g; gSettings.waterFalls = std::clamp(g, 0, 1);
         } else if (w == "draworder") {             // draworder 0|1: Settings > Speed > Draw order (section by section, or by kind)
@@ -5370,11 +5425,11 @@ int main() {
         } else if (w == "fishreel") {              // fishreel <fish>|chest: that fish (or the first chest) on the line, the reel window open (testing the window)
             std::string name; ls >> name;
             const fishing::Catch* c = nullptr;
-            for (const auto& f : fishing::gFish.all) if (!c && (f.item == name || (name == "chest" && f.chest))) c = &f;
+            for (const auto& f : fishing::gFish.all) if (!c && (f.item == name || (!f.npc.empty() && f.npc == name) || (name == "chest" && f.chest))) c = &f;
             if (c) {
                 rod.cancel();
                 rod.phase = fishing::Rod::Phase::Waiting; rod.t = 0.0f;
-                rod.bobber = player.position + glm::vec3(camera.front.x, 0.0f, camera.front.z) * 12.0f;
+                rod.bobber = player.position + glm::vec3(camera.front.x, 0.0f, camera.front.z) * (c->monster() ? 60.0f : 12.0f);
                 rod.surface = rod.bobber.y; rod.kind = "lake";
                 rod.hooked = c; rod.phase = fishing::Rod::Phase::Bite;
                 rod.biteAt = 0.0f;

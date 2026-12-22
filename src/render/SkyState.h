@@ -27,6 +27,18 @@ struct SkyState {
         return t * t * (3 - 2 * t);
     }
 
+    // Between two skies (their light, colours and directions): 0 a, 1 b
+    static SkyState mix(const SkyState& a, const SkyState& b, float k) {
+        k = std::clamp(k, 0.0f, 1.0f);
+        SkyState s = a;
+        auto way = [&](glm::vec3 p, glm::vec3 q) { const glm::vec3 d = p + (q - p) * k; return glm::length(d) > 1e-3f ? glm::normalize(d) : q; };
+        s.sunDir = way(a.sunDir, b.sunDir); s.moonDir = way(a.moonDir, b.moonDir);
+        s.skyLight = mix3(a.skyLight, b.skyLight, k); s.ambient = mix3(a.ambient, b.ambient, k);
+        s.zenith = mix3(a.zenith, b.zenith, k); s.horizon = mix3(a.horizon, b.horizon, k); s.sunGlow = mix3(a.sunGlow, b.sunGlow, k);
+        s.night = a.night + (b.night - a.night) * k; s.sunUp = a.sunUp + (b.sunUp - a.sunUp) * k;
+        return s;
+    }
+
     static SkyState at(float time) {
         SkyState s;
         const float TAU = 6.2831853f;

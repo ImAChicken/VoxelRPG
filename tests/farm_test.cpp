@@ -153,7 +153,7 @@ int main() {
 
     std::printf("the cooking pot (game/Cooking.h, recipes.toml)\n");
     {
-        check(cooking::gRecipes.load() && cooking::gRecipes.at("pot").size() == 4, "four pot recipes: broth, simple fish stew, fish & vegetable stew, hearty stew");
+        check(cooking::gRecipes.load() && cooking::gRecipes.at("pot").size() == 5, "five pot recipes: broth, simple fish stew, fish & vegetable stew, hearty stew, serpent stew");
         const cooking::Recipe* broth = cooking::gRecipes.find("broth");
         const cooking::Recipe* simple = cooking::gRecipes.find("simple_fish_stew");
         const cooking::Recipe* veg = cooking::gRecipes.find("fish_vegetable_stew");
@@ -174,6 +174,23 @@ int main() {
         check(b.meal() && beaten * 2 > roasted, "broth beats most roasted fish (" + std::to_string(beaten) + " of " + std::to_string(roasted) + ")");
         check(gItems.get(gItems.find("hearty_stew")).foodHealth > gItems.get(gItems.find("simple_fish_stew")).foodHealth &&
               gItems.get(gItems.find("simple_fish_stew")).foodHealth > b.foodHealth, "the stews beat broth, hearty stew the best");
+
+        {   // the sea serpent's stew (Eddie, 2026-12-21: "a stamina increase and a passive stamina regen")
+            const uint16_t MEAT = gItems.find("serpent_meat"), HEAD = gItems.find("serpent_head"), STEW = gItems.find("serpent_stew");
+            const cooking::Recipe* r = cooking::gRecipes.find("serpent_stew");
+            const ItemDef& d = gItems.get(STEW);
+            check(MEAT && HEAD && STEW && r && gItems.get(MEAT).rarity == "legendary" && gItems.get(HEAD).rarity == "legendary", "serpent meat and head are legendary, and there's a stew of them");
+            Inventory pot; pot.add(MEAT, 20);
+            check(r && cooking::howMany(pot, *r) == 0, "  the meat alone won't do");
+            pot.add(HEAD, 1);
+            check(r && cooking::cook(pot, *r, 1) == 1 && pot.count(MEAT) == 0 && pot.count(HEAD) == 0 && pot.count(STEW) == 10, "  one serpent's 20 meat and head: ten bowls");
+            Human h; std::string why;
+            const bool ate = foodEffects(h, d, STEW, &why);
+            check(ate && h.maxStamina == combat::MAX_STAMINA + d.foodStamina, "  a bowl: " + std::to_string((int)h.maxStamina) + " stamina");
+            h.stamina = 20.0f; h.staminaWait = 5.0f;                     // (just swung: nothing comes back on its own)
+            for (int i = 0; i < 120; i++) { combat::regainStamina(h, 1.0f / 60.0f); h.tickFood(1.0f / 60.0f); }
+            check(std::fabs(h.stamina - (20.0f + 2.0f * d.foodStaminaRegen)) < 0.2f, "  and stamina back all the while, even right after a swing (" + std::to_string(h.stamina) + " after 2 s)");
+        }
 
         Inventory inv;
         std::string note;

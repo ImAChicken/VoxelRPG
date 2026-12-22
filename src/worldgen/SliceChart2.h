@@ -79,6 +79,7 @@ struct Params {
     double hillShy = 6;                         // how hard they go round a slope rather than up it
     double wanderSize = 11;                     // … how wide that noise is (samples): smaller, more bends
     int lakeMin = 1, lakeMax = 3;               // a plain lake's sections
+    double lakeDeep = 0;                        // voxels the lakes go down past wading depth (0: neck deep all over)
 };
 
 // ── Vertical Slice 3 (Eddie, 2026-12-21: "the vertical slice map is too big right now. Can we make slice 3 with a
@@ -108,6 +109,7 @@ inline Params params3(int seed, int size, int trails) {
     P.seed = seed ? seed : (int)DEFAULT_SEED;
     P.extent = s.extent; P.cell = s.cell; P.big = s.big; P.lakeMin = 2; P.lakeMax = s.lakeMax;
     P.spawn = s.spawn; P.rise = s.rise; P.mtn = s.mtn;
+    P.lakeDeep = 57;                            // (Eddie: "Maybe we can make the lakes deeper. We didn't have swimming before")
     P.thinBeach = true; P.wander = w.wander; P.wanderSize = w.wanderSize; P.hillShy = w.hillShy;
     return P;
 }

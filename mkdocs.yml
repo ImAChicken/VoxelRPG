@@ -64,6 +64,8 @@ nav:
       - Ground effects: engine/ground-effects.md
       - Dropped items: engine/dropped-items.md
       - Swimming: engine/swimming.md
+      - Fishing: engine/fishing.md
+      - Cooking and meals: engine/cooking.md
       - Chain bodies: engine/chain-bodies.md
       - Settings and controls: engine/settings.md
   - World:
@@ -76,6 +78,7 @@ nav:
   - Rendering:
       - Overview: rendering/overview.md
       - Baked lighting and outdoor lamps: rendering/baked-lighting.md
+      - Water: rendering/water.md
       - Trees: rendering/trees.md
       - Grass and the painted ground: rendering/grass-and-ground.md
       - Weapon effects: rendering/weapon-effects.md

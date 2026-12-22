@@ -134,7 +134,7 @@ int main() {
                 check(fl > 6000 / 70 && fl < 6000 / 20 && fm > 6000 / 250 && fm < fl,
                       "a fish monster now and then: a fishling about 1 in " + std::to_string(fl ? 6000 / fl : 0) + ", a fishman 1 in " + std::to_string(fm ? 6000 / fm : 0));
                 bool npcs = true;
-                for (const Catch& c : gFish.all) if (c.monster()) npcs = npcs && gNpcTypes.find(c.npc) && gLoot.get(gNpcTypes.find(c.npc)->loot);
+                for (const Catch& c : gFish.all) if (c.monster()) npcs = npcs && gNpcTypes.find(c.npc) && (gNpcTypes.find(c.npc)->boss || gLoot.get(gNpcTypes.find(c.npc)->loot));   // (a boss's reward is its prize)
                 check(npcs, "  each one an NPC type (npcs.toml), with a loot table");
             }
             const auto big = tally("big", false);
@@ -640,6 +640,28 @@ int main() {
         Player q; std::istringstream in(out.str()); std::string line;
         while (std::getline(in, line)) { const size_t e = line.find('='); if (e != std::string::npos) q.read(line.substr(0, e), line.substr(e + 1)); }
         check(q.bait == bid, "the bait on the hook is saved");
+    }
+
+    std::printf("the big lake turned to light\n");
+    {
+        fishing::Spot sp; sp.water = "lake"; sp.lake = "big_glow";
+        std::mt19937 rng(11);
+        auto share = [&] { int up = 0, plain = 0; for (int i = 0; i < 4000; i++) { const fishing::Catch* c = gFish.pick(sp, rng); up += c && c->npc == "sea_serpent"; plain += c && c->lakes.empty(); } return std::pair<float, float>(up / 4000.0f, plain / 4000.0f); };
+        const auto [serpent, other] = share();
+        check(serpent > 0.55f && serpent < 0.8f, "most bites are the serpent (" + std::to_string((int)(serpent * 100)) + "%)");
+        int own = 0; for (const fishing::Catch* c : gFish.fitting(sp)) own += !c->lakes.empty() && !c->monster();
+        check(own >= 4, "  the rest its own fish (" + std::to_string(own) + " kinds), and the odd boot (" + std::to_string((int)(other * 100)) + "%)");
+        sp.out = { "wolf", "sea_serpent" };
+        check(share().first == 0.0f, "  never while there's one up");
+        sp.out.clear(); sp.lake = "big";
+        check(share().first == 0.0f, "  nor before the lake's turned");
+        const fishing::Catch* k = nullptr; for (const auto& c : gFish.all) if (c.npc == "sea_serpent") k = &c;
+        check(k && k->straight && k->one, "  no reel window: straight up");
+        // through the rod: hooked, and it's landed
+        fishing::Rod r; r.phase = fishing::Rod::Phase::Bite; r.hooked = k; r.bobber = glm::vec3(0, 10, 12); r.surface = 10; r.t = 0;
+        fishing::World rw; rw.water = [](glm::ivec3) { return true; }; rw.solid = [](glm::ivec3) { return false; }; rw.kind = [](glm::vec3) { return std::string("lake"); };
+        const fishing::Event e = r.update(0.016f, true, true, glm::vec3(0, 14, 0), glm::vec3(0, 0, 1), glm::vec2(0), rw, false, false);
+        check(e == fishing::Event::Junk && r.hooked == k, "  a press at the bite and it's landed");
     }
 
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");

@@ -82,6 +82,9 @@ struct DungeonKind {
     std::vector<std::string> duelPrizes;
     // how it looks and what's said (the fountain's is green and white: Eddie, 2026-12-20); the defaults are the golden pole's
     float     blood = 1.0f;                                        // how red all its ground turns (0: not at all)
+    float endsAt = -1.0f;                                          // the hour it is, back in the world it came from, once it has closed (0..24; under 0: as it was)
+    std::string lake;                                              // a slice's lake its boss falling turns to light (SliceGenerator lakes: "big")
+    glm::vec3 lakeDeep{ 0.01f, 0.22f, 0.85f }, lakeBright{ 0.25f, 0.95f, 1.0f };   // … its colours
     bool      lawn = false;                                        // its grass turned these colours instead: the base, the tip
     glm::vec3 lawnBase{ 0.0f }, lawnTip{ 0.0f };
     glm::vec3 ring{ 1.0f, 0.10f, 0.06f };                          // the glowing ring
@@ -169,6 +172,9 @@ public:
                     };
                     k.blood = (float)(*d)["blood"].value_or((double)k.blood);
                     k.lawn = color((*d)["lawn"][0], k.lawnBase) && color((*d)["lawn"][1], k.lawnTip);
+                    k.endsAt = (float)(*d)["ends_at"].value_or(-1.0);
+                    k.lake = (*d)["lake"].value_or(std::string());
+                    color((*d)["lake_colors"][0], k.lakeDeep); color((*d)["lake_colors"][1], k.lakeBright);
                     color((*d)["ring"], k.ring); color((*d)["mist"], k.mist); color((*d)["mist_night"], k.mistNight);
                     for (auto& [key, words] : { std::pair<const char*, std::string*>{ "say_touch", &k.sayTouch }, { "say_busy", &k.sayBusy },
                                                 { "say_cold", &k.sayCold }, { "say_end", &k.sayEnd }, { "say_gone", &k.sayGone }, { "say_fall", &k.sayFall },

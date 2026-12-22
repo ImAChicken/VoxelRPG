@@ -5,6 +5,7 @@
 auto fishing::Catch::fits(const Spot& s) const -> bool {
         if (time == "day" && s.night) return false;
         if (time == "night" && !s.night) return false;
+        if (one && std::find(s.out.begin(), s.out.end(), npc) != s.out.end()) return false;
         if (!tags.empty()) {                                        // only at a spot with its tag
             bool any = false;
             for (const std::string& t : tags) any = any || s.tagged(t);
@@ -48,6 +49,8 @@ auto fishing::Table::load(const char* path) -> bool {
                     if (std::string(key) == "monster") c.npc = (*t)["npc"].value_or(std::string());
                     if (c.item.empty() && c.npc.empty()) continue;
                     c.name = (*t)["name"].value_or(std::string());
+                    c.straight = !(*t)["reel"].value_or(true);
+                    c.one = (*t)["one"].value_or(false);
                     c.family = (*t)["family"].value_or(std::string());
                     c.loot = (*t)["loot"].value_or(std::string());
                     if (auto* b = (*t)["biomes"].as_array()) for (auto& x : *b) c.biomes.push_back(x.value_or(std::string()));
@@ -290,7 +293,7 @@ auto fishing::Rod::startWaiting(const World& w) -> void {
 auto fishing::Rod::hook(bool relaxed, bool eighths) -> Event {
         if (!hooked) { phase = Phase::Idle; return Event::None; }
         size = std::uniform_real_distribution<float>(hooked->sizeLo, std::max(hooked->sizeLo, hooked->sizeHi))(rng);
-        if (hooked->junk) { phase = Phase::Done; caught = true; t = 0.0f; return Event::Junk; }
+        if (hooked->junk || hooked->straight) { phase = Phase::Done; caught = true; t = 0.0f; return Event::Junk; }
         reel = Reel();
         reel.f = hooked->fight;
         reel.relaxed = relaxed;

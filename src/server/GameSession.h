@@ -332,6 +332,8 @@ public:
     // Start it: 's' says where, how big and which pocket (its instance made
     // already, its folder 'pocketFolder'); false if one's already begun here
     //   course  the pocket's far island (worldgen/PocketCourse.h): its door's platform and lane go into the copy
+    // The pocket opened from here has closed, its sky with it: the hour it leaves behind (portals.toml ends_at)
+    void pocketSkyEnds();
     bool beginCorruption(const corruption::State& s, const std::string& pocketFolder, const pocket::Course& course = pocket::Course());
     // In a pocket with a far island: its course (null: none), the door kept standing, its portal there while it's
     // open, falls from the stones caught

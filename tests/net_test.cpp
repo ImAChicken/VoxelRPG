@@ -1379,6 +1379,12 @@ int main() {
         if (P->ground) P->ground->drop(LOST, 4, lostAt, glm::vec3(0.0f));
         bool home = serve(60 * 40, [&] { return !m->sim.players().empty(); }, { &C });
         check(home && m->corruption.phase == corruption::Phase::Done, "it falls: the pocket closes, she's back home, the pole spent");
+        check(m->sim.day.time < 0.02f, "  midnight as the red sky ends (" + std::to_string(m->sim.day.time * 24.0f) + " h)");
+        {
+            serve(60 * 9, [&] { return m->corruption.glowRing() > 60.0f; }, { &C });
+            corruption::State g; g.read(m->corruption.text());                   // (the lines that world's players are sent)
+            check(m->corruption.glows() && m->corruption.glowRing() > 60.0f && g.glows() && g.glowLake == "big", "  and the big lake turning to light, and her game told (" + std::to_string((int)m->corruption.glowRing()) + " out; hers " + std::to_string(g.glowAge) + " s, " + g.glowLake + ")");
+        }
         {
             int lost = 0, prizes = 0;
             for (const auto& d : m->ground->all()) {

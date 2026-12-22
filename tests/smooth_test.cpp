@@ -516,6 +516,33 @@ int main() {
         for (auto& [k, p0] : ca) { auto it = cb.find(k); if (it == cb.end()) continue; both++; if (it->second == p0) same++; }
         check(both > 20 && same == both, "  the corners on the seam with the next section agree (" + std::to_string(same) + " of " + std::to_string(both) + ")");
         check(off.waterCount == 0, "  Water: Moving or Plain: no grid, the water's top as before");
+        {   // water plants (blocks.toml floats; Settings > Water plants): a pad with a flower on the pond, and one on the grass
+            const uint16_t PAD = gRegistry.getIDByName("lily_pad"), FLOWER = gRegistry.getIDByName("petal_white");
+            auto g = [&](int x, int y, int z) -> uint16_t {
+                const bool pad = (x >= 119 && x < 123 && z >= 50 && z < 54) || (x >= 60 && x < 64 && z >= 50 && z < 54);
+                if (y == 40 && pad) return PAD;
+                if (y == 41 && pad && (x == 120 || x == 61) && z == 51) return FLOWER;
+                return f(x, y, z);
+            };
+            auto floatT = std::make_shared<BlockRenderTable>(*waveT);
+            const bool tagged = gRegistry.get(PAD).floats && gRegistry.get(FLOWER).floats;
+            floatT->blocks[PAD].floats = floatT->blocks[FLOWER].floats = true;       // (as build() sets it from the tag, with waves)
+            const ChunkMeshData m = meshAt(0, 0, 0, g, floatT);
+            auto water = corners(m, 0);
+            int floating = 0, still = 0, agree = 0, meet = 0, wide = 0, onLand = 0;
+            for (uint32_t i = 0; i + 5 < m.opaqueCount; i += 6) for (int k = 0; k < 6; k++) {
+                const ChunkVertex& v = m.vertices[i + k];
+                if (v.tileX != floatT->blocks[PAD].tileX[v.face] || v.tileY != floatT->blocks[PAD].tileY[v.face] || v.y < 40) continue;
+                if (!(v.pad1 & 0x40)) { still++; continue; }
+                floating++; if (v.x < 100) onLand++;
+                if (auto it = water.find({ v.x, v.z }); it != water.end()) { meet++; agree += (it->second & 0x3C) == (v.pad0 & 0x3C); }
+                const ChunkVertex& c0 = m.vertices[i];
+                wide += std::abs(v.x - c0.x) > 1 || std::abs(v.y - c0.y) > 1 || std::abs(v.z - c0.z) > 1;
+            }
+            check(tagged && floating > 100 && still > 0 && onLand == 0, "  a lily pad on it is tagged to float, one on the grass isn't (" + std::to_string(floating) + " corners, " + std::to_string(still) + " still)");
+            check(meet > 20 && agree == meet, "  its corners carry the water's own numbers, so both move alike (" + std::to_string(agree) + " of " + std::to_string(meet) + " shared)");
+            check(wide == 0, "  and it's drawn voxel by voxel: no crack as it bends");
+        }
         {   // how far each corner is from the land (Settings > Water look: Toon: the shore by its distance; Mesher shoreDistances)
             auto distAt = [](const ChunkMeshData& m, int x, int z) -> int {
                 const uint32_t w0 = (uint32_t)m.vertices.size() - m.waterCount;

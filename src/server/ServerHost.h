@@ -1269,11 +1269,8 @@ private:
         if (!fishreq::livesIn(*k, q.spec)) return tell("that doesn't live in this water");
         c.lastCatch = serverTick;
         if (k->monster()) {                       // out of the water at them (main.cpp does the same in single player)
-            const glm::vec3 from = q.point + glm::vec3(0.0f, 1.0f, 0.0f);
-            glm::vec3 to = p.position - from; to.y = 0.0f;
-            const glm::vec3 dir = glm::length(to) > 1e-3f ? glm::normalize(to) : glm::vec3(0, 0, 1);
-            if (Npc* m = session.sim.npcs().spawn(k->npc, from, dir))
-                m->velocity = dir * std::min(40.0f, glm::length(to) * 1.1f) + glm::vec3(0.0f, 45.0f, 0.0f);
+            if (k->one) for (const auto& n : session.sim.npcs().all()) if (n->typeId == k->npc && !n->dead()) return tell("it's already up");
+            session.sim.landMonster(k->npc, q.point, p);
         }
         tell(fishreq::give(p, *k, q.speed, q.spec, serverTick * 2654435761u ^ (uint32_t)p.uuid));
     }

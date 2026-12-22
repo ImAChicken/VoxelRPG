@@ -187,6 +187,7 @@ auto OpenGLRenderer::frameUniforms(GLuint p) -> void {
             // water: moving along its flow (world/LightBake.h flow), or plain
             glUniform1i(uniformLoc(p, "uFlow"), 3);
             glUniform1i(uniformLoc(p, "uWaterStyle"), gSettings.waterStyle);
+            glUniform1i(uniformLoc(p, "uFloatPlants"), gSettings.waterStyle == 2 && gSettings.waterPlants == 1 ? 1 : 0);
             {
                 FaceUV wf = gResourcePacks.getFaceUV("water");
                 glUniform4f(uniformLoc(p, "uWaterTiles"), (float)wf.topX, (float)wf.topY, (float)wf.sideX, (float)wf.sideY);
@@ -877,6 +878,7 @@ auto OpenGLRenderer::drawUnderwater() -> void {
         k.wind = glm::vec3(w.dir.x, w.dir.y, w.strength);
         k.time = (float)std::fmod(glfwGetTime(), 3600.0);  // (the surface's own clock: frameUniforms)
         k.surface = fl.waterOver; k.sky = fl.waterSky;
+        if (gSettings.glowWater == 1) k.glow = glm::vec4(glm::mix(fl.glowPal[0], fl.glowPal[1], 0.35f), fl.eyeGlow);
         under.draw(depthCopyTex, k);
     }
 

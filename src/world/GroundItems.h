@@ -68,6 +68,10 @@ public:
     // Is the ground under column (x, z) here yet (GameSession sets it: the world's loaded chunks)? An item over
     // ground not loaded waits where it is, or it would fall through the world. Unset: everywhere is
     std::function<bool(int, int)> loaded;
+    // Water (GameSession sets it): what hangs, hangs OVER_WATER voxels over its top, not over its bottom, coming up from
+    // the deep if that's where it was left (the sea serpent's, killed out in its lake). Unset: none
+    std::function<bool(int, int, int)> water;
+    static constexpr float OVER_WATER = 2.0f;
 
     // One tick: move them, and let the players near take them
     //   solid    what they rest on (the world's voxels and the logs)

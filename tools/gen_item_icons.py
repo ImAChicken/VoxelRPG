@@ -279,6 +279,40 @@ def meat(col, roasted=False):
     return p
 
 
+def serpent_head(col):
+    """The sea serpent's head from the side: fins behind, a pale jaw of teeth."""
+    p = Pic()
+    c = rgb(col)
+    fin, jaw, tooth = (196, 160, 96, 255), (206, 176, 128, 255), (244, 240, 226, 255)
+    for i in range(5):                                        # the frill, fanned behind
+        p.rect(1 + i, 2 + i, 2 + i, 12 - i, fin)
+    for y in (3, 6, 9):
+        p.rect(1, y, 5, y, mix(fin, (90, 60, 30), 0.35))      # its spines
+    p.ellipse(8, 6.5, 4.0, 3.6, c)                            # the skull
+    p.rect(8, 5, 14, 8, c)                                    # the snout
+    p.rect(9, 4, 13, 4, mix(c, (255, 255, 255), 0.18))
+    p.rect(7, 11, 13, 12, jaw)                                # the jaw, hanging open
+    p.rect(6, 9, 8, 11, mix(c, (0, 0, 0), 0.25))
+    for x in (9, 11, 13):
+        p.put(x, 9, tooth); p.put(x, 10, tooth)
+    p.rect(8, 5, 9, 6, (150, 226, 255, 255)); p.put(9, 6, (12, 20, 40, 255))   # the eye, lit
+    p.outline()
+    return p
+
+
+def serpent_meat(col):
+    """A thick steak of it: skin round the edge, pale rings, one bone in the middle."""
+    p = Pic()
+    c = rgb(col)
+    p.ellipse(8, 8, 6.5, 5.5, (120, 34, 44, 255))             # the skin
+    p.ellipse(8, 8, 5.4, 4.4, c)
+    p.ellipse(8, 8, 3.6, 2.8, mix(c, (255, 255, 255), 0.35))
+    p.ellipse(8, 8, 2.4, 1.7, mix(c, (255, 255, 255), 0.1))
+    p.rect(7, 7, 8, 8, (240, 234, 216, 255))
+    p.outline()
+    return p
+
+
 def bone(col):
     p = Pic()
     c = rgb(col)
@@ -305,11 +339,13 @@ def picture(it):
     if n == "wolf_meat": return meat(col)
     if n == "roasted_wolf_meat": return meat(col, roasted=True)
     if n == "bone": return bone(col)
+    if n == "serpent_meat": return serpent_meat(col)
+    if n == "serpent_head": return serpent_head(col)
     if n.startswith("roasted_"):
         return fish(col, roasted=True, big=value >= 30)
     if "roasts_to" in it:
         return fish(col, big=value >= 20)
-    if n in ("broth", "simple_fish_stew", "fish_vegetable_stew", "hearty_stew", "vegetable_stew", "carrot_soup"):
+    if n in ("broth", "simple_fish_stew", "fish_vegetable_stew", "hearty_stew", "vegetable_stew", "carrot_soup", "serpent_stew"):
         return bowl(col)
     if n == "bread": return loaf(col)
     if n == "berry_pie": return pie(col)

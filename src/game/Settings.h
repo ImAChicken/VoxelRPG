@@ -58,6 +58,8 @@ struct GameSettings {
     int groundStyle   = 1;   // 0 blocky (cubes), 1 smooth: one skin over the ground blocks (render/SmoothMesher.h)
     int glassStyle    = 1;   // 0 plain cubes, 1 panes: one see-through sheet, tinting what's behind
     int waterFalls    = 1;   // a waterfall's face (with Water look: Toon): 0 plain, 1 falling (white streaks running down it, spray at its foot)
+    int waterPlants   = 1;   // with Water: Waves, the water plants (blocks.toml floats: lily pads): 0 still, 1 floating on the waves (shaders/chunk.vert)
+    int glowWater     = 1;   // a lake turned to light (shaders/glowlake.glsl): 0 plain bright blue, lit as any water, 1 glowing
     int underwater    = 1;   // the view under the water: 0 plain, 1 drawn (the web overhead, blue with distance, light shafts: render/Underwater.h)
     int bodyFoam      = 1;   // where bodies meet the water: 0 nothing, 1 white foam round their waterline (render/WaterMask.h)
     int vegetationShader = 0; // 0 classic, 1 anime foliage
@@ -149,7 +151,7 @@ struct GameSettings {
         renderDistance   = DEF_RENDER_DISTANCE;
         eyeHeight        = DEF_EYE_HEIGHT;
         charEdges = 1; charLineColor = 0; charHairMesh = 1; avatarLight = 1; runeGlow = 1;
-        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; grassDistant = 1; groundPaint = 1; blockTint = 1; relief = 1; detailBlocks = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; vegetationShader = 0; plantFacing = 1; coastalAtmosphere = 1; waterLook = 1; waterFalls = 1; skyFarView = 2; skyFarShape = 1; skyWalls = 1;
+        plantStyle = 1; waterStyle = 2; roofStyle = 1; glassStyle = 1; groundStyle = 1; texFilter = 1; aoStyle = 1; skyStyle = 1; glowStyle = 1; leafStyle = 2; grassStyle = 1; grassCards = 1; grassDistant = 1; groundPaint = 1; blockTint = 1; relief = 1; detailBlocks = 1; plantPaint = 1; shadowStyle = 0; graphics = 1; shadowFar = 1; shadowTrees = 1; nearLeafCubes = 1; cardDensity = 1; cardReach = 3; farTrees = 1; trunkStyle = 1; crownDetail = 1; drawOrder = 1; plantSlope = 1; vegetationShader = 0; plantFacing = 1; coastalAtmosphere = 1; waterLook = 1; waterFalls = 1; waterPlants = 1; skyFarView = 2; skyFarShape = 1; skyWalls = 1;
         autosave = 1;
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
@@ -214,6 +216,8 @@ struct GameSettings {
         waterFalls    = std::clamp(waterFalls, 0, 1);
         bodyFoam      = std::clamp(bodyFoam, 0, 1);
         underwater    = std::clamp(underwater, 0, 1);
+        waterPlants   = std::clamp(waterPlants, 0, 1);
+        glowWater     = std::clamp(glowWater, 0, 1);
         skyFarShape   = std::clamp(skyFarShape, 0, 1);
         skyWalls      = std::clamp(skyWalls, 0, 1);
         autosave      = std::clamp(autosave, 0, 1);
@@ -245,7 +249,7 @@ struct GameSettings {
         f(shadowStyle,   0, 0, 2);  f(shadowFar,     1, 1, 0);  f(shadowTrees, 1, 1, 0);
         f(nearLeafCubes, 1, 1, 1);  f(cardDensity,   1, 1, 0);  f(cardReach,   0, 3, 3);
         f(crownDetail,   1, 1, 0);  f(farTrees,      1, 1, 1);  f(farForest,   0, 2, 2);
-        f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(coastalAtmosphere,0,1,1); f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);  f(underwater,  0, 1, 1);
+        f(leafStyle,     1, 2, 2);  f(waterStyle,    1, 2, 2);  f(coastalAtmosphere,0,1,1); f(waterLook,   0, 1, 1);  f(waterFalls,  0, 1, 1);  f(waterPlants, 0, 1, 1);  f(underwater,  0, 1, 1);
         f(glowStyle,     0, 1, 1);  f(aoStyle,       0, 1, 1);  f(cloudShadows, 0, 0, 1);
         f(skyFarView,    1, 2, 2);  f(particles,     1, 2, 2);  f(grassStyle,  0, 1, 1);   // (Short in both: Eddie, "the short grass setting looks better, should be the default")
         f(grassCards,    0, 1, 1);
@@ -325,6 +329,8 @@ struct GameSettings {
             waterLook     = (int)t["world"]["water_look"].value_or((int64_t)waterLook);
             waterFalls    = (int)t["world"]["water_falls"].value_or((int64_t)waterFalls);
             bodyFoam      = (int)t["world"]["body_foam"].value_or((int64_t)bodyFoam);
+            waterPlants   = (int)t["world"]["water_plants"].value_or((int64_t)waterPlants);
+            glowWater     = (int)t["world"]["glow_water"].value_or((int64_t)glowWater);
             underwater    = (int)t["world"]["underwater"].value_or((int64_t)underwater);
             skyFarView    = (int)t["world"]["sky_far"].value_or((int64_t)skyFarView);
             skyFarShape   = (int)t["world"]["sky_far_shape"].value_or((int64_t)skyFarShape);
@@ -426,7 +432,9 @@ struct GameSettings {
           << "coastal_atmosphere = " << coastalAtmosphere << "\n"
           << "water_look = " << waterLook << "   # the water's top with waves: 0 plain, 1 toon (the web), 2 toon (the older blots)\n"
           << "water_falls = " << waterFalls << "   # a waterfall's face with the toon look: 0 plain, 1 falling (streaks, spray)\n"
- << "underwater = " << underwater << "   # the view under the water: 0 plain, 1 drawn (blue, light shafts, the web overhead)\n"
+          << "water_plants = " << waterPlants << "   # lily pads: 0 still, 1 floating on the waves (with water = 2)\n"
+          << "glow_water = " << glowWater << "   # a lake turned to light: 0 plain blue, 1 glowing\n"
+          << "underwater = " << underwater << "   # the view under the water: 0 plain, 1 drawn (blue, light shafts, the web overhead)\n"
           << "body_foam = " << bodyFoam << "   # where bodies meet the water: 0 nothing, 1 white foam round them\n"
           << "plant_slope = " << plantSlope << "   # plants on the smooth ground lit by its slope: 0 straight up, 1 the slope\n"
           << "plant_facing = " << plantFacing << "   # plants drawn as pictures: 0 two crossed, 1 one facing you\n"

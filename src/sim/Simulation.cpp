@@ -623,34 +623,95 @@ auto Simulation::toolHit(EntityId attacker, EntityId target, float damage, float
         if (ev.killed) { SimEvent k; k.kind = SimEvent::Kind::Killed; k.a = attacker; k.b = target; events.push_back(k); }
     }
 
+auto Simulation::landMonster(const std::string& npc, glm::vec3 bobber, Human& by) -> Npc* {
+        const glm::vec3 from = bobber + glm::vec3(0.0f, 1.0f, 0.0f);
+        glm::vec3 to = by.position - from; to.y = 0.0f;
+        const glm::vec3 dir = glm::length(to) > 1e-3f ? glm::normalize(to) : glm::vec3(0, 0, 1);
+        Npc* m = npcList.spawn(npc, from, dir);
+        if (!m) return nullptr;
+        if (m->serpent) {
+            m->position = m->prevPosition = bobber;                  // (just there: not set down on the ground)
+            m->serpent->hooked = true;
+            m->target = by.uuid;
+        } else m->velocity = dir * std::min(40.0f, glm::length(to) * 1.1f) + glm::vec3(0.0f, 45.0f, 0.0f);   // (a leap out at you)
+        return m;
+    }
+
 auto Simulation::serpentTick(const std::vector<Human*>& all, float dt) -> void {
+        auto groundOf = [this] { return [this](glm::vec3 p) {
+                // the top of what's solid under a point, or that it's in up to 24 over it (a wall, a trunk: that high)
+                const int x = (int)std::floor(p.x), z = (int)std::floor(p.z); int y = (int)std::floor(p.y) + 12;
+                if (!physics->columnLoaded(x, z)) return p.y - 12.0f;          // (not here to say)
+                if (physics->worldSolidAt(x, y, z)) { for (int k = 1; k <= 24; k++) if (!physics->worldSolidAt(x, y + k, z)) return (float)(y + k); return (float)(y + 25); }
+                for (int k = 1; k < 100; k++) if (physics->worldSolidAt(x, y - k, z)) return (float)(y - k + 1);
+                return p.y - 90.0f;
+        }; };
         for (auto& np : npcList.all()) {
             Npc& n = *np;
-            if (!n.chain || !n.serpent || n.puppet || n.tier == (uint8_t)NpcManager::Tier::Frozen) continue;
+            if (!n.chain || !n.serpent || n.puppet) continue;
             ChainBody& c = *n.chain; Serpent& s = *n.serpent;
+            if (n.tier == (uint8_t)NpcManager::Tier::Frozen) {               // (everyone's far off: it's lost them, and it's home when they're back)
+                if (s.hunting) { s.hunting = s.sees = false; n.target = 0; leaveFight(n, "lost"); }
+                if (s.found && s.ashore && !n.dead()) { s.goHome(c); n.position = n.prevPosition = c.at[0] - glm::vec3(0, 6, 0); }
+                continue;
+            }
             if (!s.found) {
                 if (!s.findWater(*physics, n.position)) continue;            // (no water, or not here yet: it waits)
                 n.home = s.middle;
                 c.lay(glm::vec3(n.position.x, s.middle.y - 8.0f, n.position.z), n.facing);
             }
-            // whom it's after: whoever hurt it last, else the nearest it can see
-            const Human* prey = nullptr; float best = c.def.sight;
-            for (Human* b : all) {
-                if (b == &n || b->dead() || b->chain || friendly(n, *b) || (b->isPlayer() && !static_cast<Player*>(b)->rules().hasBody)) continue;
-                const float d = glm::length(b->position - c.at[0]), ashore = glm::length(glm::vec2(b->position.x - s.middle.x, b->position.z - s.middle.z)) - s.reach;
-                if (ashore > c.def.step * (float)c.def.neck + 20.0f) continue;       // (out of its neck's reach)
-                const float w = d * (b->uuid == n.lastHitBy ? 0.4f : 1.0f);
-                if (w < best) { best = w; prey = b; }
+            if (s.hooked) {                                                  // (off a line: up from under the bobber, at whoever's holding it)
+                s.hooked = false;
+                if (const Human* by = find(n.target)) { s.ground = groundOf(); s.emerge(c, n.position, by->position); joinFight(n, by->uuid); }
             }
-            s.hunting = prey != nullptr;
-            if (prey) s.prey = prey->position;
+            // whom it's after. Anyone it can see near its head (whoever hurt it, further off); and then the same one wherever
+            // they go, its lake however far behind, as long as it can see them (Eddie, 2026-12-21: "endless from its
+            // spawnpoint, but you can lead it away and get out of range of aggro and hide")
+            const float up = std::max(c.at[0].y + 10.0f, s.ashore ? c.at[0].y + 22.0f : s.middle.y + 24.0f);      // (it can rear up to look)
+            auto sees = [&](const Human& b, float range) {
+                return glm::length(b.position - c.at[0]) < range && clearLine(glm::vec3(c.at[0].x, up, c.at[0].z), b.bodyPoint(0.8f));
+            };
+            auto fair = [&](const Human* b) {
+                return b && b != &n && !b->dead() && !b->chain && !friendly(n, *b) && !(b->isPlayer() && !static_cast<const Player*>(b)->rules().hasBody);
+            };
+            Human* prey = n.target ? find(n.target) : nullptr;
+            if (!fair(prey)) prey = nullptr;
+            if (clock >= n.serpentLook || !prey) {
+                n.serpentLook = clock + 0.2f;
+                s.sees = prey && sees(*prey, c.def.keep);
+                if (!s.sees) {                                               // (someone else, or its first)
+                    Human* other = nullptr; float best = 1e9f;
+                    for (Human* b : all) {
+                        if (!fair(b)) continue;
+                        const bool hurtIt = b->uuid == n.lastHitBy && n.sinceHurt < 3.0f;
+                        const float d = glm::length(b->position - c.at[0]) * (hurtIt ? 0.4f : 1.0f);
+                        if (d < best && sees(*b, hurtIt ? c.def.keep : c.def.sight)) { best = d; other = b; }
+                    }
+                    if (other) { prey = other; s.sees = true; }
+                }
+            }
+            if (prey && s.sees) {
+                if (!s.hunting || n.target != prey->uuid) joinFight(n, prey->uuid);
+                n.target = prey->uuid; s.hunting = true; s.unseen = 0.0f; s.prey = prey->position;
+                sawTarget(n, prey->uuid);
+            } else if (s.hunting && ((s.unseen += dt) > c.def.forget || !prey || n.dead())) {
+                s.hunting = s.sees = false; s.unseen = 0.0f; n.target = 0;   // it's lost them: the fight's over, and home
+                leaveFight(n, "lost");
+            }
+            // home the short way, if there's no one to see it go (or it can't find the way)
+            if (!s.hunting && s.homeward && s.homeFor() > 45.0f) {
+                bool seen = false;
+                for (const auto& p : playerList) seen = seen || glm::length(p->position - c.at[0]) < 200.0f;
+                if (!seen || s.homeFor() > 120.0f) s.goHome(c);
+            }
             s.angry = n.health < n.maxHealth * 0.5f;
             if (n.dead()) { if (s.move != Serpent::Move::Dead) s.go(Serpent::Move::Dead); }
-            else if (n.hitstun > 0.0f && s.move != Serpent::Move::Reel && s.move != Serpent::Move::Breach) s.go(Serpent::Move::Reel);
+            else if (n.hitstun > 0.0f && s.move != Serpent::Move::Reel && s.move != Serpent::Move::Breach && s.move != Serpent::Move::Launch) s.go(Serpent::Move::Reel);
             n.hitstun = 0.0f; n.pendingShove = glm::vec3(0.0f); n.pendingLift = 0.0f; n.hitStop = 0.0f;
+            s.ground = groundOf();
             s.tick(c, dt, [&] { return n.randRange(0.0f, 1.0f); });
             combat::regainPoise(n, dt);
-            n.stateName = n.dead() ? "dead" : prey ? "combat" : "idle";
+            n.stateName = n.dead() ? "dead" : !s.hunting ? "idle" : s.sees ? "combat" : "search";
             const glm::vec3 was = n.position;
             n.position = c.at[0] - glm::vec3(0, 6, 0);
             n.velocity = (n.position - was) / std::max(dt, 1e-4f);

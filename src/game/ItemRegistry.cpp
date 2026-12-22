@@ -145,6 +145,7 @@ auto ItemRegistry::loadFile(const char* path) -> bool {
                     d.foodHealth = (float)(*fd)["health"].value_or(0.0);
                     d.foodStamina = (float)(*fd)["stamina"].value_or(0.0);
                     d.foodRegen = (float)(*fd)["regen"].value_or(0.0);
+                    d.foodStaminaRegen = std::max(0.0f, (float)(*fd)["stamina_regen"].value_or(0.0));
                     d.foodDuration = (float)(*fd)["duration"].value_or(0.0);
                 }
                 d.roastsTo = (*t)["roasts_to"].value_or(std::string());

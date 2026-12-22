@@ -187,6 +187,7 @@ vec4 paintedPlant(int pc, vec2 spriteUV, vec3 info, vec3 w) {
 }
 vec3 blockCurve(vec3 l) { return uLightCurve == 0 ? l * l * 1.5 : pow(l, vec3(1.1)) * 1.25; }
 
+#include "glowlake.glsl"
 #include "reef.glsl"
 void main() {
     // a sky wall (blocks.toml sky_wall; docs/world/dungeons.md "Skybox blocks"): the sky drawn behind the world
@@ -452,6 +453,7 @@ void main() {
     // foam along the shore
     if (vWave > 0.5) {
         // From below the sea, look through a refracted sky window.
+        float waterWeb = 0.0;                    // (its white lines, for the glow)
         if(uSubmerged!=0 && !gl_FrontFacing) {
             vec2 tilt;
             waveAt(vWorld.xz,uTime,tilt);
@@ -479,13 +481,14 @@ void main() {
                 if(uBodyFoamRect.w>0.5) {                              // the foam round whoever's at the surface
                     vec2 fuv=(vWorld.xz-uBodyFoamRect.xy)*uBodyFoamRect.z; fuv.y=1.0-fuv.y;
                     if(all(greaterThan(fuv,vec2(0.0))) && all(lessThan(fuv,vec2(1.0))))
-                        web=max(web,smoothstep(0.25,0.45,textureLod(uBodyFoam,fuv,2.0).a*2.2+textureLod(uBodyFoam,fuv,3.3).a*3.0));
+                        web=max(web,smoothstep(0.25,0.45,textureLod(uBodyFoam,fuv,2.0).a*2.2+textureLod(uBodyFoam,fuv,3.3).a*3.0)*smoothstep(4.0,11.0,length(vWorld-uCamPos)));
                 }
                 vec3 day=uSkyLight*max(sky,0.12);
                 vec3 blue=mix(vec3(0.03,0.30,0.46),vec3(0.20,0.66,0.80),window)*day;
                 blue*=1.0+0.22*web2;
                 float sunSpot=pow(max(dot(length(ray)>0.0 ? ray : viewDir,uSunDir),0.0),48.0)*(1.0-uNight);
                 vec3 c=mix(blue,vec3(0.90,0.98,1.0)*day,web*0.85)+uSkyLight*sunSpot*0.7*sky;
+                { float gf, g=glowWater(vWorld,gf); c=mix(c,glowColor(vWorld,web,uTime,day),g*0.85)+uGlowPal[1]*gf; }
                 outColor=vec4(corruptVeil(c),max(web,1.0-0.45*window));
                 return;
             }
@@ -660,11 +663,13 @@ void main() {
             rgb += (spec * 0.35 + glint) * uSkyLight * sunVisW;
             float f = max(openFoam*detailW, shoreFoam*mix(0.42,1.0,detailW));
             rgb = mix(rgb, white, f);
+            waterWeb = f;
             alpha = clamp(mix(0.55, 0.93, vDepthW) + fres * 0.5, 0.0, 1.0);
             alpha = max(alpha * smoothstep(0.0, 0.22, thick), f * smoothstep(0.0, 0.05, thick));   // (soft where it meets the ground; the foam stays)
             alpha *= 1.0 - smoothstep(0.85, 1.0, vShore);
         } else {
             rgb = mix(body, skyRefl, fres) + spec * uSkyLight + foam * 0.32 * lit;
+            waterWeb = clamp(foam, 0.0, 1.0) * 0.6;
             alpha = clamp(mix(0.62, 0.93, vDepthW) + fres * 0.5 + foam * 0.2, 0.0, 1.0);
             alpha *= 1.0 - smoothstep(0.75, 1.0, vShore);    // (its overlap onto the shore thins away at its outer edge; the ground cuts it first)
         }
@@ -692,6 +697,15 @@ void main() {
             alpha=mix(0.36,0.96,depth)+0.42*fres;
             alpha=min(1.0,max(alpha,wash*0.94))*(1.0-smoothstep(0.75,1.0,vShore));
         }
+        {   // ── Water turned to light (shaders/glowlake.glsl) ──
+            float gFront, g = glowWater(vWorld, gFront);
+            if (g > 0.001 || gFront > 0.001) {
+                vec3 L3 = lit * 0.8 + uSkyLight * 0.25;
+                rgb = mix(rgb, glowColor(vWorld, waterWeb, uTime, L3) + spec * uSkyLight * 0.4, g);
+                rgb += mix(uGlowPal[1], vec3(1.0), 0.45) * gFront * (uGlowStyle == 1 ? 1.3 : 0.6);       // (the ring, running out)
+                alpha = mix(alpha, max(alpha, 0.93) * smoothstep(0.0, 0.10, max(alpha, 0.0)), g);
+            }
+        }
         if (uBodyFoamRect.w > 0.5) {
             // ── Foam where a body meets the water (Eddie, 2026-12-21: "a white foam should fill that part of the
             // waters surface and a bit out from the player") ──
@@ -714,6 +728,7 @@ void main() {
                 ring *= smoothstep(0.55, 0.75, fn2);
                 bodyFoam = max(bodyFoam, ring * 0.85);
                 vec3 white = vec3(0.92, 0.96, 1.0) * (lit * 0.6 + uSkyLight * 0.35 * (1.0 - uNight) + 0.05);
+                bodyFoam *= smoothstep(4.0, 11.0, length(vWorld - uCamPos));   // (your own, seen from inside it in first person: a slab over the view)
                 rgb = mix(rgb, white, bodyFoam);
                 alpha = max(alpha, bodyFoam * 0.96);
             }
@@ -754,6 +769,10 @@ void main() {
             rgb = mix(fallBlue, white, streak) + waterGlint * lit * 0.5;
             alpha = mix(0.82, 0.96, streak);
         }
+    }
+    if (vWave < 0.5 && vSprite < 0.5 && uGlowLake.w > 0.0 && (vTile == uWaterTiles.xy || vTile == uWaterTiles.zw)) {      // (the plain water too)
+        float gf, g = glowWater(vWorld, gf);
+        rgb = mix(rgb, glowColor(vWorld, clamp(color.r * 1.2, 0.0, 1.0) * 0.4, uTime, lit), g) + uGlowPal[1] * gf;
     }
     if(vWave<0.5 && vSprite<0.5) rgb=reefLight(rgb,vNormal.y,sky*max(uSunDir.y,0.0));
     rgb=reefFog(rgb);

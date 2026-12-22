@@ -23,6 +23,7 @@ public:
         glm::mat4 invViewProj{ 1.0f };
         glm::vec3 cam{ 0.0f }, lightDir{ 0, 1, 0 }, skyLight{ 1.0f }, wind{ 0.0f };
         float time = 0.0f, surface = 0.0f;     // the surface over the eye (world y)
+        glm::vec4 glow{ 0.0f };                // the water's own light, and how much of it (shaders/glowlake.glsl)
         float sky = 1.0f;                      // how much of the sky's light reaches the water here (0 in a cave)
     };
 
@@ -96,6 +97,7 @@ private:
         glUniform1f(at("uTime"), k.time);
         glUniform1f(at("uSurface"), k.surface);
         glUniform1f(at("uSky"), k.sky);
+        glUniform4fv(at("uGlow"), 1, glm::value_ptr(k.glow));
     }
     static void tex(const Shader& s, const char* n, int unit, GLuint t) {
         glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, t); glActiveTexture(GL_TEXTURE0);

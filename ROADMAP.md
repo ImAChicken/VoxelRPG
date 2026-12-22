@@ -204,10 +204,9 @@ Slice world")
 - **check** Controller from start to finish (menus, the build HUD, dialogue, the MP3 player).
 
 **Ending, saving, settings**
-- **to do** The ending (the golden pole's boss in the corrupted pocket world): what you see. Eddie (2026-12-21):
-  once the final boss falls, the large lake's water turns a bright blue, with its own fish table, and a further
-  boss can be fished out of it: the sea serpent, whose body, moves and hit boxes are built (docs/engine/chain-bodies.md,
-  `spawn sea_serpent`). Left: hooking it, where you stand to fight it, its tuning, its sounds and its reward.
+- **part** The ending: built 2026-12-21 (the red fades into midnight, the big lake turns to light, the sea serpent on
+  the line: docs/world/corruption.md "The glowing lake"). It leaves the makings of Serpent Stew. Left: its sounds, its tuning, and a fight
+  on the line (Eddie: "It skips the minigame for now").
 - **built** Saving mid-run and coming back (CHANGELOG, 2026-12-09): back inside, where you stood; the instance's
   places, its dead and its clock as they were. Only its clock, closing it, a boss or `finishInstance` end it.
 - **built** Settings in a sensible order (2026-12-17: tabs, headings, a help line: docs/engine/settings.md). Card

@@ -194,6 +194,7 @@ public:
     std::shared_ptr<struct Serpent> serpent;       // what moves its chain (npc/Serpent.h), if it has one
     std::vector<EntityId> serpentHit;  // whom this bite or breach has hit (Serpent::blow)
     uint32_t    serpentBlow = 0;
+    float       serpentLook = 0.0f;    // world time it next looks for whom it's after
     std::vector<float> swingReady;     // world time each may be picked again (Swing::every)
     void startSwing(int k, float nowAt) {
         swing = k; swingT = swingAir = 0.0f; swingDone = swingLeapt = swingLanded = swingSlammed = swingTriedNext = false;

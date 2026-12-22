@@ -15,6 +15,11 @@
 # decorations.toml). Opacity "full" only so the mesher can hide the
 # faces between them; light_pass "clear" lets light straight through.
 #
+# Water plants (floats = true): over water, their voxels ride its waves, by the same
+# height as the water's top under them (Settings > Water plants). Tag every block of a
+# plant that sits on the water, its flowers too: one without water within 3 voxels under
+# it stays still.
+#
 # Grapple points (flags "grapple"): the grapple catches on them
 # (game/Grapple.h). Any block can have it.
 
@@ -491,6 +496,7 @@ light_pass = "clear"
 [[block]]
 id = 44
 name = "petal_white"
+floats = true
 material = "organic"
 hardness = 0
 opacity = "full"
@@ -579,6 +585,7 @@ light_pass = "clear"
 [[block]]
 id = 52
 name = "lily_pad"
+floats = true
 material = "organic"
 hardness = 0
 opacity = "full"

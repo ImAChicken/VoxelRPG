@@ -194,6 +194,11 @@ auto terrainlight::bindUniforms(GLuint prog, const Map* map, int sunShading, int
     const FrameLight& fl = gFrameLight;
     glUniform4f(uniformLoc(prog, "uLawn"), fl.lawn.x, fl.lawn.y, fl.lawn.z, fl.lawn.w);
     glUniform3fv(uniformLoc(prog, "uLawnPal"), 2, &fl.lawnPal[0].x);
+    // a lake turned to light (shaders/glowlake.glsl; Settings > Glowing water)
+    glUniform4f(uniformLoc(prog, "uGlowLake"), fl.glowLake.x, fl.glowLake.y, fl.glowLake.z, fl.glowLake.w);
+    glUniform4f(uniformLoc(prog, "uGlowPool"), fl.glowPool.x, fl.glowPool.y, fl.glowPool.z, fl.glowPool.w);
+    glUniform3fv(uniformLoc(prog, "uGlowPal"), 2, &fl.glowPal[0].x);
+    glUniform1i(uniformLoc(prog, "uGlowStyle"), gSettings.glowWater);
 }
 
 auto terrainlight::bindFrame(GLuint prog) -> void {

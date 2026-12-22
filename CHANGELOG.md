@@ -5,12 +5,38 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-21 (Claude) — The sea serpent's reward (Eddie: "When the serpent dies, it should drop 20 legendary serpent meat and
+  legendary serpent head. We will use that in the cooking pot. To make a serpent stew. I think it should have a stamina
+  increase and a passive stamina regen"). The head and all the meat make one pot of ten bowls: +70 stamina, +24
+  health and 5 stamina a second for 30 minutes, even mid-swing. New food key `stamina_regen` (items.toml); npcs.toml
+  `prize`; recipes.toml. Treasure left over water now floats on it, up from the bottom if need be. The pot's rows no
+  longer cut off what you have. docs/engine/cooking.md (new). Tests: `serpent_test`, `farm_test`.
+- 2026-12-21 (Claude) — Water plants float (Eddie: "Water plant voxels need their own tag so they can float with the same
+  noise as the water. This shader should be turned on and off in the settings under the water shader"). Lily pads and
+  their flowers rise, dip and tilt with the wave under them, sitting in the water rather than on it. blocks.toml
+  `floats = true`; Settings > World > Water plants (Still, Floating), right under Water; needs Waves. Also two new docs
+  pages, with pictures: docs/rendering/water.md and docs/engine/fishing.md. render/Mesher.h `floatCell`,
+  shaders/chunk.vert `waterHeight`. Test: `smooth_test`.
+- 2026-12-21 (Claude) — The ending (Eddie: "after defeating the final boss and the pocket clears, the big lake should
+  turn to glowing water. Same ring out effect as the grass should overtake the water. There should be a high chance of
+  pulling up the serpent"; "make it midnight when the red sky ends ... could we fade the red into midnight?"). Home from
+  the golden pole's pocket the red sky, light and ground fade into midnight over 5 s, then a bright ring runs out from the
+  pole and the big lake lights up behind it, for good. It has fish of its own (four new), and about two bites in three
+  are the sea serpent, straight up from the bobber with no reel window, one at a time. portals.toml `ends_at`, `lake`,
+  `lake_colors`; fish.toml `reel`, `one`; Settings > World > Glowing water. Console `portal corrupt lake`.
+  world/Corruption.h, shaders/glowlake.glsl, docs/world/corruption.md. Tests: `corruption_test`, `fishing_test`,
+  `serpent_test`, `net_test`.
+- 2026-12-21 (Claude) — Deep lakes in Slice 3 (Eddie: "Maybe we can make the lakes deeper. We didn't have swimming
+  before"): wading at the shore, then down to 50 to 70 voxels in the middle, where they were neck deep all over. Slice 3
+  worlds already made get them where the ground hasn't been edited; Slices 1 and 2 are unchanged. Also: your own foam no
+  longer covers the view in first person. worldgen/SliceChart2.h `lakeDeep`. Test: `slice3_test`.
 - 2026-12-21 (Claude) — The sea serpent, first pass (Eddie, with a picture: "It should be moved as a line with bones ...
   We need a low poly model for this. Each bone should probably get its own hitbox and damage to do critical to the boss").
   A low-poly serpent of our own (tools/gen_sea_serpent.py) on a line of 26 bones: it slithers, humps out of the water,
   rears up and strikes, dives and leaps over you, reels when its poise breaks. Each bone has its own box and share of a
-  hit's damage, the head twice, three times with its mouth open. `spawn sea_serpent` over a lake; not placed in the
-  world yet. entity/ChainBody.h, npc/Serpent.h, docs/engine/chain-bodies.md. Test: `serpent_test`.
+  hit's damage, the head twice, three times with its mouth open. Under half its health a lunge carries it
+  out of the water (Eddie: "launch out of the water and slither on land"): it slithers after you with no leash, till you
+  get out of its sight and it's searched a while. `spawn sea_serpent` over a lake. entity/ChainBody.h, npc/Serpent.h, docs/engine/chain-bodies.md. Test: `serpent_test`.
 - 2026-12-21 (Claude) — Bridges in Slices 2 and 3 (Eddie: "We need bridges over the rivers that cut through roads").
   Every road and trail that meets a river now crosses it on a plank bridge as wide as the road, level with it, with
   rails, posts and stone banks; the road ramps up where it was too low. Beach roads that dipped under the sea are

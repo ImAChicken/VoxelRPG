@@ -12,7 +12,7 @@ glowing and spinning to indicate an item waiting to be picked up.")
 | Kind | What it does |
 |---|---|
 | `ground` | Falls, bounces and lies there. Slides to you when you come near. Gone after 10 minutes. |
-| `treasure` | Hangs at waist height, turning and glowing, lighting the ground. Stays until someone walks into it, and doesn't slide to you. |
+| `treasure` | Hangs at waist height (over water, just off its top, coming up from the bottom if it was left there), turning and glowing, lighting the ground. Stays until someone walks into it, and doesn't slide to you. |
 
 ## Which kind a drop is
 

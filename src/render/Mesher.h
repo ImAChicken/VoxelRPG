@@ -102,6 +102,7 @@ struct BlockRenderInfo {
     bool    neon     = false;
     bool    glow     = false;   // gives off light: drawn at full brightness
     bool    sprite   = false;   // crossed flat pictures (flowers, reeds), not a cube
+    bool    floats   = false;   // a water plant's: rides the waves (ChunkMesher::floatCell; with Water: Waves)
     bool    pane     = false;   // one see-through sheet through the voxel (window glass)
     bool    smooth   = false;   // ground drawn as the smooth skin (render/SmoothMesher.h; only when Ground: Smooth)
     int8_t  card     = -1;      // leaves drawn as cards of this cluster (render/LeafCards.h; only when Leaves: Cards)
@@ -164,6 +165,7 @@ struct BlockRenderTable {
             info.opaque = (def.opacity == VoxelOpacity::Full);
             info.cutout = (def.opacity == VoxelOpacity::Partial);
             info.glow   = def.glows();
+            info.floats = def.floats && waterWaves;
             info.canopyCloth = def.name.rfind("canopy_",0)==0;
             info.scheduled = def.name=="downlight_amber" || def.name=="pier_amber";
             info.neon = def.name.rfind("neon_", 0) == 0 && info.glow;
@@ -816,6 +818,15 @@ private:
                     mask[j * DIM + i++] = 0;
                     continue;
                 }
+                // A water plant: voxel by voxel, so every corner is shared and it bends with the water without a crack
+                if (cell.floats) {
+                    int p[3]; p[n]=slice; p[u]=i; p[v]=j;
+                    const size_t from = opaqueOut.size();
+                    emitQuad(opaqueOut,n,u,v,sign,face,slice,i,j,1,1,cell.tileX[face],cell.tileY[face],uint8_t(cell.glow ? 1 : 0));
+                    floatCell(s, table, opaqueOut, from, p[0], p[1], p[2]);
+                    mask[j * DIM + i++] = 0;
+                    continue;
+                }
                 // Grow along u
                 int w = 1;
                 while (i + w < DIM &&
@@ -1054,6 +1065,23 @@ private:
         if (wet == 0) off = 12;                         // (over land: the overlap stays level)
         const uint8_t p1 = (uint8_t)((wet == 0 ? 1 : 0) | (std::clamp(off, 0, 24) << 1));
         return ChunkVertex{ (uint8_t)x, (uint8_t)(y + 1), (uint8_t)z, FACE_TOP, tx, ty, p0, p1 };
+    }
+    // A water plant's voxel (blocks.toml floats = true) at x, y, z, its face just emitted from 'from' on: each corner takes
+    // the water's own numbers under it, so the shader moves it exactly as it does the water there (Eddie, 2026-12-21:
+    // "Water plant voxels need their own tag so they can float with the same noise as the water"). Not over water (within
+    // FLOAT_OVER voxels under it): left as it is, an ordinary block's
+    //   pad1 bit 6   it floats
+    //   pad0 bits 2-5   as waterCorner's (depth, shore)
+    static constexpr int FLOAT_OVER = 3;
+    static void floatCell(const Scratch& s, const BlockRenderTable& table, std::vector<ChunkVertex>& out, size_t from, int x, int y, int z) {
+        int top = y - 1;
+        while (top >= -1 && y - top <= FLOAT_OVER && s.vol[(size_t)pidx(x, top, z)] != BLOCK_WATER) top--;
+        if (top < -1 || y - top > FLOAT_OVER) return;
+        for (size_t k = from; k < out.size(); k++) {
+            ChunkVertex& c = out[k];
+            c.pad0 = (uint8_t)((c.pad0 & ~0x3C) | (waterCorner(s, table, c.x, top, c.z, 0, 0).pad0 & 0x3C));
+            c.pad1 = (uint8_t)((c.pad1 & 0x3F) | 0x40);
+        }
     }
     static void emitWaterTop(Scratch& s, const BlockRenderTable& table, std::vector<ChunkVertex>& out, int y, int i0, int j0, int w, int h,
                              uint8_t tx, uint8_t ty) {

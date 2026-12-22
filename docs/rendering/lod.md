@@ -96,7 +96,10 @@ Checked against the code on 2026-12-07 (origin efd9a70, plus the distant grass).
 No distance LOD yet: the waves, the web, foam and reflections are drawn the
 same at every distance (the lines are kept from shimmering by screen-space
 antialiasing, and the web is drawn nearer at a low look). Waterfalls: Settings
-> Water falls.
+> Water falls. [Water plants](water.md#water-plants) ride the waves at every
+distance blocks are drawn. Your own foam fades in from 4 to 11 voxels from the
+eye. The [glowing lake](water.md#the-glowing-lake) is lit at any distance, on the
+distant land too; its light on the shore is within 52 voxels of you.
 
 ### Caribbean atmosphere
 

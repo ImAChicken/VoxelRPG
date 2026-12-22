@@ -200,7 +200,7 @@ auto Player::read(const std::string& key, const std::string& value) -> bool {
                 const uint16_t id = gItems.find(nm);
                 const ItemDef& d = gItems.get(id);
                 const float keep = health;
-                if (id && d.meal() && eatFood(id, d.foodHealth, d.foodStamina, d.foodRegen, d.foodDuration).empty()) {
+                if (id && d.meal() && eatFood(id, d.foodHealth, d.foodStamina, d.foodRegen, d.foodDuration, d.foodStaminaRegen).empty()) {
                     foods.back().left = std::clamp(left, 0.0f, d.foodDuration);
                     applyFood();
                     health = std::min(keep, maxHealth);

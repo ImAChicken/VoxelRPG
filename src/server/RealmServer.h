@@ -342,6 +342,7 @@ private:
             if (GameSession* src = worlds.get(s.corruption.world.empty() ? main->name() : s.corruption.world); src && src != &s && src->world) {
                 back = src; inPlace = true;
                 src->corruption.finish(s.corruption);
+                src->pocketSkyEnds();
                 src->corruption.save(src->info.getWorldPath());
                 if (ServerHost* h = hostOf(src)) h->tell(realm::gDungeonKinds.pocket(s.corruption.kind).sayGone);
             }
@@ -426,9 +427,10 @@ private:
         for (const Gate& g : gatesIn(s)) t += PortalDirector::remoteLine(g);
         // the corruption here (the clients' red, ring and wall): corruption.dat's lines, the spread's clock to
         // the half second (so this isn't resent every tick; the game runs it between)
-        if (s.corruption.phase != corruption::Phase::None || s.corruption.pocket) {
+        if (s.corruption.phase != corruption::Phase::None || s.corruption.pocket || s.corruption.glows()) {
             corruption::State c = s.corruption;
             c.t = std::floor(c.t * 2.0f) * 0.5f;
+            if (c.glows()) c.glowAge = std::floor(c.glowAge * 2.0f) * 0.5f;
             std::istringstream cl(c.text());
             for (std::string line; std::getline(cl, line);) if (!line.empty() && line[0] != '#') t += "corrupt " + line + "\n";
         }
@@ -609,6 +611,7 @@ private:
             }
             if (c.phase != corruption::Phase::Open) continue;
             if (!portals.realm.find(c.instance)) {           // (closed while nobody was in it: the land is itself again)
+                s->pocketSkyEnds();
                 c.phase = corruption::Phase::Done;
                 c.save(s->info.getWorldPath());
                 if (ServerHost* h = hostOf(s)) h->tell(realm::gDungeonKinds.pocket(c.kind).sayGone);

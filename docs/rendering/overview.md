@@ -34,7 +34,7 @@ Every distance, fade and ring is in [level of detail](lod.md).
 | Smooth ground (blocks with `smooth = true`: grass, dirt, sand, rock...) | `render/SmoothMesher.h`: a density field and surface nets, so hills are slopes, not steps (Settings > Ground: Smooth) | `smooth.*` |
 | Tree trunks | `render/TubeMesher.h`: round tubes from the tree's skeleton (Settings > Trunks: Round) | `smooth.*` |
 | Leaves | cubes, plus leaf cards near (`render/LeafCards.h`) and crown blobs | `leaves.*`, `crown.*` |
-| Water | `Mesher` `emitWaterTop`: a wave surface with shore distances | `chunk.*` + `waves.glsl` |
+| [Water](water.md) | `Mesher` `emitWaterTop`: a wave surface with shore distances; water plants on it (`floatCell`) | `chunk.*` + `waves.glsl` |
 | Glass | `ChunkMesher::panes`, drawn after the world | `chunk.*` |
 | Plants and grass | sprites; grass blades and cards (`render/GrassField.h`) | `grass*.*` |
 

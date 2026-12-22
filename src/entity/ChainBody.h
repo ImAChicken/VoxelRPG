@@ -28,8 +28,11 @@ struct ChainDef {
     // the head's while its mouth is open
     float headShare = 2.0f, neckShare = 1.0f, bodyShare = 0.6f, tailShare = 0.4f, mouthShare = 3.0f;
     // how it swims and fights (npc/Serpent.h)
-    float speed = 26.0f, fast = 52.0f, turn = 1.5f, rise = 44.0f;
-    float bite = 30.0f, slam = 22.0f, sight = 170.0f;
+    float speed = 26.0f, fast = 52.0f, turn = 1.5f, rise = 44.0f, slither = 34.0f;   // (slither: over land, before its anger's haste)
+    float bite = 30.0f, slam = 22.0f;
+    // it notices you this near its head; then it's after you wherever you go, until you're over `keep` away or out of
+    // its sight for `forget` s (it looks where it last saw you meanwhile)
+    float sight = 170.0f, keep = 280.0f, forget = 10.0f;
     bool on() const { return joints > 2; }
 };
 

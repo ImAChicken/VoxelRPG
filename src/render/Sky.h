@@ -200,6 +200,16 @@ void main() {
         glGenVertexArrays(1, &vao);
         return prog != 0;
     }
+    // Two skies, the second fading off the first (an encounter's red going back to the night: Eddie, 2026-12-21: "could we
+    // fade the red into midnight?"): each drawn whole, moon and all, 'k' how much of the second is left
+    void drawFading(const glm::mat4& viewProj, const SkyState& under, const SkyState& over, float k) {
+        const float was = red;
+        red = 0.0f; draw(viewProj, under);
+        red = was;
+        glEnable(GL_BLEND); glBlendColor(0, 0, 0, std::clamp(k, 0.0f, 1.0f)); glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+        draw(viewProj, over);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDisable(GL_BLEND);
+    }
     void draw(const glm::mat4& viewProj, const SkyState& s, bool localWorld = true) {
         if (!prog) return;
         glDisable(GL_DEPTH_TEST);
@@ -333,6 +343,11 @@ struct FrameLight {
     glm::vec3 corruptRing{ 1.0f, 0.10f, 0.06f };
     glm::vec4 lawn{ 0.0f };
     glm::vec3 lawnPal[2]{};
+    // a lake turned to light (world/Corruption.h glow*; shaders/glowlake.glsl): the ring's middle x, z, how far out, how
+    // much; the lake's middle x, z, its reach, its water's top; its colours. eyeGlow: the eye's under that water (0..1)
+    glm::vec4 glowLake{ 0.0f }, glowPool{ 0.0f };
+    glm::vec3 glowPal[2]{};
+    float eyeGlow = 0.0f;
     // shaders/corrupt.glsl's uniforms; loc(name) finds one in the program in use
     template <class Loc> void corruptUniforms(const Loc& loc) const {
         glUniform4f(loc("uCorruptA"), corruptA.x, corruptA.y, corruptA.z, corruptA.w);

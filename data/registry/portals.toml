@@ -108,6 +108,11 @@ rim = 96             # the floating rim past it
 spread_seconds = 8   # touching the pole to the switch (Eddie: 5-10 s, by feel)
 underside = 150      # the floating disc's depth under its middle
 boss = "storm_summoner"  # temporary Hasan appearance
+ends_at = 0           # the hour when its red sky ends: midnight (Eddie: "the dungeon takes away the day night cycle")
+# its boss beaten, this lake turns to glowing water once you're back, out from the pole in a ring (docs/world/
+# corruption.md "The glowing lake"): its deep colour, its bright. What bites in it: fish.toml lakes "big_glow"
+lake = "big"
+lake_colors = ["#0338d8", "#40f0ff"]
 
 # The second golden pole's (structures.toml golden_pole_ember, on Vertical Slice 2's rare landmark): the same
 # pocket with a purple sky (encounter_skies.toml) and the Flame Tyrant in it. The mist and the ground stay red.

@@ -22,6 +22,7 @@ uniform vec3  uLightDir;
 #include "terrainlight.glsl"
 #include "vegetation.glsl"
 #include "paint.glsl"
+#include "glowlake.glsl"
 
 // The painted ground far off (Settings > Ground look: Painted). The far land
 // is coloured from each block's texture average (render/FarTerrain.h); the
@@ -106,6 +107,10 @@ void main() {
         vec3 white = vec3(0.92, 0.96, 1.0) * (L3 * 0.6 + uSkyLight * 0.35 * (1.0 - uNight) + 0.05);
         w = mix(w, white, 0.1);
         lit = mix(lit, w, clamp(vWater, 0.0, 1.0));
+    }
+    if (vWater > 0.01 && uGlowLake.w > 0.0) {            // (a lake turned to light: shaders/glowlake.glsl)
+        float gf, g = glowWater(vWorld, gf);
+        lit = mix(lit, glowColor(vWorld, 0.12, 0.0, uSkyLight * 0.9 + uAmbient), g * clamp(vWater, 0.0, 1.0)) + uGlowPal[1] * gf;
     }
     outColor = vec4(corruptVeil(mix(corruptSurface(lit), fogCol, fog)), 1.0);
 }

@@ -487,7 +487,15 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
             const float w = at(waterF, wx, wz) + wob;
             if (w > 0.5f) {
                 const float deep = std::min(1.0f, at(depthF, wx, wz) / 4.0f);
-                ground = std::min(ground, lv - (2.0f + std::min(1.0f, (w - 0.5f) * 3.0f) * deep * 13.0f));
+                float down = 2.0f + std::min(1.0f, (w - 0.5f) * 3.0f) * deep * 13.0f;
+                // past where you can stand it goes on down with the way from the shore, 1 in 3 at first, so a big lake is a deep
+                // one; its floor in low swells (Eddie, 2026-12-21: "Maybe we can make the lakes deeper")
+                if (chart.lakeDeep > 0.0f) {
+                    const float in = std::max(0.0f, at(depthF, wx, wz) - 1.3f) * (float)slice::SAMPLE * 0.3f;
+                    const float far = chart.lakeDeep * (1.0f - std::exp(-in / chart.lakeDeep * 1.6f));
+                    down += far + std::min(far * 0.2f, 5.0f) * fine.n2(wx / 74.0f - 5.1f, wz / 74.0f + 8.7f);
+                }
+                ground = std::min(ground, lv - down);
                 c.waterLevel = (int)lv; wet = true;
             } else {
                 ground = std::max(ground, lv + LIP);
@@ -750,6 +758,16 @@ auto SliceGenerator::kingGate(const Site& s) const -> glm::vec2 {
     }
 
 auto SliceGenerator::sitesIn() -> void {
+        circles.assign(chart.lakes.size(), glm::vec4(0.0f));
+        for (size_t i = 0; i < chart.lakes.size(); i++) {
+            const glm::vec2 m = slice::Chart::world(glm::vec2(chart.lakes[i].cx, chart.lakes[i].cy));
+            circles[i] = glm::vec4(m.x, m.y, 0.0f, (float)(int)chart.lakes[i].level);
+        }
+        for (int k = 0; k < slice::G * slice::G; k++) {
+            const int L = lakeNear[(size_t)k];
+            if (L < 0 || !chart.water[(size_t)k] || chart.lakeAt(k) != L) continue;
+            circles[(size_t)L].z = std::max(circles[(size_t)L].z, glm::length(slice::Chart::world(k) - glm::vec2(circles[(size_t)L])) + 48.0f);
+        }
         auto padAt = [&](glm::vec2 p, int r) {
             float ry = 0.0f;
             const float rd = roadAt(p.x, p.y, ry);

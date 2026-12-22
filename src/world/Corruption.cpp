@@ -37,6 +37,8 @@ std::string State::text() const {
     if (chosen) f << "chosen " << chosen << "\n";
     if (duelPrize) f << "duel_prize 1\n";
     if (again) f << "again 1\n";
+    if (!lake.empty()) f << "lake " << lake << "\n";
+    if (glows()) f << "glow " << glowLake << " " << glowKind << " " << glowFrom.x << " " << glowFrom.y << " " << glowFrom.z << " " << glowAge << "\n";
     for (const glm::vec3& p : spent) f << "spent " << p.x << " " << p.y << " " << p.z << "\n";
     return f.str();
 }
@@ -50,6 +52,7 @@ bool State::isSpent(glm::vec3 p) const {
 void State::finish(const State& p) {
     again = p.boss.empty() && p.phase != Phase::Done;
     phase = Phase::Done;
+    if (p.phase == Phase::Done && !lake.empty() && !glows()) turnLake(lake, kind, centre);     // (won: its boss fell)
 }
 
 bool State::load(const std::string& folder) {
@@ -102,6 +105,8 @@ void State::read(const std::string& text) {
         else if (k == "chosen") ls >> chosen;
         else if (k == "duel_prize") { int b = 0; ls >> b; duelPrize = b != 0; }
         else if (k == "again") { int b = 0; ls >> b; again = b != 0; }
+        else if (k == "lake") lake = word(ls);
+        else if (k == "glow") ls >> glowLake >> glowKind >> glowFrom.x >> glowFrom.y >> glowFrom.z >> glowAge;
         else if (k == "spent") { glm::vec3 p(0.0f); ls >> p.x >> p.y >> p.z; spent.push_back(p); }
     }
 }

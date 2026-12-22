@@ -41,6 +41,14 @@ station = "pot"
 makes = "hearty_stew"
 takes = [ { item = "beer" }, { item = "broth" }, { any = ["fish"], count = 2 } ]
 
+# One sea serpent, one pot (Eddie, 2026-12-21): all it leaves goes in, and it feeds a party
+[[recipe]]
+id = "serpent_stew"
+station = "pot"
+makes = "serpent_stew"
+count = 10
+takes = [ { item = "serpent_head" }, { item = "serpent_meat", count = 20 } ]
+
 # ── Field crafting: sat resting at a fire (ui/RestScreen.h "Field crafting") ──
 # (Eddie, 2026-12-12: "I want another menu in the bonfire. Field crafting. I want to be able to make a basic lure
 # from an empty can.")

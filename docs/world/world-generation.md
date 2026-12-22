@@ -201,6 +201,10 @@ generator").
   there's none but a small one at the spawn, and even that is sand for only about 130 voxels from the water, meadow
   behind (`SliceGenerator::biomeAt`). Elsewhere low ground meets the sea in a strip about 30 voxels wide. About 5% of
   the land in all.
+- **Deep lakes** (Eddie: "Maybe we can make the lakes deeper. We didn't have swimming before"): you wade in as before, then
+  the bed goes on down with the way from the shore (`Params::lakeDeep`; `SliceGenerator::column2`), to 50 or 60 voxels in
+  the middle of a small lake and about 70 (23 ft) in the big one. Slices 1 and 2 keep their neck-deep lakes, as their
+  worlds were made.
 - The ATV park looks further off, then on rougher ground, until it finds a lot; plain lakes are two sections or more.
 - The choices are kept in world.vxrp (`slice.size`, `slice.trails`; `WorldGenParams::sliceSize`, `sliceTrails`), which
   a server sends its clients.

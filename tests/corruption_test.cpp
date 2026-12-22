@@ -199,6 +199,31 @@ int main() {
         CHECK(out.isSpent(out.centre), "a boss's pocket closing: spent, as before");
     }
 
+    // ── the big lake turned to light once the pole's boss has fallen (State glow*; Eddie, 2026-12-21) ──
+    {
+        const realm::DungeonKind& pole = realm::gDungeonKinds.pocket("corrupted_pocket");
+        CHECK(pole.lake == "big" && pole.lakeBright.b > 0.8f && realm::gDungeonKinds.pocket("ember_pocket").lake.empty(), "the golden pole's turns the big lake; the second pole's nothing");
+        corruption::State in; in.pocket = true; in.phase = corruption::Phase::Open; in.boss = "storm_summoner";
+        corruption::State out; out.centre = glm::vec3(100.0f, 50.0f, 100.0f); out.phase = corruption::Phase::Open; out.lake = "big";
+        corruption::State lost = out; lost.finish(in);
+        CHECK(!lost.glows(), "the pocket closing with its boss still up: the lake's as it was");
+        in.phase = corruption::Phase::Done; out.finish(in);
+        CHECK(out.glows() && out.glowRing() == 0.0f && !out.glowsAt(out.centre), "its boss beaten: it's begun, from the pole");
+        for (int i = 0; i < 510; i++) out.glowTick(1.0f / 60.0f);
+        const float r = out.glowRing();
+        CHECK(r > 150.0f && r < 260.0f && out.glowsAt(out.centre + glm::vec3(100, 0, 0)) && !out.glowsAt(out.centre + glm::vec3(400, 0, 0)), "  a ring running out over it");
+        corruption::State back; back.read(out.text());
+        CHECK(back.glows() && back.glowLake == "big" && back.glowKind == out.kind && std::fabs(back.glowRing() - r) < 1.0f, "  saved as it goes");
+        for (int i = 0; i < 60 * 40; i++) out.glowTick(1.0f / 60.0f);
+        CHECK(out.glowsAt(out.centre + glm::vec3(5000, 0, 0)), "  and in the end all of it, for good");
+        const slice2::Params P = slice2::params3(5, 1, 2);
+        const SliceGenerator g(5, slice::MAP_CHUNKS, 2, false, &P);
+        glm::vec4 c(0.0f);
+        CHECK(g.lakeCircle("big", c) && c.z > 200.0f && g.lakeWaterAt("big", c.x, c.y) && !g.lakeWaterAt("lake1", c.x, c.y) && g.column((int)c.x, (int)c.y).waterLevel == (int)c.w, "the big lake's circle: its middle in its water, its top the water's");
+        glm::vec3 far = out.centre; for (const auto& s : g.placeSites()) if (SliceGenerator::isPole(s)) far = glm::vec3(s.at);
+        CHECK((glm::length(glm::vec2(far.x - c.x, far.z - c.y)) + c.z) / corruption::State::GLOW_SPEED + corruption::State::GLOW_WAIT < corruption::State::GLOW_FULL, "  the ring's over all of it in time");
+    }
+
     // ── the fountain's clearing: no tree left round it, the edge's trees whole, the ground untouched ──
     {
         const float reach = realm::gDungeonKinds.pocket("fountain_pocket").clearing;

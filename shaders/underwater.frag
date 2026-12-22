@@ -9,6 +9,7 @@ uniform sampler2D uScene, uDepth, uRays;
 uniform mat4  uInvViewProj;
 uniform vec3  uCam, uLightDir, uWind, uSkyLight;
 uniform float uTime, uSurface, uSky;
+uniform vec4  uGlow;                 // the water's own light (a lake turned to it), and how much
 #include "waves.glsl"
 vec3 placeAt(vec2 uv) {
     vec4 h = uInvViewProj * vec4(vec3(uv, texture(uDepth, uv).r) * 2.0 - 1.0, 1.0);
@@ -45,8 +46,10 @@ void main() {
     vec3 through = exp(-vec3(0.042, 0.016, 0.012) * dist);
     float deep = exp(-0.018 * max(uSurface - uCam.y, 0.0));
     vec3 blue = mix(vec3(0.015, 0.190, 0.340), vec3(0.060, 0.420, 0.590), smoothstep(-0.7, 0.8, dir.y)) * light * mix(0.45, 1.0, deep);
+    blue = mix(blue, uGlow.rgb * mix(0.55, 1.0, smoothstep(-0.7, 0.8, dir.y)), uGlow.a);
+    c += uGlow.rgb * uGlow.a * 0.10;                        // (it lights what's in it)
     c = mix(blue, c * vec3(0.80, 0.97, 1.0), through);
-    c += vec3(0.45, 0.85, 0.95) * light * texture(uRays, uv).r * 0.55;
+    c += vec3(0.45, 0.85, 0.95) * (light + uGlow.rgb * uGlow.a * 0.7) * texture(uRays, uv).r * 0.55;
     vec2 v = vUV - 0.5;
     outColor = vec4(c * (1.0 - 0.45 * dot(v, v)), 1.0);
 }

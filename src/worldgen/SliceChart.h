@@ -156,6 +156,7 @@ struct Chart {
     int glimmer = -1;                               // sample: the middle of the Glimmer meadow (the rare landmark's section), or -1
     float seaY = 0.0f;                              // the sea's surface (world y)
     int extent = MAP_CHUNKS;                        // chunks: the island's square in the middle (Vertical Slice 3: less than the map)
+    float lakeDeep = 0.0f;                          // (Slice 3) how far down the lakes go past wading depth
     bool thinBeach = false;                         // (Slice 3) sand along the water only, no beach sections but the spawn's
 
     int sampleOf(int wx, int wz) const {

@@ -42,9 +42,44 @@ where none of its own coils are in the way. `SERPENT_DUMP=<dir> serpent_test` wr
 | Rest | Its head down where it bit, mouth open: the time to hit it |
 | Dive, Breach | Under, lined up, and out in one arch over you |
 | Reel | Its poise broken: dazed on the water for 4 s |
-| Dead | It sinks |
+| Dead | It sinks, or lies where it is on land |
 
-Under half its health it's quicker and rests less. It stays in its water; from the shore only its neck reaches you.
+Every bone knows the ground under it (`Serpent::ground`, `offGround`), so it slides over the bed and the shallows, never
+into the sand.
+
+## Second phase: onto the land
+
+Under half its health it's quicker, and the shore stops being safe (Eddie: "follow through with the lunge and launch out
+of the water and slither on land"):
+
+| Move | What you see |
+|---|---|
+| Launch | The same rear and warning, but the lunge doesn't stop: the whole of it comes out over you and down behind |
+| Slither | After you in wide bends, faster than you walk and slower than you sprint; its moving body hurts. It sweeps past, loops and comes back |
+| Rear, Strike | Up low, like a cobra, and a lunge that takes its whole body along. Get round behind it and it gives the bite up |
+
+It goes round trees and walls rather than up them.
+
+## Finding you, and losing you
+
+- It notices you within `sight` (170 voxels) of its head, if nothing solid is between you.
+- Then **it has no leash**: it follows you however far that is from its lake, so you can lead it away. In its first phase
+  that only means along the shore.
+- You lose it by getting out of its sight: behind something, or more than `keep` (280 voxels) away. It goes to where it last
+  saw you and looks about for `forget` (10 s). The fight (the encounter, and its health bar) stays open till then.
+- When it's lost you the fight ends and it goes home to its lake. If everyone's gone far off, it's simply back there.
+
+## On the line
+
+In the golden pole's [glowing lake](../world/corruption.md) about two bites in three are the serpent (fish.toml
+`[[monster]]`, `reel = false`: no reel window; `one = true`: none bites while one's alive in that world). The hook brings
+it straight up: it's put lying under the bobber and rises there at whoever's fishing (`Simulation::landMonster`,
+`Serpent::emerge`), so it's rearing over the water about a second after the bite. Once it's beaten, another can bite.
+
+## What it leaves
+
+20 Serpent Meat and the Serpent Head, both legendary (npcs.toml `prize`), floating on the water over where it died. Together
+they make a pot of [Serpent Stew](cooking.md#serpent-stew). Each serpent leaves them, once.
 
 ## Being hit
 
@@ -63,7 +98,7 @@ the event too, as a number under -1 (`ChainBody::jointOf`), so it's never taken 
 
 ## Not done yet
 
-- It isn't placed anywhere: it's a creature you spawn. Fishing it out of the blue lake is still to come (ROADMAP).
+- A fight on the line before it comes up.
 - Sounds, and a death that shows off more.
 - On a server its clients draw the body trailing after the head, not its real coils (`Serpent::drag`). Not tried with
   a real client.
@@ -71,6 +106,7 @@ the event too, as a number under -1 (`ChainBody::jointOf`), so it's never taken 
 
 ## Testing
 
-`serpent_test` runs it alone, against someone on the shore and someone in the water: every bone keeps its length, none
-folds or jumps, it stays in its lake, uses all its moves, and each bone takes its share. In scripts, `watch sea_serpent`
-keeps the camera on it.
+`serpent_test` runs it alone, against someone on the shore, in the water and walking about ashore, then leads it away and
+hides: every bone keeps its length and stays out of the ground, none folds or jumps, it uses all its moves, loses you only
+when it can't see you, goes home, comes up under a bobber, and each bone takes its share. In scripts, `watch sea_serpent`
+keeps the camera on it and `wound sea_serpent 0.4` starts its second phase.

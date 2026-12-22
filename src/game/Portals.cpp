@@ -520,6 +520,8 @@ auto PortalDirector::touchPole(GameSession& s, glm::ivec3 origin, bool* began) -
         if (!inst) return "Nothing happens: " + why;
         corruption::State st;
         st.centre = centre;
+        st.lake = k->lake;                                     // (what its boss falling turns to light)
+        st.glowLake = c.glowLake; st.glowKind = c.glowKind; st.glowFrom = c.glowFrom; st.glowAge = c.glowAge;
         st.spent = c.spent;                                    // (the poles beaten here before)
         if (c.phase == corruption::Phase::Done && !c.again) st.spent.push_back(c.centre);
         st.radius = k->radius; st.rim = k->rim; st.underside = k->underside; st.spreadSeconds = k->spreadSeconds;
@@ -535,7 +537,7 @@ auto PortalDirector::touchPole(GameSession& s, glm::ivec3 origin, bool* began) -
         const std::string folder = std::string(WorldSaveManager::rootFor(realm.dev)) + "/" + st.world;
         // the pocket's own: where it came from, its boss (opened once the copying's done)
         corruption::State p = st;
-        p.spent.clear();
+        p.spent.clear(); p.glowLake.clear(); p.glowAge = -1.0f;
         p.pocket = true; p.phase = corruption::Phase::Open;
         p.instance = instanceOfWorld(s.name()); p.world = s.name(); p.boss = k->boss;
         p.save(folder);

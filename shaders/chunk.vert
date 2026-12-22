@@ -67,6 +67,8 @@ vec3 groundDir(uint c) {
 flat out float vLeaf;          // 1 on a leaf (cut-out) face (Mesher.h pad0 bit 7)
 uniform int   uLeafStyle;      // Settings > Leaves: 0 plain, 1 soft (bigger, rounded, swaying)
 uniform int   uWaterStyle;
+uniform int   uFloatPlants;    // Settings > Water plants (with Water: Waves): 1 the water plants ride the waves
+const float FLOAT_SINK = 0.4;  // how deep they sit in it (voxels)
 uniform sampler2D uFlow;       // rivers' flow (as the fragment shader reads it)
 #include "waves.glsl"
 
@@ -80,6 +82,25 @@ float hash12(vec2 p) {
 // Order matches enum Face: +Y, -Y, +Z, -Z, -X, +X
 const float FACE_SHADE[6] = float[6](
     1.0, 0.6, 0.8, 0.8, 0.7, 0.7);
+
+// How the waves move the water's top at a point of the section (-1..1), and how high they are there ('amp', voxels). The
+// water's own corners and the water plants' (below) both ask here, so a pad goes up and down with the water under it
+float waterHeight(vec3 local, float calm, float deep, out float amp) {
+    vec2 fl = texture(uFlow, (local.xz * 0.5 + 1.0) / 66.0).rg;
+    float run = min(length(fl), 1.0);
+    amp = 0.28 * (1.0 - calm) * mix(1.0, 0.45, run) * mix(0.55, 1.0, deep);
+    vec2 g;
+    // the height at the 2-voxel grid's corners round it, blended: a corner
+    // between them (a cell cut at a rectangle's edge, the shore's 1-voxel
+    // cells) lands exactly on its bigger neighbour's edge (no cracks)
+    vec2 wq = local.xz + uChunkOrigin.xz;
+    vec2 e0 = floor(wq * 0.5) * 2.0, ef = (wq - e0) * 0.5;
+    vec2 fo = fl * uTime * 9.0;
+    if(uCoastal!=0 && abs(local.y+uChunkOrigin.y-160.0)<1.0) amp*=0.72;
+    float h00 = waveAt(e0 - fo, uTime, g), h10 = waveAt(e0 + vec2(2.0, 0.0) - fo, uTime, g);
+    float h01 = waveAt(e0 + vec2(0.0, 2.0) - fo, uTime, g), h11 = waveAt(e0 + vec2(2.0) - fo, uTime, g);
+    return mix(mix(h00, h10, ef.x), mix(h01, h11, ef.x), ef.y);
+}
 
 void main() {
     vec3 local = vec3(aPosFace.xyz);
@@ -242,20 +263,7 @@ void main() {
         vCalm = float((aTile.z >> 4) & 3u) / 3.0;
         vDepthW = float((aTile.z >> 2) & 3u) / 3.0;
         vShoreD = float(((aTile.z >> 6) & 1u) | (((aTile.w >> 6) & 3u) << 1)) * 0.5;
-        vec2 fl = texture(uFlow, (local.xz * 0.5 + 1.0) / 66.0).rg;
-        float run = min(length(fl), 1.0);
-        vWaveAmp = 0.28 * (1.0 - vCalm) * mix(1.0, 0.45, run) * mix(0.55, 1.0, vDepthW);
-        vec2 g;
-        // the height at the 2-voxel grid's corners round it, blended: a corner
-        // between them (a cell cut at a rectangle's edge, the shore's 1-voxel
-        // cells) lands exactly on its bigger neighbour's edge (no cracks)
-        vec2 wq = local.xz + uChunkOrigin.xz;
-        vec2 e0 = floor(wq * 0.5) * 2.0, ef = (wq - e0) * 0.5;
-        vec2 fo = fl * uTime * 9.0;
-        if(uCoastal!=0 && abs(local.y+uChunkOrigin.y-160.0)<1.0) vWaveAmp*=0.72;
-        float h00 = waveAt(e0 - fo, uTime, g), h10 = waveAt(e0 + vec2(2.0, 0.0) - fo, uTime, g);
-        float h01 = waveAt(e0 + vec2(0.0, 2.0) - fo, uTime, g), h11 = waveAt(e0 + vec2(2.0) - fo, uTime, g);
-        float h = mix(mix(h00, h10, ef.x), mix(h01, h11, ef.x), ef.y);
+        float h = waterHeight(local, vCalm, vDepthW, vWaveAmp);
         // resting a little under the block's top (the waves rise over it);
         // where a river steps down a level the corners meet halfway (Mesher.h
         // waterCorner: pad1 bits 1-5, the average top round the corner)
@@ -264,8 +272,16 @@ void main() {
         vShore = float(aTile.w & 1u);              // (the overlap onto the land: faded out)
         // the swash: the overlap's outer edge rises and falls, so the water
         // runs up the beach and slides back (Settings > Water look: Toon)
-        if (uWaterLook >= 1 && vShore > 0.5) local.y += 0.16 * swashAt(wq, uTime) - 0.04;
+        if (uWaterLook >= 1 && vShore > 0.5) local.y += 0.16 * swashAt(local.xz + uChunkOrigin.xz, uTime) - 0.04;
         vLocal = local;
+    }
+    // water plants (blocks.toml floats; Mesher.h floatCell): on the waves, by the water's own height under each corner,
+    // and sitting FLOAT_SINK voxels down in it rather than on top (Settings > Water plants: Floating). The light is
+    // still read where the voxel is (vLocal)
+    float bob = 0.0;
+    if (uFloatPlants == 1 && face < 6u && vWave < 0.5 && (aTile.w & 64u) != 0u) {
+        float amp, h = waterHeight(local, float((aTile.z >> 4) & 3u) / 3.0, float((aTile.z >> 2) & 3u) / 3.0, amp);
+        bob = amp * h - WATER_REST - FLOAT_SINK;
     }
     // leaves: swaying with the wind (Settings > Leaves: Soft). A smooth function
     // of where it is, so corners shared by neighbouring faces move together (no
@@ -280,11 +296,11 @@ void main() {
         local += sway * uWind.z * gust * sky * 0.35;
         vLocal = local;
     }
-    if (uCoastal!=0 && aTile.z==16u && uLeafStyle!=0) {
+    if (uCoastal!=0 && aTile.z==16u && (aTile.w & 64u) == 0u && uLeafStyle!=0) {
         vec3 q=local+uChunkOrigin;
         local.y+=uWind.z*(0.12*sin(dot(q.xz,uWind.xy)*0.52+uTime*2.4)+0.04*sin(q.z*1.6+uTime*4.1));
     }
-    vec3 world = local + uChunkOrigin;
+    vec3 world = local + uChunkOrigin + vec3(0.0, bob, 0.0);
     vWorld = world;
     vDist = length(world - uCamPos);
     // A hair outward along the quad's edges (Mesher.h emitQuad: which

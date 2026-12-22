@@ -119,6 +119,16 @@ public:
         const int L = lakeNear[(size_t)chart.sampleOf((int)wx, (int)wz)];
         return L >= 0 ? chart.lakes[(size_t)L].key : std::string();
     }
+    // A lake by its key: its water's middle (x, z), how far it reaches from there, its water's top. False: none here
+    bool lakeCircle(const std::string& key, glm::vec4& out) const {
+        for (size_t i = 0; i < chart.lakes.size() && i < circles.size(); i++) if (chart.lakes[i].key == key && chart.lakes[i].area > 0) { out = circles[i]; return true; }
+        return false;
+    }
+    // Is this open water of that lake?
+    bool lakeWaterAt(const std::string& key, float wx, float wz) const {
+        const int k = chart.sampleOf((int)wx, (int)wz), L = lakeNear[(size_t)k];
+        return L >= 0 && chart.water[(size_t)k] && chart.lakes[(size_t)L].key == key;
+    }
     std::string lakeNameAt(float wx, float wz) const {
         const int L = lakeNear[(size_t)chart.sampleOf((int)wx, (int)wz)];
         return L >= 0 ? chart.lakes[(size_t)L].name : std::string();
@@ -162,6 +172,7 @@ private:
     std::vector<float> ampF, offF, mountF, roughF, waterF, depthF;   // per sample
     std::vector<int> lakeNear;                                       // per sample: the lake whose water this is or is by (-1)
     std::vector<Site> siteList;
+    std::vector<glm::vec4> circles;                                  // each lake's (lakeCircle)
     int portalY = 0;
     // the ATV park (worldgen/AtvPark.h): its layout, the lot's height, its driveway, its props
     atvpark::Layout park;

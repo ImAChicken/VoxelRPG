@@ -56,6 +56,7 @@ struct Spot {
     std::vector<std::string> tags;
     bool night = false;
     int tier = 0;                     // how far up a climb (the River Valley: 1..4; 0 elsewhere)
+    std::vector<std::string> out;     // the kinds of NPC up and about here (a [[monster]] marked `one` doesn't bite while it's one)
     std::string lake;                 // which lake (the Vertical Slice: starter, big, mystery, lake1..3; "" elsewhere)
     bool tagged(const std::string& t) const { for (const std::string& x : tags) if (x == t) return true; return false; }
 };
@@ -85,6 +86,8 @@ struct Catch {
     std::string loot;                 // a chest's loot table (loot.toml)
     std::string npc;                  // [[monster]]: reeled in like a fish, it comes out of the water as this NPC (npcs.toml)
     bool monster() const { return !npc.empty(); }
+    bool straight = false;            // reel = false: up it comes as it's hooked, no reel window
+    bool one = false;                 // one = true: only one of it at a time
     Fight fight;
     bool fits(const Spot& s) const;
     bool fits(const std::string& kind, bool night) const { Spot s; s.water = kind; s.night = night; return fits(s); }

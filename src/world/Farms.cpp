@@ -14,7 +14,7 @@ auto foodEffects(Human& h, const ItemDef& d, uint16_t id, std::string* why) -> b
     if (!d.food()) return false;
     if (d.meal()) {
         // a meal goes in a food slot (Human::eatFood)
-        std::string no = h.eatFood(id, d.foodHealth, d.foodStamina, d.foodRegen, d.foodDuration);
+        std::string no = h.eatFood(id, d.foodHealth, d.foodStamina, d.foodRegen, d.foodDuration, d.foodStaminaRegen);
         if (why) *why = no;
         if (!no.empty()) return false;
     }

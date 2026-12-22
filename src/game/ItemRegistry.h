@@ -131,7 +131,7 @@ struct ItemDef {
     // food = { health = 15, stamina = 10, regen = 1, duration = 600 }: a
     // meal (Human::eatFood, like Valheim): more max health and stamina
     // for duration s and health back per s for the first 15 s, in one of the food slots
-    float       foodHealth = 0.0f, foodStamina = 0.0f, foodRegen = 0.0f, foodDuration = 0.0f;
+    float       foodHealth = 0.0f, foodStamina = 0.0f, foodRegen = 0.0f, foodDuration = 0.0f, foodStaminaRegen = 0.0f;
     bool        meal() const { return foodDuration > 0.0f; }
     bool        food() const { return foodHeal > 0.0f || !foodBuff.empty() || meal(); }
     // roasts_to = "roasted_sardine": what a bonfire or campfire makes of it

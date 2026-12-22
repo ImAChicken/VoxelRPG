@@ -51,6 +51,7 @@ auto GameSession::attach() -> void {
         wood->load(path);
         ground = std::make_unique<GroundItems>();
         ground->load(path);
+        ground->water = [this](int x, int y, int z) { return world && world->typeAtVoxel(x, y, z) == BLOCK_WATER; };
         ground->loaded = [this](int x, int z) { return world && world->isColumnLoaded(x, z); };
         wood->ground = ground.get();
         // a chest (anything with storage) that goes (broken,
@@ -1109,6 +1110,11 @@ auto GameSession::close() -> void {
     }
 
 // ── The corruption (world/Corruption.h) ───────────────────
+auto GameSession::pocketSkyEnds() -> void {
+        const float at = realm::gDungeonKinds.pocket(corruption.kind).endsAt;
+        if (at >= 0.0f) sim.day.set(at / 24.0f);               // (past midnight is the next day: crops count it)
+    }
+
 auto GameSession::beginCorruption(const corruption::State& s, const std::string& pocketFolder, const pocket::Course& course) -> bool {
         if (corruption.active() || corruption.pocket || !world) return false;
         corruption = s;
@@ -1375,6 +1381,7 @@ auto GameSession::tickRooms(const pocket::Arena& a, bool isDuel, float step) -> 
 
 auto GameSession::tickCorruption(float dt) -> void {
         corruption::State& c = corruption;
+        if (c.glows() && c.glowAge < corruption::State::GLOW_FULL) { c.glowTick(dt); if (c.glowAge >= corruption::State::GLOW_FULL) c.save(path); }
         if (c.pocket) {
             if (pocketWin > 0.0f && (pocketWin -= dt) <= 0.0f)        // (a door's gift taken: closing, a moment after)
                 finishInstance(realm::gDungeonKinds.pocket(c.kind).sayEnd);

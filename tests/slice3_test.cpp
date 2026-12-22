@@ -107,6 +107,24 @@ int main() {
             const auto* g = dynamic_cast<const SliceGenerator*>(s.gen.get());
             check(g && g->third() && g->map().extent == 56, "  its generator, a small island");
             if (!g) return 1;
+            if (!pass) {                                     // the lakes: waded into, then deep (Eddie: "Maybe we can make the lakes deeper")
+                std::string say, steepAt; bool deep = true, soft = true;
+                for (const auto& L : g->map().lakes) {
+                    glm::vec4 c(0.0f); g->lakeCircle(L.key, c);
+                    int most = 0, standing = 0, wet = 0, worst = 0;
+                    for (int z = (int)(c.y - c.z); z < (int)(c.y + c.z); z += 8) for (int x = (int)(c.x - c.z); x < (int)(c.x + c.z); x += 8) {
+                        if (!g->lakeWaterAt(L.key, (float)x, (float)z)) continue;
+                        const TerrainColumn a = g->column(x, z), b = g->column(x + 8, z), d = g->column(x, z + 8);
+                        const int dp = a.waterLevel - a.ground; if (dp <= 0) continue; wet++; most = std::max(most, dp); standing += dp <= 16;
+                        for (const TerrainColumn* o : { &b, &d }) if (o->waterLevel > o->ground && std::abs(o->ground - a.ground) > worst) { worst = std::abs(o->ground - a.ground); steepAt = L.key + " " + std::to_string(x) + " " + std::to_string(z) + ": " + std::to_string(a.ground) + " to " + std::to_string(o->ground) + ", water " + std::to_string(a.waterLevel) + " / " + std::to_string(o->waterLevel); }
+                    }
+                    say += " " + L.key + " " + std::to_string(most) + " (" + std::to_string(100 * standing / std::max(1, wet)) + "% to stand in)";
+                    deep = deep && most >= 24; soft = soft && worst <= 12;
+                    if (L.key == "big") deep = deep && most >= 45;
+                }
+                check(deep, "  its lakes, voxels deep:" + say);
+                check(soft, "  no cliffs under the water (the steepest " + steepAt + ")");
+            }
             std::vector<int> now; for (const auto& r : g->map().roads) now.push_back((int)r.pts.size()); now.push_back(g->map().start); now.push_back(g->map().shack);
             if (pass) check(now == pts, "  the same map");
             pts = now;

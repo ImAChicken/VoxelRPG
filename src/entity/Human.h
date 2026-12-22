@@ -286,9 +286,9 @@ public:
     // What's eaten raises the body's max health and stamina for a
     // while, with health back over time; near its end it fades. Up to
     // FOOD_SLOTS at once, never the same twice (items.toml food =
-    // { health, stamina, regen, duration }). The base maxes are kept
+    // { health, stamina, regen, stamina_regen, duration }). The base maxes are kept
     // while any food is on, and come back when it's all gone
-    struct FoodOn { uint16_t item = 0; float health = 0, stamina = 0, regen = 0, total = 1, left = 0; };
+    struct FoodOn { uint16_t item = 0; float health = 0, stamina = 0, regen = 0, total = 1, left = 0, staminaRegen = 0; };
     static constexpr float FOOD_REGEN_SECONDS = 15.0f;
     static constexpr int FOOD_SLOTS = 4;
     static constexpr float FOOD_FADE = 0.3f;     // the last part of its time it fades over
@@ -299,7 +299,7 @@ public:
         return u >= FOOD_FADE ? 1.0f : std::max(0.0f, u / FOOD_FADE);
     }
     // Eat one: "" if it went down, else why not
-    std::string eatFood(uint16_t item, float health, float stamina, float regen, float duration) {
+    std::string eatFood(uint16_t item, float health, float stamina, float regen, float duration, float staminaRegen = 0.0f) {
         for (const FoodOn& f : foods) if (f.item == item) return "you've just had that";
         if ((int)foods.size() >= FOOD_SLOTS) {
             // full: a slot fading out makes room
@@ -308,7 +308,7 @@ public:
             foods.erase(worst);
         }
         if (baseMaxHealth < 0.0f) { baseMaxHealth = maxHealth; baseMaxStamina = maxStamina; }
-        FoodOn f; f.item = item; f.health = health; f.stamina = stamina; f.regen = regen; f.total = f.left = std::max(1.0f, duration);
+        FoodOn f; f.item = item; f.health = health; f.stamina = stamina; f.regen = regen; f.total = f.left = std::max(1.0f, duration); f.staminaRegen = staminaRegen;
         foods.push_back(f);
         applyFood();
         return "";
@@ -323,6 +323,9 @@ public:
             const float healingTime = std::min(dt, f.left - cutoff);
             if (!dead() && healingTime > 0.0f)
                 health = std::min(maxHealth, health + f.regen * foodFade(f) * healingTime);
+            // stamina: all the while it lasts, whatever you're doing (over what resting gives: combat::regainStamina)
+            if (!dead() && f.staminaRegen > 0.0f && stamina < maxStamina)
+                stamina = std::min(maxStamina, stamina + f.staminaRegen * foodFade(f) * dt);
             f.left -= dt;
         }
         foods.erase(std::remove_if(foods.begin(), foods.end(), [](const FoodOn& f) { return f.left <= 0.0f; }), foods.end());

@@ -239,8 +239,8 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                             k.head = { (float)a->get(0)->value_or(9.0), (float)a->get(1)->value_or(10.0), (float)a->get(2)->value_or(14.0) };
                         num("head_share", k.headShare); num("mouth_share", k.mouthShare); num("neck_share", k.neckShare);
                         num("body_share", k.bodyShare); num("tail_share", k.tailShare);
-                        num("speed", k.speed); num("fast", k.fast); num("turn", k.turn); num("rise", k.rise);
-                        num("bite", k.bite); num("slam", k.slam); num("sight", k.sight);
+                        num("speed", k.speed); num("fast", k.fast); num("turn", k.turn); num("rise", k.rise); num("slither", k.slither);
+                        num("bite", k.bite); num("slam", k.slam); num("sight", k.sight); num("keep", k.keep); num("forget", k.forget);
                         k.step = std::max(1.0f, k.step);
                     }
                     if (auto* h = t["hop"].as_table()) {

@@ -50,6 +50,8 @@ All the numbers are at the top of `Human` (`src/entity/Human.h`, "Swimming").
 
 ## The look
 
+(How the water's own top is drawn, its waves and what floats on it: [Water](../rendering/water.md).)
+
 - **Clips:** `anim_map.toml [locomotion]` `swim_idle` (`Swim_Idle_Loop`, treading water) and `swim`
   (`Swim_Fwd_Loop`), blended by speed in `CharacterAnimator::clipTargets`. The clips' root lies low, so
   `swim_lift` (inches) raises the drawn body. Without it the body would be hidden under the water. An attack's clip
@@ -90,6 +92,7 @@ shader passes to make it look underwater". It's on in any water, whenever the ey
   (`PlayerController::updateCamera`). A ray that starts in water passes through water
   (`VoxelPhysics::raycast`), so you aim at the bottom, not at the water round your eye; from above it still hits the
   surface, for fishing.
+- **Your own foam** fades out within 11 voxels of the eye, or in first person you'd look over a slab of white.
 - Settings > World > **Under water** has the plain way (`Settings::underwater`; the CPU preset uses it). Plain, only the
   Caribbean's own simpler fog is left ([Caribbean](../world/caribbean.md)).
 

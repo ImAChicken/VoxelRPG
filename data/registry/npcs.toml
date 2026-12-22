@@ -1456,10 +1456,13 @@ barks = { greet = ["Use the bank chest for your deposits."] }
 # A line of bones (chain = { … }: entity/ChainBody.h), each with its own box and its share of a hit's damage: the head
 # twice, three times with its mouth open, the neck as it is, the coils 0.6, the tail 0.4. It's moved by npc/Serpent.h and
 # needs deep water: `spawn sea_serpent` over a lake. joints, step: as its model was made (tools/gen_sea_serpent.py).
-# bite, slam: damage. rise: how far up it rears. Break its poise and it lies dazed on the water a while.
+# bite, slam: damage. rise: how far up it rears. slither: how fast it goes on land (its second phase, under half its
+# health, when a strike at someone ashore carries it out of the water after them). sight: how near it notices you; then
+# it follows you any distance from its lake while it can see you within `keep`; hidden or further for `forget` s, it's lost you. Break its poise and it lies dazed on the water a while.
 [[npc]]
 id = "sea_serpent"
 name = "Sea Serpent"
+prize = [ { item = "serpent_meat", count = 20 }, { item = "serpent_head", count = 1 } ]   # a pot of Serpent Stew (recipes.toml)
 faction = "beasts"
 look = ""
 health = 900
@@ -1467,7 +1470,7 @@ poise = 260
 armor = 9
 boss = true
 body = { shape = "monster", model = "sea_serpent", height = 12, width = 18, hit_height = 12, mass = 2400, color = [0.55, 0.22, 0.18] }
-chain = { joints = 26, step = 9, girth = 7.5, tail = 1.2, neck = 9, head = [9, 10, 15], head_ahead = 8, head_share = 2.0, mouth_share = 3.0, neck_share = 1.0, body_share = 0.6, tail_share = 0.4, speed = 26, fast = 52, turn = 1.5, rise = 44, bite = 30, slam = 20, sight = 170 }
+chain = { joints = 26, step = 9, girth = 7.5, tail = 1.2, neck = 9, head = [9, 10, 15], head_ahead = 8, head_share = 2.0, mouth_share = 3.0, neck_share = 1.0, body_share = 0.6, tail_share = 0.4, speed = 26, fast = 52, turn = 1.5, rise = 44, slither = 34, bite = 30, slam = 20, sight = 170, keep = 280, forget = 10 }
 states = ["idle", "dead"]
 idle = "stand"
 sight = { range = 170, fov = 360 }

@@ -112,12 +112,16 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
     heading("Water");
     addChoice("Water", &gSettings.waterStyle, { "Plain", "Moving", "Waves" },
               "Moving: rivers flow and still water ripples. Waves: a moving surface with reflections and depth.");
+    addChoice("Water plants", &gSettings.waterPlants, { "Still", "Floating" },
+              "With Waves: lily pads and their flowers rise and dip with the water under them.");
     addChoice("Caribbean atmosphere", &gSettings.coastalAtmosphere, { "Off", "On" },
               "Island surf, coastal sounds and wildlife. Select Waves for turquoise shallows.");
     addChoice("Water look", &gSettings.waterLook, { "Plain", "Toon", "Toon (blots)" },
               "With Waves: toon water has a web of foam, shores and a crisp glint.");
     addChoice("Waterfalls", &gSettings.waterFalls, { "Plain", "Falling" },
               "With toon water: white streaks run down waterfalls, with spray at their foot.");
+    addChoice("Glowing water", &gSettings.glowWater, { "Plain", "Glowing" },
+              "The big lake once the last boss has fallen: lit from inside, or only bright blue.");
     addChoice("Under water", &gSettings.underwater, { "Plain", "Drawn" },
               "Below the surface: blue with distance, shafts of light, the foam overhead.");
     addChoice("Water foam", &gSettings.bodyFoam, { "Off", "On" },

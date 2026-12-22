@@ -13,7 +13,7 @@ reference for the format. This page says what each file is for.
 
 | File | What it holds | Read by |
 |---|---|---|
-| `blocks.toml` | every block: id, name, flags (solid, plant, grapple...), light it gives and lets through, `smooth`, `material`, `color`, `bark`, `ground` pattern, sprites | `voxel/VoxelRegistry.h` |
+| `blocks.toml` | every block: id, name, flags (solid, plant, grapple...), `floats` ([water plants](../rendering/water.md#water-plants)), light it gives and lets through, `smooth`, `material`, `color`, `bark`, `ground` pattern, sprites | `voxel/VoxelRegistry.h` |
 | `decorations.toml` | what dresses the ground: trees (`[[tree]]` recipes), plants, bushes, logs, ground patches, landmarks; which biomes they grow in | `world/Decorations.h` |
 | `biomes.toml` | each biome's two pairs of grass colours (the Glimmer meadow's teal and violet among them) | `render/BiomeColors.h` ([grass](../rendering/grass-and-ground.md)) |
 | `detailed.toml` | detailed blocks: hi-res hand-painted pictures with depth, for the hammer's buildings | `game/DetailedBlocks.h` |
@@ -54,7 +54,7 @@ reference for the format. This page says what each file is for.
 
 | File | What it holds | Read by |
 |---|---|---|
-| `fish.toml` | fish, junk and chests on the line; which water and biomes they bite in | `game/Fishing.h` |
+| `fish.toml` | fish, junk, chests and monsters on the line; which water, biomes and lakes they bite in ([Fishing](../engine/fishing.md)) | `game/Fishing.h` |
 | `recipes.toml` | what a station makes: the cooking pot (`pot`), field crafting sat at a fire (`field`: the Can Lure from an empty can, Cut Bait from a small fish); "any" matches an item's `cook_as` or `tags` | `game/Cooking.h` |
 | `crops.toml` | crops grown in farm plots | `world/Farms.h` |
 | `traders.toml` | what a trade menu sells and buys (`buys`: fish, weapons, gear, spellbooks, food, crops, tools, loot, all; [the economy hub](../world/economy-hub.md)) | `game/Trade.h` |

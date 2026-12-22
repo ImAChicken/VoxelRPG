@@ -36,7 +36,7 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
     C.version = 2;
     C.P.seed = (uint32_t)opt.seed; C.P.cell = opt.cell; C.P.bigLake = opt.big; C.P.ring = (float)opt.ring;
     C.P.parkW = opt.parkW; C.P.parkD = opt.parkD;
-    C.extent = (int)jround(opt.extent); C.thinBeach = opt.thinBeach;
+    C.extent = (int)jround(opt.extent); C.thinBeach = opt.thinBeach; C.lakeDeep = (float)opt.lakeDeep;
     const double E = opt.extent * VOX, ES = E / N;                    // (the island's square: Slice 2's is the whole map, ES 1)
     // ── sections: a jittered grid of points, the edges warped ──
     const double S = (double)opt.cell * VOX;

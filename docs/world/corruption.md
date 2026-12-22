@@ -298,11 +298,36 @@ world with spawn storm_summoner 1 40 followed by mode survival.
 6. **The boss falls.** "The corruption breaks." The pocket closes 15 s later
    (portals.toml `after_boss`). The wall rises round you over its last 2 s,
    you're moved back into the slice where you stand, and there the wall sinks
-   and the red goes with it; the pole is spent ("The pole is cold").
+   and, over the next 5 s, the red fades into midnight; the pole is spent
+   ("The pole is cold"). Then the big lake turns to light ("The glowing lake").
    Anything left lying in the pocket (the boss's prize, something
    dropped) is moved to the same place in the world it was cut from;
    what lay outside the copied circle comes down by the pole
    (`PortalDirector::rescueGround`).
+
+## The glowing lake
+
+Eddie, 2026-12-21: "after defeating the final boss and the pocket clears, the big lake should turn to glowing water. Same
+ring out effect as the grass should overtake the water." And: "make it midnight when the red sky ends ... could we fade the
+red into midnight?"
+
+1. **Home, and midnight.** The slice's clock is set to the hour in portals.toml `ends_at` as the pocket closes
+   (`GameSession::pocketSkyEnds`), behind the wall. Once the wall is well down, the red sky, its light and the red ground
+   fade together into the night (main.cpp `corruptRed`; `SkyRenderer::drawFading` draws the two skies one over the
+   other, each with its own moon).
+2. **The ring.** Six seconds after you're back (`State::GLOW_WAIT`) a bright ring runs out from the beaten pole at 85
+   voxels a second. Where it crosses the lake the water behind it is lit from inside: bright by day, a lamp by night, its
+   web brighter still. It lights the shore and whoever's near it, and from below the water glows round you.
+3. **It stays.** The lake keeps its light for good (corruption.dat, the `lake` and `glow` lines) and has fish of its own:
+   fish.toml `lakes = ["big_glow"]` ([Fishing](../engine/fishing.md#the-glowing-lake)). About two bites in three are the [sea serpent](../engine/chain-bodies.md): no reel
+   window, it comes straight up from under the bobber. One at a time.
+
+- Only a pocket that was won does it, and only one whose entry names a lake: `lake` (its key on the map) and
+  `lake_colors` (the deep, the bright). The second pole and the fountain have none, and leave the hour alone.
+- The colour ([Water](../rendering/water.md#the-glowing-lake), with pictures) is shaders/glowlake.glsl, read by the near water (chunk.frag) and the distant land's (far.frag), over the
+  lake's own circle and height (`SliceGenerator::lakeCircle`, `lakeWaterAt`).
+- Settings > World > **Glowing water**: Plain keeps the lake's new colours but lit like any water.
+- On a server the lines go with the realm's state, and each game runs the ring's clock between.
 
 ## How it works
 
@@ -421,6 +446,8 @@ All in data/registry/portals.toml, `[[dungeon]] id = "corrupted_pocket"`:
 | `boss` | storm_summoner | the NPC fought there (npcs.toml) |
 | `after_boss` | 0.25 | minutes from the boss's fall to going back |
 | `respawn_portal` | false | crossing in and out doesn't set your portal respawn |
+| `ends_at` | 0 | the hour it is back home once it's won and closed (0 midnight; leave it out: as it was) |
+| `lake`, `lake_colors` | big, two blues | the lake that turns to light once it's won |
 
 The colours are in shaders/corrupt.glsl (`corruptColor`), main.cpp
 (the sky's `redden` hues) and render/Sky.h.
@@ -433,7 +460,7 @@ without a number, touching means the nearest pole standing.
 `portal corrupt` touches the golden pole in this world (with no pole built yet, it takes you to its site first; run it again there); `portal corrupt tp`
 stands you by it (or at its site, where it rises as you come); `portal corrupt
 state` says how it's going; `portal corrupt win` (testing) fells the pocket's
-boss.
+boss. `portal corrupt lake` (testing) turns the big lake to light, or back.
 
 ## Not yet
 

@@ -1,6 +1,7 @@
 // GroundItems.h's function bodies: dropping, the tick (falling, hanging, picking up), saving.
 #include "GroundItems.h"
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -67,9 +68,18 @@ auto GroundItems::hang(Item& d, const ::drops::Kind& k, float dt, const SolidFn&
             d.probe = 0.25f;
             d.target = d.pos;
             const int x = (int)std::floor(d.pos.x), z = (int)std::floor(d.pos.z), y0 = (int)std::floor(d.pos.y);
+            const auto wet = [&](int y) { return water && water(x, y, z); };
+            int top = INT_MIN;                                                     // the water's top it's in, or first over
+            if (wet(y0)) { top = y0 + 1; while (top < y0 + 200 && wet(top)) top++; }
+            else for (int y = y0 - 1; y > y0 - 64 && !solid(x, y, z); y--) if (wet(y)) { top = y + 1; break; }
             if (solid(x, y0, z)) d.target.y = d.pos.y + 2.0f;                      // (in something: up out of it)
             else for (int y = y0 - 1; y > y0 - 64; y--)
                 if (solid(x, y, z)) { d.target.y = (float)(y + 1) + k.hover; break; }
+            // over water: just off its top, where a swimmer can reach it (from the bottom it comes up to there)
+            if (top != INT_MIN && !solid(x, y0, z)) {
+                const float up = d.target.y = (float)top + OVER_WATER;
+                for (int y = top - 1; y > top - 12; y--) if (solid(x, y, z)) { d.target.y = std::max(up, (float)(y + 1) + k.hover); break; }   // (shallow: as over the ground)
+            }
         }
         d.vel *= std::exp(-3.0f * dt);
         glm::vec3 next = d.pos + d.vel * dt;

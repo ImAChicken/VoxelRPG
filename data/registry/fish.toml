@@ -43,6 +43,7 @@
 # water comes an NPC (npc = npcs.toml id), leaping at you: a fish monster. Same 'water',
 # 'biomes', 'tags', 'lakes', 'time', 'weight', 'rarity'; no item, no size. Without
 # `lakes` they come up in any water that fits, even a Vertical Slice lake with its own fish.
+# reel = false: no reel window, up it comes as it's hooked. one = true: only one of it about at a time.
 #
 #   How it fights in the reel window (left out: [reel] below)
 #   speed      how fast it swims (pool widths a second)
@@ -530,6 +531,64 @@ arc = 42
 fill = 0.12
 drain = 0.22
 pull = 0.55
+
+# ── The big lake turned to light (Eddie, 2026-12-21: "I would like a different fish table on this blue water") ──
+# Once the golden pole's boss has fallen (portals.toml corrupted_pocket `lake`), the big lake's key is "big_glow": its own
+# table, fish that shine, and the sea serpent more often than not. `reel = false`: it's straight up from under the bobber,
+# no reel window (for now); `one = true`: it doesn't bite while there's one up already.
+[[monster]]
+npc = "sea_serpent"
+name = "Sea Serpent"
+lakes = ["big_glow"]
+water = ["lake"]
+weight = 130
+rarity = "legendary"
+reel = false
+one = true
+
+[[fish]]
+item = "glowfin"
+lakes = ["big_glow"]
+water = ["lake"]
+weight = 24
+rarity = "uncommon"
+size = [10, 22]
+speed = 0.65
+dart = 0.35
+
+[[fish]]
+item = "lantern_eye"
+lakes = ["big_glow"]
+water = ["lake"]
+weight = 14
+rarity = "rare"
+size = [14, 30]
+speed = 0.75
+dart = 0.40
+arc = 52
+
+[[fish]]
+item = "moonfish"
+lakes = ["big_glow"]
+water = ["lake"]
+weight = 10
+rarity = "rare"
+size = [16, 34]
+speed = 0.70
+dart = 0.45
+arc = 50
+
+[[fish]]
+item = "golden_trout"
+lakes = ["big_glow"]
+water = ["lake"]
+weight = 5
+rarity = "legendary"
+size = [18, 30]
+speed = 0.95
+dart = 0.65
+arc = 46
+fill = 0.15
 
 # the mystery lake: the Hollow's dark water, mostly at night
 [[fish]]

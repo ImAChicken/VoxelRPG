@@ -370,6 +370,9 @@ public:
     static constexpr float CONTACT_BOUNCE = 14.0f;    // vox/s the toucher springs back
     size_t contactHits = 0;                           // (tests)
     void contactDamage(const std::vector<Human*>& all);
+    // A monster off the line (fish.toml [[monster]]): out of the water at whoever hooked it. A chain body rises from under
+    // the bobber (npc/Serpent.h emerge); the rest leap
+    Npc* landMonster(const std::string& npc, glm::vec3 bobber, Human& by);
     // Chain bodies (npc/Serpent.h): whom each is after, its next tick, and what its mouth and body touch
     void serpentTick(const std::vector<Human*>& all, float dt);
 

@@ -38,7 +38,8 @@ inline std::vector<std::string> facts(const ItemDef& d) {
     if (!d.valid()) return out;
     if (d.meal())
         out.push_back("Meal (a food slot): +" + num(d.foodHealth) + " health, +" + num(d.foodStamina) + " stamina for " +
-                      minutes(d.foodDuration) + ", " + num(d.foodRegen) + "/s regen for 15s");
+                      minutes(d.foodDuration) + ", " + num(d.foodRegen) + "/s regen for 15s" +
+                      (d.foodStaminaRegen > 0.0f ? ", " + num(d.foodStaminaRegen) + "/s stamina all the while" : std::string()));
     else if (d.food()) {
         std::string s = "Snack:";
         if (d.foodHeal > 0.0f) s += " +" + num(d.foodHeal) + " health over " + num(d.foodTime) + " s";
