@@ -68,6 +68,7 @@
 #include "render/ElementEffects.h"
 #include "render/ParticleRenderer.h"
 #include "render/WaterMask.h"
+#include "audio/Moments.h"
 #include "render/CameraShake.h"
 #include "render/Trails.h"
 #include "input/Rumble.h"
@@ -393,6 +394,7 @@ int main() {
     sound::gMaterials.load("data/audio/materials.toml");
     sound::gMaterials.bind();
     sound::gAudio.init();
+    if (sound::gAudio.ok()) sound::gSfx.loadRecorded();       // (now, not at the first footstep)
     gLoot.load("data/registry/loot.toml");
     gKits.load("data/registry/kits.toml");
     gNpcTypes.load("data/registry/npcs.toml", "data/characters/presets.toml"); gVillagers.load(); dialogue::gDialogue.load();
@@ -474,6 +476,7 @@ int main() {
     struct GroundBolt { glm::vec3 at{ 0.0f }, color{ 1.0f }; float age = 0.0f, radius = 4.0f; uint32_t seed = 1; bool pillar = false; };   // (pillar: fire out of the ground instead)
     std::vector<GroundBolt> groundBolts;
     ParticleRenderer particleRenderer;        // sparks, puffs, dust (render/Particles.h)
+    bool eyeUnderNow = false;                 // the eye (and the ears) under water this frame (for the sounds: audio/SoundDirector.h)
     WaterMask waterMask;                      // where bodies meet the water, for its foam (render/WaterMask.h)
     if (!particleRenderer.init()) std::cerr << "Particle renderer failed to start\n";
     Trails trails;                            // slash trails behind blades in their hit windows
@@ -839,11 +842,32 @@ int main() {
         return player.position + glm::vec3(0.0f, player.eyeHeight, 0.0f) + camera.front * 4.0f;
     };
     uint32_t fishSound = 1;
-    auto fishSfx = [&](sfx::Kind k, glm::vec3 at, float gain, float size) {
-        sound::PlayDesc d; d.pos = at; d.gain = gain;
-        sound::gAudio.play(sound::gSfx.get(k, sound::MaterialTable::nameFor(BLOCK_WATER), fishSound++, size), d);
+    int scriptUse = 0; bool scriptUsePress = false;           // (test scripts: usehold, for the rod)
+    // A fishing sound by its cue (data/audio/sounds.toml [fishing.*]). onYou: a jingle, not a place in the world
+    auto fishCue = [&](const char* cue, glm::vec3 at, float gain = 1.0f, bool onYou = false) -> uint32_t {
+        sound::PlayDesc d; d.pos = at; d.gain = gain; d.inWorld = !onYou;
+        if (onYou) d.bus = sound::Bus::Interface;
+        else d.pitch = 0.95f + 0.1f * (float)((fishSound * 7919u) % 97u) / 97.0f;
+        return sound::gAudio.play(sound::gSfx.get(sfx::Kind::Fishing, cue, fishSound++), d);
     };
-    // One frame with the rod in hand
+    // The reel turning: a loop, up while you hold it, gone when the fish is
+    uint32_t reelSound = 0; float reelGain = 0.0f, dragWait = 0.0f; bool wasOnFish = false;
+    auto reelTurns = [&](float dt) {
+        const bool on = rod.reeling() && rod.reel.reeling && gState == GameState::Playing;
+        reelGain += ((on ? 1.0f : 0.0f) - reelGain) * (1.0f - std::exp(-dt * 16.0f));
+        if (on && !sound::gAudio.playing(reelSound)) {
+            const sfx::Buffer& b = sound::gSfx.get(sfx::Kind::Fishing, "reel", 0);
+            if (b.loop) { sound::PlayDesc d; d.pos = player.position; d.gain = 0.0f; reelSound = sound::gAudio.play(b, d); }
+        }
+        if (reelSound) {
+            if ((!rod.reeling() || gState != GameState::Playing) && reelGain < 0.03f) { sound::gAudio.stop(reelSound); reelSound = 0; }
+            else { sound::gAudio.setGain(reelSound, reelGain); sound::gAudio.setPos(reelSound, player.position + glm::vec3(0.0f, player.height * 0.6f, 0.0f)); }
+        }
+        // it gets out from under your arc while you pull: the drag runs
+        dragWait = std::max(0.0f, dragWait - dt);
+        if (on && wasOnFish && !rod.reel.inArc && dragWait <= 0.0f) { fishCue("drag", rodTip); dragWait = 3.0f; }
+        wasOnFish = on && rod.reel.inArc;
+    };
     // ── Resting by a fire (Eddie, 2026-12-12: "players hold interact to rest at a bonfire. While
     // sitting, this is where they get the option to roast fish") ──
     // Hold E on a bonfire or bed (game/PlayerInteraction.h): healed, it's where you come back (as
@@ -925,8 +949,9 @@ int main() {
         }
         // (the menu's buttons are the HUD's; the reel's button is use)
         const bool menus = talkingTo != 0 || portals.menuOpen;
-        const bool press = !menus && gInput.isPressed(InputAction::UseRight);
-        const bool hold  = !menus && gInput.isHeld(InputAction::UseRight);
+        const bool press = !menus && (gInput.isPressed(InputAction::UseRight) || scriptUsePress);
+        const bool hold  = !menus && (gInput.isHeld(InputAction::UseRight) || scriptUse > 0);
+        scriptUsePress = false; if (scriptUse > 0) scriptUse--;
         rodTip = rodTipNow();
         rod.waitScale = player.lureWait();                   // (a lure on the rod: bites come sooner)
         player.baitScale(rod.rareScale);                     // (bait on the hook: rarer fish bite more)
@@ -1009,12 +1034,12 @@ int main() {
             } else fishView.cardLine = "not a fish" + logCatch(c, 0.0f);
         };
         switch (ev) {
-        case E::Cast:    fishSfx(sfx::Kind::Swing, rodTip, 0.5f, 0.6f); break;
-        case E::Land:    fishSfx(sfx::Kind::Splash, rod.bobber, 0.5f, 0.4f); break;
-        case E::NothingHere: fishSfx(sfx::Kind::Splash, rod.bobber, 0.5f, 0.4f); say("nothing seems to bite here"); break;
+        case E::Cast:    fishCue("cast", rodTip); fishCue("line", rodTip); break;
+        case E::Land:    fishCue("plop", rod.bobber); break;
+        case E::NothingHere: fishCue("plop", rod.bobber); say("nothing seems to bite here"); break;
         case E::Clunk:   say("it needs to land in water"); break;
-        case E::Nibble:  fishSfx(sfx::Kind::Splash, rod.bobber, 0.25f, 0.2f); rumble::gRumble.kick(0.05f, 0.15f, 0.08f); break;
-        case E::Bite:    fishSfx(sfx::Kind::Splash, rod.bobber, 1.0f, 0.9f); rumble::gRumble.kick(0.5f, 0.9f, 0.35f);
+        case E::Nibble:  fishCue("nibble", rod.bobber); rumble::gRumble.kick(0.05f, 0.15f, 0.08f); break;
+        case E::Bite:    fishCue("bite", rod.bobber); rumble::gRumble.kick(0.5f, 0.9f, 0.35f);
                          gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 1.0f, 1.0f);
                          if (remote) remote->request(fishreq::bite());                      // (on a server it does both)
                          else {
@@ -1022,11 +1047,18 @@ int main() {
                              if (std::string used = player.baitBite(); !used.empty()) say(used);   // (and takes a bait)
                          }
                          break;
-        case E::Missed:  say("it got off the hook"); break;
-        case E::Hooked:  rumble::gRumble.kick(0.3f, 0.5f, 0.2f); fishView.cardTitle.clear(); break;
-        case E::Caught:  fishSfx(sfx::Kind::Splash, rod.bobber, 0.9f, 0.8f); gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 1.5f, 1.0f); rumble::gRumble.kick(0.4f, 0.6f, 0.3f); give(rod.hooked, true); break;
-        case E::Junk:    fishSfx(sfx::Kind::Splash, rod.bobber, 0.6f, 0.5f); give(rod.hooked, false); break;
-        case E::Escaped: fishView.cardGood = false; fishView.cardTitle = "It got away"; fishView.cardLine = "the line went slack"; break;
+        case E::Missed:  fishCue("off", rod.bobber); say("it got off the hook"); break;
+        case E::Hooked:  fishCue("hook", rodTip); rumble::gRumble.kick(0.3f, 0.5f, 0.2f); fishView.cardTitle.clear(); break;
+        case E::Caught:
+            if (rod.hooked && rod.hooked->monster()) fishCue("breach", rod.bobber);       // (its fight's its own music)
+            else {
+                const int r = rod.hooked ? fishing::Table::rarityIndex(*rod.hooked) : 0;
+                fishCue("out", rod.bobber);
+                fishCue(r >= 3 ? "legendary" : r == 2 || (rod.hooked && rod.hooked->chest) ? "rare" : "caught", player.position, 1.0f, true);
+            }
+            gParticles.burst("splash", rod.bobber, glm::vec3(0, 1, 0), 1.0f, 1.5f, 1.0f); rumble::gRumble.kick(0.4f, 0.6f, 0.3f); give(rod.hooked, true); break;
+        case E::Junk:    if (rod.hooked && rod.hooked->monster()) fishCue("breach", rod.bobber); else fishCue("out", rod.bobber, 0.7f); give(rod.hooked, false); break;
+        case E::Escaped: fishCue("snap", rodTip); fishCue("escaped", player.position, 1.0f, true); fishView.cardGood = false; fishView.cardTitle = "It got away"; fishView.cardLine = "the line went slack"; break;
         default: break;
         }
         // the body: the cast, waiting, reeling (UAL2's fishing clips)
@@ -2612,6 +2644,7 @@ int main() {
             fl.coastal=gSettings.coastalAtmosphere && dynamic_cast<const CaribbeanGenerator*>(here->gen.get());
             const auto eyeCell=glm::ivec3(glm::floor(camera.position));
             const bool eyeUnder=here->world->typeAtVoxel(eyeCell.x,eyeCell.y,eyeCell.z)==BLOCK_WATER;
+            eyeUnderNow=eyeUnder;
             fl.underwater=false;
             if (eyeUnder && gSettings.underwater == 1) {      // (render/Underwater.h, drawn at the scene's end)
                 int top = eyeCell.y;
@@ -3739,7 +3772,11 @@ int main() {
         if (gSettings.bodyFoam && here->world) {
             const float near = WaterMask::SPAN * 0.5f - 2.0f;
             auto wet = [&](const Human& h, glm::vec3 at) {
-                if (h.chain) return std::fabs(at.x - camera.position.x) < near + 220.0f && std::fabs(at.z - camera.position.z) < near + 220.0f;   // (long: any of it)
+                if (h.chain) {                                       // (long: any of it, in the wide mask's reach)
+                    for (const glm::vec3& j : h.chain->at)
+                        if (std::fabs(j.x - camera.position.x) < near * WaterMask::WIDE && std::fabs(j.z - camera.position.z) < near * WaterMask::WIDE) return true;
+                    return false;
+                }
                 return !h.dead() && h.waterDepth > 0.3f && h.waterDepth < h.standHeight + WaterMask::BAND &&
                        std::fabs(at.x - camera.position.x) < near && std::fabs(at.z - camera.position.z) < near;
             };
@@ -3749,7 +3786,7 @@ int main() {
             for (auto& np : here->sim.npcs().all())
                 if (wet(*np, glm::mix(np->prevPosition, np->position, alphaM))) wetNpcs.push_back(np.get());
             if (me || !wetNpcs.empty()) {
-                waterMask.begin(camera.position);
+                waterMask.begin(camera.position, std::any_of(wetNpcs.begin(), wetNpcs.end(), [](const Npc* n) { return n->chain != nullptr; }));
                 charRenderer.maskPass = true;
                 charRenderer.resetPortal();
                 if (me)
@@ -3768,7 +3805,7 @@ int main() {
                     else if (mm && sk != monSkins.end() && !sk->second.empty())
                         waterMask.body(np->serpent ? np->serpent->middle.y : np->waterTop, [&](const glm::mat4& vp) {
                             charRenderer.drawMonster(*mm, sk->second, vp, camera.position, glm::vec3(0.0f), 0.0f);
-                        });
+                        }, np->chain ? 1.6f : 0.0f);
                 }
                 charRenderer.maskPass = false;
                 waterMask.end();
@@ -5232,6 +5269,7 @@ int main() {
     int scriptAttack = 0;                     // attack light|heavy: one press next frame (1 light, 2 heavy)
     int scriptDodge = 0;                  // dodge 1 forward, -1 back, 2 right, -2 left
     int scriptWalk = 0;                       // frames left walking (walk <frames>: the way the camera faces)
+    uint16_t scriptBook = 0; int scriptBookHold = 0;   // usebook: a spellbook pressed, its button held
     bool scriptFloat = false;                 // float 1: jump held (swimming: afloat)
     bool scriptGrapple = false;               // grapple <frames>: throw it, held that many frames
     int scriptGrappleHold = 0;
@@ -5356,6 +5394,8 @@ int main() {
         } else if (w == "mouse") {                 // mouse <x> <y>: the pointer there (a menu's hover: the item card, ui/ItemCard.h)
             double x = 0, y = 0; ls >> x >> y;
             glfwSetCursorPos(window, x, y);
+        } else if (w == "soundlog") {              // soundlog 0|1: print each sound effect as it's played
+            int g = 1; ls >> g; sound::gSfx.log = g != 0;
         } else if (w == "waterplants") {           // waterplants 0|1: Settings > Water plants (still, floating)
             int g = 1; ls >> g; gSettings.waterPlants = std::clamp(g, 0, 1);
         } else if (w == "waterfalls") {            // waterfalls 0|1: Settings > Waterfalls (plain, falling)
@@ -5616,6 +5656,12 @@ int main() {
             });
             hands.openStation = best;
             std::printf("script: station %s %s\n", want.c_str(), best ? "open" : "(none near)");
+        } else if (w == "fishbar") {               // fishbar <0..1>: the reel's catch bar there (1: landed, 0: it gets away) (testing)
+            float b = 1.0f; ls >> b; if (rod.reeling()) rod.reel.result = b >= 1.0f ? 1 : b <= 0.0f ? -1 : 0, rod.reel.bar = std::clamp(b, 0.0f, 1.0f);
+        } else if (w == "usebook") {               // usebook <item> [frames]: a spellbook carried, cast as from its button, held that long
+            std::string n; ls >> n >> scriptBookHold; scriptBook = gItems.find(n);
+        } else if (w == "usehold") {               // usehold <frames>: use pressed and held that long with the rod out (cast, hook, reel)
+            ls >> scriptUse; scriptUsePress = true;
         } else if (w == "fishnow") {               // fishnow: whatever's on the line bites now (testing)
             if (rod.phase == fishing::Rod::Phase::Waiting) { rod.biteAt = rod.t + 0.05f; rod.nibblesLeft = 0; }
         } else if (w == "fishspot") {              // fishspot: stand on the shore nearest the world's middle going east, facing the water
@@ -6786,6 +6832,8 @@ int main() {
                     if (glm::length(f) > 1e-3f) controller.intent.move = glm::normalize(f);
                 }
                 if (scriptFloat) controller.intent.jumpHeld = true;
+                if (scriptBook) { controller.intent.useItem = scriptBook; scriptBook = 0; }
+                if (scriptBookHold > 0) { controller.intent.castHeld = true; scriptBookHold--; }
 
                 // 2. The simulation, in fixed 1/60 s ticks. A
                 //    fast frame may run none, a slow one several.
@@ -7046,7 +7094,7 @@ int main() {
                         }
                     sound::gSounds.frame(dt, here->sim, here->sim.npcs(), player, happened,
                                          [&](int x, int y, int z) -> uint16_t { return here->world ? here->world->typeAtVoxel(x, y, z) : 0; },
-                                         exposure, glfwGetTime(), coast);
+                                         exposure, glfwGetTime(), coast, eyeUnderNow);
                 }
                 for (const SimEvent& e : happened) {
                     // Use the resolved combat result, including zero-damage defenses.
@@ -7188,10 +7236,12 @@ int main() {
                         if (e.b == player.uuid) say("You're back on your feet.");
                         break;
                     case SimEvent::Kind::AtvSummoned:                       // the Spectral ATV: out of a burst of ghost light
+                        sound::gMoments.light(e.at, 0.8f, 1.3f);
                         gParticles.burst("spell_arcane_hit", e.at, glm::vec3(0, 1, 0), 1.0f, 2.5f, 1.0f);
                         gParticles.burst("spell_arcane_cast", e.at + glm::vec3(0, 4, 0), glm::vec3(0, 1, 0), 1.0f, 2.0f, 1.0f);
                         break;
                     case SimEvent::Kind::AtvWrecked:
+                        sound::gMoments.wreck(e.at);
                         gParticles.burst("impact_flash", e.at, glm::vec3(0, 1, 0), 1.0f, 2.0f, 1.0f);
                         gParticles.burst("death_dust", e.at, glm::vec3(0, 1, 0), 1.0f, 3.0f, 1.0f);
                         if (e.a == player.uuid) say("Your ATV is wrecked. Cast Spectral ATV for a new one.");
@@ -7254,6 +7304,7 @@ int main() {
                         break;
                     case SimEvent::Kind::Pickup:
                         if (e.b == player.uuid) {
+                            sound::gMoments.pickup(drops::rarityOf(e.item));
                             std::snprintf(b, sizeof(b), "+%d %s", e.count, gItems.get(e.item).displayName.c_str());
                             hands.notice = b; hands.noticeAge = 0.0f;
                         }
@@ -8173,6 +8224,7 @@ int main() {
         // ── Sound: the ears at the camera; the settings' volumes ─
         sound::gAudio.setMaster(gSettings.masterVolume);
         sound::gAudio.setBus(sound::Bus::Effects, gSettings.effectsVolume);
+        sound::gAudio.setBus(sound::Bus::Interface, gSettings.menuVolume);
         sound::gAudio.setBus(sound::Bus::Voices, gSettings.voiceVolume);
         sound::gAudio.setBus(sound::Bus::Music, gSettings.musicVolume);
         // ── The MP3 player (game/MusicPlayer.h): only while you carry one;
@@ -8213,10 +8265,32 @@ int main() {
         }
         sound::gAudio.setBus(sound::Bus::Ambience, gState == GameState::MainMenu ? 0.0f : gSettings.ambienceVolume);
         sound::gAudio.setMuffling(gSettings.soundWalls != 0);
+        reelTurns(dt);
+        {   // the menus, the ATVs, the golden pole (audio/Moments.h)
+            const bool menu = gState != GameState::Playing && gState != GameState::Console && gState != GameState::MainMenu;
+            std::string on; const NavCue did = gNav.takeCue(&on);
+            sound::gMoments.menus(dt, did, on, menu, gState == GameState::Inventory && inventoryScreen.hasBox());
+            const bool shop = gState == GameState::Trade || gState == GameState::Market || gState == GameState::Bank;
+            sound::gMoments.coins(shop ? player.activeInventory().count(market::coinId()) : -1);
+            if (gState == GameState::MainMenu || !here->world) sound::gMoments.stopLoops();
+            else {
+                sound::gMoments.atvs(dt, here->sim.atvs(), camera.position);
+                sound::Moments::Pole pl;
+                pl.world = here->name(); pl.state = &here->corruption; pl.fading = corruptRed; pl.you = player.position;
+                pl.blood = realm::gDungeonKinds.pocket(here->corruption.kind).blood;
+                if (here->corruption.glows()) if (const auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get())) sg->lakeCircle(here->corruption.glowLake, pl.lake);
+                sound::gMoments.pole(dt, pl);
+            }
+        }
+        sound::gAudio.setUnderWater(eyeUnderNow);
         sound::gAudio.setListener(camera.position, camera.front, camera.up);
         sound::gAudio.update(dt,
             [&](uint64_t who, glm::vec3& at) { return sound::gSounds.where(who, at, here->sim); },
-            [&](int x, int y, int z) -> uint16_t { return here->world && gState != GameState::MainMenu ? here->world->typeAtVoxel(x, y, z) : 0; });
+            [&](int x, int y, int z) -> uint16_t { 
+                if (!here->world || gState == GameState::MainMenu) return 0;
+                const uint16_t id = here->world->typeAtVoxel(x, y, z);
+                return eyeUnderNow && id == BLOCK_WATER ? (uint16_t)0 : id;      // (under it too: water's what the sound comes through)
+            });
 
         gRenderer->endFrame();
         // F2: the frame as it looks, HUD and all (app/Screenshot.h)

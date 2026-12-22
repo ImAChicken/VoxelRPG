@@ -205,7 +205,7 @@ Slice world")
 
 **Ending, saving, settings**
 - **part** The ending: built 2026-12-21 (the red fades into midnight, the big lake turns to light, the sea serpent on
-  the line: docs/world/corruption.md "The glowing lake"). It leaves the makings of Serpent Stew. Left: its sounds, its tuning, and a fight
+  the line: docs/world/corruption.md "The glowing lake"). It leaves the makings of Serpent Stew. Left: its voice (its splashes are in, 2026-12-22), its tuning, and a fight
   on the line (Eddie: "It skips the minigame for now").
 - **built** Saving mid-run and coming back (CHANGELOG, 2026-12-09): back inside, where you stood; the instance's
   places, its dead and its clock as they were. Only its clock, closing it, a boss or `finishInstance` end it.

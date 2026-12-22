@@ -32,8 +32,25 @@ enum class Kind : uint8_t {
     Cast,       // a spell leaves the hand
     Door,       // a door opens / shuts
     Blast,      // an explosion
-    Splash,     // into water
-    Wind, Surf, Cascade, Cicadas, Harbor, // the wind bed (a long loop)
+    Splash,     // something small into water (a bobber, a nibble)
+    Plunge,     // a body into water: the slap, the hole closing, the spray coming down
+    Stroke,     // an arm through the water (or a blade)
+    Wade,       // a leg through shallow water
+    Dive,       // the head going under
+    Surface,    // … and coming up, streaming
+    Fishing,    // the rod's own, its cue where the material goes (sounds.toml [fishing.reel] …)
+    Ui,         // the menus, by cue ([ui.click] …; audio/Moments.h)
+    Cue,        // things that happen once somewhere, by cue ([cue.engine_start] …)
+    Engine,     // a motor turning over (a loop, played faster to rev it)
+    Omen,       // the golden pole touched: a low cluster and a struck, ringing dread
+    Mist,       // a wall of it rising, or closing round you
+    Shimmer,    // light arriving: high, soft, one note after another
+    Rumble,     // the ground turning (a loop)
+    Eat,        // a few bites
+    SpellHit,   // a spell lands ([spell_hit.<its id, or its school>])
+    Channel,    // a spell held on (a loop: [channel.<its id, or its school>]), and [channel.<…>_end] as it's let go
+    Zap,        // lightning, small: a crack and its buzz
+    Wind, Surf, Cascade, Cicadas, Harbor, Under, // the wind bed (a long loop); … Under: the ears under water
     COUNT
 };
 

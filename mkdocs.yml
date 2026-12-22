@@ -63,6 +63,7 @@ nav:
       - Multiplayer: engine/multiplayer.md
       - Ground effects: engine/ground-effects.md
       - Dropped items: engine/dropped-items.md
+      - Sound: engine/sound.md
       - Swimming: engine/swimming.md
       - Fishing: engine/fishing.md
       - Cooking and meals: engine/cooking.md

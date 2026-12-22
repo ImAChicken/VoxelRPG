@@ -1,0 +1,11 @@
+The sounds in spells/
+
+All by lentikula, released under CC0 1.0 Universal (public domain): https://creativecommons.org/publicdomain/zero/1.0/deed
+
+heal_*                             Healing Spell Impacts   https://lentikula.itch.io/healing-spell-impacts
+fire_*, ice_*, lightning_*         Basic Spell Impacts     https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx
+earth_*, plant_*, wind_*           Druid Spell Impacts     https://lentikula.itch.io/druid-spell-impacts
+pistol_*, rifle_*, beam_*          Sci-Fi Weapon Shots     https://lentikula.itch.io/sci-fi-weapon-shots-sfx-freecc0
+
+Each made one channel at 32 kHz and cut to begin just before its strike; its number is its number in the pack. beam_* are three
+pieces of Laser Beam 5: its start, its steady middle, its end.

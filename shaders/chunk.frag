@@ -697,8 +697,10 @@ void main() {
             alpha=mix(0.36,0.96,depth)+0.42*fres;
             alpha=min(1.0,max(alpha,wash*0.94))*(1.0-smoothstep(0.75,1.0,vShore));
         }
+        float lakeLight = 0.0;                   // (how much of its own light the water has: the foam on it takes it)
         {   // ── Water turned to light (shaders/glowlake.glsl) ──
             float gFront, g = glowWater(vWorld, gFront);
+            lakeLight = uGlowStyle == 1 ? g : 0.0;
             if (g > 0.001 || gFront > 0.001) {
                 vec3 L3 = lit * 0.8 + uSkyLight * 0.25;
                 rgb = mix(rgb, glowColor(vWorld, waterWeb, uTime, L3) + spec * uSkyLight * 0.4, g);
@@ -728,6 +730,7 @@ void main() {
                 ring *= smoothstep(0.55, 0.75, fn2);
                 bodyFoam = max(bodyFoam, ring * 0.85);
                 vec3 white = vec3(0.92, 0.96, 1.0) * (lit * 0.6 + uSkyLight * 0.35 * (1.0 - uNight) + 0.05);
+                white = max(white, vec3(0.88, 0.97, 1.0) * lakeLight);           // (white on a glowing lake at midnight too)
                 bodyFoam *= smoothstep(4.0, 11.0, length(vWorld - uCamPos));   // (your own, seen from inside it in first person: a slab over the view)
                 rgb = mix(rgb, white, bodyFoam);
                 alpha = max(alpha, bodyFoam * 0.96);

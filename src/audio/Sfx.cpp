@@ -185,11 +185,220 @@ auto sfx::make(Kind kind, const Tone& toneIn, uint32_t variant, float size, int 
         normalise(s, 0.95f);
         break;
     }
+    case Kind::Fishing:                 // (no recording for a cue: a small splash, as before there were any)
     case Kind::Splash: {
         Tone w; w.bodyQ = 0; w.noiseHz = 2200; w.decay = 0.12f;
         strike(s, rate, w, 0.0f, 1.0f, 0.4f, rng);
         bubbles(s, rate, 0.03f, 12, 1.0f, rng);
         normalise(s, 0.6f);
+        break;
+    }
+    // ── The menus and moments (audio/Moments.h) ──
+    case Kind::Ui: {                    // (no recording: a small tick)
+        Tone tick; tick.clickHz = 2600; tick.body = 1500; tick.bodyQ = 6; tick.noiseHz = 3000; tick.decay = 0.012f;
+        strike(s, rate, tick, 0.0f, 1.0f, 0.06f, rng);
+        normalise(s, 0.25f);
+        break;
+    }
+    case Kind::Cue:
+        strike(s, rate, t, 0.0f, 1.0f, t.decay * 4 + 0.05f, rng);
+        normalise(s, 0.5f);
+        break;
+    case Kind::Engine: {                // (no recording: a rough little single-cylinder, a second of it, whole cycles)
+        const size_t n = (size_t)rate;
+        s.resize(n, 0.0f);
+        float lp = 0.0f;
+        for (size_t i = 0; i < n; i++) {
+            const float x = (float)i / rate, p = x * 38.0f - std::floor(x * 38.0f);
+            const float bang = std::exp(-p * 7.0f) * (0.8f + 0.2f * std::sin(6.2831853f * 19.0f * x));
+            lp += 0.12f * ((bang * (0.7f + 0.3f * rng.signedUnit()) - 0.12f) - lp);
+            s[i] = lp + 0.25f * std::sin(6.2831853f * 76.0f * x) * bang;
+        }
+        normalise(s, 0.6f);
+        b.loop = true;
+        break;
+    }
+    case Kind::Eat: {
+        Tone bite; bite.clickHz = 1900; bite.bodyQ = 0; bite.noiseHz = 1500; bite.decay = 0.045f; bite.crackle = 0.8f;
+        for (int i = 0; i < 3; i++) strike(s, rate, bite, 0.21f * i + 0.03f * rng.unit(), 1.0f - 0.2f * i, 0.17f, rng);
+        normalise(s, 0.45f);
+        break;
+    }
+    case Kind::SpellHit:                // (no recording: a soft burst)
+        sweep(s, rate, 0.0f, 0.28f, 1600.0f, 260.0f, 1.0f, rng, 1.0f);
+        { Tone pop; pop.bodyQ = 0; pop.noiseHz = 900; pop.decay = 0.05f; strike(s, rate, pop, 0.0f, 0.8f, 0.2f, rng); }
+        normalise(s, 0.55f);
+        break;
+    case Kind::Channel:                 // (only ever played from a recording: SoundDirector asks first)
+    case Kind::Zap: {
+        const float len = 0.55f;
+        s.resize((size_t)(len * rate), 0.0f);
+        float arc = 0.0f, hp = 0.0f, ph = 0.0f;
+        for (size_t i = 0; i < s.size(); i++) {
+            const float x = (float)i / rate, env = std::exp(-x * 7.0f);
+            if (rng.unit() < 0.010f + 0.03f * env) arc = 1.0f;           // it jumps, and jumps again
+            arc *= 0.985f;
+            const float nz = rng.signedUnit();
+            hp += 0.35f * (nz - hp);
+            ph += 118.0f / rate; ph -= std::floor(ph);
+            s[i] = ((nz - hp) * arc * 1.4f + (ph < 0.5f ? 0.22f : -0.22f) * (0.4f + arc)) * env + nz * std::exp(-x * 160.0f);
+        }
+        normalise(s, 0.6f);
+        break;
+    }
+    case Kind::Omen: {
+        const float len = 4.2f;
+        s.resize((size_t)(len * rate), 0.0f);
+        const float hz[] = { 48.0f, 50.9f, 72.0f, 101.8f, 144.0f, 152.6f };          // (each pair a semitone apart: they beat)
+        float ph[6] = { 0, 0, 0, 0, 0, 0 };
+        for (size_t i = 0; i < s.size(); i++) {
+            const float x = (float)i / rate, sink = 1.0f - 0.05f * std::min(1.0f, x / len);
+            const float env = (0.55f * std::exp(-x * 2.2f) + 0.75f * std::pow(std::sin(3.14159265f * std::min(1.0f, x / len)), 1.3f)) * std::min(1.0f, x / 0.004f);
+            float v = 0.0f;
+            for (int k = 0; k < 6; k++) {
+                ph[k] += hz[k] * sink / rate; ph[k] -= std::floor(ph[k]);
+                const float sine = std::sin(6.2831853f * ph[k]);
+                v += (sine + 0.35f * sine * sine * sine) / (1.0f + 0.45f * k);
+            }
+            s[i] = v * env * 0.25f;
+        }
+        sweep(s, rate, 0.2f, 3.6f, 140.0f, 1500.0f, 0.7f, rng, 2.5f);                // the air drawn in
+        ringOut(s, rate, 0.0f, 116.0f, 0.55f, 3.0f, rng);                              // the pole itself, struck
+        normalise(s, 0.9f);
+        break;
+    }
+    case Kind::Mist: {
+        const float len = 2.8f;
+        s.resize((size_t)(len * rate), 0.0f);
+        voicesynth::Reso r, lo;
+        lo.set(95.0f, 80.0f, (float)rate);
+        const float ln = 1.0f / std::max(1.0f, lo.gainAt(95.0f, (float)rate));
+        for (size_t i = 0; i < s.size(); i++) {
+            const float x = (float)i / rate, u = x / len;
+            if ((i & 31) == 0) { const float f = 170.0f * std::pow(8.0f, std::sin(3.14159265f * std::pow(u, 0.6f))); r.set(f, f * 0.8f, (float)rate); }
+            const float env = std::pow(std::sin(3.14159265f * std::pow(u, 0.55f)), 1.4f), nz = rng.signedUnit();
+            s[i] = r.run(nz) * env * 0.12f + lo.run(nz) * ln * env * 1.4f;
+        }
+        normalise(s, 0.75f);
+        break;
+    }
+    case Kind::Shimmer: {
+        const float len = 4.0f;
+        s.resize((size_t)(len * rate), 0.0f);
+        const float hz[] = { 523.3f, 659.3f, 784.0f, 987.8f, 1174.7f, 1568.0f, 1975.5f, 2349.3f };   // (a wide, open chord, climbing)
+        for (int k = 0; k < 8; k++) {
+            const float at = 0.16f * k + 0.05f * rng.unit(), vib = 4.0f + 2.0f * rng.unit();
+            float ph1 = 0.0f, ph2 = 0.0f;
+            for (size_t i = (size_t)(at * rate); i < s.size(); i++) {
+                const float x = (float)i / rate - at, f = hz[k] * (1.0f + 0.0015f * std::sin(6.2831853f * vib * x));
+                ph1 += f / rate; ph2 += f * 1.003f / rate;
+                s[i] += (std::sin(6.2831853f * ph1) + std::sin(6.2831853f * ph2)) * std::min(1.0f, x / 0.03f) * std::exp(-x * 1.25f) * std::min(1.0f, (len - at - x) / 0.4f) / (2.0f + 0.7f * k);
+            }
+        }
+        sweep(s, rate, 0.0f, 2.4f, 900.0f, 5200.0f, 0.35f, rng, 1.2f);
+        normalise(s, 0.55f);
+        break;
+    }
+    case Kind::Rumble: {
+        const size_t n = (size_t)(7.0f * rate), F = (size_t)(0.5f * rate);
+        s.resize(n, 0.0f);
+        float a = 0.0f, c = 0.0f;
+        for (size_t i = 0; i < n; i++) {
+            const float x = (float)i / rate;
+            a += 0.028f * (rng.signedUnit() - a); c += 0.028f * (a - c);                // (about 100 Hz)
+            s[i] = c * 6.0f * (0.75f + 0.25f * std::sin(6.2831853f * 0.6f * x)) + 0.35f * std::sin(6.2831853f * 41.0f * x) + 0.30f * std::sin(6.2831853f * 43.5f * x);
+        }
+        for (size_t i = 0; i < F; i++) { const float k = 1.5707963f * (float)i / F; s[i] = s[i] * std::sin(k) + s[n - F + i] * std::cos(k); }
+        s.resize(n - F);
+        normalise(s, 0.7f);
+        b.loop = true;
+        break;
+    }
+    // ── Being in water (Eddie, 2026-12-22: "We need swimming sounds") ──
+    // Water has no note of its own: what you hear is noise shaped by the hole a body makes (a low swell), its edge
+    // tearing (the bright hiss) and the air it traps (bubbles: small ones high, big ones low)
+    case Kind::Plunge: {
+        const float len = 0.7f + 0.35f * size;
+        s.resize((size_t)(len * rate), 0.0f);
+        voicesynth::Reso low, mid;
+        const float lowHz = 190.0f / std::sqrt(std::max(0.3f, size)) * detune, midHz = 850.0f * detune;
+        low.set(lowHz, lowHz * 0.9f, (float)rate); mid.set(midHz, 900.0f, (float)rate);
+        const float ln = 1.0f / std::max(1.0f, low.gainAt(lowHz, (float)rate)), mn = 1.0f / std::max(1.0f, mid.gainAt(midHz, (float)rate));
+        float hp = 0.0f, spray = 0.0f;
+        for (size_t i = 0; i < s.size(); i++) {
+            const float x = (float)i / rate, n = rng.signedUnit();
+            const float slap = std::exp(-x * 26.0f) * std::min(1.0f, x / 0.002f);
+            // the hole: a swell just after, then it closes with a second, deeper one
+            const float hole = std::exp(-std::pow((x - 0.06f) / 0.07f, 2.0f)) + 0.7f * std::exp(-std::pow((x - 0.24f - 0.05f * size) / 0.10f, 2.0f));
+            // the spray: up at once, pattering down in grains
+            if (rng.unit() < 0.03f) spray = 0.4f + 0.6f * rng.unit();
+            spray *= 0.9992f;
+            hp += 0.45f * (n - hp);
+            const float fall = std::min(1.0f, x / 0.05f) * std::exp(-x * (5.0f / (0.6f + 0.5f * size)));
+            s[i] = mid.run(n) * mn * (slap * 1.6f + hole * 0.5f) + low.run(n) * ln * hole * (0.6f + 1.5f * size) + (n - hp) * fall * (0.10f + 0.35f * spray);
+        }
+        bubbles(s, rate, 0.10f, 6 + (int)(size * 5), 0.45f, rng);
+        bubbles(s, rate, 0.28f, 5 + (int)(size * 4), 0.30f, rng);
+        normalise(s, 0.75f * std::min(1.0f, 0.55f + 0.3f * size));
+        break;
+    }
+    case Kind::Stroke:
+        // the hand in, the pull (a swell of water pushed back), and what drips off it
+        sweep(s, rate, 0.0f, 0.42f, 420.0f * detune, 760.0f * detune, 1.0f, rng, 0.9f);
+        sweep(s, rate, 0.10f, 0.38f, 1500.0f * detune, 900.0f * detune, 0.35f, rng, 0.8f);
+        { Tone in; in.bodyQ = 0; in.noiseHz = 1700; in.decay = 0.05f; strike(s, rate, in, 0.0f, 0.22f, 0.15f, rng); }
+        bubbles(s, rate, 0.12f, 3 + (int)(rng.unit() * 3), 0.10f, rng);
+        normalise(s, 0.42f);
+        break;
+    case Kind::Wade: {
+        // a leg pushing through: a slosh, and the water folding back behind it
+        Tone in; in.bodyQ = 0; in.noiseHz = 1100.0f * detune; in.decay = 0.06f;
+        strike(s, rate, in, 0.0f, 0.55f, 0.2f, rng);
+        sweep(s, rate, 0.03f, 0.26f, 900.0f * detune, 380.0f * detune, 1.0f, rng, 1.0f);
+        bubbles(s, rate, 0.05f, 3, 0.16f, rng);
+        normalise(s, 0.42f * std::min(1.0f, 0.6f + 0.4f * size));
+        break;
+    }
+    case Kind::Dive:
+        // the water closing over your ears
+        sweep(s, rate, 0.0f, 0.55f, 1100.0f, 170.0f, 1.0f, rng, 1.0f);
+        for (int i = 0; i < 9; i++) {
+            const float at = 0.08f + rng.unit() * 0.55f, f = 170.0f + rng.unit() * 380.0f, len = 0.05f + rng.unit() * 0.07f;
+            const size_t start = (size_t)(at * rate), n = (size_t)(len * rate);
+            if (s.size() < start + n) s.resize(start + n, 0.0f);
+            float ph = 0.0f;
+            for (size_t k = 0; k < n; k++) { const float x = (float)k / rate; ph += f * (1.0f + x * 6.0f) / rate; s[start + k] += std::sin(6.2831853f * ph) * std::sin(3.14159265f * (float)k / n) * 0.14f; }
+        }
+        normalise(s, 0.5f);
+        break;
+    case Kind::Surface:
+        // up through it: a rush, then drips
+        sweep(s, rate, 0.0f, 0.34f, 350.0f, 1900.0f, 1.0f, rng, 0.9f);
+        sweep(s, rate, 0.16f, 0.5f, 2600.0f, 1500.0f, 0.45f, rng, 0.8f);
+        for (int i = 0; i < 6; i++) bubbles(s, rate, 0.25f + 0.11f * i, 1, 0.13f * (1.0f - 0.12f * i), rng);
+        normalise(s, 0.5f);
+        break;
+    case Kind::Under: {
+        // under water: a low, slow press on the ears, and now and then a bubble going by
+        const size_t n = (size_t)(9.0f * rate), F = (size_t)(0.25f * rate);
+        s.resize(n, 0.0f);
+        float a = 0.0f, b2 = 0.0f;
+        for (size_t i = 0; i < n; i++) {
+            const float x = (float)i / n;
+            a += 0.030f * (rng.signedUnit() - a); b2 += 0.030f * (a - b2);          // (two soft poles, about 110 Hz)
+            s[i] = b2 * (1.0f + 0.3f * std::sin(6.2831853f * 2.0f * x) + 0.2f * std::sin(6.2831853f * 5.0f * x + 1.0f));
+        }
+        normalise(s, 0.5f);
+        for (int i = 0; i < 7; i++) {
+            const float f = 240.0f + rng.unit() * 260.0f, len = 0.06f + rng.unit() * 0.05f;
+            const size_t start = F + (size_t)((0.02f + 0.13f * i + 0.05f * rng.unit()) * (float)(n - 3 * F)), m = (size_t)(len * rate);
+            float ph = 0.0f;
+            for (size_t k = 0; k < m && start + k < n - F; k++) { const float t2 = (float)k / rate; ph += f * (1.0f + t2 * 7.0f) / rate; s[start + k] += std::sin(6.2831853f * ph) * std::sin(3.14159265f * (float)k / m) * 0.11f; }
+        }
+        for (size_t i = 0; i < F; i++) { const float k = (float)i / F; s[i] = s[i] * k + s[n - F + i] * (1.0f - k); }     // (no seam)
+        s.resize(n - F);
+        normalise(s, 0.45f);
+        b.loop = true;
         break;
     }
     case Kind::Surf:

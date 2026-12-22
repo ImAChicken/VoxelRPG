@@ -214,6 +214,8 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
               "Everything.");
     addSlider("Effects", &gSettings.effectsVolume, 0.0f, 1.0f, [](float v) { return outOf100(v); },
               "Steps, hits, blocks and the rest of the world.");
+    addSlider("Menus", &gSettings.menuVolume, 0.0f, 1.0f, [](float v) { return outOf100(v); },
+              "Clicks in the menus, finds, and the jingles for a catch.");
     addSlider("Voices", &gSettings.voiceVolume, 0.0f, 1.0f, [](float v) { return outOf100(v); },
               "Talk and shouts.");
     addSlider("Wind", &gSettings.ambienceVolume, 0.0f, 1.0f, [](float v) { return outOf100(v); },

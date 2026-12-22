@@ -2,6 +2,7 @@
 #include "../input/InputManager.h"
 #include "../input/PadLayout.h"
 #include "UIRenderer.h"
+#include "NavCue.h"
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <array>
@@ -83,6 +84,8 @@ public:
         return false;
     }
     bool shift() const { return activeNow && shiftNow; }
+    // What it did since last asked, mouse or pad, for its sound (audio/Moments.h), and the button's words
+    NavCue takeCue(std::string* label = nullptr) { const NavCue d = did; if (label) *label = didOn; did = NavCue::None; return d; }
 
     // ── Called by main.cpp ────────────────────────────────
     void reset() { scrollTried = -1; areas.clear(); lastAreas.clear(); focus = -1; hasFocus = false; items.clear(); last.clear(); clickStep = 0; shiftClick = 0; paused = false; }
@@ -99,7 +102,7 @@ public:
         scrollNow = 0.0f;
         const pad::State& s = gInput.padNow();
         activeNow = menuUp && s.connected && gInput.padLastUsed() && !paused;
-        if (!activeNow) { prevDown = s.down; return; }
+        if (!activeNow) { prevDown = s.down; mouseCue(); return; }
 
         double now = glfwGetTime();
         auto edge = [&](int b) { return s.down[b] && !prevDown[b]; };
@@ -138,6 +141,7 @@ public:
                 px = it.x + it.w * f;
             } else px = dir == 1 ? it.x + it.w - 4.0f : it.x + 4.0f;
             clickX = px; clickY = it.y + it.h * 0.5f;
+            tell(it.kind == Kind::Slider ? NavCue::Slide : NavCue::Choice, it);
             clickStep = 2;                              // down this frame, up the next
         } else if (dir >= 0 && focus >= 0) {
             int to = neighbour(focus, dir);
@@ -158,7 +162,7 @@ public:
             if (std::getenv("VOXELRPG_NAV_DEBUG"))
                 std::fprintf(stderr, "nav dir %d from %.0f,%.0f %.0fx%.0f -> %d of %d %s\n", dir, last[focus].x, last[focus].y, last[focus].w, last[focus].h,
                              to, (int)last.size(), to >= 0 ? (std::to_string((int)last[to].x) + "," + std::to_string((int)last[to].y)).c_str() : "");
-            if (to >= 0) focus = to;
+            if (to >= 0) { focus = to; tell(NavCue::Move, last[to]); }
             else if (dir == 0 || dir == 2) scrollNow = dir == 0 ? 1.0f : -1.0f;
 
         }
@@ -173,10 +177,12 @@ public:
         // the buttons
         bool a = s.down[pad::A], y = s.down[pad::Y], x = s.down[pad::X];
         if (edge(pad::X)) { shiftClick = 2; }
+        if (focus >= 0 && (edge(pad::A) || edge(pad::X) || edge(pad::Y))) tell(goesBack(last[focus]) ? NavCue::Back : NavCue::Click, last[focus]);
         if (edge(pad::B)) {
             backNow = true;
+            did = NavCue::Back; didOn.clear();
             for (const Item& it : last)                 // the screen's own way back
-                if (it.label == "Back" || it.label == "Resume" || it.label == "Cancel" || it.label == "Close") {
+                if (goesBack(it)) {
                     clickX = cx(it); clickY = cy(it); clickStep = 2; backClicked = true;
                     break;
                 }
@@ -207,6 +213,27 @@ public:
     }
 
 private:
+    NavCue did = NavCue::None;
+    std::string didOn;
+    bool mouseWas = true;                           // (true: a press already down as a menu opens isn't a click in it)
+    float overX = -1.0f, overY = -1.0f;             // the button the mouse is on
+    static bool goesBack(const Item& it) { return it.label == "Back" || it.label == "Resume" || it.label == "Cancel" || it.label == "Close"; }
+    void tell(NavCue c, const Item& it) { did = c; didOn = it.label; }
+    // The mouse over last frame's rectangles: onto a named button, or a press
+    void mouseCue() {
+        GLFWwindow* win = glfwGetCurrentContext();
+        if (!menuUp || !win) { mouseWas = true; return; }
+        double x = 0, y = 0;
+        glfwGetCursorPos(win, &x, &y);
+        const bool down = glfwGetMouseButton(win, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS, press = down && !mouseWas;
+        mouseWas = down;
+        const Item* on = nullptr;                   // (the smallest: a button in a row)
+        for (const Item& it : last)
+            if (x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h && (!on || it.w * it.h < on->w * on->h)) on = &it;
+        if (press && on) tell(on->kind == Kind::Slider ? NavCue::Slide : on->kind == Kind::Choice ? NavCue::Choice : goesBack(*on) ? NavCue::Back : NavCue::Click, *on);
+        else if (on && !down && !on->label.empty() && (std::fabs(on->x - overX) > 2.0f || std::fabs(on->y - overY) > 2.0f)) tell(NavCue::Move, *on);
+        if (!on) { overX = overY = -1.0f; } else if (!on->label.empty()) { overX = on->x; overY = on->y; }
+    }
     std::vector<Item> items, last, areas, lastAreas;
     int   scrollTried = -1;
     float scrollSig = 0.0f;

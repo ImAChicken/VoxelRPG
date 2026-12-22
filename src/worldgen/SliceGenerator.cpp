@@ -491,10 +491,13 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
                 // past where you can stand it goes on down with the way from the shore, 1 in 3 at first, so a big lake is a deep
                 // one; its floor in low swells (Eddie, 2026-12-21: "Maybe we can make the lakes deeper")
                 if (chart.lakeDeep > 0.0f) {
-                    const float in = std::max(0.0f, at(depthF, wx, wz) - 1.3f) * (float)slice::SAMPLE * 0.3f;
+                    const float shoreIn = std::clamp((w - 0.5f) * 4.0f, 0.0f, 1.0f);      // (none at the very edge, wherever the wobble puts it: you walk out)
+                    const float in = shoreIn * std::max(0.0f, at(depthF, wx, wz) - 1.3f) * (float)slice::SAMPLE * 0.3f;
                     const float far = chart.lakeDeep * (1.0f - std::exp(-in / chart.lakeDeep * 1.6f));
                     down += far + std::min(far * 0.2f, 5.0f) * fine.n2(wx / 74.0f - 5.1f, wz / 74.0f + 8.7f);
                 }
+                // (the chart's own bed can lie lower right at the edge, a step you couldn't walk up: there, a shelf)
+                if (chart.lakeDeep > 0.0f) ground = std::max(ground, lv - down - 40.0f * std::clamp((w - 0.5f) * 3.0f, 0.0f, 1.0f));
                 ground = std::min(ground, lv - down);
                 c.waterLevel = (int)lv; wet = true;
             } else {

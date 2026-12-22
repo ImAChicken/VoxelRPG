@@ -32,6 +32,10 @@ art/eye_sheets/preview.png
 # terms forbid re-distributing the pictures as files, so they stay out of git. BUILDING.txt says where it goes.
 data/textures/sunichawa/
 
+# Sound packs that are free to use in the game but not to pass on as files (TomMusic's fantasy pack):
+# out of git, as the textures above. Not used by the game yet.
+data/audio/packs/
+
 # The docs (docs/project/working-on-the-docs.md): Obsidian's own settings for
 # whoever opens docs/ as a vault, and the website mkdocs build writes
 .obsidian/

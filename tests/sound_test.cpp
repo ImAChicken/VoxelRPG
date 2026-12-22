@@ -256,6 +256,25 @@ int main() {
         auto a = sfx::make(sfx::Kind::Step, sound::gMaterials.get("stone").tone, 0).samples;
         auto b = sfx::make(sfx::Kind::Step, sound::gMaterials.get("stone").tone, 1).samples;
         check(a != b, "  takes differ (steps don't repeat exactly)");
+        {   // being in water (Eddie, 2026-12-22: "We need swimming sounds")
+            auto water = [&](sfx::Kind k, float size = 1.0f) { return sfx::make(k, sound::gMaterials.get("fluid").tone, 0, size); };
+            auto loud = [](const std::vector<float>& s, float from, float to, int rate) { double e = 0; int n = 0; for (size_t i = (size_t)(from * rate); i < s.size() && i < (size_t)(to * rate); i++, n++) e += s[i] * s[i]; return n ? (float)std::sqrt(e / n) : 0.0f; };
+            const auto big = water(sfx::Kind::Plunge, 1.6f), small = water(sfx::Kind::Plunge, 0.4f), stroke = water(sfx::Kind::Stroke), bed = water(sfx::Kind::Under);
+            auto deep = [](const sfx::Buffer& w) { const float k = 1.0f - std::exp(-6.2832f * 220.0f / w.rate); float y = 0; double lo = 0, all = 1e-9; for (float x : w.samples) { y += (x - y) * k; lo += y * y; all += x * x; } return (float)(lo / all); };   // (the share of it under about 220 Hz)
+            check(big.samples.size() > small.samples.size() && deep(big) > deep(small) * 1.1f, "  a big splash is longer and deeper than a small one (" + std::to_string((int)(100 * deep(big))) + "% low to " + std::to_string((int)(100 * deep(small))) + "%)");
+            check(loud(big.samples, 0.0f, 0.2f, big.rate) > 3.0f * loud(big.samples, 0.9f, 1.2f, big.rate), "  and dies away");
+            check(peak(stroke.samples) < 0.6f * peak(big.samples), "  a stroke is quieter than falling in");
+            const float seam = std::fabs(bed.samples.front() - bed.samples.back());
+            check(bed.loop && bright(bed.samples) < 0.02f && seam < 0.05f, "  under water: a low bed that loops without a click (" + std::to_string(seam) + ")");
+            const std::string dir = std::getenv("SOUND_OUT") ? std::getenv("SOUND_OUT") : "";
+            if (!dir.empty()) for (auto k : { sfx::Kind::Plunge, sfx::Kind::Stroke, sfx::Kind::Wade, sfx::Kind::Dive, sfx::Kind::Surface, sfx::Kind::Under }) {
+                const auto w = water(k); std::ofstream o(dir + "/" + sound::SfxBank::kindName(k) + ".wav", std::ios::binary);
+                auto u32 = [&](uint32_t v) { o.write((const char*)&v, 4); }; auto u16 = [&](uint16_t v) { o.write((const char*)&v, 2); };
+                const uint32_t bytes = (uint32_t)w.samples.size() * 2;
+                o.write("RIFF", 4); u32(36 + bytes); o.write("WAVEfmt ", 8); u32(16); u16(1); u16(1); u32((uint32_t)w.rate); u32((uint32_t)w.rate * 2); u16(2); u16(16); o.write("data", 4); u32(bytes);
+                for (float x : w.samples) u16((uint16_t)(int16_t)std::lround(std::clamp(x, -1.0f, 1.0f) * 32767.0f));
+            }
+        }
         for(auto kind:{sfx::Kind::Surf,sfx::Kind::Cascade,sfx::Kind::Cicadas,sfx::Kind::Harbor}){
             auto bed=sfx::make(kind,sound::gMaterials.get("air").tone,0);
             check(bed.loop && bed.samples.size()>8*22050 && finite(bed.samples) && peak(bed.samples)<=0.51f,
@@ -348,6 +367,53 @@ int main() {
             check(&heavy == &(*hit)[7] && &light == &(*hit)[2], "a big blow takes a heavy one, a small blow a light one");
         }
         check(bank.recorded(sfx::Kind::Step, "stone") != nullptr, "stone footsteps are recorded");
+        {   // spells, where they land
+            check(bank.has(sfx::Kind::SpellHit, "heal") && bank.has(sfx::Kind::SpellHit, "rekindle") && !bank.has(sfx::Kind::SpellHit, "nothing") && bank.has(sfx::Kind::Cue, "revived") && bank.has(sfx::Kind::SpellHit, "ice_spike"),
+                  "healing spells and ice land with their own recordings");
+            const auto& ice = (*bank.recorded(sfx::Kind::SpellHit, "ice_spike"))[0];
+            float early = 0.0f; for (size_t i = 0; i < ice.samples.size() && i < (size_t)(ice.rate / 12); i++) early = std::max(early, std::fabs(ice.samples[i]));
+            check(ice.rate == (int)std::lround(32000 * 1.3) && early > 0.6f * peak(ice.samples), "  ice pitched up (pitch), and striking at once");
+            std::string none; for (const char* sc : { "fire", "frost", "shock", "arcane", "wind", "nature", "bolt", "pillar", "stone_wall" }) if (!bank.has(sfx::Kind::SpellHit, sc)) none += std::string(" ") + sc;
+            check(none.empty(), "  every school of magic lands with its own, and bolts and pillars theirs" + none);
+            bool prompt = true;
+            for (const char* sc : { "fire", "frost", "shock", "wind", "nature", "bolt" }) for (const auto& b2 : *bank.recorded(sfx::Kind::SpellHit, sc)) {
+                float most = 0.0f; for (size_t i = 0; i < b2.samples.size() && i < (size_t)(b2.rate / 5); i++) most = std::max(most, std::fabs(b2.samples[i]));
+                prompt = prompt && most > 0.6f * peak(b2.samples);
+            }
+            check(prompt, "  all of them striking within a fifth of a second");
+            const auto* beam = bank.recorded(sfx::Kind::Channel, "arc_beam");
+            check(beam && (*beam)[0].loop && bank.has(sfx::Kind::Channel, "arc_beam_end") && bank.has(sfx::Kind::Cast, "arc_beam"), "  the Arcane Beam lights, holds (a loop) and dies away");
+            const auto& zap = bank.get(sfx::Kind::Zap, "air", 0); const auto soft = sfx::make(sfx::Kind::SpellHit, sound::gMaterials.get("air").tone, 0);
+            check(!zap.samples.empty() && !soft.samples.empty() && zap.samples != soft.samples, "  the rest made in code, lightning its own");
+        }
+        {   // the menus, finds, the ATV, doing things (audio/Moments.h)
+            std::string missing;
+            for (const char* k : { "click", "move", "slide", "choice", "back", "open", "close", "coins", "cook", "pickup", "find", "chest_open", "chest_close" })
+                if (!bank.recorded(sfx::Kind::Ui, k)) missing += std::string(" ui.") + k;
+            for (const char* k : { "engine_start", "atv_land", "drink", "pour" }) if (!bank.recorded(sfx::Kind::Cue, k)) missing += std::string(" cue.") + k;
+            const auto* motor = bank.recorded(sfx::Kind::Engine, "atv");
+            check(missing.empty() && motor && (*motor)[0].loop, "the menus' sounds, the ATV's engine (a loop) and the rest" + missing);
+            bool made = true;
+            for (auto k : { sfx::Kind::Omen, sfx::Kind::Mist, sfx::Kind::Shimmer }) made = made && (float)bank.get(k, "air", 0).samples.size() / bank.get(k, "air", 0).rate > 2.0f && std::fabs(bank.get(k, "air", 0).samples.back()) < 0.05f;
+            check(made && bank.get(sfx::Kind::Rumble, "air", 0).loop, "  and the golden pole's, made in code: long, and dying away");
+        }
+        {   // water and fishing (sounds.toml: a CC0 pack and a recording under water, chosen by Eddie, 2026-12-22)
+            const auto* strokes = bank.recorded(sfx::Kind::Stroke, "fluid");
+            check(strokes && strokes->size() == 7, "seven swim strokes, cut out of two recordings");
+            bool cut = strokes != nullptr; float longest = 0.0f;
+            if (strokes) for (const auto& b : *strokes) { const float s = (float)b.samples.size() / b.rate; longest = std::max(longest, s); cut = cut && s > 0.3f && s < 1.0f && peak(b.samples) > 0.05f && std::fabs(b.samples.back()) < 0.02f; }
+            check(cut, "  each one stroke long (the longest " + std::to_string(longest) + " s), ending quiet");
+            const auto* bed = bank.recorded(sfx::Kind::Under, "fluid");
+            check(bed && bed->size() == 1 && (*bed)[0].loop && (*bed)[0].samples.size() / (*bed)[0].rate > 30 && std::fabs((*bed)[0].samples.front() - (*bed)[0].samples.back()) < 0.05f,
+                  "under water: a long recording (.wav) that goes round without a step");
+            std::string missing;
+            for (const char* k : { "cast", "line", "plop", "nibble", "bite", "hook", "reel", "drag", "out", "breach", "off", "snap", "caught", "rare", "legendary", "escaped" })
+                if (!bank.recorded(sfx::Kind::Fishing, k)) missing += std::string(" ") + k;
+            const auto* reel = bank.recorded(sfx::Kind::Fishing, "reel");
+            check(missing.empty() && reel && (*reel)[0].loop, "fishing has every cue, the reel a loop" + missing);
+            for (auto k : { sfx::Kind::Plunge, sfx::Kind::Wade, sfx::Kind::Dive, sfx::Kind::Surface }) if (!bank.recorded(k, "fluid")) missing += std::string(" ") + sound::SfxBank::kindName(k);
+            check(missing.empty() && bank.recorded(sfx::Kind::Plunge, "serpent") != bank.recorded(sfx::Kind::Plunge, "fluid"), "  and the water the rest, the serpent its own" + missing);
+        }
         check(bank.recorded(sfx::Kind::Swing, "air") == nullptr && !bank.get(sfx::Kind::Swing, "air", 0).samples.empty(),
               "a sound with no recording is still made in code (a swing)");
     }

@@ -65,6 +65,8 @@ public:
         player = p; chest = chestInv; chestName = chestTitle;
     }
 
+    bool hasBox() const { return chest != nullptr; }          // a chest's open beside it
+
     // What the pause menu would offer (the left panel's buttons)
     void setPauseContext(bool remoteGame, bool devMenuOk, bool devWorldNow) {
         remote = remoteGame; devMenuAllowed = devMenuOk; devWorld = devWorldNow;

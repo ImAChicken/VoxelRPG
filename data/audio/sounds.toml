@@ -4,13 +4,18 @@
 # still made in code.
 #
 #   [<kind>.<material>]   kind: step land break place chop hit block
-#                         swing cast door blast splash; material: a
+#                         swing cast door blast splash plunge stroke wade
+#                         dive surface under fishing ui cue engine omen mist
+#                         shimmer rumble spell_hit channel; material: a
 #                         blocks.toml material (stone, dirt, wood, …),
 #                         or "any" for every material without its own
 #   files   in data/audio/sfx, one picked at random each time. With 4
 #           or more, a big blow (a heavy hit) takes from the second
 #           half of the list and a small one from the first, so list
 #           the light ones first
+#           (a file can be a piece of one: { file = "a.ogg", from = 0.5, to = 1.0 }, in seconds)
+#   loop    true: goes round until it's stopped (the reel, the bed under water). .ogg or .wav
+#   pitch   1.3: higher and quicker; 0.8: lower and slower
 #   gain    how loud, × the file (they're all near full scale)
 #
 # The files are from Kenney's Impact Sounds and RPG Audio (CC0:
@@ -172,3 +177,257 @@ files = [
   "door/doorClose_3.ogg",
   "door/doorClose_4.ogg",
 ]
+
+# ── In water (docs/engine/sound.md; the files' licence: data/audio/sfx/LICENSE_Water.txt) ──
+[plunge.any]   # a body falls in: a small splash takes from the first half, a big one from the second
+gain = 0.75
+files = [
+  "water/dive_clean.ogg",
+  "water/jump_in_feet.ogg",
+  "water/fish_jump.ogg",
+  "water/belly_flop.ogg",
+  "water/heavy_fall_water.ogg",
+  "water/cannonball.ogg",
+]
+
+[plunge.serpent]   # the sea serpent, played slower
+gain = 1.0
+files = [ "water/big_fish_breach.ogg", "water/heavy_fall_water.ogg", "water/cannonball.ogg" ]
+
+[stroke.any]
+gain = 0.45
+files = [
+  { file = "water/swim_freestyle.ogg", from = 0.0, to = 0.5 },
+  { file = "water/swim_freestyle.ogg", from = 0.5, to = 1.0 },
+  { file = "water/swim_freestyle.ogg", from = 1.0, to = 1.5 },
+  { file = "water/swim_freestyle.ogg", from = 1.5 },
+  { file = "water/swim_breaststroke.ogg", from = 0.0, to = 0.8 },
+  { file = "water/swim_breaststroke.ogg", from = 0.8, to = 1.6 },
+  { file = "water/swim_breaststroke.ogg", from = 1.6 },
+]
+
+[stroke.tread]   # keeping afloat
+gain = 0.4
+files = [ "water/treading_water.ogg" ]
+
+[wade.any]   # the shallows take from the first half
+gain = 0.45
+files = [
+  "water/puddle_step.ogg",
+  { file = "water/wading_steps.ogg", from = 0.5, to = 1.0 },
+  { file = "water/wading_steps.ogg", from = 0.0, to = 0.5 },
+  { file = "water/wading_steps.ogg", from = 1.0, to = 1.5 },
+  { file = "water/wading_steps.ogg", from = 1.5 },
+]
+
+[dive.any]   # your head going under
+gain = 0.55
+files = [ "water/underwater_bubbles.ogg" ]
+
+[surface.any]   # … and up again, streaming
+gain = 0.4
+files = [ "water/climb_out_pool.ogg" ]
+
+[under.any]   # the ears under water
+gain = 1.0
+loop = true
+files = [ "water/underwater_loop.wav" ]
+
+# ── Fishing (main.cpp fishingFrame): each by its cue ──
+[fishing.cast]
+gain = 0.5
+files = [ "fishing/rod_cast_swing.ogg" ]
+[fishing.line]   # the line running out as it flies
+gain = 0.35
+files = [ "fishing/cast_line_release.ogg" ]
+[fishing.plop]
+gain = 0.6
+files = [ "fishing/bobber_plop.ogg" ]
+[fishing.nibble]
+gain = 0.45
+files = [
+  { file = "fishing/bobber_nibble.ogg", from = 0.0, to = 0.36 },
+  { file = "fishing/bobber_nibble.ogg", from = 0.36, to = 0.95 },
+  { file = "fishing/bobber_nibble.ogg", from = 0.95 },
+]
+[fishing.bite]
+gain = 0.9
+files = [ "fishing/bobber_bite.ogg" ]
+[fishing.hook]
+gain = 0.7
+files = [ "fishing/hook_set.ogg" ]
+[fishing.reel]   # for as long as you're reeling
+gain = 0.35
+loop = true
+files = [ "fishing/reel_crank_slow.ogg" ]
+[fishing.drag]   # it pulls away from you: the line runs
+gain = 0.35
+files = [ "fishing/reel_drag_scream.ogg" ]
+[fishing.out]   # up out of the water
+gain = 0.8
+files = [ "fishing/fish_pulled_out.ogg" ]
+[fishing.breach]   # something big on the line
+gain = 1.0
+files = [ "water/big_fish_breach.ogg" ]
+[fishing.off]   # it got off the hook
+gain = 0.6
+files = [ "water/small_fish_splash.ogg" ]
+[fishing.snap]
+gain = 0.7
+files = [ "fishing/line_snap.ogg" ]
+[fishing.caught]
+gain = 0.5
+files = [ "fishing/catch_success.ogg" ]
+[fishing.rare]
+gain = 0.55
+files = [ "fishing/rare_catch.ogg" ]
+[fishing.legendary]
+gain = 0.6
+files = [ "fishing/legendary_catch.ogg" ]
+[fishing.escaped]
+gain = 0.45
+files = [ "fishing/fish_escaped.ogg" ]
+
+# ── The menus and finds (audio/Moments.h; Settings > Sound > Menus) ──
+[ui.click]
+gain = 0.5
+files = [ "ui/click1.ogg" ]
+[ui.move]   # onto another button, by pad or mouse
+gain = 0.2
+files = [ "ui/rollover2.ogg" ]
+[ui.slide]
+gain = 0.35
+files = [ "ui/rollover5.ogg" ]
+[ui.choice]   # a < value > changed
+gain = 0.4
+files = [ "ui/switch_002.ogg" ]
+[ui.back]
+gain = 0.4
+files = [ "ui/back_002.ogg" ]
+[ui.open]
+gain = 0.3
+files = [ "ui/maximize_008.ogg" ]
+[ui.close]
+gain = 0.3
+files = [ "ui/minimize_008.ogg" ]
+[ui.coins]   # bought, sold, banked
+gain = 0.45
+files = [ "ui/fish_sold.ogg" ]
+[ui.cook]
+gain = 0.6
+files = [ "misc/bubbles_fish.ogg" ]
+[ui.pickup]
+gain = 0.35
+files = [ "ui/drop_001.ogg", "ui/drop_002.ogg", "ui/drop_003.ogg" ]
+[ui.find]   # something epic or legendary
+gain = 0.5
+files = [ "ui/new_record.ogg" ]
+[ui.chest_open]
+gain = 0.55
+files = [ "misc/tackle_box_open.ogg" ]
+[ui.chest_close]
+gain = 0.5
+files = [ "misc/tackle_box_close.ogg" ]
+
+# ── The ATV ── (an outboard motor stands in for its engine: a real one's idle would go here)
+[engine.atv]   # turning over; the game speeds it up to rev it
+gain = 0.55
+loop = true
+files = [ "misc/outboard_idle.ogg" ]
+[cue.engine_start]
+gain = 0.6
+files = [ "misc/outboard_start.ogg" ]
+[cue.atv_land]
+gain = 0.7
+files = [ "misc/boat_bump_dock.ogg" ]
+
+# ── Doing things ──
+[cue.drink]
+gain = 0.6
+files = [ "misc/bottle_glug.ogg" ]
+[cue.pour]   # watering a plot, filling the can
+gain = 0.45
+files = [ "misc/water_pour_bucket.ogg" ]
+
+# ── Spells, where they land ── [spell_hit.<the spell's id>], else [spell_hit.heal] for one that heals, else
+# [spell_hit.<its school>]: fire frost shock arcane wind nature. Without any, one's made in code.
+# As they leave the hand it's [cast.<id>] or [cast.<school>]; one held on, [channel.<…>] and [channel.<…>_end].
+# (All by lentikula, CC0: data/audio/sfx/LICENSE_Spells.txt)
+[spell_hit.heal]
+gain = 0.6
+files = [ "spells/heal_04.wav", "spells/heal_09.wav", "spells/heal_13.wav", "spells/heal_15.wav" ]
+[spell_hit.rekindle]   # up from the dead
+gain = 0.75
+files = [ "spells/heal_11.wav", "spells/heal_01.wav", "spells/heal_06.wav" ]
+[cue.revived]   # healed back up where you lay
+gain = 0.7
+files = [ "spells/heal_03.wav", "spells/heal_05.wav" ]
+[spell_hit.fire]
+gain = 0.7
+files = [ "spells/fire_4.wav", "spells/fire_5.wav", "spells/fire_3.wav" ]
+[spell_hit.pillar]   # a pillar of flame out of the ground (Call Inferno, the Inferno Blade)
+gain = 1.0
+files = [ "spells/fire_1.wav", "spells/fire_2.wav" ]
+[spell_hit.frost]
+gain = 0.7
+files = [ "spells/ice_1.wav", "spells/ice_2.wav", "spells/ice_4.wav", "spells/ice_5.wav" ]
+[spell_hit.ice_spike]   # the small, quick ones: the glassiest of the heals (Eddie: "may also be suitable for ice"), from their strike, higher
+gain = 0.7
+pitch = 1.3
+files = [
+  { file = "spells/heal_02.wav", from = 0.42 },
+  { file = "spells/heal_12.wav", from = 0.37 },
+  { file = "spells/heal_10.wav", from = 0.07 },
+]
+[spell_hit.rime_pulse]
+gain = 0.6
+pitch = 1.2
+files = [ { file = "spells/heal_02.wav", from = 0.42 }, { file = "spells/heal_12.wav", from = 0.37 } ]
+[spell_hit.shock]
+gain = 0.65
+pitch = 1.25
+files = [ "spells/lightning_1.wav", "spells/lightning_4.wav" ]
+[spell_hit.bolt]   # lightning out of the sky (Call Lightning, the Storm Warhammer, the Storm Summoner)
+gain = 1.0
+files = [ "spells/lightning_2.wav", "spells/lightning_3.wav", "spells/lightning_5.wav" ]
+[spell_hit.wind]   # (the gust itself is its cast, below)
+gain = 0.35
+files = [ "spells/wind_1.wav", "spells/wind_3.wav", "spells/wind_5.wav" ]
+[spell_hit.nature]   # leaves, spores, bark
+gain = 0.65
+files = [ "spells/plant_1.wav", "spells/plant_2.wav", "spells/plant_3.wav", "spells/plant_5.wav" ]
+[spell_hit.stone_wall]
+gain = 0.8
+files = [ "spells/earth_1.wav", "spells/earth_2.wav", "spells/earth_3.wav" ]
+[spell_hit.arcane]
+gain = 0.45
+files = [ "spells/pistol_1.wav", "spells/pistol_5.wav" ]
+
+[cast.windburst]   # it's the wind that's the spell: heard whether or not it meets anyone
+gain = 0.8
+files = [ "spells/wind_1.wav", "spells/wind_3.wav", "spells/wind_5.wav" ]
+[cast.shock]
+gain = 0.45
+files = [ "spells/pistol_2.wav", "spells/pistol_3.wav", "spells/pistol_4.wav" ]
+[cast.thrown_lightning]
+gain = 0.6
+files = [ "spells/rifle_2.wav", "spells/rifle_4.wav" ]
+[cast.rime_lance]
+gain = 0.5
+pitch = 1.25
+files = [ "spells/rifle_2.wav", "spells/rifle_4.wav" ]
+[cast.arcane]
+gain = 0.45
+files = [ "spells/pistol_1.wav", "spells/pistol_5.wav" ]
+
+# The Arcane Beam (Eddie: "Maybe a laser channeling spell"): it lights, burns for as long as you hold it, dies away
+[cast.arc_beam]
+gain = 0.6
+files = [ "spells/beam_start.wav" ]
+[channel.arc_beam]
+gain = 0.6
+loop = true
+files = [ "spells/beam_loop.wav" ]
+[channel.arc_beam_end]
+gain = 0.6
+files = [ "spells/beam_end.wav" ]

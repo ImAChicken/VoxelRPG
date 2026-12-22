@@ -203,7 +203,8 @@ generator").
   the land in all.
 - **Deep lakes** (Eddie: "Maybe we can make the lakes deeper. We didn't have swimming before"): you wade in as before, then
   the bed goes on down with the way from the shore (`Params::lakeDeep`; `SliceGenerator::column2`), to 50 or 60 voxels in
-  the middle of a small lake and about 70 (23 ft) in the big one. Slices 1 and 2 keep their neck-deep lakes, as their
+  the middle of a small lake and about 70 (23 ft) in the big one. The bed is held up to a shelf 2 or 3 deep right at the
+  waterline, so you can walk out nearly anywhere (Slice 2's can drop 6 or more there). Slices 1 and 2 keep their neck-deep lakes, as their
   worlds were made.
 - The ATV park looks further off, then on rougher ground, until it finds a lot; plain lakes are two sections or more.
 - The choices are kept in world.vxrp (`slice.size`, `slice.trails`; `WorldGenParams::sliceSize`, `sliceTrails`), which

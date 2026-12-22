@@ -70,7 +70,14 @@ All the numbers are at the top of `Human` (`src/entity/Human.h`, "Swimming").
   over the outline, and out from it through the mask's blurrier mip levels (about one and two and a half voxels).
   Drifting noise breaks the edge up, and a thinner broken ring sits a little further out. It works with every water
   look, for players, people and monsters.
+- **The sea serpent's foam** (Eddie, 2026-12-22: "the serpent intersecting the water surface should also draw white foam
+  on the surface"). It fights from further off than that mask reaches, so while one's near the mask is five times as
+  wide (`WaterMask::WIDE`), with the same detail. Its outline is spread 1.6 voxels before the rest, since something that thick
+  churns up more. On the [glowing lake](../rendering/water.md#the-glowing-lake) foam takes the water's light, so it's white at midnight too.
+
+  ![The serpent's body going through the surface](images/serpent-foam.jpg)
 - Settings > World > **Water foam** turns it off (`Settings::bodyFoam`, settings.toml `body_foam`).
+- **Sounds:** [Sound](sound.md#in-water).
 - Going in from a fall throws a splash (particles.toml `water_splash`, from `fx::Particles::watch`).
 
 ## Under the water
@@ -123,4 +130,3 @@ Test scripts can hold the button with `float 1` (and `float 0`).
 ## Still to come
 
 - Breath and drowning: under the water, nothing runs out yet.
-- Swimming sounds.

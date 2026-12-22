@@ -24,8 +24,13 @@
 //               quieter crouched, louder sprinting. A slime squelches
 //               where it lands
 //   landings    a jump or fall coming down, harder the faster
+//   water       a body falling in, a stroke, wading, the head going under
+//               and coming up; the sea serpent breaking the surface; with
+//               the ears under, a low bed and all else dull (inWater, serpent)
 //   swings      a blade cutting the air as its hit window opens; a
 //               spell's whoosh as it leaves the hand
+//   spells      as one's cast, where it lands, and while it's held (a beam):
+//               its own sound, else its school's
 //   hits        a thump where a blow lands; a guard clanks or knocks
 //               (a shield is wood, a blade is metal)
 //   the world   blocks breaking and going down, doors, chops, blasts,
@@ -76,7 +81,8 @@ public:
     // Each frame. blockAt: the world (for what's underfoot). exposure:
     // 0 .. 1 how open to the sky the ears are (the wind bed)
     void frame(float dt, Simulation& sim, NpcManager& npcs, const Player& self, const std::vector<SimEvent>& events,
-               const std::function<uint16_t(int, int, int)>& blockAt, float exposure, double seconds, glm::vec4 coast = glm::vec4(0));
+               const std::function<uint16_t(int, int, int)>& blockAt, float exposure, double seconds, glm::vec4 coast = glm::vec4(0),
+               bool earsUnder = false);
 
     // Where a voice is now (AudioEngine::update's 'where')
     bool where(uint64_t who, glm::vec3& at, Simulation& sim) const {
@@ -95,11 +101,25 @@ private:
         bool  phased = false;                 // a boss's second phase: its roar, once
         float seen = 0.0f;
         std::string state;
+        // in water
+        bool  wet = false, under = false, met = false;       // met: seen before (nobody splashes for coming into view)
+        float stroke = 0.0f, tread = 0.0f, lastPlunge = -100.0f;
+        uint32_t channel = 0; float channelGain = 0.0f; std::string channelOf;      // a spell held on: its loop
+        std::vector<uint8_t> over;                           // a chain body: its joints over the water
     };
+    void inWater(const Human& h, Body& b, float dt, bool person, bool heard);
+    void serpent(const Npc& n, Body& b, float dt);
+    void spell(const SimEvent& e, const Player& self);
+    void channel(const Human& h, Body& b, float dt, bool heard);
+    // a spell's recording for this: its own by id, else its school's; "" none
+    std::string spellSet(sfx::Kind k, const spell::Def& s, const std::string& after = std::string()) const;
+    std::unordered_map<int, float> spellAt;                  // (when each spell last sounded, landing: a fan of sparks is one)
     std::unordered_map<uint64_t, Body> bodies;
     float clock = 0.0f;
     uint32_t coastId[4]{};
     float coastGain[4]{};
+    uint32_t underId = 0;
+    float underGain = 0.0f;
     uint32_t windId = 0;
     float windGain = 0.0f;
     std::mt19937 rng{ 1234567u };

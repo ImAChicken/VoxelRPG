@@ -1,6 +1,7 @@
 // SoundDirector.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "SoundDirector.h"
+#include "../npc/Serpent.h"
 
 auto sound::SoundDirector::say(uint64_t who, const Voice& v, const std::string& line, glm::vec3 at) -> void {
         if (!gAudio.ok() || line.empty()) return;
@@ -47,12 +48,142 @@ auto sound::SoundDirector::onRequest(const WorldRequest& q, uint16_t typeBefore,
         case Op::AxeHit:    at = q.point; play(sfx::Kind::Chop, "wood"); break;
         case Op::Blast:     at = glm::vec3(q.pos); play(sfx::Kind::Blast, "stone", 1.0f); break;
         case Op::Hoe:       play(sfx::Kind::Step, "dirt", 0.8f); break;
+        case Op::Farm:                                                            // planting, picking; the can poured or filled
+            if (gItems.get(q.item).waterCan > 0) play(sfx::Kind::Cue, "pour"); else play(sfx::Kind::Step, "plant", 0.9f);
+            break;
+        case Op::Eat: {
+            PlayDesc d; d.inWorld = false; d.gain = 0.7f;
+            gAudio.play(gItems.get(q.item).drink() ? gSfx.get(sfx::Kind::Cue, "drink", rng()) : gSfx.get(sfx::Kind::Eat, "air", rng()), d);
+            break;
+        }
         default: break;
         }
     }
 
+// A body in water: falling in, wading, swimming, its head going under and coming up
+auto sound::SoundDirector::inWater(const Human& h, Body& b, float dt, bool person, bool heard) -> void {
+        const bool wet = h.waterDepth > 0.5f && !h.flier;
+        const glm::vec3 surface(h.position.x, std::max(h.waterTop, h.position.y + 0.3f) + 0.2f, h.position.z);
+        auto play = [&](sfx::Kind k, float gain, float pitch, float size = 1.0f, bool below = false, const char* what = "fluid") {
+            if (!heard) return;
+            PlayDesc d; d.gain = gain; d.pitch = pitch * (0.93f + unit() * 0.14f);
+            d.pos = below ? h.position + glm::vec3(0.0f, h.height * 0.6f, 0.0f) : surface;
+            gAudio.play(gSfx.get(k, what, rng(), size), d);
+        };
+        const float fell = std::min(b.fall, h.velocity.y);
+        if (wet && !b.wet && b.met && fell < -13.0f && clock - b.lastPlunge > 0.4f) {       // in, from the air
+            play(sfx::Kind::Plunge, std::clamp(-fell / 45.0f, 0.35f, 1.0f), h.radius() > 3.0f ? 0.8f : 1.0f, std::clamp(-fell / 40.0f, 0.4f, 1.6f));
+            b.lastPlunge = clock;
+        }
+        if (!wet && b.wet && b.met && person && !h.dead() && b.stroke + b.tread > 0.0f) play(sfx::Kind::Surface, 0.45f, 1.1f);   // out onto the bank, streaming
+        b.wet = wet; b.met = true;
+        if (!wet) { b.stroke = b.tread = 0.0f; b.under = false; return; }
+        b.fall = 0.0f;                                       // (sunk to the bottom isn't a landing)
+        // the head
+        const bool was = b.under;
+        b.under = h.waterDepth > h.eyeHeight + (b.under ? -0.5f : 0.8f);
+        if (person && !h.dead() && b.under != was) {
+            if (b.under) { if (clock - b.lastPlunge > 0.5f) play(sfx::Kind::Dive, 0.55f, 1.0f); }
+            else play(sfx::Kind::Surface, 0.6f, 1.0f);
+        }
+        if (!h.swimming || h.dead()) return;                 // (wading: the footsteps' place)
+        // strokes: one each length of the way, up and down counted under water; treading water, a slow slosh
+        const float along = glm::length(glm::vec2(h.velocity.x, h.velocity.z)), speed = b.under ? glm::length(h.velocity) : along;
+        if (speed > 4.0f) {
+            b.tread = 0.01f;
+            b.stroke += speed * dt;
+            if (b.stroke >= 14.0f) {
+                b.stroke -= 14.0f;
+                if (b.under) play(sfx::Kind::Stroke, 0.5f, 0.62f, 1.0f, true);
+                else play(sfx::Kind::Stroke, h.sprinting || along > Human::SWIM_SPEED + 2.0f ? 0.8f : 0.5f, person ? 1.0f : 0.8f);
+            }
+        } else if (!b.under) {
+            b.tread += dt;
+            if (b.tread > 2.3f) { b.tread = 0.01f; play(sfx::Kind::Stroke, 0.45f, 0.95f, 1.0f, false, "tread"); }
+        }
+    }
+
+// The sea serpent (a chain body): each place it breaks the surface, in or out, by how fast and how thick it is there; and
+// the water it pushes along when it swims at the top
+auto sound::SoundDirector::serpent(const Npc& n, Body& b, float dt) -> void {
+        const ChainBody& c = *n.chain;
+        const float top = n.serpent->middle.y;
+        const bool fresh = b.over.size() != c.at.size();
+        if (fresh) b.over.assign(c.at.size(), 0);
+        float hard = 0.0f; size_t where = 0; bool awash = false;
+        for (size_t j = 0; j < c.at.size(); j++) {
+            const uint8_t up = c.at[j].y > top;
+            const float v = std::fabs(c.at[j].y - c.was[j].y) * 60.0f;
+            if (!fresh && up != b.over[j] && v * c.thick((int)j) > hard) { hard = v * c.thick((int)j); where = j; }
+            b.over[j] = up;
+            awash = awash || std::fabs(c.at[j].y - top) < c.thick((int)j);
+        }
+        auto play = [&](sfx::Kind k, glm::vec3 at, float gain, float pitch, float size) {
+            PlayDesc d; d.pos = glm::vec3(at.x, top + 0.5f, at.z); d.gain = gain; d.pitch = pitch * (0.92f + unit() * 0.16f);
+            gAudio.play(gSfx.get(k, "serpent", rng(), size), d);
+        };
+        // (its humps rolling through the surface as it swims are the churn below, not splashes: only a rise, a leap, a fall is)
+        if (hard > 260.0f && clock - b.lastPlunge > 0.35f) {
+            const float size = std::clamp(hard / 220.0f, 0.6f, 2.5f);
+            play(sfx::Kind::Plunge, c.at[where], std::clamp(size * 0.9f, 0.6f, 1.6f), 0.82f - 0.12f * std::min(size, 2.0f), size);
+            b.lastPlunge = clock;
+        }
+        if (awash && !n.dead()) {
+            b.stroke += glm::length(c.at[0] - c.was[0]) * 60.0f * dt;
+            if (b.stroke > 26.0f) { b.stroke = 0.0f; play(sfx::Kind::Stroke, c.at[rng() % std::max<size_t>(1, c.at.size() / 2)], 1.1f, 0.5f, 1.0f); }
+        }
+    }
+
+auto sound::SoundDirector::spellSet(sfx::Kind k, const spell::Def& s, const std::string& after) const -> std::string {
+        if (gSfx.has(k, s.id + after)) return s.id + after;
+        if (gSfx.has(k, s.school + after)) return s.school + after;
+        return "";
+    }
+
+// A spell held on (spells.toml use = "channel": the Arcane Beam): its loop for as long as the attack stands at its active
+// window, then what it dies away with. By the attack's own clock, so another player's sounds too
+auto sound::SoundDirector::channel(const Human& h, Body& b, float dt, bool heard) -> void {
+        const AttackState& a = h.attack;
+        const spell::Def* s = nullptr;
+        if (heard && !h.dead() && a.active() && a.def().channel && !a.def().spell.empty() && a.t >= a.def().activeStart && a.t <= a.def().activeEnd)
+            s = gSpells.find(a.def().spell);
+        if (s && b.channelOf.empty()) b.channelOf = spellSet(sfx::Kind::Channel, *s);
+        if (b.channelOf.empty()) return;
+        const glm::vec3 at = h.eyePosition() + h.facing * 6.0f;
+        if (s) {
+            if (!gAudio.playing(b.channel)) { PlayDesc d; d.pos = at; d.gain = 0.0f; b.channel = gAudio.play(gSfx.get(sfx::Kind::Channel, b.channelOf, 0), d); }
+            b.channelGain += (1.0f - b.channelGain) * (1.0f - std::exp(-dt * 5.0f));      // (up under its start: the cast's own sound)
+        } else if (b.channel) {
+            if (b.channelGain > 0.2f && gSfx.has(sfx::Kind::Channel, b.channelOf + "_end")) { PlayDesc d; d.pos = at; gAudio.play(gSfx.get(sfx::Kind::Channel, b.channelOf + "_end", rng()), d); b.channelGain = 0.19f; }
+            b.channelGain *= std::exp(-dt * 14.0f);
+            if (b.channelGain < 0.01f) { gAudio.stop(b.channel); b.channel = 0; b.channelGain = 0.0f; b.channelOf.clear(); return; }
+        } else { b.channelOf.clear(); return; }
+        gAudio.setPos(b.channel, at);
+        gAudio.setGain(b.channel, b.channelGain);
+    }
+
+// A spell landing (its cast is in frame): a sound of its own by its id, else its school's
+// (data/audio/sounds.toml [spell_hit.*]); made in code where there's no recording, lightning a crack
+auto sound::SoundDirector::spell(const SimEvent& e, const Player& self) -> void {
+        const spell::Def* s = gSpells.at(e.spell);
+        if (!s || glm::length(e.at - self.position) > 360.0f) return;
+        if (s->delivery == spell::Delivery::Ground) return;      // (it's only been marked out: its strike is a ground effect's)
+        const bool lands = e.stage == SpellSystem::Hit || e.stage == SpellSystem::Expire;
+        if (!lands) return;
+        float& last = spellAt.emplace(e.spell, -10.0f).first->second;
+        if (clock - last < (s->use == spell::Use::Channel ? 0.45f : 0.09f)) return;      // (a beam burning on: now and then)
+        last = clock;
+        PlayDesc d; d.pos = e.at; d.pitch = 0.95f + unit() * 0.1f; d.gain = e.stage == SpellSystem::Expire ? 0.5f : 0.9f;
+        bool heals = false;
+        for (const auto& f : s->effects) heals = heals || f.kind == spell::EffectKind::Heal;
+        const std::string what = gSfx.has(sfx::Kind::SpellHit, s->id) ? s->id : gSfx.has(sfx::Kind::SpellHit, heals ? "heal" : s->school) ? (heals ? "heal" : s->school) : "";
+        if (!what.empty()) gAudio.play(gSfx.get(sfx::Kind::SpellHit, what, rng()), d);
+        else if (s->school == "shock") gAudio.play(gSfx.get(sfx::Kind::Zap, "air", rng()), d);
+        else gAudio.play(gSfx.get(sfx::Kind::SpellHit, s->school, rng()), d);
+    }
+
 auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, const Player& self, const std::vector<SimEvent>& events,
-               const std::function<uint16_t(int, int, int)>& blockAt, float exposure, double seconds, glm::vec4 coast) -> void {
+               const std::function<uint16_t(int, int, int)>& blockAt, float exposure, double seconds, glm::vec4 coast, bool earsUnder) -> void {
         clock += dt;
         if (!gAudio.ok()) return;
         // ── bodies: steps, landings, swings, spotting, idle chatter
@@ -64,6 +195,9 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
             // far bodies only keep their state (no sound)
             float dist = glm::length(h.position - self.position);
             bool inEarshot = dist < 360.0f;
+            if (h.chain) { if (npc && npc->serpent && npc->serpent->found && inEarshot) serpent(*npc, b, dt); }
+            else inWater(h, b, dt, person, inEarshot);
+            channel(h, b, dt, inEarshot);
             // landing
             if (h.grounded && !b.grounded && b.fall < -18.0f && inEarshot && !h.dead()) {
                 float size = std::clamp(-b.fall / 60.0f, 0.3f, 1.5f);
@@ -75,7 +209,7 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
             b.fall = h.grounded ? 0.0f : std::min(b.fall, h.velocity.y);
             b.grounded = h.grounded;
             // footsteps: a stride gets longer the faster you go
-            if (person && h.grounded && speed > 2.0f && !h.dead()) {
+            if (person && h.grounded && !h.swimming && speed > 2.0f && !h.dead()) {
                 b.stride += speed * dt;
                 float len = 4.0f + speed * 0.25f;
                 if (b.stride >= len) {
@@ -85,7 +219,12 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
                         d.pos = h.position + glm::vec3(0.0f, 0.3f, 0.0f);
                         d.gain = h.crouching ? 0.25f : h.sprinting ? 0.9f : 0.55f;
                         d.pitch = 0.94f + unit() * 0.12f;
-                        gAudio.play(gSfx.get(sfx::Kind::Step, underfoot(h, blockAt), rng()), d);
+                        if (h.waterDepth > 0.5f) {           // wading: the water, louder the deeper; under it, the bottom's soft thud
+                            d.pos.y = b.under ? d.pos.y : h.waterTop + 0.2f;
+                            d.gain *= b.under ? 0.5f : 0.7f + 0.5f * std::min(1.0f, h.waterDepth / 8.0f);
+                            if (b.under) d.pitch *= 0.6f;
+                            gAudio.play(gSfx.get(sfx::Kind::Wade, "fluid", rng(), h.waterDepth < 2.5f ? 0.5f : 1.0f), d);
+                        } else gAudio.play(gSfx.get(sfx::Kind::Step, underfoot(h, blockAt), rng()), d);
                         // walking through grass / plants: a rustle too
                         glm::ivec3 f = glm::ivec3(glm::floor(h.position + glm::vec3(0, 0.6f, 0)));
                         if (uint16_t id = blockAt(f.x, f.y, f.z); id && (gRegistry.get(id).flags & VF_PLANT)) {
@@ -101,7 +240,14 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
                 if (b.attackT < ad.activeStart && h.attack.t >= ad.activeStart && inEarshot) {
                     PlayDesc d; d.pos = h.eyePosition(); d.pitch = 0.9f + unit() * 0.2f;
                     bool cast = h.attack.kind == AttackKind::Cast;
-                    gAudio.play(gSfx.get(cast ? sfx::Kind::Cast : sfx::Kind::Swing, "air", rng()), d);
+                    if (h.swimming && !cast) { d.gain = 0.9f; d.pitch *= 1.15f; }                // (a blade dragged through water)
+                    // a spell: its own as it leaves the hand, else its school's; a drink and a throw are casts too
+                    std::string mine;
+                    if (cast && !ad.spell.empty()) if (const spell::Def* s = gSpells.find(ad.spell)) mine = spellSet(sfx::Kind::Cast, *s);
+                    if (!mine.empty()) { d.gain = 0.9f; d.pitch = 0.95f + unit() * 0.1f; gAudio.play(gSfx.get(sfx::Kind::Cast, mine, rng()), d); }
+                    else if (cast && ad.id == "drink") gAudio.play(gSfx.get(sfx::Kind::Cue, "drink", rng()), d);
+                    else if (cast && ad.id == "throw_can") gAudio.play(gSfx.get(sfx::Kind::Swing, "air", rng()), d);
+                    else gAudio.play(gSfx.get(cast ? sfx::Kind::Cast : h.swimming ? sfx::Kind::Stroke : sfx::Kind::Swing, h.swimming && !cast ? "fluid" : "air", rng()), d);
                 }
                 b.attackT = h.attack.t;
             } else b.attackT = -1.0f;
@@ -124,7 +270,8 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
         for (auto& np : npcs.all()) body(*np, np->type ? np->type->person() : true, np.get());
         // forget bodies gone a while
         for (auto it = bodies.begin(); it != bodies.end();)
-            if (clock - it->second.seen > 30.0f) it = bodies.erase(it); else ++it;
+            if (it->second.channel && clock - it->second.seen > 0.2f) { gAudio.stop(it->second.channel); it->second.channel = 0; it->second.channelGain = 0.0f; it->second.channelOf.clear(); it++; }
+            else if (clock - it->second.seen > 30.0f) it = bodies.erase(it); else ++it;
 
         // ── what happened: hits, guards, deaths
         for (const SimEvent& e : events) {
@@ -154,9 +301,29 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
                 }
             } else if (e.kind == SimEvent::Kind::Killed) {
                 if (Npc* n = npcs.find(e.b)) bark(*n, "die", 1.0f);
+            } else if (e.kind == SimEvent::Kind::Spell) {
+                spell(e, self);
+            } else if (e.kind == SimEvent::Kind::Revived) {
+                PlayDesc d; d.pos = e.at != glm::vec3(0.0f) ? e.at : self.position; d.gain = 0.9f;
+                if (gSfx.has(sfx::Kind::Cue, "revived")) gAudio.play(gSfx.get(sfx::Kind::Cue, "revived", rng()), d);
             } else if (e.kind == SimEvent::Kind::GroundActed) {
-                // a ground effect went off (a lightning strike): a big blast where it fell
+                // a ground effect went off (a lightning strike): a big blast where it fell. A spell's area is one too: only
+                // fire and lightning go off like that (a heal or a frost has its own sound, above)
+                if (const auto* g = gGroundEffects.at(e.ground); g && g->id.rfind("spell:", 0) == 0) {
+                    const spell::Def* s = gSpells.find(g->id.substr(6));
+                    if (s && ((s->school != "fire" && s->school != "shock") || !spellSet(sfx::Kind::SpellHit, *s).empty())) continue;      // (it's heard landing)
+                }
                 PlayDesc d; d.pos = e.at;
+                // a bolt out of the sky, a pillar out of the ground: theirs, deeper the bigger; a rain of them not all at once
+                if (const auto* g = gGroundEffects.at(e.ground); g && (g->bolt || g->pillar) && gSfx.has(sfx::Kind::SpellHit, g->bolt ? "bolt" : "pillar")) {
+                    float& last = spellAt.emplace(-1 - e.ground, -10.0f).first->second;
+                    if (clock - last < 0.14f) continue;
+                    last = clock;
+                    d.pitch = std::clamp(1.35f - g->radius * 0.02f, 0.8f, 1.3f) * (0.94f + unit() * 0.12f);
+                    d.gain = std::clamp(0.4f + g->radius * 0.035f, 0.5f, 1.1f);
+                    gAudio.play(gSfx.get(sfx::Kind::SpellHit, g->bolt ? "bolt" : "pillar", rng()), d);
+                    continue;
+                }
                 gAudio.play(gSfx.get(sfx::Kind::Blast, "stone", rng(), std::clamp(e.amount / 4.0f, 1.0f, 3.0f)), d);
             }
         }
@@ -166,6 +333,15 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
             PlayDesc d; d.inWorld = false; d.bus = Bus::Ambience; d.gain = 0.0f;
             windId = gAudio.play(gSfx.get(sfx::Kind::Wind, "air", 0), d);
         }
+        // ── the ears under water: its own low bed (the rest goes dull in the engine: setUnderWater)
+        underGain += ((earsUnder ? 0.55f : 0.0f) - underGain) * (1.0f - std::exp(-dt * 6.0f));
+        if (underGain > 0.002f || earsUnder) {
+            if (!underId || !gAudio.playing(underId)) {
+                PlayDesc d; d.inWorld = false; d.bus = Bus::Ambience; d.gain = 0.0f;
+                underId = gAudio.play(gSfx.get(sfx::Kind::Under, "fluid", 0), d);
+            }
+            gAudio.setGain(underId, underGain);
+        } else if (underId) { gAudio.stop(underId); underId = 0; }
         wind::Now w = wind::at(seconds);
         float target = std::clamp(exposure, 0.0f, 1.0f) * (0.25f + w.strength * 0.75f) * 0.6f;
         windGain += (target - windGain) * (1.0f - std::exp(-dt * 1.5f));

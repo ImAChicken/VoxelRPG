@@ -5,6 +5,30 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-22 (Claude) — Swimming sounds (Eddie: "We need swimming sounds"): splashing in, strokes, treading water, wading,
+  your head going under and coming up, and under the water a low bed with everything above it gone dull. The sea serpent
+  splashes on its big moves and churns as it swims. audio/SoundDirector `inWater`, docs/engine/sound.md (new).
+- 2026-12-22 (Claude) — Sounds for spells, from four of lentikula's CC0 packs Eddie found ("Here's one for spells", "may also be suitable
+  for ice", "Maybe a laser channeling spell"): every school lands with its own (fire, ice, lightning, wind, plants,
+  earth, heals), bolts from the sky and pillars of flame theirs, and the Arcane Beam lights, burns while you hold it and dies away.
+  Sparks, blinks and lances sound as they're cast. Fixed: every area spell, healing ones too, had been setting off a stone
+  explosion. sounds.toml `[cast.*]`, `[spell_hit.*]`, `[channel.*]`, `pitch`; audio/SoundDirector `spell`, `channel`;
+  docs/engine/sound.md. Test: `sound_test`.
+- 2026-12-22 (Claude) — Sounds for the menus, finds, the ATV and the golden pole (Eddie: "Anything else with missing sounds",
+  with two of Kenney's interface packs, CC0). Every menu clicks, by mouse or pad; coins, cooking, chests, eating, drinking
+  and farming; picking things up, with a jingle for epic and legendary; an engine on every ATV that revs through its
+  gears (an outboard motor standing in); and the pole: touched, the rumble as the red spreads, the mist, and light as the boss falls,
+  the red fades and the lake turns. Settings > Sound > Menus. audio/Moments, docs/engine/sound.md. Test: `sound_test`.
+- 2026-12-22 (Claude) — Recorded water and fishing sounds, from a CC0 pack and a CC0 underwater recording Eddie found ("Put
+  it all together"): splashes, strokes, wading, the bed under water; and fishing from the cast to the catch: the line, the
+  bobber, nibbles, the bite, the reel turning, the drag running, and a jingle for a catch, a rare one, a legendary one or one
+  that got away. sounds.toml takes pieces of a file (`from`, `to`), loops and .wav. Licences: data/audio/sfx/LICENSE_Water.txt.
+  Test: `sound_test`.
+- 2026-12-22 (Claude) — White foam round the sea serpent (Eddie: "the serpent intersecting the water surface should also
+  draw white foam on the surface"). It was only drawn within 32 voxels of the camera, nearer than it fights; now anywhere
+  you can see it well, and spread wider. Foam is white on the glowing lake at night too. render/WaterMask.h.
+- 2026-12-22 (Claude) — Slice 3's lakes have a shelf at the waterline: the shore could be a 6 to 12 voxel step you couldn't
+  walk up out of the water. Test: `slice3_test`.
 - 2026-12-21 (Claude) — The Soup Pot, a shop with a cooking pot on the Caribbean island (Eddie: "We should have a shop in
   the Caribbean island with a cooking pot"; "It should say soup not stew"). An open cook-shack by the General Store: a pot
   anyone can cook at, a counter selling vegetables, fish, beer and broth, and its cook, Briar. Islands already made get

@@ -2,6 +2,7 @@
 // Our headers first: on Windows miniaudio brings in windows.h, whose
 // macros (near, far, FAR, small, min, max …) would break code after it
 #include "AudioEngine.h"
+#include <chrono>
 
 #define MINIAUDIO_IMPLEMENTATION
 #define MA_NO_ENCODING
@@ -165,6 +166,10 @@ void AudioEngine::setPos(uint32_t id, glm::vec3 pos) {
     std::lock_guard<std::mutex> g(lock);
     for (Source& s : sources) if (s.id == id) s.desc.pos = pos;
 }
+void AudioEngine::setPitch(uint32_t id, float pitch) {
+    std::lock_guard<std::mutex> g(lock);
+    for (Source& s : sources) if (s.id == id) s.desc.pitch = std::clamp(pitch, 0.05f, 8.0f);
+}
 bool AudioEngine::playing(uint32_t id) const {
     std::lock_guard<std::mutex> g(lock);
     for (const Source& s : sources) if (s.id == id) return !s.done;
@@ -191,10 +196,13 @@ bool AudioEngine::speaking(uint64_t entity) const {
 
 // Where it is to the ears: loudness in each, and how dull
 void AudioEngine::place(Source& s, float dt, const std::function<uint16_t(int, int, int)>& blockAt) {
-    const float busGain = master * busVol[(int)s.desc.bus] * s.desc.gain;
+    // ears under water: everything out there is dull and further off (not the menus, nor music on your own headphones)
+    const bool wet = s.desc.inWorld || s.desc.bus == Bus::Ambience;
+    const float busGain = master * busVol[(int)s.desc.bus] * s.desc.gain * (wet ? 1.0f - 0.35f * under : 1.0f);
+    const float wetCut = wet ? 20000.0f * std::pow(UNDER_HZ / 20000.0f, under) : 20000.0f;
     if (!s.desc.inWorld) {
         s.tgtL = s.tgtR = busGain * (s.feed ? 1.0f : 0.75f);
-        s.tgtCut = 20000.0f;
+        s.tgtCut = wetCut;
         return;
     }
     glm::vec3 to = s.desc.pos - ear;
@@ -226,13 +234,14 @@ void AudioEngine::place(Source& s, float dt, const std::function<uint16_t(int, i
     s.tgtL = g * l;
     s.tgtR = g * r;
     float behind = front < 0.0f ? 1.0f + front * 0.45f : 1.0f;  // straight behind: 55% of the highs
-    s.tgtCut = std::min(20000.0f, s.through.cutoffHz * behind);
+    s.tgtCut = std::min(wetCut, s.through.cutoffHz * behind);
 }
 
 void AudioEngine::update(float dt, const std::function<bool(uint64_t, glm::vec3&)>& where,
                          const std::function<uint16_t(int, int, int)>& blockAt) {
     if (!running) return;
     clock += dt;
+    under += ((underWater ? 1.0f : 0.0f) - under) * (1.0f - std::exp(-dt * 14.0f));
     std::lock_guard<std::mutex> g(lock);
     // finished ones go (the mixer only marks them)
     sources.erase(std::remove_if(sources.begin(), sources.end(), [](const Source& s) { return s.done; }), sources.end());
@@ -313,13 +322,42 @@ void AudioEngine::mix(float* out, uint32_t frames) {
 
 // ── The banks ────────────────────────────────────────────
 const char* SfxBank::kindName(sfx::Kind k) {
-    static const char* N[] = { "step", "land", "break", "place", "chop", "hit", "block", "swing", "cast", "door", "blast", "splash", "wind", "surf", "cascade", "cicadas", "harbor" };
+    static const char* N[] = { "step", "land", "break", "place", "chop", "hit", "block", "swing", "cast", "door", "blast", "splash", "plunge", "stroke", "wade", "dive", "surface", "fishing", "ui", "cue", "engine", "omen", "mist", "shimmer", "rumble", "eat", "spell_hit", "channel", "zap", "wind", "surf", "cascade", "cicadas", "harbor", "under" };
     return (size_t)k < sizeof(N) / sizeof(N[0]) ? N[(size_t)k] : "?";
+}
+
+// One recording to one channel: .ogg, or a plain .wav (16-bit)
+static bool decodeFile(const std::string& full, float gain, sfx::Buffer& b) {
+    int ch = 0, rate = 0, frames = 0;
+    short* pcm = nullptr;
+    std::vector<int16_t> wav;
+    if (full.size() > 4 && full.compare(full.size() - 4, 4, ".wav") == 0) {
+        ma_dr_wav w;
+        if (!ma_dr_wav_init_file(&w, full.c_str(), nullptr)) return false;
+        ch = (int)w.channels; rate = (int)w.sampleRate;
+        wav.resize((size_t)w.totalPCMFrameCount * (size_t)ch);
+        frames = (int)ma_dr_wav_read_pcm_frames_s16(&w, w.totalPCMFrameCount, wav.data());
+        ma_dr_wav_uninit(&w);
+    } else {
+        frames = stb_vorbis_decode_filename(full.c_str(), &ch, &rate, &pcm);
+        if (frames > 0 && pcm) wav.assign(pcm, pcm + (size_t)frames * ch);
+        if (pcm) free(pcm);
+    }
+    if (frames <= 0 || ch <= 0 || rate <= 0) return false;
+    b.rate = rate;
+    b.samples.resize((size_t)frames);
+    for (int i = 0; i < frames; i++) {
+        float v = 0.0f;
+        for (int c = 0; c < ch; c++) v += wav[(size_t)i * ch + c];
+        b.samples[(size_t)i] = v / (32768.0f * ch) * gain;
+    }
+    return true;
 }
 
 int SfxBank::loadRecorded(const std::string& path, const std::string& dir) {
     recordedRead = true;
     takes.clear();
+    const auto began = std::chrono::steady_clock::now();
     toml::table t;
     try { t = toml::parse_file(path); }
     catch (const std::exception&) { return 0; }       // no file: every sound made in code
@@ -330,25 +368,39 @@ int SfxBank::loadRecorded(const std::string& path, const std::string& dir) {
             auto* e = mt.as_table();
             if (!e) continue;
             float gain = (float)(*e)["gain"].value_or(1.0);
+            const float pitch = std::clamp((float)(*e)["pitch"].value_or(1.0), 0.25f, 4.0f);
+            const bool loops = (*e)["loop"].value_or(false);                 // (goes round and round until it's stopped)
             std::vector<sfx::Buffer> got;
             if (auto* files = (*e)["files"].as_array())
                 for (auto& f : *files) {
-                    std::string name = f.value_or(std::string());
+                    // "a.ogg", or a piece of one: { file = "a.ogg", from = 0.5, to = 1.0 } (one stroke out of four)
+                    const toml::table* cut = f.as_table();
+                    std::string name = cut ? (*cut)["file"].value_or(std::string()) : f.value_or(std::string());
                     if (name.empty()) continue;
                     std::string full = dir + "/" + name;
-                    int ch = 0, rate = 0;
-                    short* pcm = nullptr;
-                    int frames = stb_vorbis_decode_filename(full.c_str(), &ch, &rate, &pcm);
-                    if (frames <= 0 || !pcm || ch <= 0) { std::cerr << path << ": can't read " << full << "\n"; if (pcm) free(pcm); continue; }
                     sfx::Buffer b;
-                    b.rate = rate;
-                    b.samples.resize((size_t)frames);
-                    for (int i = 0; i < frames; i++) {                  // to one channel
-                        float v = 0.0f;
-                        for (int c = 0; c < ch; c++) v += pcm[(size_t)i * ch + c];
-                        b.samples[(size_t)i] = v / (32768.0f * ch) * gain;
+                    if (!decodeFile(full, gain, b)) { std::cerr << path << ": can't read " << full << "\n"; continue; }
+                    if (cut) {
+                        const size_t n = b.samples.size();
+                        const size_t from = std::min(n, (size_t)std::max(0.0, (*cut)["from"].value_or(0.0) * b.rate));
+                        const size_t to = std::clamp((size_t)std::max(0.0, (*cut)["to"].value_or(1e6) * b.rate), from, n);
+                        b.samples = std::vector<float>(b.samples.begin() + from, b.samples.begin() + to);
+                        // (its cut ends eased, or they'd click)
+                        const size_t m = b.samples.size(), in = std::min(m, (size_t)(b.rate * 0.004f)), out = std::min(m, (size_t)(b.rate * 0.06f));
+                        if (from > 0) for (size_t i = 0; i < in; i++) b.samples[i] *= (float)i / in;
+                        if (to < n) for (size_t i = 0; i < out; i++) b.samples[m - 1 - i] *= (float)i / out;
                     }
-                    free(pcm);
+                    if (b.samples.size() < 2) { std::cerr << path << ": nothing in " << full << " there\n"; continue; }
+                    b.loop = loops;
+                    if (loops) {                             // its end faded into its start, so it goes round without a step
+                        const size_t m = b.samples.size(), F = std::min(m / 4, (size_t)(b.rate * 0.12f));
+                        for (size_t i = 0; i < F; i++) {
+                            const float k = 1.5707963f * (float)i / F;
+                            b.samples[i] = b.samples[i] * std::sin(k) + b.samples[m - F + i] * std::cos(k);
+                        }
+                        b.samples.resize(m - F);
+                    }
+                    b.rate = (int)std::lround(b.rate * pitch);
                     got.push_back(std::move(b));
                 }
             if (!got.empty()) takes[std::string(kind.str()) + "." + std::string(mat.str())] = std::move(got);
@@ -356,8 +408,14 @@ int SfxBank::loadRecorded(const std::string& path, const std::string& dir) {
     }
     size_t n = 0;
     for (auto& [k, v] : takes) n += v.size();
-    std::cout << "Sounds: " << n << " recordings for " << takes.size() << " kinds of sound (" << path << ")\n";
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+    std::cout << "Sounds: " << n << " recordings for " << takes.size() << " kinds of sound (" << path << ", " << (int)ms << " ms)\n";
     return (int)takes.size();
+}
+
+bool SfxBank::has(sfx::Kind k, const std::string& material) {
+    if (!recordedRead) loadRecorded();
+    return takes.count(std::string(kindName(k)) + "." + material) > 0;
 }
 
 const std::vector<sfx::Buffer>* SfxBank::recorded(sfx::Kind k, const std::string& material) const {
@@ -368,6 +426,7 @@ const std::vector<sfx::Buffer>* SfxBank::recorded(sfx::Kind k, const std::string
 
 const sfx::Buffer& SfxBank::get(sfx::Kind k, const std::string& material, uint32_t variant, float size) {
     if (!recordedRead) loadRecorded();
+    if (log) std::cout << "sound: " << kindName(k) << " " << material << " x" << size << "\n";
     if (const std::vector<sfx::Buffer>* r = recorded(k, material)) {
         // a big blow takes from the second half of the list (the heavy ones), a small from the first
         size_t n = r->size();

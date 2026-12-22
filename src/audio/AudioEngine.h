@@ -76,6 +76,7 @@ public:
     void stopFollowing(uint64_t entity, Bus bus);
     void setGain(uint32_t id, float gain);
     void setPos(uint32_t id, glm::vec3 pos);
+    void setPitch(uint32_t id, float pitch);   // playback speed (an engine revving)
     bool playing(uint32_t id) const;
 
     // How open the mouth of a speaking entity is now (0: shut / not speaking)
@@ -87,6 +88,8 @@ public:
     // ── Settings ──────────────────────────────────────────
     void setMaster(float v) { master = v; }
     void setBus(Bus b, float v) { busVol[(int)b] = v; }
+    void setUnderWater(bool on) { underWater = on; }   // the ears are under the surface: the world above goes dull
+    static constexpr float UNDER_HZ = 750.0f;          // … nothing over this gets through
     void setMuffling(bool on) { muffling = on; }   // off: straight distance and direction only
 
     // How many are playing (tests, the debug overlay)
@@ -125,7 +128,8 @@ private:
     float master = 0.8f;
     std::array<float, (int)Bus::COUNT> busVol{ 1.0f, 1.0f, 0.7f, 0.8f, 0.8f };
     std::vector<float> feedBuf;    // (mix: a feed's frames this period)
-    bool muffling = true;
+    bool muffling = true, underWater = false;
+    float under = 0.0f;            // 0 above .. 1 under (eased: a quick sweep as you go in)
     float clock = 0.0f;
 
     void place(Source& s, float dt, const std::function<uint16_t(int, int, int)>& blockAt);
@@ -143,9 +147,12 @@ public:
     static constexpr uint32_t VARIANTS = 4;
     // read sounds.toml and decode its files (get() does it the first time); how many sets
     int loadRecorded(const std::string& toml = "data/audio/sounds.toml", const std::string& dir = "data/audio/sfx");
+    // a recording for exactly this, not the kind's "any"
+    bool has(sfx::Kind k, const std::string& material);
     // the recordings for a kind and material, or null (tests)
     const std::vector<sfx::Buffer>* recorded(sfx::Kind k, const std::string& material) const;
     static const char* kindName(sfx::Kind k);
+    bool log = false;                  // print each effect asked for (test scripts: soundlog 1)
 private:
     std::map<std::tuple<int, std::string, uint32_t, int>, sfx::Buffer> made;
     std::map<std::string, std::vector<sfx::Buffer>> takes;     // "hit.dirt" → its recordings

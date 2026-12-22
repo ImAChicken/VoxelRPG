@@ -10,6 +10,8 @@ Eddie, 2026-11-28: something like Stardew's without copying it, playable with li
 3. **Reel.** A round pool opens with the fish in it. Steer the lit arc onto the fish and hold use: the bar fills while
    it's inside, and drains while it isn't. Full, it's caught; empty, it got away.
 
+Every step of it has its [sound](sound.md#fishing), down to the jingle for a legendary one.
+
 Not everything opens the pool. Junk comes straight up, and so do entries marked `reel = false`.
 
 ## What bites

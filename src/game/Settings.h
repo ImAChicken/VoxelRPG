@@ -135,6 +135,7 @@ struct GameSettings {
     // to plain too: soundWalls 0 = only distance and direction
     float masterVolume   = 0.8f;   // 0 .. 1
     float effectsVolume  = 1.0f;   // steps, hits, blocks
+    float menuVolume     = 0.8f;   // the menus' clicks, finds, jingles
     float voiceVolume    = 1.0f;   // talk and barks
     float ambienceVolume = 0.7f;   // the wind
     float musicVolume    = 0.8f;   // the MP3 player and radios (game/MusicPlayer.h)
@@ -156,7 +157,7 @@ struct GameSettings {
         controlHints = 1;
         fishingRelaxed = 0; fishingEighths = 0; comboDisplay = 0; padGlyphs = 0; chaseJump = 1;
         rumble = 2; particles = 2; architecturalLight = 1; lightCurve = 1; occlusion = 1; renderScale = 0; sunShading = 1; terrainShadows = 1; cloudShadows = 0; cameraShake = 1.0f; damageNumbers = 1; hitPhysics = 1;
-        masterVolume = 0.8f; effectsVolume = 1.0f; voiceVolume = 1.0f; ambienceVolume = 0.7f; musicVolume = 0.8f; playerVolume = 0.6f; soundWalls = 1;
+        masterVolume = 0.8f; effectsVolume = 1.0f; menuVolume = 0.8f; voiceVolume = 1.0f; ambienceVolume = 0.7f; musicVolume = 0.8f; playerVolume = 0.6f; soundWalls = 1;
     }
 
     void clamp() {
@@ -239,7 +240,7 @@ struct GameSettings {
         sunShading    = std::clamp(sunShading, 0, 1);
         terrainShadows = std::clamp(terrainShadows, 0, 1);
         cloudShadows  = std::clamp(cloudShadows, 0, 1);
-        for (float* v : { &masterVolume, &effectsVolume, &voiceVolume, &ambienceVolume, &musicVolume, &playerVolume }) *v = std::clamp(*v, 0.0f, 1.0f);
+        for (float* v : { &masterVolume, &effectsVolume, &menuVolume, &voiceVolume, &ambienceVolume, &musicVolume, &playerVolume }) *v = std::clamp(*v, 0.0f, 1.0f);
         soundWalls    = std::clamp(soundWalls, 0, 1);
     }
 
@@ -355,6 +356,7 @@ struct GameSettings {
             terrainShadows = (int)t["world"]["terrain_shadows"].value_or((int64_t)terrainShadows);
             cloudShadows  = (int)t["world"]["cloud_shadows"].value_or((int64_t)cloudShadows);
             masterVolume   = (float)t["sound"]["master"].value_or((double)masterVolume);
+            menuVolume     = (float)t["sound"]["menus"].value_or((double)menuVolume);
             effectsVolume  = (float)t["sound"]["effects"].value_or((double)effectsVolume);
             voiceVolume    = (float)t["sound"]["voices"].value_or((double)voiceVolume);
             ambienceVolume = (float)t["sound"]["ambience"].value_or((double)ambienceVolume);
@@ -462,6 +464,7 @@ struct GameSettings {
           << "[sound]\n"
           << "master   = " << masterVolume << "   # 0 - 1\n"
           << "effects  = " << effectsVolume << "\n"
+          << "menus    = " << menuVolume << "   # clicks, finds, jingles\n"
           << "voices   = " << voiceVolume << "\n"
           << "ambience = " << ambienceVolume << "   # the wind\n"
           << "music    = " << musicVolume << "   # the MP3 player and radios\n"

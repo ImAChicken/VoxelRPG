@@ -1,0 +1,23 @@
+The sounds in water/, fishing/ and misc/, and ui/fish_sold.ogg and ui/new_record.ogg
+
+*.ogg: from "Fishing & Water Activities SFX Pack", CC0 1.0 Universal (public domain), its licence below.
+water/underwater_loop.wav: from "Underwater Ambience.wav" by Tim_Verberne, https://freesound.org/s/482167/ , CC0 1.0
+Universal (public domain). 40 seconds of it, one channel at 16 kHz, its end faded into its start so it loops.
+
+----------------------------------------------------------------------------------------------------
+FISHING & WATER ACTIVITIES SFX PACK - LICENSE: CC0 1.0 UNIVERSAL (PUBLIC DOMAIN)
+
+To the extent possible under law, the author has waived all copyright and related or
+neighboring rights to the sounds in this pack, dedicating them to the public domain under
+the Creative Commons CC0 1.0 Universal Public Domain Dedication.
+
+In plain words, you can:
+- Use the sounds in any project, personal or commercial: games, apps, videos, streams, films, ads,
+  Roblox / Unity / Godot / Unreal projects.
+- Edit, layer, pitch, cut, mix and remix them however you like.
+- Copy, share and redistribute them, modified or not.
+- Do all of this forever, with no royalties and no credit required (a credit is always appreciated!).
+
+The sounds are provided "as is", without warranty of any kind.
+
+Full legal text: https://creativecommons.org/publicdomain/zero/1.0/legalcode

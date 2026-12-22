@@ -99,7 +99,7 @@ the event too, as a number under -1 (`ChainBody::jointOf`), so it's never taken 
 ## Not done yet
 
 - A fight on the line before it comes up.
-- Sounds, and a death that shows off more.
+- Its own voice (its splashes are in: [Sound](sound.md#in-water)), and a death that shows off more.
 - On a server its clients draw the body trailing after the head, not its real coils (`Serpent::drag`). Not tried with
   a real client.
 - Spells that act on an area of ground find it by its head only.

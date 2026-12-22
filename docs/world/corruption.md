@@ -305,6 +305,8 @@ world with spawn storm_summoner 1 40 followed by mode survival.
    what lay outside the copied circle comes down by the pole
    (`PortalDirector::rescueGround`).
 
+(What all of it sounds like: [Sound](../engine/sound.md#the-golden-pole).)
+
 ## The glowing lake
 
 Eddie, 2026-12-21: "after defeating the final boss and the pocket clears, the big lake should turn to glowing water. Same
