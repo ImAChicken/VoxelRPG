@@ -584,7 +584,7 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aColor;
 layout(location = 3) in uvec4 aBone;
 layout(location = 4) in vec4 aWeight;
-layout(location = 5) in uint aTag;   // 0 the body, 1 an eye, 2 the rune's canvas (tools/import_monster.py --runes)
+layout(location = 5) in uint aTag;   // 0 the body, 1 an eye, 2 the rune's canvas (tools/import_monster.py --runes), 3 its own colours shine in the dark (tools/serpent_shapes.py)
 uniform mat4 uViewProj; uniform mat4 uView; uniform vec3 uCamPos; uniform vec4 uClip;
 uniform mat4 uSkin[64];          // per bone: rest → posed, in the world
 out vec3 vColor; out vec3 vNormal; out vec3 vViewN; out float vDist; flat out uint vTag;
@@ -631,7 +631,7 @@ void main() {
     } else if (vTag == 1u && uRuneGlow == 1 && uRuneColor.a > 0.0) {
         vec3 lit = uRuneColor.rgb / max(max(uRuneColor.r, uRuneColor.g), max(uRuneColor.b, 1e-3));   // (its hue at full brightness)
         c = mix(c, lit, uRuneColor.a);                                                                // the eyes lit
-    }
+    } else if (vTag == 3u && uRuneGlow == 1 && uRuneColor.a > 0.0) c = max(c, vColor * 0.8 * uRuneColor.a);
     c = mix(c, uFlash.rgb, uFlash.a);
     float fog = 1.0 - exp(-vDist * uFogDensity);
     outColor = vec4(mix(c, uFogColor, fog), 1.0);

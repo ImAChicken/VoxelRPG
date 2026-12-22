@@ -2,6 +2,8 @@
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "Simulation.h"
 #include "../npc/Serpent.h"
+#include "../npc/Viper.h"
+#include "../physics/VoxelPhysics.h"
 #include "../game/GroundEffects.h"
 
 auto Simulation::crossPortals() -> void {
@@ -388,6 +390,9 @@ auto Simulation::step(float dt) -> void {
         contactDamage(all);
         serpentTick(all, dt);
         swingTick(all, dt);
+        ballTick(all, dt);
+        swarmTick(all, dt);
+        viperTick(dt);
         prizes();
         // knocked into walls (physics marks them)
         for (Human* h : all)
@@ -657,8 +662,11 @@ auto Simulation::serpentTick(const std::vector<Human*>& all, float dt) -> void {
             }
             if (!s.found) {
                 if (!s.findWater(*physics, n.position)) continue;            // (no water, or not here yet: it waits)
-                n.home = s.middle;
-                c.lay(glm::vec3(n.position.x, s.middle.y - 8.0f, n.position.z), n.facing);
+                n.home = s.middle; s.roams = c.def.calm;
+                if (s.roams) std::cout << n.name << ": its water's " << (int)s.reach << " across at the least, " << (int)s.broad << " or so, from " << (int)s.middle.x << " " << (int)s.middle.z << "\n";
+                glm::vec3 in = s.inWater(glm::vec3(n.position.x, s.middle.y - 8.0f, n.position.z), 12.0f);
+                glm::vec3 out = s.middle - in; out.y = 0.0f;                 // (its body the way the water goes on, not up the shore)
+                c.lay(in, glm::length(out) > 40.0f ? -glm::normalize(out) : n.facing);
             }
             if (s.hooked) {                                                  // (off a line: up from under the bobber, at whoever's holding it)
                 s.hooked = false;
@@ -684,6 +692,7 @@ auto Simulation::serpentTick(const std::vector<Human*>& all, float dt) -> void {
                     for (Human* b : all) {
                         if (!fair(b)) continue;
                         const bool hurtIt = b->uuid == n.lastHitBy && n.sinceHurt < 3.0f;
+                        if (c.def.calm && !hurtIt) continue;             // (it means nobody harm: only whoever hurts it)
                         const float d = glm::length(b->position - c.at[0]) * (hurtIt ? 0.4f : 1.0f);
                         if (d < best && sees(*b, hurtIt ? c.def.keep : c.def.sight)) { best = d; other = b; }
                     }
@@ -704,12 +713,30 @@ auto Simulation::serpentTick(const std::vector<Human*>& all, float dt) -> void {
                 for (const auto& p : playerList) seen = seen || glm::length(p->position - c.at[0]) < 200.0f;
                 if (!seen || s.homeFor() > 120.0f) s.goHome(c);
             }
+            // a calm one, at peace: whoever's nearest its water is worth a look, and what they did to it heals
+            if (c.def.calm && !n.dead()) {
+                if (clock >= n.companyLook) {
+                    n.companyLook = clock + 0.3f; s.company = false; float best = c.def.sight;
+                    if (!s.hunting) for (const auto& p : playerList) if (fair(p.get())) {
+                        const float d = glm::length(p->position - c.at[0]);
+                        if (d < best && glm::length(glm::vec2(p->position.x - s.middle.x, p->position.z - s.middle.z)) < s.edge(glm::vec2(p->position.x - s.middle.x, p->position.z - s.middle.z)) + 60.0f && sees(*p, best)) { best = d; s.company = true; s.companyId = p->uuid; }
+                    }
+                }
+                if (const Human* f = s.company ? find(s.companyId) : nullptr) s.friendAt = f->position; else s.company = false;
+                if (!s.hunting && n.sinceHurt > 6.0f) n.health = std::min(n.maxHealth, n.health + n.maxHealth * dt / 45.0f);
+            }
             s.angry = n.health < n.maxHealth * 0.5f;
             if (n.dead()) { if (s.move != Serpent::Move::Dead) s.go(Serpent::Move::Dead); }
             else if (n.hitstun > 0.0f && s.move != Serpent::Move::Reel && s.move != Serpent::Move::Breach && s.move != Serpent::Move::Launch) s.go(Serpent::Move::Reel);
             n.hitstun = 0.0f; n.pendingShove = glm::vec3(0.0f); n.pendingLift = 0.0f; n.hitStop = 0.0f;
             s.ground = groundOf();
             s.tick(c, dt, [&] { return n.randRange(0.0f, 1.0f); });
+            for (const Serpent::Cast& w : s.casts) {                         // what it does with the water
+                if (n.dead()) break;
+                if (w.what == Serpent::Cast::Jet) { if (const spell::Def* d = gSpells.find(c.def.jet)) spells().castAt(*d, n.uuid, w.at, w.dir, 1.0f, 0); }
+                else if (const std::string& g = w.what == Serpent::Cast::Wave ? c.def.wave : c.def.whirl; !g.empty()) leaveGround(g, n.uuid, w.at, w.dir, 1.0f, w.delay);
+            }
+            s.casts.clear();
             combat::regainPoise(n, dt);
             n.stateName = n.dead() ? "dead" : !s.hunting ? "idle" : s.sees ? "combat" : "search";
             const glm::vec3 was = n.position;
@@ -728,7 +755,7 @@ auto Simulation::serpentTick(const std::vector<Human*>& all, float dt) -> void {
                 int with = -1;
                 if (s.biting) { hitshape::OBB m = c.box(0); m.h += glm::vec3(2.0f); if (hitshape::overlap(m, body)) with = 0; }
                 if (with < 0 && s.slamming && clock >= n.contactReadyAt)
-                    for (int i = 1; i < (int)c.at.size() * 4 / 5 && with < 0; i++)
+                    for (int i = 1; i < (s.move == Serpent::Move::Sweep ? (int)c.at.size() : (int)c.at.size() * 4 / 5) && with < 0; i++)
                         if (glm::length(c.at[(size_t)i] - c.was[(size_t)i]) > 14.0f * dt && hitshape::overlap(c.box(i), body)) with = i;
                 if (with < 0 || combat::invulnerable(*b)) continue;
                 if (with == 0) n.serpentHit.push_back(b->uuid); else n.contactReadyAt = clock + 1.4f;
@@ -746,6 +773,256 @@ auto Simulation::serpentTick(const std::vector<Human*>& all, float dt) -> void {
                 if (!b->dead()) b->hit(point, (dir + glm::vec3(0, 0.4f, 0)) * (with == 0 ? 26.0f : 18.0f) * b->mass);
             }
         }
+    }
+
+// The land snakes: their lines laid after their bodies (npc/Viper.h). Nothing here decides anything
+auto Simulation::viperTick(float dt) -> void {
+        for (auto& np : npcList.all()) {
+            Npc& n = *np;
+            if (n.viper && n.chain && !n.chain->clump && !n.puppet && n.tier != (uint8_t)NpcManager::Tier::Frozen) layViper(n, dt);
+        }
+    }
+
+// A swing of a blade gets through only so many of a crowd of snakes: the nearest to it are the ones it can meet (ChainBody::shut)
+auto Simulation::cutsOnly(const std::vector<Human*>& all, const std::vector<Npc*>& in, int light, int heavy) -> void {
+        for (Npc* n : in) n->chain->shut = false;
+        bool cut = false;
+        for (Human* b : all) {
+            if (b->dead() || (b->chain && b->chain->def.land)) continue;
+            using K = AttackKind;
+            const bool melee = b->attack.active() && (b->attack.kind == K::Light || b->attack.kind == K::Heavy || b->attack.kind == K::AirLight || b->attack.kind == K::AirHeavy);
+            if (!melee) { ballCuts.erase(b->uuid); continue; }
+            const glm::vec3 hand = b->bodyPoint(0.6f) + b->facing * 5.0f;
+            std::vector<std::pair<float, Npc*>> by;
+            for (Npc* n : in) { float d = 1e9f; for (int j = 0; j < (int)n->chain->at.size(); j += 2) d = std::min(d, glm::length(n->chain->at[(size_t)j] - hand)); if (d < 40.0f) by.push_back({ d, n }); }
+            if (by.empty()) continue;
+            BallCut& c = ballCuts[b->uuid];
+            if (b->attack.t < c.t) c.killed = 0;                    // (the next of its combo)
+            c.t = b->attack.t;
+            if (!cut) { cut = true; for (Npc* n : in) n->chain->shut = true; }
+            const int left = (b->attack.kind == K::Light || b->attack.kind == K::AirLight ? light : heavy) - c.killed;
+            std::sort(by.begin(), by.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+            for (int k = 0; k < left && k < (int)by.size(); k++) by[(size_t)k].second->chain->shut = false;
+        }
+    }
+
+auto Simulation::ballFling(Npc& n, glm::vec3 vel) -> void {
+        n.chain->clump = n.chain->solid = false; n.looseFor = 0.0f; n.grip = 0.0f; n.chain->shut = true;
+        n.position = n.prevPosition = n.chain->at[2] - glm::vec3(0.0f, 1.0f, 0.0f);
+        n.velocity = vel; n.grounded = false; n.pendingShove = glm::vec3(0.0f); n.pendingLift = 0.0f; n.hitstun = 0.0f; n.hits.clear();
+        n.intent = HumanIntent();
+        n.viper->adopt();
+    }
+
+auto Simulation::ballPose(ViperBall& s, std::vector<Npc*>& in, float dt) -> void {
+        // the ground under it: how high, and how it leans
+        auto at = [&](float x, float z) {
+            const int X = (int)std::floor(x), Z = (int)std::floor(z), y = (int)std::floor(s.foot.y) + 6;
+            for (int k = 0; physics && k < 20; k++) if (physics->worldSolidAt(X, y - k, Z)) return (float)(y - k + 1);
+            return s.foot.y;
+        };
+        const float d = s.radius * 0.7f;
+        const float h[4] = { at(s.foot.x + d, s.foot.z), at(s.foot.x - d, s.foot.z), at(s.foot.x, s.foot.z + d), at(s.foot.x, s.foot.z - d) };
+        const glm::vec3 lean = glm::normalize(glm::vec3((h[1] - h[0]) / (2 * d), 1.0f, (h[3] - h[2]) / (2 * d)));
+        const float k = std::min(1.0f, dt * 8.0f), f = std::max(at(s.foot.x, s.foot.z), 0.25f * (h[0] + h[1] + h[2] + h[3]));
+        s.slope = glm::normalize(glm::mix(s.slope, lean, k)); s.floor = s.time <= 0.0f ? f : s.floor + (f - s.floor) * k;
+        s.count = (int)in.size(); s.peak = std::max(s.peak, s.count);
+        s.tick(dt);
+        for (Npc* n : in) { n->grip = std::min(1.0f, n->grip + dt / 0.9f); s.lay(*n->chain, n->uuid, n->grip, dt); }
+    }
+
+auto Simulation::ballTick(const std::vector<Human*>& all, float dt) -> void {
+        std::vector<Npc*> kin;
+        for (auto& np : npcList.all()) if (np->viper && np->chain && np->chain->def.ball > 0) kin.push_back(np.get());
+        if (kin.empty()) { ballList.clear(); return; }
+        auto flatTo = [](glm::vec3 a, glm::vec3 b) { return glm::length(glm::vec2(a.x - b.x, a.z - b.z)); };
+        auto seen = [](const Npc& n) { return n.stateName == "combat" || n.stateName == "alert" || (n.puppet && n.shownFight); };
+
+        // ── A server's copies: knotted the same, by where they are ──
+        if (std::any_of(kin.begin(), kin.end(), [](Npc* n) { return n->puppet; })) {
+            std::vector<ViperBall> was; was.swap(ballList);
+            std::vector<Npc*> left;
+            for (Npc* n : kin) { n->chain->clump = false; if (!n->dead()) left.push_back(n); }
+            while (left.size() >= (size_t)ViperBall::KNOT) {
+                Npc* first = left.front(); glm::vec3 mid(0.0f); std::vector<Npc*> in;
+                for (Npc* n : left) if (glm::length(n->position - first->position) < 20.0f) { in.push_back(n); mid += n->position; }
+                if (in.size() < (size_t)ViperBall::KNOT) { left.erase(left.begin()); continue; }
+                mid /= (float)in.size();
+                const float R = ViperBall::sizeOf((int)in.size()) + 5.0f;
+                in.erase(std::remove_if(in.begin(), in.end(), [&](Npc* n) { return glm::length(n->position - mid) > R; }), in.end());
+                left.erase(std::remove_if(left.begin(), left.end(), [&](Npc* n) { return n == first || std::find(in.begin(), in.end(), n) != in.end(); }), left.end());
+                if (in.size() < (size_t)ViperBall::KNOT) continue;
+                ViperBall s; for (const ViperBall& o : was) if (flatTo(o.foot, mid) < 25.0f) s = o;
+                const float speed = 1.0f / std::max(dt, 1e-4f); const glm::vec3 foot(mid.x, mid.y - ViperBall::sizeOf((int)in.size()) * 0.8f, mid.z);
+                s.vel = s.time > 0.0f ? glm::mix(s.vel, (foot - s.foot) * speed, std::min(1.0f, dt * 5.0f)) : glm::vec3(0.0f); s.foot = foot; s.heart = in.front()->uuid;
+                s.fighting = false; for (Npc* n : in) { s.fighting = s.fighting || seen(*n); n->chain->clump = true; }
+                float best = 1e9f; s.prey = foot + in.front()->facing * 20.0f;
+                for (const auto& p : playerList) if (const float d = flatTo(p->position, foot); d < best) { best = d; s.prey = p->position; }
+                s.lash = -1.0f; for (Npc* n : in) if (n->swing >= 0 && n->type && n->swing < (int)n->type->swings.size()) { const auto& w = n->type->swings[(size_t)n->swing]; s.lash = n->swingT; s.hitAt = w.hitAt; s.length = w.length; s.rolling = w.leapAt >= 0.0f; }
+                ballPose(s, in, dt); ballList.push_back(s);
+            }
+            for (Npc* n : kin) if (!n->chain->clump) layViper(*n, dt);
+            return;
+        }
+
+        auto ballBy = [&](EntityId id) -> ViperBall* { for (ViperBall& s : ballList) if (s.heart == id) return &s; return nullptr; };
+        // ── The dead: they fall out of it, and what killed them knocks others loose ──
+        struct Blow { EntityId ball; glm::vec3 at, away; int loose; };
+        std::vector<Blow> blows;
+        for (Npc* n : kin) {
+            if (!n->dead() || !n->ball) continue;
+            ViperBall* s = ballBy(n->ball);
+            const bool in = n->looseFor < 0.0f; const Human* by = find(n->lastHitBy);
+            if (in && by) if (auto it = ballCuts.find(by->uuid); it != ballCuts.end()) it->second.killed++;
+            if (s) {
+                if (Npc* h = npcList.find(s->heart); h && h != n && !h->dead()) { NpcEvent e; e.kind = NpcEvent::Kind::Damaged; e.who = n->lastHitBy; if (by) e.at = by->position; h->post(e); }
+                if (in) {
+                    const glm::vec3 p = n->chain->at[2]; glm::vec3 away = by ? s->centre - by->position : p - s->centre; away.y = 0; away = glm::length(away) > 1e-3f ? glm::normalize(away) : glm::vec3(0, 0, 1);
+                    const bool hard = by && by->attack.active() && by->attack.kind != AttackKind::Light && by->attack.kind != AttackKind::AirLight;
+                    blows.push_back({ s->heart, p, away, hard ? 3 : 1 });
+                    ballFling(*n, glm::normalize(p - s->centre) * 16.0f + away * 10.0f + glm::vec3(0, 8, 0));
+                }
+            }
+            n->chain->clump = n->chain->solid = false; n->looseFor = -1.0f;
+            if (n->uuid != n->ball) { n->ball = 0; }
+        }
+        // ── Each ball: its heart (another takes over from one that's dead), who's in it, who's on the way back ──
+        for (size_t i = 0; i < ballList.size();) {
+            ViperBall& s = ballList[i];
+            Npc* h = npcList.find(s.heart);
+            std::vector<Npc*> mine;
+            for (Npc* n : kin) if (!n->dead() && n->ball == s.heart) mine.push_back(n);
+            if ((int)mine.size() < ViperBall::KNOT) {              // too few to hold: each its own again
+                for (Npc* n : mine) {
+                    if (n->looseFor < 0.0f && n->chain->clump) ballFling(*n, (n->chain->at[2] - s.centre) * 1.5f + glm::vec3(0, 6, 0));
+                    n->ball = 0; n->ballSize = 0; n->looseFor = -1.0f; n->swing = -1; n->chain->shut = false;
+                    if (const Human* t = h ? find(h->target) : nullptr; t && n != h) { NpcEvent e; e.kind = NpcEvent::Kind::SawEnemy; e.who = t->uuid; e.at = t->position; n->post(e); }
+                }
+                if (h) { h->ball = 0; h->ballSize = 0; }
+                ballList.erase(ballList.begin() + i);
+                continue;
+            }
+            if (!h || h->dead()) {
+                Npc* next = nullptr; float best = 1e9f;
+                for (Npc* n : mine) if (const float d = glm::length(n->position - s.centre) + (n->looseFor >= 0.0f ? 1000.0f : 0.0f); d < best) { best = d; next = n; }
+                const EntityId old = s.heart, prey = h ? h->target : 0; const glm::vec3 face = h ? h->facing : next->facing;
+                for (Npc* n : mine) n->ball = next->uuid;
+                if (h) { h->ball = 0; h->ballSize = 0; }
+                for (Blow& b : blows) if (b.ball == old) b.ball = next->uuid;
+                s.heart = next->uuid; next->looseFor = -1.0f; next->chain->clump = true;
+                next->position = next->prevPosition = s.foot; next->velocity = s.vel; next->facing = face; next->grounded = true; next->home = h ? h->home : s.foot;
+                next->intent = HumanIntent(); next->openedCombat = true;
+                if (Human* t = find(prey)) { NpcEvent e; e.kind = NpcEvent::Kind::SawEnemy; e.who = prey; e.at = t->position; next->post(e); }
+                h = next;
+            }
+            if (h->tier == (uint8_t)NpcManager::Tier::Frozen) { i++; continue; }
+            // knocked loose: the nearest to where it was struck (never so many that nothing's left of it)
+            for (const Blow& b : blows) if (b.ball == s.heart)
+                for (int k = 0; k < b.loose; k++) {
+                    Npc* off = nullptr; float best = 9.0f; int in = 0;
+                    for (Npc* n : mine) if (n->looseFor < 0.0f) { in++; if (n != h) if (const float d = glm::length(n->chain->at[3] - b.at); d < best) { best = d; off = n; } }
+                    if (!off || in <= (int)mine.size() / 2) break;
+                    glm::vec3 out = glm::normalize(off->chain->at[3] - s.centre + glm::vec3(0, 0.1f, 0));
+                    out -= b.away * std::min(0.0f, glm::dot(out, b.away)) * 1.2f;       // (to the sides and off behind, not back at who struck it)
+                    ballFling(*off, out * h->randRange(14.0f, 24.0f) + b.away * h->randRange(6.0f, 18.0f) + glm::vec3(0, h->randRange(8.0f, 16.0f), 0));
+                }
+            std::vector<Npc*> in;
+            for (Npc* n : mine) {
+                if (n->looseFor >= 0.0f) {                          // on its way back
+                    n->looseFor += dt; n->ballSize = 0; n->chain->shut = n->looseFor < 0.35f;      // (the swing that knocked it out doesn't have it too)
+                    const float d = flatTo(n->position, h->position);
+                    if (n->looseFor > 0.7f && n->grounded && d < s.radius + 3.5f) { n->looseFor = -1.0f; n->grip = 0.0f; }
+                    else if (n->looseFor > 0.6f && (n->grounded || n->swimming)) n->walkTo(*this, h->position, 1.0f, true, 1.0f);
+                    else n->intent.move = glm::vec2(0.0f);
+                }
+                if (n->looseFor >= 0.0f) continue;
+                // pushed, not killed (a gust): out it goes, that way
+                if (n != h) {
+                    glm::vec3 push = n->pendingShove + glm::vec3(0, n->pendingLift, 0);
+                    for (const Human::Hit& k : n->hits) push += k.impulse / std::max(n->mass, 1.0f);
+                    n->hits.clear();
+                    if (glm::length(glm::vec2(push.x, push.z)) > 9.0f) { const float l = glm::length(push); ballFling(*n, push * (std::min(l, 45.0f) / l) + glm::vec3(0, 10, 0)); continue; }
+                }
+                in.push_back(n); n->chain->clump = true; n->chain->solid = n == h;
+            }
+            s.foot = h->position; s.vel = h->velocity; s.fighting = seen(*h) || h->stateName == "search";
+            const Human* t = h->target ? find(h->target) : nullptr;
+            s.prey = t ? t->position : h->position + h->facing * 25.0f;
+            s.lash = -1.0f; s.rolling = false;
+            if (h->swing >= 0 && h->swing < (int)h->type->swings.size()) { const auto& w = h->type->swings[(size_t)h->swing]; if (w.hits) { s.lash = h->swingT; s.hitAt = w.hitAt; s.length = w.length; s.reach = w.reach; s.rolling = w.leapAt >= 0.0f; } }
+            ballPose(s, in, dt);
+            h->ballSize = (int)in.size();
+            for (Npc* n : in) if (n != h) {                         // (where each is: by its neck)
+                n->prevPosition = n->position; n->position = n->chain->at[4] - glm::vec3(0, 2, 0); n->velocity = s.vel; n->grounded = false; n->facing = glm::normalize(glm::vec3(n->chain->look.x, 0, n->chain->look.z) + glm::vec3(1e-4f, 0, 0));
+                n->hitstun = 0.0f; n->pendingShove = glm::vec3(0.0f); n->pendingLift = 0.0f; n->hitStop = 0.0f; n->ballSize = 0; n->stateName = h->stateName;
+            }
+            cutsOnly(all, in, ViperBall::LIGHT_CUTS, ViperBall::HEAVY_CUTS);
+            // whoever's up against it is bitten
+            if (s.fighting && clock >= h->contactReadyAt)
+                for (Human* b : all) {
+                    if (b->dead() || b->flying || (b->chain && b->chain->def.ball) || !mayHit(*h, *b) || combat::invulnerable(*b)) continue;
+                    if (b->isPlayer() && !static_cast<Player*>(b)->rules().hasBody) continue;
+                    if (flatTo(b->position, s.foot) > s.radius + 1.0f || b->position.y > s.centre.y + s.radius || b->position.y + b->height < s.floor) continue;
+                    h->contactReadyAt = clock + 0.9f;
+                    glm::vec3 dir = b->position - s.centre; dir.y = 0; dir = glm::length(dir) > 1e-3f ? glm::normalize(dir) : h->facing;
+                    toolHit(h->uuid, b->uuid, 5.0f, 8.0f, b->bodyPoint(0.4f), dir);
+                    if (!b->dead()) { SpellSystem::giveStatus(*b, spell::Status::Poison, 4.0f, 1.5f, h->uuid); b->hit(b->bodyPoint(0.4f), (dir + glm::vec3(0, 0.2f, 0)) * 12.0f * b->mass); }
+                    break;
+                }
+            i++;
+        }
+        // ── Two of them near each other are one ──
+        for (size_t i = 0; i < ballList.size(); i++) for (size_t j = i + 1; j < ballList.size();) {
+            ViperBall &a = ballList[i], &b = ballList[j];
+            if (flatTo(a.foot, b.foot) > 45.0f || a.count + b.count > ViperBall::MOST) { j++; continue; }
+            if (a.count < b.count) std::swap(a, b);
+            for (Npc* n : kin) if (!n->dead() && n->ball == b.heart) { if (n->looseFor < 0.0f && n->chain->clump) ballFling(*n, glm::vec3(0, 6, 0)); n->ball = a.heart; n->ballSize = 0; n->swing = -1; n->looseFor = std::max(n->looseFor, 0.0f); leaveFight(*n, "joined"); }
+            ballList.erase(ballList.begin() + j);
+        }
+        // ── On their own: to the nearest ball, or if enough of them are near each other, a new one ──
+        std::vector<Npc*> alone;
+        for (Npc* n : kin) if (!n->dead() && !n->ball && n->tier != (uint8_t)NpcManager::Tier::Frozen) {
+            ViperBall* to = nullptr; float best = ViperBall::GATHER;
+            for (ViperBall& s : ballList) if (const float d = flatTo(n->position, s.foot); d < best && s.count < ViperBall::MOST) { best = d; to = &s; }
+            if (!to) { alone.push_back(n); continue; }
+            n->ball = to->heart; n->looseFor = 0.0f; n->swing = -1; leaveFight(*n, "joined");
+        }
+        if (alone.size() >= (size_t)ViperBall::KNOT) {
+            // round the one with the most of them near it
+            Npc* mid = nullptr; size_t most = 0; float close = 1e9f;
+            for (Npc* n : alone) { size_t k = 0; float sum = 0; for (Npc* o : alone) if (const float d = flatTo(n->position, o->position); d < ViperBall::GATHER * 0.6f) { k++; sum += d; } if (k > most || (k == most && sum < close)) { most = k; close = sum; mid = n; } }
+            if (most >= (size_t)ViperBall::KNOT) {
+                ViperBall s; s.heart = mid->uuid; s.foot = mid->position; s.floor = mid->position.y; s.centre = mid->position + glm::vec3(0, 4, 0); s.radius = ViperBall::sizeOf(1);
+                mid->ball = mid->uuid; mid->looseFor = -1.0f; mid->grip = 0.3f;
+                for (Npc* n : alone) if (n != mid && flatTo(n->position, mid->position) < ViperBall::GATHER) { n->ball = mid->uuid; n->looseFor = 0.0f; n->swing = -1; leaveFight(*n, "joined"); }
+                ballList.push_back(s);
+            }
+        }
+    }
+
+auto Simulation::layViper(Npc& n, float dt) -> void {
+        if (n.chain->clump) return;                                  // (knotted: ballPose)
+        Viper::In in;
+        in.pos = n.position; in.facing = n.facing; in.vel = n.velocity; in.dead = n.dead(); in.air = n.ball && n.looseFor >= 0.0f && !n.grounded && n.looseFor < 3.0f;
+        in.fighting = n.stateName == "combat" || n.stateName == "alert" || (n.puppet && n.shownFight);
+        const Human* t = n.target ? find(n.target) : nullptr;
+        if (n.puppet && in.fighting)                                 // (a server's: whoever's nearest in front of it will do)
+            for (const auto& p : playerList) if (!t || glm::length(p->position - n.position) < glm::length(t->position - n.position)) t = p.get();
+        in.at = t ? t->bodyPoint(0.35f) : n.position + n.facing * 12.0f + glm::vec3(0, 4, 0);
+        if (n.type && n.swing >= 0 && n.swing < (int)n.type->swings.size()) {
+            const NpcType::Swing& s = n.type->swings[(size_t)n.swing];
+            if (s.hits) { in.strike = n.swingT; in.hitAt = s.hitAt; in.length = s.length; in.reach = s.reach; in.springs = s.leapAt >= 0.0f; }
+        }
+        auto* vp = dynamic_cast<VoxelPhysics*>(physics);
+        in.ground = [this, vp](glm::vec3 p) {
+            // (the ground as it's drawn, where there's a game to draw it; else the voxels')
+            float h = 0.0f; glm::vec3 up;
+            if (vp && vp->drawnGround && vp->drawnGround(p.x, p.y - 1.0f, p.z, h, up) && std::fabs(h - p.y) < 8.0f) return h;
+            const int x = (int)std::floor(p.x), z = (int)std::floor(p.z); const int y = (int)std::floor(p.y) + 2;
+            if (physics) for (int k = 0; k < 14; k++) if (physics->worldSolidAt(x, y - k, z)) return (float)(y - k + 1);
+            return p.y - 6.0f;
+        };
+        n.viper->tick(*n.chain, in, dt);
     }
 
 auto Simulation::contactDamage(const std::vector<Human*>& all) -> void {
@@ -861,7 +1138,9 @@ auto Simulation::swingTick(const std::vector<Human*>& all, float dt) -> void {
                         continue;
                     }
                     if (b->guarding) b->stamina = 0.0f;                  // the guard broke
-                    toolHit(n.uuid, b->uuid, sw.damage, sw.poise, point, dir, sw.knockdown, AttackKind::Heavy);
+                    const float whole = n.ballSize ? 0.4f + 0.6f * std::min(1.0f, (float)n.ballSize / (float)std::max(1, n.type->chain.ball)) : 1.0f;     // (a ball of snakes: by how many are left in it)
+                    toolHit(n.uuid, b->uuid, sw.damage * whole, sw.poise * whole, point, dir, sw.knockdown && whole > 0.6f, AttackKind::Heavy);
+                    if (sw.status != spell::Status::None && !b->dead()) SpellSystem::giveStatus(*b, sw.status, sw.statusTime, sw.statusAmount, n.uuid);
                     if (sw.knock > 0.0f && !b->dead())
                         b->hit(point, (dir + glm::vec3(0.0f, 0.3f, 0.0f)) * sw.knock * b->mass);
                 }
@@ -1186,11 +1465,13 @@ auto Simulation::runGroundEffects(float dt, const std::vector<Human*>& all, std:
                 if (mirror) return false;          // (a server's copy: the server's hits)
                 if (d->touches == ground::Touches::None) return false;   // (a look: a roar's dust)
                 if (b.uuid == w.owner || b.dead()) return false;
-                if (d->groundOnly && !b.grounded) return false;
+                if (d->water && b.swimming) {      // (a wave: whoever's at the top; dived under, it goes over them)
+                    if (b.position.y + b.height < w.origin.y - 1.5f) return false;
+                } else if (d->groundOnly && !b.grounded) return false;
                 if (owner && !mayHit(*owner, b)) return false;
                 if (!owner && !b.isPlayer()) return false;
                 if (std::find(w.hit.begin(), w.hit.end(), b.uuid) != w.hit.end()) return false;
-                return std::fabs(b.position.y - w.origin.y) <= d->reachHeight;
+                return (d->water && b.swimming) || std::fabs(b.position.y - w.origin.y) <= d->reachHeight;
             };
             auto strike = [&](Human& b, glm::vec3 out) {
                 combat::HitEvent ev;
@@ -1275,7 +1556,9 @@ auto Simulation::runZoneGround(GroundEffect& w, const ground::Def& d, float age,
             const glm::vec2 off(p.x - c.x, p.z - c.z);
             const float dist = glm::length(off);
             // (by its feet: 4 below to reach_height above where it lies)
-            if (dist > d.radius + h.hitRadius || h.position.y < w.origin.y - 4.0f || h.position.y > w.origin.y + d.reachHeight) return -1.0f;
+            if (d.water ? h.position.y + h.height < w.origin.y - d.reachHeight || h.position.y > w.origin.y + 2.0f       // (in the water, by its top)
+                        : h.position.y < w.origin.y - 4.0f || h.position.y > w.origin.y + d.reachHeight) return -1.0f;
+            if (dist > d.radius + h.hitRadius) return -1.0f;
             out = dist > 1e-3f ? glm::vec3(off.x / dist, 0.0f, off.y / dist) : w.dir;
             return dist;
         };
@@ -1291,6 +1574,7 @@ auto Simulation::runZoneGround(GroundEffect& w, const ground::Def& d, float age,
         // what it does to one body
         auto act = [&](Human& h, glm::vec3 p, glm::vec3 out, float dist) {
             if (sd) { spells().apply(*sd, w.owner, h, p, out, w.power, 1.0f - dist / std::max(d.radius, 1e-3f)); return; }
+            if (d.core > 0.0f && dist > d.core) return;
             combat::HitEvent ev;
             if (!combat::shotHit(h, w.owner, d.damage * w.power, d.poise * w.power, d.knock, d.react, 0.0f, h.bodyPoint(0.15f), out, ev, d.unavoidable)) return;
             ev.kind = AttackKind::Heavy;
@@ -1301,6 +1585,15 @@ auto Simulation::runZoneGround(GroundEffect& w, const ground::Def& d, float age,
             e.ground = w.def; e.count = n;
             events.push_back(e);
         };
+        // drawn in toward its middle, and round (a whirlpool; the stronger the nearer). A server's copy too: it's how you move
+        if (d.pull > 0.0f && age >= d.telegraph)
+            for (Human* h : all) {
+                if (h->uuid == w.owner || h->dead() || h->chain || h->flying || (mirror ? !h->isPlayer() : !touchable(*h))) continue;
+                glm::vec3 p, out; const float dist = inside(*h, p, out);
+                if (dist < 0.0f || !h->swimming) continue;
+                const float k = 1.0f - 0.5f * dist / std::max(d.radius, 1.0f), in = std::min(1.0f, dist / 4.0f);
+                h->velocity += (-out * in + glm::vec3(-out.z, 0, out.x) * 0.8f) * (d.pull * 3.5f * k * dt);      // (3.5: how the water drags, swimTick)
+            }
         const float prev = age - dt;
         int times = 0;                                         // how many times it has acted (ends' triggers)
         if (age >= d.telegraph) {

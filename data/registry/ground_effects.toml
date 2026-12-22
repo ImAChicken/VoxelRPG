@@ -312,3 +312,38 @@ touches = "enemies"
 ground_only = true
 effects = { damage = 12, poise = 22, knock = 4, react = "flinch" }
 look = { color = [0.38, 0.86, 1.0], mark = true, pillar = true, particles = "spell_frost_tick", act = "spell_frost_hit", shake = 0.12, shake_reach = 55 }
+
+# On the water (water = true: they lie on its top and are drawn as water, main.cpp): the moon serpent's
+
+[[effect]]
+id = "serpent_wave"          # thrown down on the water: a wave rolls out ahead of it, up over the shore. Jump it, or dive under it
+shape = "ring"
+water = true
+grow = { from = 6, to = 120, speed = 46 }
+arc = 38
+trigger = "front"
+touches = "enemies"
+ground_only = true
+front_width = 5
+reach_height = 11
+effects = { damage = 20, poise = 45, knock = 30, react = "knockdown" }
+ends = { grown = true }
+look = { particles = "wave_spray", shake = 0.25, shake_reach = 110, color = [0.36, 0.66, 0.88] }
+
+[[effect]]
+id = "serpent_whirl"         # a whirlpool under whoever's in its lake: it draws them in and round; its middle hurts. Swim out of it, fast
+shape = "circle"
+water = true
+radius = 34
+core = 11
+pull = 17                    # vox/s at its strongest (a swimmer does 16, sprinting 24)
+trigger = "every"
+every = 0.6
+telegraph = 0.7
+touches = "enemies"
+ground_only = false
+unavoidable = true
+reach_height = 9             # (in the water: how far under the top it still has you)
+effects = { damage = 8, poise = 4, knock = 0, react = "flinch" }
+ends = { seconds = 5.6 }
+look = { particles = "wave_spray", color = [0.36, 0.66, 0.88] }

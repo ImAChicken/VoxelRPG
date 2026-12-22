@@ -18,38 +18,56 @@ float ease(float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * (3 - 2 * x);
 }
 
 auto Serpent::findWater(const IPhysics& ph, glm::vec3 p) -> bool {
-    const int x0 = (int)std::floor(p.x), z0 = (int)std::floor(p.z);
+    int x0 = (int)std::floor(p.x), z0 = (int)std::floor(p.z);
     if (!ph.columnLoaded(x0, z0)) return false;
     auto wet = [&](int x, int y, int z) { return ph.blockAt(x, y, z) == BLOCK_WATER; };
     int top = INT32_MIN;
     for (int d = 0; d < 80 && top == INT32_MIN; d++) for (int y : { (int)p.y - d, (int)p.y + d }) if (wet(x0, y, z0)) { top = y; break; }
+    if (top == INT32_MIN && waited % 30 == 0)                               // (the nearest there is, then: a lake's worth of it, not a puddle)
+        for (int r = 6; r < 260 && top == INT32_MIN; r += 6) for (int a = 0; a < 24 && top == INT32_MIN; a++) {
+            const int x = (int)std::floor(p.x + std::cos(PI2 * a / 24) * r), z = (int)std::floor(p.z + std::sin(PI2 * a / 24) * r);
+            if (!ph.columnLoaded(x, z)) continue;
+            for (int y = (int)p.y + 12; y > (int)p.y - 50; y--) if (wet(x, y, z)) { if (wet(x, y - 5, z)) { top = y; x0 = x; z0 = z; } break; }
+        }
+    waited++;
     if (top == INT32_MIN) return false;
     while (wet(x0, top + 1, z0)) top++;
     // how far the water goes each way, deep enough to hide in; the middle moved to its middle, twice
-    glm::vec2 c((float)x0, (float)z0); float least = 0;
+    glm::vec2 c((float)x0, (float)z0); float least = 0; bool dark = false; shore.assign(24, 0.0f);
     for (int pass = 0; pass < 9; pass++) {
-        glm::vec2 sum(0.0f); least = 1e9f;
+        glm::vec2 sum(0.0f); least = 1e9f; dark = false;
         for (int a = 0; a < 24; a++) {
             const glm::vec2 d(std::cos(PI2 * a / 24), std::sin(PI2 * a / 24)); float r = 0;
             while (r < 260.0f) {
                 const glm::vec2 q = c + d * (r + 4.0f); const int x = (int)std::floor(q.x), z = (int)std::floor(q.y);
-                if (!ph.columnLoaded(x, z) || !wet(x, top, z) || !wet(x, top - 2, z)) break;       // (it slides over the shallows)
+                if (!ph.columnLoaded(x, z)) { dark = true; break; }
+                if (!wet(x, top, z) || !wet(x, top - 2, z)) break;       // (it slides over the shallows)
                 r += 4.0f;
             }
-            sum += d * r; least = std::min(least, r);
+            sum += d * r; least = std::min(least, r); shore[(size_t)a] = r;
         }
         if (pass < 8) { const glm::vec2 n = c + sum / 12.0f * 0.5f; if (wet((int)std::floor(n.x), top, (int)std::floor(n.y))) c = n; }
     }
+    if (dark && waited < 60 * 15) return false;                             // (some of it not here yet)
     middle = glm::vec3(c.x, (float)top + 1.0f, c.y);
     reach = std::max(12.0f, least - 6.0f);
+    broad = 0.0f; for (float r : shore) broad += r / 24.0f;
+    broad = std::max(reach, broad - 6.0f);
     int bed = top; while (bed > top - 60 && wet((int)std::floor(c.x), bed - 1, (int)std::floor(c.y))) bed--;
     floor = (float)bed;
     found = true;
     return true;
 }
 
+auto Serpent::edge(glm::vec2 w) const -> float {
+    if (!roams || shore.size() != 24 || glm::length(w) < 1e-3f) return reach;
+    const float a = std::atan2(w.y, w.x) / PI2 * 24.0f, f = a - std::floor(a); const int i = ((int)std::floor(a) % 24 + 24) % 24;
+    const float r0 = shore[(size_t)i], r1 = shore[(size_t)(i + 1) % 24];
+    return std::max(12.0f, std::min(glm::mix(r0, r1, f), std::min(r0, r1) + 20.0f) - 6.0f);        // (not cut across a headland between two of them)
+}
+
 auto Serpent::inWater(glm::vec3 p, float margin) const -> glm::vec3 {
-    glm::vec2 d(p.x - middle.x, p.z - middle.z); const float l = glm::length(d), r = std::max(4.0f, reach - margin);
+    glm::vec2 d(p.x - middle.x, p.z - middle.z); const float l = glm::length(d), r = std::max(4.0f, edge(d) - margin);
     if (l > r) { d *= r / l; p.x = middle.x + d.x; p.z = middle.z + d.y; }
     return p;
 }
@@ -97,7 +115,7 @@ auto Serpent::steer(ChainBody& b, glm::vec3 dest, float speed, float y, float dt
     glm::vec3 p = b.at[0] + way * speed * dt;
     {   // (back over its water from wherever a strike left it, no faster than it swims)
         const glm::vec2 c(p.x - middle.x, p.z - middle.z); const float r = glm::length(c), was = glm::length(glm::vec2(b.at[0].x - middle.x, b.at[0].z - middle.z));
-        const float most = std::max(reach + 10.0f, was - speed * 0.3f * dt);
+        const float most = std::max(edge(c) + 10.0f, was - speed * 0.3f * dt);
         if (r > most) { p.x = middle.x + c.x * most / r; p.z = middle.z + c.y * most / r; }
     }
     if (t <= dt * 1.5f) climb = b.along(b.at, 0).y * speed;            // (on the way its line already goes)
@@ -279,22 +297,26 @@ auto Serpent::tick(ChainBody& b, float dt, const std::function<float()>& rng) ->
         for (Mark& m : track) if (onLand(m) || (ashore && m.p.y > top + 10.0f)) m.p.y = std::max(onLand(m) ? m.low : top - 4.0f, m.p.y - 60.0f * dt);
     if (ashore) landT += dt;
     float jaw = 0.0f, fins = 0.35f + 0.15f * std::sin(swum / 9.0f);
-    const glm::vec3 toPrey = flat(prey - b.at[0]);
+    const bool water = b.def.water(), fond = !hunting && company;
+    if (hunting) peek = false;
+    const glm::vec3 eye = peek || fond ? friendAt : prey;
+    const float high = peek ? 21.0f : b.def.rise;           // (only looking: not so far out)
+    const glm::vec3 toPrey = flat(eye - b.at[0]);
     // its neck pinned where it is, then drawn up to just under the water below its head
     auto pin = [&](glm::vec3 under) {
         still = b.at; base = b.at[(size_t)necks(b)];
         if (ashore) { baseTo = base; return; }
         baseTo = under; baseTo.y = std::max(deep, top - 26.0f);
         // (as far behind as leaves the neck little slack)
-        const float len = L * (float)b.def.neck * 0.86f, up = top + b.def.rise - baseTo.y;
+        const float len = L * (float)b.def.neck * (peek ? 0.6f : 0.86f), up = top + high - baseTo.y;
         baseTo -= flat(b.look) * std::sqrt(std::max(0.0f, len * len - up * up));
-        const float y = baseTo.y; baseTo = inWater(baseTo, 26.0f); baseTo.y = y;         // (off the shore: room to turn away after)
+        const float y = baseTo.y; baseTo = inWater(baseTo, 26.0f); baseTo.y = y; if (water && ground) baseTo.y = std::max(y, ground(baseTo) + b.def.girth + 2.0f);         // (off the shore: room to turn away after)
     };
     // (room to rear up in: none of its own coils where its head would come out)
-    auto open = [&](size_t from) {
+    auto open = [&](size_t from, float pad = 14.0f) {
         for (float a : { 8.0f, 20.0f, 32.0f }) {
             const glm::vec3 q = b.at[0] + way * a;
-            for (size_t i = from; i < b.at.size(); i++) if (glm::length(glm::vec2(b.at[i].x - q.x, b.at[i].z - q.z)) < b.def.girth * 2.0f + 14.0f) return false;
+            for (size_t i = from; i < b.at.size(); i++) if (glm::length(glm::vec2(b.at[i].x - q.x, b.at[i].z - q.z)) < b.def.girth * 2.0f + pad) return false;
         }
         return true;
     };
@@ -302,16 +324,43 @@ auto Serpent::tick(ChainBody& b, float dt, const std::function<float()>& rng) ->
     switch (move) {
     case Move::Swim: {
         // round and round: its home when there's no one, else its prey; in humps
-        const glm::vec3 c = hunting ? inWater(prey, 0.0f) : middle;
-        const float ring = std::min(hunting ? 58.0f : reach * 0.65f, reach * 0.8f);
+        const glm::vec3 c = hunting ? inWater(prey, !water ? 0.0f : onShore ? 76.0f : 20.0f) : fond ? inWater(friendAt, ground && ground(friendAt + glm::vec3(0, 4, 0)) > top - 5.0f ? 66.0f : 12.0f) : middle;       // (a calm one's rounds are all in the water)
+        const float ring = std::min(hunting ? (water ? 68.0f : 58.0f) : fond ? 50.0f : (roams ? broad : reach) * 0.65f, (roams ? broad : reach) * 0.8f);
         glm::vec3 r = b.at[0] - c; r.y = 0; r = glm::length(r) > 1 ? glm::normalize(r) : glm::vec3(1, 0, 0);
         const float ang = side * 0.55f, cs = std::cos(ang), sn = std::sin(ang);
         const glm::vec3 on(r.x * cs - r.z * sn, 0, r.x * sn + r.z * cs);
-        const float amp = hunting ? 16.0f : 12.0f;
+        const float amp = hunting && !water ? 16.0f : b.def.calm ? 9.0f : 12.0f;
         const float y = top - 7.0f + amp * std::sin(swum / (hunting ? 24.0f : 22.0f));
-        steer(b, inWater(c + on * ring, 4.0f), hunting ? b.def.fast * 0.8f * haste : b.def.speed, std::max(deep, y), dt);
-        slamming = hunting;
-        if (hunting && sees && t > next) {
+        glm::vec3 to2 = inWater(c + on * ring, 4.0f);
+        // (going round and never placed for anything: straight at them, till it is)
+        if (water && hunting && t > next + 5.0f) to2 = inWater(prey, 28.0f);
+        if (fond && t > next + 6.0f) to2 = inWater(friendAt, 28.0f);
+        steer(b, to2, hunting ? b.def.fast * 0.8f * haste : b.def.speed, std::max(deep, y), dt);
+        slamming = hunting && !water;
+        // someone by its water: up it comes for a look, now and then
+        if (fond && t > next) {
+            const float d = glm::length(glm::vec2(friendAt.x - b.at[0].x, friendAt.z - b.at[0].z));
+            if (d < 95.0f && d > 24.0f && glm::dot(way, toPrey) > 0.1f && b.at[0].y < top + 2.0f && open(5, 3.0f)) { peek = true; go(Move::Rise); }
+            else next = t + 0.4f;
+            break;
+        }
+        if (hunting && water && sees && t > next) {
+            const float d = glm::length(glm::vec2(prey.x - b.at[0].x, prey.z - b.at[0].z));
+            const glm::vec3 root = b.at[b.at.size() - 10]; const float tail = glm::length(glm::vec2(prey.x - root.x, prey.z - root.z));
+            const glm::vec2 out(prey.x - middle.x, prey.z - middle.z); const bool offshore = glm::length(out) < edge(out) - 12.0f;
+            // what it means to do, held to for a while; past that, whatever it's placed for
+            const bool canWhirl = !onShore && offshore && broad > 55.0f && did != Plan::Whirl;
+            if (plan == Plan::None) { const float r = rng(); plan = canWhirl && r < 0.45f ? Plan::Whirl : did != Plan::Sweep && r > 0.70f ? Plan::Sweep : Plan::Rise; }
+            const bool any = t > next + 4.0f;
+            auto start = [&](Plan p) { did = p; plan = Plan::None; };
+            if (canWhirl && (any || plan == Plan::Whirl)) {
+                start(Plan::Whirl);
+                aim = glm::vec3(prey.x, top, prey.z); casts.push_back({ Cast::Whirl, aim, toPrey, 0.6f }); go(Move::Whirl);
+            } else if ((any || plan == Plan::Sweep) && tail > 28.0f && tail < 76.0f) { start(Plan::Sweep); still = b.at; side = rng() < 0.5f ? 1.0f : -1.0f; from = prey; go(Move::Sweep); }
+            else if ((any || plan == Plan::Rise) && glm::dot(way, toPrey) > 0.1f && d > 30.0f && d < 118.0f && b.at[0].y < top + 4.0f && open(5, 6.0f)) { start(Plan::Rise); from = b.at[0]; go(Move::Rise); }
+            break;
+        }
+        if (hunting && !water && sees && t > next) {
             next = (2.4f + 2.4f * rng()) / haste;
             const float d = glm::length(glm::vec2(prey.x - b.at[0].x, prey.z - b.at[0].z));
             // (its second phase: at anyone ashore it can see, from the water nearest them)
@@ -333,17 +382,19 @@ auto Serpent::tick(ChainBody& b, float dt, const std::function<float()>& rng) ->
         const float k = ease(t / 0.8f), a = std::atan2(way.x, way.z), w = std::atan2(toPrey.x, toPrey.z);
         const float turned = a + std::clamp(std::remainder(w - a, PI2), -1.6f * dt, 1.6f * dt); way = glm::vec3(std::sin(turned), 0, std::cos(turned));
         const glm::vec3 d = glm::normalize(way * (1.0f - 0.97f * k) + glm::vec3(0, k, 0));
-        const float left = top + b.def.rise - b.at[0].y;
+        const float left = top + high - b.at[0].y;
         lead(b, inWater(b.at[0] + d * (b.def.fast * 1.1f * haste * std::clamp(left / 12.0f, 0.15f, 1.0f) * dt), 0.0f));
         b.look = glm::normalize(glm::mix(b.look, glm::normalize(glm::mix(d, toPrey, ease((t - 0.7f) * 2.0f))), std::min(1.0f, dt * 5.0f))); fins = 0.8f;
         if (left < 2.0f || t > 3.0f) {
             pin(b.at[0]);
+            if (peek) { go(Move::Watch); break; }
             strikes = 1 + (int)(rng() * (angry ? 3.0f : 2.0f)); go(Move::Sway);
         }
         break;
     }
     case Move::Sway: case Move::Rear: {
         const bool rear = move == Move::Rear;
+        if (water) for (size_t i = (size_t)necks(b) + 1; i < still.size(); i++) still[i].y += (std::min(still[i].y, top - 20.0f) - still[i].y) * std::min(1.0f, dt * 2.5f);      // (its coils let down out of the way: it throws itself on the water)
         const glm::vec3 r(toPrey.z, 0, -toPrey.x);
         glm::vec3 head(middle.x, 0, middle.z);
         head = base + glm::vec3(0, b.def.rise * 0.95f, 0) + toPrey * 14.0f + r * (9.0f * std::sin(t * 1.7f)) + glm::vec3(0, 3.0f * std::sin(t * 2.3f), 0);
@@ -361,13 +412,26 @@ auto Serpent::tick(ChainBody& b, float dt, const std::function<float()>& rng) ->
         if (ashore && (glm::dot(flat(prey - base), way) < 0.72f || glm::length(glm::vec2(prey.x - base.x, prey.z - base.z)) < 56.0f)) { retrack(b); next = 0.7f; go(Move::Slither); }
         else if (!rear) {
             if (ashore) { retrack(b); go(Move::Slither); }
-            else if (!hunting || !sees || d > L * b.def.neck + (angry && onShore ? 400.0f : 40.0f) || strikes <= 0) {
+            else if (!hunting || !sees || d > L * b.def.neck + (water ? 130.0f : angry && onShore ? 400.0f : 40.0f) || strikes <= 0) {
                 // (off along the shore, whichever way it's already leaning)
                 const glm::vec3 o = flat(b.at[0] - middle); side = glm::dot(glm::vec3(-o.z, 0, o.x), b.look) > 0 ? 1.0f : -1.0f;
                 retrack(b); way = flat(b.at[0] - b.at[1]); next = 1.5f; go(Move::Swim);
             }
             else if (t > 1.0f / haste) go(Move::Rear);
-        } else if (t > 0.65f / haste) { from = b.at[0]; aim = prey + glm::vec3(0, 6, 0); blow++; strikes--;
+        } else if (water && t > 0.75f / haste) {
+            // with the water: a jet, or a wave, turn about (and now and then the same again)
+            from = b.at[0]; strikes--; blow++; wavesNext = rng() < 0.75f ? !wavesNext : wavesNext;
+            const glm::vec3 w = toPrey; const float far = glm::length(glm::vec2(prey.x - from.x, prey.z - from.z));
+            bool room = false;               // (not down onto its own coils: a shorter throw, if it must)
+            for (float out = std::clamp(far - 34.0f, 16.0f, L * b.def.neck * 0.6f); wavesNext && !room && out > 12.0f; out -= 8.0f) {
+                aim = from + w * out; aim.y = top - 1.0f; room = true;
+                for (size_t i = (size_t)b.def.neck + 1; i < b.at.size(); i++) room = room && (b.at[i].y < top - 15.0f || glm::length(glm::vec2(b.at[i].x - aim.x, b.at[i].z - aim.z)) > b.def.girth * 2.0f + 9.0f);
+            }
+            if (wavesNext && room) go(Move::Surge);
+            else {                          // (it starts beside them and comes across: there's a moment to run)
+                side = rng() < 0.5f ? 1.0f : -1.0f; aim = prey + glm::vec3(w.z, 0, -w.x) * (side * 24.0f) + glm::vec3(0, 7, 0); spat = 0.0f; go(Move::Jet);
+            }
+        } else if (!water && t > 0.65f / haste) { from = b.at[0]; aim = prey + glm::vec3(0, 6, 0); blow++; strikes--;
             const glm::vec3 w = flat(prey - b.at[0]); const float far = glm::length(glm::vec2(prey.x - b.at[0].x, prey.z - b.at[0].z));
             if (ashore) { to = prey + w * 10.0f; retrack(b); go(Move::Strike); }
             else {
@@ -407,6 +471,7 @@ auto Serpent::tick(ChainBody& b, float dt, const std::function<float()>& rng) ->
             break;
         }
         glm::vec3 head = b.at[0]; head.y += (std::max(top + 6.0f, aim.y) - head.y) * std::min(1.0f, dt * 2.0f);
+        if (water) { head.x += (aim.x - head.x) * std::min(1.0f, dt * 2.2f); head.z += (aim.z - head.z) * std::min(1.0f, dt * 2.2f); }      // (spent: its head comes down by them)
         const glm::vec3 lie = flat(b.look) + glm::vec3(0, -0.12f, 0);
         b.look = glm::normalize(glm::mix(b.look, glm::normalize(lie), std::min(1.0f, dt * 3.0f)));
         raised(b, head, dt); jaw = 0.75f + 0.25f * std::sin(t * 9.0f);
@@ -416,9 +481,9 @@ auto Serpent::tick(ChainBody& b, float dt, const std::function<float()>& rng) ->
     case Move::Dive: {
         // off a way, then round and at them; out once it's lined up with room to leap
         const float d = glm::length(glm::vec2(prey.x - b.at[0].x, prey.z - b.at[0].z));
-        const bool room = d > 42.0f;
-        steer(b, room && t > 0.8f ? prey : from, b.def.fast * 1.2f * haste, deep, dt);
-        if (t > 0.8f && room && d < 88.0f && b.at[0].y < deep + 3.0f && glm::dot(way, toPrey) > 0.95f) {
+        const bool room = d > 42.0f; const float low = water ? std::max(deep, top - 17.0f) : deep;
+        steer(b, room && t > 0.8f ? prey : from, b.def.fast * 1.2f * haste, low, dt);
+        if (t > 0.8f && room && d < 88.0f && b.at[0].y < low + 3.0f && glm::dot(way, toPrey) > 0.95f) {
             from = b.at[0]; to = inWater(prey + way * 66.0f, 2.0f);
             const glm::vec3 g = to - from;
             if (glm::length(glm::vec2(g.x, g.z)) > 70.0f && glm::dot(flat(g), way) > 0.85f) { blow++; go(Move::Breach); }
@@ -466,6 +531,73 @@ auto Serpent::tick(ChainBody& b, float dt, const std::function<float()>& rng) ->
         if ((ground ? ground(b.at[0]) : top) < top - 9.0f && (homeward || !onShore)) { ashore = homeward = false; launched = false; next = 2.5f; go(Move::Swim); }
         break;
     }
+    case Move::Watch: {
+        // looking at whoever's there, its head going a little from side to side
+        const glm::vec3 r(toPrey.z, 0, -toPrey.x);
+        glm::vec3 head = base + glm::vec3(0, high * 0.95f + 1.6f * std::sin(t * 1.2f), 0) + toPrey * 15.0f + r * (5.0f * std::sin(t * 0.7f));
+        head = glm::mix(b.at[0], head, std::min(1.0f, dt * 2.0f));
+        const glm::vec3 face = glm::normalize(friendAt + glm::vec3(0, 11, 0) + r * (7.0f * std::sin(t * 0.9f)) - b.at[0]);
+        b.look = glm::normalize(glm::mix(b.look, face, std::min(1.0f, dt * 3.0f)));
+        raised(b, head, dt); fins = 0.6f + 0.25f * std::sin(t * 1.5f);
+        if (!company || hunting || t > 9.0f || glm::length(friendAt - base) > 190.0f) { peek = false; retrack(b); way = flat(b.at[0] - b.at[1]); side = rng() < 0.5f ? 1.0f : -1.0f; next = hunting ? 0.8f : 7.0f + 6.0f * rng(); go(Move::Swim); }
+        break;
+    }
+    case Move::Jet: {
+        // its head held back where it is, the stream coming across after them as fast as it can turn it
+        const float last = angry ? 2.3f : 1.7f;
+        glm::vec3 to2 = prey + glm::vec3(0, 7, 0) - aim; const float l = glm::length(to2), most = 30.0f * haste * dt;
+        aim += l > most ? to2 * (most / l) : to2;
+        glm::vec3 head = base + glm::vec3(0, b.def.rise * 0.92f, 0) + toPrey * 12.0f;
+        const glm::vec3 mouth = b.at[0] + b.look * (b.def.headAhead + b.def.head.z * 0.85f);
+        b.look = glm::normalize(glm::mix(b.look, glm::normalize(aim - b.at[0]), std::min(1.0f, dt * 9.0f)));
+        raised(b, glm::mix(b.at[0], head, std::min(1.0f, dt * 3.0f)), dt); jaw = 0.75f; fins = 1.0f;
+        if (t > 0.15f && (spat -= dt) <= 0.0f) { spat += 0.06f; casts.push_back({ Cast::Jet, mouth, glm::normalize(aim - mouth), 0.0f }); }
+        if (t > last) { aim = prey - toPrey * 13.0f + glm::vec3(0, 6, 0); go(Move::Rest); }
+        break;
+    }
+    case Move::Surge: {
+        const float k = std::min(1.0f, t / 0.42f); const glm::vec3 d = aim - from;
+        b.look = glm::normalize(glm::mix(b.look, glm::normalize(d), std::min(1.0f, dt * 14.0f)));
+        raised(b, from + d * (k * k) + glm::vec3(0, 14.0f * k * (1 - k), 0), dt * 3.0f); jaw = 0.2f; fins = 1.0f;
+        if (k >= 1.0f) {
+            const glm::vec3 w = flat(prey - from), at(aim.x, top, aim.z);
+            for (int i = 0; i < (angry ? 3 : 1); i++) casts.push_back({ Cast::Wave, at, w, 0.75f * (float)i });
+            aim = prey - w * 13.0f + glm::vec3(0, 6, 0); go(Move::Rest);
+        }
+        break;
+    }
+    case Move::Sweep: {
+        // the last of it up out of the water, held there (the warning), then round across them, low
+        const int root = (int)b.at.size() - 10; const float lift = ease(t / 0.8f), swing = ease((t - 0.95f) / 0.5f), done = ease((t - 1.55f) / 0.7f);
+        glm::vec3 r0 = still[(size_t)root]; r0.y += (top + 5.0f - r0.y) * lift * (1 - done);
+        const glm::vec3 w = flat(from - r0); const float a0 = std::atan2(w.x, w.z);
+        for (int i = 1; i < (int)b.at.size(); i++) {
+            glm::vec3 want = still[(size_t)i];
+            if (i <= root) want.y += (std::max(0.0f, r0.y - still[(size_t)root].y)) * std::max(0.0f, 1.0f - (float)(root - i) / 4.0f) + 1.5f * std::sin(t * 2.0f + (float)i * 0.6f);
+            else {
+                const float n = (float)(i - root), lag = 0.05f * n * (1.0f - std::fabs(2 * swing - 1)) * (swing > 0 && swing < 1 ? 1.0f : 0.0f);
+                const float a = a0 + side * (1.35f - 2.7f * std::max(0.0f, swing - lag)), el = 1.05f * (1 - ease((t - 0.85f) / 0.25f)) + 0.03f;
+                want = r0 + glm::vec3(std::sin(a) * std::cos(el), std::sin(el), std::cos(a) * std::cos(el)) * (L * n);
+                want = glm::mix(want, still[(size_t)i], done); want = glm::mix(still[(size_t)i], want, lift);
+            }
+            b.at[(size_t)i] = glm::mix(b.at[(size_t)i], want, std::min(1.0f, dt * (done <= 0 ? 6.0f + 16.0f * std::min(1.0f, swing * 5.0f) : 6.0f)));
+        }
+        b.at[0] = still[0]; b.at[0].y += (std::min(top - 4.0f, still[0].y) - still[0].y) * lift; b.look = glm::normalize(glm::mix(b.look, flat(b.look), std::min(1.0f, dt * 3.0f)));
+        slamming = swing > 0.02f && done <= 0.2f; fins = 0.7f;
+        if (t > 2.3f) { retrack(b); way = flat(b.at[0] - b.at[1]); next = 1.2f; go(Move::Swim); }
+        break;
+    }
+    case Move::Whirl: {
+        glm::vec3 r = b.at[0] - aim; r.y = 0; r = glm::length(r) > 1 ? glm::normalize(r) : glm::vec3(1, 0, 0);
+        const float cs = std::cos(side * 0.6f), sn = std::sin(side * 0.6f);
+        steer(b, inWater(aim + glm::vec3(r.x * cs - r.z * sn, 0, r.x * sn + r.z * cs) * 48.0f, 2.0f), b.def.fast * 1.4f, std::max(deep, top - 17.0f), dt); fins = 0.1f;
+        if (t > 5.0f || !hunting) {
+            const glm::vec3 w = toPrey; next = 1.5f;
+            if (hunting && !onShore && broad > 60.0f && rng() < 0.75f) { from = inWater(prey - w * 62.0f, 2.0f); to = inWater(prey + w * 70.0f, 2.0f); go(Move::Dive); }
+            else go(Move::Swim);
+        }
+        break;
+    }
     case Move::Reel: {
         if (ashore) {
             glm::vec3 p = b.at[0]; const float g = (ground ? ground(p) : p.y) + b.def.head.y + 0.5f + 1.5f * std::fabs(std::sin(t * 3.0f)); p.y += (g - p.y) * std::min(1.0f, dt * 5.0f);
@@ -497,15 +629,15 @@ auto Serpent::tick(ChainBody& b, float dt, const std::function<float()>& rng) ->
     if (move != Move::Dead) {
         // no bone further in a tick than a body moves (the tail, as one move hands over to the next), and all of it off the
         // ground, its lengths and bends kept
-        const float most = (move == Move::Strike || move == Move::Launch || move == Move::Breach ? 800.0f : 330.0f) * dt;
+        const float most = (move == Move::Strike || move == Move::Launch || move == Move::Breach || move == Move::Sweep || move == Move::Surge ? 800.0f : 330.0f) * dt;
         for (size_t i = 1; i < b.at.size(); i++) { const glm::vec3 d = b.at[i] - b.was[i]; if (const float l = glm::length(d); l > most) b.at[i] = b.was[i] + d * (most / l); }
-        for (int k = 0; k < 3; k++) { unfold(b); offGround(b); }
+        for (int k = 0; k < (water ? 5 : 3); k++) { unfold(b); offGround(b); }
     }
     // (its head turns on its neck only so far)
     if (const glm::vec3 d = b.at[0] - b.at[1]; glm::length(d) > 1e-3f) b.look = within(b.look, glm::normalize(d), 0.5f);
     b.jaw += (jaw - b.jaw) * std::min(1.0f, dt * 14.0f);
     b.fins += (fins - b.fins) * std::min(1.0f, dt * 6.0f);
-    b.settle();
+    b.settle(dt);
 }
 
 auto Serpent::drag(ChainBody& b, glm::vec3 head, glm::vec3 facing) -> void {

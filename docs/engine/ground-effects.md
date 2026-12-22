@@ -206,6 +206,17 @@ Who it touches (`touches`), and how a body can get out of it:
   no choice but to run"). Its telegraph has to be clear and long enough to
   run out of: the strike above gives 3 s for a radius of 18 (12 ft across).
 
+### On the water
+
+With `water = true` an effect lies on the water's top (leave it there) and is drawn as water, in main.cpp:
+
+- A ring is a **wave**: a curling crest with foam, up over the shore it comes to. It meets swimmers at the surface as well as
+  whoever's standing in its way. Jump it, or dive under it.
+- A circle with `pull` is a **whirlpool**: it draws swimmers in and round, `pull` voxels a second at its strongest (a swimmer does 16, sprinting
+  24), as far down as `reach_height`. With `core` it hurts only that near its middle.
+
+The [moon serpent](chain-bodies.md#the-moon-serpent)'s `serpent_wave` and `serpent_whirl` are the two there are.
+
 ### Emitters (`emit`)
 
 A ground effect can be an emitter: it brings things into the world while it

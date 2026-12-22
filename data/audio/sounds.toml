@@ -359,12 +359,29 @@ files = [ "spells/heal_04.wav", "spells/heal_09.wav", "spells/heal_13.wav", "spe
 [spell_hit.rekindle]   # up from the dead
 gain = 0.75
 files = [ "spells/heal_11.wav", "spells/heal_01.wav", "spells/heal_06.wav" ]
+[cue.viper_hiss]   # the ground viper: it's seen you, and now and then while it's coiled
+gain = 0.6
+files = [ "viper/hiss_1.wav", "viper/hiss_2.wav", "viper/hiss_3.wav" ]
+[cue.viper_strike]   # its head drawing back
+gain = 0.75
+files = [ "viper/strike_1.wav", "viper/strike_2.wav" ]
 [cue.revived]   # healed back up where you lay
 gain = 0.7
 files = [ "spells/heal_03.wav", "spells/heal_05.wav" ]
 [spell_hit.fire]
 gain = 0.7
 files = [ "spells/fire_4.wav", "spells/fire_5.wav", "spells/fire_3.wav" ]
+[spell_hit.serpent_jet]   # the moon serpent's: its jet landing, its wave as it starts, its whirlpool
+gain = 0.45
+files = [ "spells/water_1.wav", "spells/water_2.wav" ]
+[spell_hit.wave]
+gain = 1.0
+pitch = 0.8
+files = [ "spells/water_3.wav", "spells/water_4.wav" ]
+[spell_hit.whirlpool]
+gain = 0.9
+pitch = 0.7
+files = [ "spells/water_5.wav" ]
 [spell_hit.pillar]   # a pillar of flame out of the ground (Call Inferno, the Inferno Blade)
 gain = 1.0
 files = [ "spells/fire_1.wav", "spells/fire_2.wav" ]

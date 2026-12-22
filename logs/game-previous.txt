@@ -1,11 +1,11 @@
-Starting VoxelRPG... (2026-12-20 21:44:28, network version 24)
+Starting VoxelRPG... (2026-12-21 21:08:49, network version 26)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
-Registry loaded: 200 block types from data/registry/blocks.toml
-Item registry: 325 items (blocks + data/registry/items.toml)
-Movesets: 15 (115 attacks) from data/registry/movesets.toml
+Registry loaded: 212 block types from data/registry/blocks.toml
+Item registry: 358 items (blocks + data/registry/items.toml)
+Movesets: 15 (125 attacks) from data/registry/movesets.toml
 Spells: 26 from data/registry/spells.toml
-Ground effects: 21 from data/registry/ground_effects.toml
+Ground effects: 22 from data/registry/ground_effects.toml, 8 spells' zones
 Drop kinds: 2 from data/registry/drops.toml
 Traders: 7 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
@@ -14,13 +14,13 @@ Held models: 47 from data/models/held
 Factions: 9 from data/registry/factions.toml
 Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
 Loot tables: 18
-NPC types: 28, looks: 11
-Dungeons: 9 from data/registry/portals.toml
+NPC types: 37, looks: 19
+Dungeons: 10 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
-Monster models: 9 from data/models/monsters
+Monster models: 10 from data/models/monsters
 Avatars: 4 from data/avatars
 Decorations: 25 plants, 18 decor, 4 ground patches, 5 landmarks, 14 trees from data/registry/decorations.toml
-Structure registry: 674 types from data/registry/structures.toml
+Structure registry: 689 types from data/registry/structures.toml
 Blueprints: 10 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -42,89 +42,14 @@ Font loaded: "data/resourcepacks\\jrpg\\ui\\font.png"
 OpenGLRenderer initialized 1280x720
 Heights: 9 tiles drawn in data/resourcepacks\jrpg\heights.png
 Atlas loaded: data/resourcepacks\jrpg\atlas.png (256x256)
-Detailed blocks: the Sunichawa pack isn't under data/textures/sunichawa (looked 3 folders deep for Brick_Pavement/Brick_1_5.png); the hammer's detailed materials draw with plain tiles. BUILDING.txt says where it goes
-Detailed blocks: 24 pictures not in data/textures/sunichawa/SeamlessPack1 (drawn with their 'like' tiles; BUILDING.txt says where the pack goes)
+Detailed blocks: the Sunichawa pack isn't under data/textures/sunichawa (looked 3 folders deep for Brick_Pavement/Brick_1_5.png); using built-in patterns and plain tiles. BUILDING.txt says where it goes
+Detailed blocks: 11 built-in, 0 external pictures
+Detailed blocks: 16 pictures not in data/textures/sunichawa/SeamlessPack1 (drawn with their 'like' tiles; BUILDING.txt says where the pack goes)
 Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Shaders loaded OK
 Entering main loop
-Creating world: home-Quack seed=3950582895670482254
-Starter Island world, 8 x 8 chunks
-VoxelPhysics initialized
-Shaders loaded OK
-you start with the starter kit
-playing as Quack (new)
-Game mode: Survival
-character saved
-Starter island: the home built (1 furnishings)
-Starter island: the cooking pot at 458 540
-Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-You'll come back by this portal.
-The gate opens onto the Caribbean Island. Walk through. (kept)
-VoxelPhysics initialized
-opened home-Quack/instances/caribbean
-enemy killed
-Shaders loaded OK
-Shaders loaded OK
-Tree impostors: 46 kinds' pictures (6 x 6 views)
-through to home-Quack/instances/caribbean
-through to home-Quack
-through to home-Quack/instances/caribbean
-stream: 86 vox/s, 6 workers, a column's mesh 233 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 5.0; chunk distance 6)
-stream: 57 vox/s, 6 workers, a column's mesh 191 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-You rest by the Blue Bed. You'll come back here.
-stream: 61 vox/s, 6 workers, a column's mesh 207 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.1; chunk distance 6)
-stream: 55 vox/s, 6 workers, a column's mesh 210 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 66 vox/s, 6 workers, a column's mesh 167 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-You'll come back by this portal.
-The gate goes dark. Home is still there to come back to.
-The gate opens onto home. Walk through.
-through to home-Quack
-stream: 60 vox/s, 6 workers, a column's mesh 24 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 7.0; chunk distance 6)
-through to home-Quack/instances/caribbean
-stream: 70 vox/s, 6 workers, a column's mesh 225 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 3.2; chunk distance 6)
-Saved 25 chunks
-Save committed: saves/home-Quack/instances/caribbean
-Saved 4 chunks
-Save committed: saves/home-Quack
-world saved
-enemy killed
-enemy killed
-stream: 59 vox/s, 6 workers, a column's mesh 192 ms, 8 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-stream: 110 vox/s, 6 workers, a column's mesh 218 ms, 1 waiting, 0 to upload, nearest unmeshed ahead 6.1 chunks (worst 6.0; chunk distance 6)
-stream: 51 vox/s, 6 workers, a column's mesh 237 ms, 1 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-stream: 50 vox/s, 6 workers, a column's mesh 200 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 73 vox/s, 6 workers, a column's mesh 167 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 97 vox/s, 6 workers, a column's mesh 186 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 95 vox/s, 6 workers, a column's mesh 178 ms, 1 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-stream: 71 vox/s, 6 workers, a column's mesh 215 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 6.1 chunks (worst 6.0; chunk distance 6)
-through to home-Quack
-You'll come back by this portal.
-The gate goes dark. the Caribbean Island is still there to come back to.
-Save committed: saves/home-Quack
-Save committed: saves/home-Quack/instances/caribbean
-world saved
-Loading world: home-Quack
-Starter Island world, 8 x 8 chunks
-VoxelPhysics initialized
-Shaders loaded OK
-playing as Quack
-welcome back
-Game mode: Survival
-World streaming on 6 worker thread(s)
-The gate opens onto the Caribbean Island. Walk through.
-VoxelPhysics initialized
-2 NPCs loaded
-opened home-Quack/instances/caribbean
-Shaders loaded OK
-Shaders loaded OK
-Tree impostors: 46 kinds' pictures (6 x 6 views)
-through to home-Quack/instances/caribbean
-Save committed: saves/home-Quack/instances/caribbean
-Saved 2 chunks
-Save committed: saves/home-Quack
-world saved
 Loading world: home-Quack
 Starter Island world, 8 x 8 chunks
 VoxelPhysics initialized
@@ -144,7 +69,29 @@ Shaders loaded OK
 Tree impostors: 46 kinds' pictures (6 x 6 views)
 Game mode: Survival
 World streaming on 6 worker thread(s)
-Saved 1 chunks
+Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
+spawned 1 sea_serpent
+Shaders loaded OK
+Shaders loaded OK
+Shaders loaded OK
+You died
+stream: 60 vox/s, 6 workers, a column's mesh 225 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
+stream: 38 vox/s, 6 workers, a column's mesh 209 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 7.0; chunk distance 6)
+You died
+stream: 77 vox/s, 6 workers, a column's mesh 235 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.7 chunks (worst 6.0; chunk distance 6)
+stream: 56 vox/s, 6 workers, a column's mesh 261 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+Saved 10 chunks
+Save committed: saves/home-Quack/instances/caribbean
+Save committed: saves/home-Quack
+world saved
+enemy killed
+stream: 57 vox/s, 6 workers, a column's mesh 201 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
+stream: 55 vox/s, 6 workers, a column's mesh 102 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 7.0; chunk distance 6)
+You died
+Shaders loaded OK
+through to home-Quack
+through to home-Quack/instances/caribbean
+enemy killed
 Save committed: saves/home-Quack/instances/caribbean
 Save committed: saves/home-Quack
 world saved

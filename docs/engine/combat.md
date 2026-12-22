@@ -249,6 +249,8 @@ npcs.toml (`Simulation::swingTick`): a clip, when in it the blow lands
 | `track` | how long it keeps turning after its target. Past that its way is set: step aside |
 | `ground`, `ground_at` | a [ground effect](ground-effects.md) left as the blow lands, that far ahead (a shockwave) |
 | `id`, `next`, `next_at`, `next_chance` | the swing it may go straight on into, and when: a combo. A swing with `weight = 0` is only ever reached this way |
+| `status = { status, amount, time }` | left on whoever the blow lands on, unless they guarded it: poison, burn, slow … (the [ground viper](chain-bodies.md#the-ground-viper)'s bite) |
+| `least`, `most` | how many must be knotted with it: a [viper ball](chain-bodies.md#the-viper-ball)'s swings, and one alone's |
 | `below`, `every` | only under this share of its health; not again for this many seconds |
 | `opening = true` | what it does first in a fight (a roar) |
 | `poses` | the swing posed by hand instead of one clip running: see below |
@@ -321,7 +323,7 @@ Where it goes: body `rune_at`, `rune_axes`, `rune_cell` (the wolf's forehead
 by default; the same values the model was imported with). It glows in its
 colour, and as the monster casts (its `casts`, or a swing with a `spell`)
 its eyes light up in it, fading after (`Npc::eyeGlow`, main.cpp). Settings >
-Characters > Rune glow: Plain paints the rune in, lit like the body, and
+Characters > Rune glow (the [moon serpent](chain-bodies.md#the-moon-serpent)'s lights too): Plain paints the rune in, lit like the body, and
 leaves the eyes alone.
 The four rune wolves: Emberfang (firebolts), Frostfang (ice spikes, a frost
 nova up close), Stormfang (spark fans), Mossfang (spore clouds, bark skin).

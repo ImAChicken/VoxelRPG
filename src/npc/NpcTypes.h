@@ -168,6 +168,7 @@ struct NpcType {
     // of them; the rest are hidden), glowing faintly in that colour, its eyes
     // lighting up in it as it casts (render/CharacterRenderer.h monBody)
     int rune = -1;
+    glm::vec3 lights{ 0.0f };          // body.lights: the colour its own lights shine in at night (the moon serpent's; none: 0)
     glm::vec3 runeColor{ 1.0f, 0.5f, 0.2f };
     // where on its model the glyph is painted (rest pose, model units; the
     // same as the model was made with: import_monster.py --rune-at,
@@ -202,6 +203,9 @@ struct NpcType {
         float reach = 10.0f, arc = 70.0f;          // vox from its middle; degrees either side of where it faces
         float hitAt = 0.33f, length = 0.87f, speed = 1.0f, weight = 1.0f;
         bool  knockdown = false;
+        spell::Status status = spell::Status::None; // left on whoever its blow lands on (a viper's poison): status = { status, amount, time }
+        float statusAmount = 0.0f, statusTime = 3.0f;
+        int  least = 0, most = 999;                // how many must be knotted with it (npc/ViperBall.h; one alone: 0)
         std::string spell;                         // a spell cast at hit_at instead of a blow (spells.toml)
         // range = [min, max]: how far the target may be for this swing to be
         // picked (default [0, reach]); a swing whose min is over 0 is a gap

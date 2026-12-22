@@ -66,7 +66,7 @@ muffling it, since you're both in it. Music on your own player isn't touched.
 
 **The [sea serpent](chain-bodies.md)** splashes where its body breaks the surface fast (rising, leaping, falling back), sized by how fast and
 how thick it is there. Swimming along, its humps roll through the surface all the time, so that's a low churn
-instead (`SoundDirector::serpent`). It has takes of its own (`[plunge.serpent]`), played slower.
+instead (`SoundDirector::serpent`). The moon serpent's jet, wave and whirlpool have their own (`[spell_hit.serpent_jet]`, `[spell_hit.wave]`, `[spell_hit.whirlpool]`: lentikula's water). It has takes of its own (`[plunge.serpent]`), played slower.
 
 The same code runs for everyone in water, so you hear other players and people swimming too.
 

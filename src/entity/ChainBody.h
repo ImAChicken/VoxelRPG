@@ -33,6 +33,17 @@ struct ChainDef {
     // it notices you this near its head; then it's after you wherever you go, until you're over `keep` away or out of
     // its sight for `forget` s (it looks where it last saw you meanwhile)
     float sight = 170.0f, keep = 280.0f, forget = 10.0f;
+    // its manner (npcs.toml `manner = "calm"`; the moon serpent, Eddie, 2026-12-22): it means nobody harm, comes to look at
+    // whoever's by its water, and only fights whoever hurts it
+    bool  calm = false;
+    // `manner = "viper"`: a snake on the land, moved by an NPC's own body and brain (npc/Viper.h), its line only laid after it
+    bool  land = false;
+    int   ball = 0;                         // > 0: they knot together, this many to a ball (npc/ViperBall.h)
+    int   swarm = 0;                        // > 0: they go about in a swarm, this many to one, along its head\'s trail (npc/ViperSwarm.h)
+    float tall = 0.0f;                      // > 0: each bone's box reaches this far up (vox): one low on the ground a blade still meets
+    // it fights with water, from a way off (a spell id, two ground effects'); empty: with its mouth and its body
+    std::string jet, wave, whirl;
+    bool water() const { return !jet.empty(); }
     bool on() const { return joints > 2; }
 };
 
@@ -40,8 +51,12 @@ struct ChainBody {
     ChainDef def;
     std::vector<glm::vec3> at, was;         // the joints now and last tick, the head first (world voxels)
     std::vector<glm::vec3> up;              // each joint's back
+    std::vector<glm::vec3> drift;           // how each joint's been moving (vox/s, smoothed): its silks trail behind that
     glm::vec3 look{ 0, 0, 1 }, lookWas{ 0, 0, 1 };      // the way the head points (it may turn off its neck's line)
+    float tongue = 0.0f;                    // out of its mouth (0..1)
     float jaw = 0.0f, fins = 0.0f;          // how open the mouth, how spread the fins (0..1)
+    bool  shut = false;                     // (of a ball: covered by the others just now, or just knocked out of it: a swing cuts only so many)
+    bool  clump = false, solid = false;     // knotted in a ball of them; … and the one that carries it
     int   lastHit = -1;                     // the joint last hit, and s since (it flashes)
     float hitAge = 9.0f;
 
@@ -50,7 +65,7 @@ struct ChainBody {
         at.resize((size_t)def.joints); up.assign(at.size(), glm::vec3(0, 1, 0));
         look = lookWas = glm::normalize(f);
         for (size_t i = 0; i < at.size(); i++) at[i] = p - look * (def.step * (float)i);
-        was = at;
+        was = at; drift.assign(at.size(), glm::vec3(0.0f));
     }
     // half its thickness at joint i
     float thick(int i) const {
@@ -71,7 +86,10 @@ struct ChainBody {
     }
     // Once the joints are moved: each one's back, carried down the line from the head's so an arch keeps its spines
     // outward, and drawn to the sky wherever it runs level
-    void settle() {
+    void settle(float dt = 1.0f / 60.0f) {
+        if (drift.size() != at.size()) drift.assign(at.size(), glm::vec3(0.0f));
+        if (was.size() == at.size() && dt > 1e-4f)
+            for (size_t i = 0; i < at.size(); i++) drift[i] += ((at[i] - was[i]) / dt - drift[i]) * std::min(1.0f, dt * 5.0f);
         if (up.size() != at.size()) up.assign(at.size(), glm::vec3(0, 1, 0));
         glm::vec3 u(0, 1, 0);
         for (int i = 0; i < (int)at.size(); i++) {
@@ -98,14 +116,22 @@ struct ChainBody {
     }
     hitshape::OBB box(int i) const {
         const glm::mat4 m = frame(i);
+        if (def.tall > 0.0f && !clump) {              // (a post over the bone, upright however it lies)
+            const float r = (i == 0 ? def.head.x : thick(i)) + 0.6f, half = std::max(r, def.tall * 0.5f);
+            const glm::vec3 p = glm::vec3(m[3]) + (i == 0 ? look * def.headAhead : glm::vec3(0.0f));
+            hitshape::OBB o = hitshape::place(glm::translate(glm::mat4(1.0f), p), glm::vec3(-r, -thick(i), -r), glm::vec3(r, half * 2.0f - thick(i), r));
+            return o;
+        }
         if (i == 0) return hitshape::place(m, glm::vec3(-def.head.x, -def.head.y, def.headAhead - def.head.z), glm::vec3(def.head.x, def.head.y, def.headAhead + def.head.z));
         const float r = thick(i), l = def.step * 0.5f;
         return hitshape::place(m, glm::vec3(-r, -r, -l), glm::vec3(r, r, l));
     }
+    // How many of its joints can be hit, from its head on (in a ball, only what sticks out of it: the rest is under the others)
+    int bare() const { return shut ? 0 : clump ? std::min(8, (int)at.size()) : (int)at.size(); }
     // The joint whose box is nearest a point, and how far outside it that is (0: in it)
     int nearest(glm::vec3 p, float* off = nullptr) const {
         int best = 0; float d = 1e9f;
-        for (int i = 0; i < (int)at.size(); i++) {
+        for (int i = 0; i < bare(); i++) {
             if (glm::length(at[(size_t)i] - p) > d + def.head.z * 2.0f + def.step) continue;
             const float e = glm::length(hitshape::closest(box(i), p) - p);
             if (e < d) { d = e; best = i; }

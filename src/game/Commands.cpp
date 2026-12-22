@@ -824,13 +824,15 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
                 c.log("types: " + l);
                 return;
             }
-            int n = a.size() > 1 ? std::clamp(std::atoi(a[1].c_str()), 1, 12) : 1;
+            const ChainDef& snake = gNpcTypes.find(a[0])->chain; const int swarm = std::max(snake.swarm, snake.ball);      // (a snake of a swarm or a ball: the whole of it, unless you say how many)
+            int n = a.size() > 1 ? std::clamp(std::atoi(a[1].c_str()), 1, swarm ? 30 : 12) : std::max(1, swarm);
             float dist = a.size() > 2 ? std::clamp((float)std::atof(a[2].c_str()), 4.0f, 200.0f) : 24.0f;
             glm::vec3 f = c.player.facing; f.y = 0.0f;
             f = glm::length(f) > 1e-4f ? glm::normalize(f) : glm::vec3(0, 0, -1);
             glm::vec3 side(f.z, 0.0f, -f.x);
             for (int i = 0; i < n; i++) {
                 glm::vec3 at = c.player.position + f * dist + side * (float)((i - (n - 1) * 0.5f) * 8.0f) + glm::vec3(0, 2, 0);
+                if (swarm) at = c.player.position + f * dist + glm::vec3(std::cos(i * 2.4f), 0, std::sin(i * 2.4f)) * (5.0f * std::sqrt((float)i)) + glm::vec3(0, 2, 0);
                 if (Npc* made = c.npcs->spawn(a[0], at, -f)) NpcManager::rise(*made);   // (rising, if its kind does: the Restless Dead)
             }
             c.log("spawned " + std::to_string(n) + " " + a[0]);

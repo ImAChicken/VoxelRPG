@@ -177,6 +177,10 @@ Slice world")
 **Combat and enemies**
 - **built** Enemies (CHANGELOG, 2026-12-20): no roaming; groups placed per trail (trail_spawns.toml, the `trail`
   command), wolves the main enemy. Check: play each trail and tune it (numbers, where, how often they're back).
+- **part** More enemies (Eddie, 2026-12-22: "We need more enemy variety"): the moon serpent, the ground viper and the viper swarm are in (CHANGELOG); the
+  viper ball is kept as an alternate, not placed. Suggested next, his
+  to pick: a bandit hexer who heals and shields the others, a shieldbearer, will-o'-wisps; then a mimic chest, a charging stag or bull,
+  a burrower (a chain body), a stone golem.
 - **built** Field crafting at the bonfire: the Can Lure from an empty can, fitted to the rod, bites twice as often, worn out after 20 bites; Cut Bait from small fish, rarer fish bite more (CHANGELOG 2026-12-12). Later: fish-specific bait.
 - **built** The iron warhammer: two hands, guard-crushing blows, a ground slam; the Bandit Captain fights with it and drops it (CHANGELOG 2026-12-12). Later (Eddie): runes that put an effect on a weapon.
 - **built** The Flaming Fist: punches, knees and kicks in the sword's pattern, burning hits; in the Starter Island kit (CHANGELOG 2026-12-12).

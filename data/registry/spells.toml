@@ -612,3 +612,21 @@ recover = 0.2
 radius = 18
 effects = [{ kind = "status", status = "slow", amount = 0.45, time = 2.5 }]
 look = { color = [0.48, 0.90, 1.0] }
+
+# ── Water ── the moon serpent's jet (npcs.toml chain.jet): a drop of it, thrown from its mouth 16 times a second as it
+# sweeps the stream onto you (npc/Serpent.h Jet). No book has it
+[[spell]]
+id = "serpent_jet"
+name = "Serpent's Jet"
+school = "water"
+delivery = "projectile"
+use = "tap"
+tags = ["child", "water", "projectile"]
+range = 170
+speed = 120
+gravity = 14
+effects = [
+  { kind = "damage", amount = 3, type = "physical" },
+  { kind = "push", amount = 10, lift = 0.0 },
+]
+look = { color = [0.72, 0.9, 1.0], cast = "none", trail = "jet_trail", hit = "jet_hit", tick = "jet_hit" }

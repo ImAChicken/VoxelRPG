@@ -1132,7 +1132,8 @@ int main() {
             n->grounded = st.flags & B::F_GROUNDED; n->crouching = st.flags & B::F_CROUCH;
             n->sprinting = st.flags & B::F_SPRINT;  n->flying = st.flags & B::F_FLY;
             n->guarding = st.flags & B::F_GUARD;
-            if (n->chain) Serpent::drag(*n->chain, st.pos + glm::vec3(0, 6, 0), st.facing);   // (its head where the server says, the line after it)
+            if (n->viper) {}                          // (laid once what it's doing is known, below)
+            else if (n->chain) Serpent::drag(*n->chain, st.pos + glm::vec3(0, 6, 0), st.facing);   // (its head where the server says, the line after it)
             if (into.sim.hasWorld()) into.sim.physicsRef().probeWater(*n);    // (swimming: its clips and foam, from the water here)
             n->move = (Human::Move)st.move; n->moveTimer = st.moveTimer;
             // a reaction shown here (set from the server's hit events, below)
@@ -1158,6 +1159,7 @@ int main() {
             n->swingT = st.monSwingT;
             n->hop.lunging = st.flags & B::F_LUNGE;
             n->shownFight = st.flags & B::F_COMBAT;
+            if (n->viper) into.sim.layViper(*n, std::min(dtFrame, 0.05f));
             // knocked down or dead: it falls here too (for looks; the server decides what's hit)
             bool down = st.flags & (B::F_DEAD | B::F_LIMP);
             if (down && !puppetDown[id]) {
@@ -2611,6 +2613,11 @@ int main() {
                 else if (bolt.d->look.light > 0)
                     fl.pools.add(camera.position, bolt.pos, 4.f * bolt.d->look.light, bolt.d->look.color * 0.5f);
             }
+            // the moon serpent's glow on the water and the shore, at night
+            if (gSettings.runeGlow == 1 && gFrameLight.sky.night > 0.05f)
+                for (const auto& np : here->sim.npcs().all())
+                    if (np->chain && np->type && np->type->lights != glm::vec3(0.0f) && !np->dead())
+                        for (size_t j = 1; j < np->chain->at.size(); j += 5) fl.pools.add(camera.position, np->chain->at[j], 34.0f, np->type->lights * (0.26f * gFrameLight.sky.night));
             if (here->ground && gSettings.dropGlow)                   // (items waiting to be picked up: game/DropKinds.h)
                 for (const auto& d : here->ground->all()) {
                     const drops::Kind& k = drops::gDropKinds.at(d.kind);
@@ -3581,18 +3588,24 @@ int main() {
                 auto it = npcBodies.find(np->uuid);
                 if (it == npcBodies.end() && !blob) continue;
                 glm::vec3 at = glm::mix(np->prevPosition, np->position, alpha);
-                if (glm::length(at - camera.position) > (np->chain ? 600.0f : 220.0f)) continue;
+                if (glm::length(at - camera.position) > (np->serpent ? 600.0f : 220.0f)) continue;
                 const MonsterModel* mm = blob && !np->type->model.empty() ? gMonsters.find(np->type->model) : nullptr;
                 if (mm && np->chain) {
                     // a line of bones (entity/ChainBody.h): the model skinned to them
                     const ChainBody& ch = *np->chain;
                     std::vector<glm::mat4>& skin = monSkins[np->uuid];
                     chainSkin(ch, *mm, alpha, np->dead() ? 0.0f : (float)glfwGetTime(), skin);
-                    lightCharacters(at);
+                    // (in the light over the water: its head under, it isn't all in the dark)
+                    lightCharacters(np->serpent && np->serpent->found && !np->serpent->ashore ? glm::vec3(at.x, std::max(at.y, np->serpent->middle.y - 2.0f), at.z) : at);
                     charRenderer.clip = bodyCut(here, *np, at);
+                    // the moon serpent's own light, as night falls (npcs.toml body.lights; Settings > Rune glow)
+                    CharacterRenderer::MonsterRune lights;
+                    lights.color = np->type->lights; lights.eyes = np->dead() ? 0.0f : std::clamp(gFrameLight.sky.night, 0.0f, 1.0f);
+                    const bool lit = lights.color != glm::vec3(0.0f) && lights.eyes > 0.0f;
+                    charRenderer.runeGlow = gSettings.runeGlow;
                     const bool hurt = ch.hitAge < 0.13f && !np->dead();        // (brighter for its head: the critical spot)
                     charRenderer.drawMonster(*mm, skin, proj * view, camera.position, OpenGLRenderer::FOG_COLOR, OpenGLRenderer::fogDensity,
-                                             hurt ? (ch.critical(ch.lastHit) ? glm::vec4(1.0f, 0.86f, 0.45f, 0.6f) : glm::vec4(1.0f, 1.0f, 1.0f, 0.22f)) : glm::vec4(0.0f));
+                                             hurt ? (ch.critical(ch.lastHit) ? glm::vec4(1.0f, 0.86f, 0.45f, 0.6f) : glm::vec4(1.0f, 1.0f, 1.0f, 0.22f)) : glm::vec4(0.0f), lit ? &lights : nullptr);
                     const glm::vec4 cut = charRenderer.clip;
                     charRenderer.resetPortal();
                     float close = 1e9f;
@@ -3727,13 +3740,16 @@ int main() {
                     hud.boss.third=np->type->phaseThree;
                     hud.boss.phase = np->phaseTwo && !hud.boss.third ? 0.0f : np->type->phase;
                 }
-                if (!isBoss && !np->dead() && (np->sinceHurt < 8.0f || dist < 40.0f) && dist < 120.0f) {
-                    glm::vec4 c = proj * view * glm::vec4(at + head + glm::vec3(0.0f, top + 2.5f, 0.0f), 1.0f);
+                // (a ball of snakes has one bar, over it: how many are left)
+                const ViperBall* ball = np->chain && np->chain->clump ? here->sim.ballOf(np->uuid) : nullptr;
+                if (!isBoss && !np->dead() && !(np->chain && np->chain->def.ball && !ball && (np->ball || np->chain->clump)) && !(np->swarm && np->swarm != np->uuid) && (np->sinceHurt < 8.0f || dist < (ball ? 90.0f : 40.0f)) && dist < 120.0f) {
+                    const ViperSwarm* swarm = np->swarm == np->uuid && np->swarm ? here->sim.swarmOf(np->uuid) : nullptr;      // (a swarm's, over its head)
+                    glm::vec4 c = proj * view * glm::vec4(ball ? ball->centre + glm::vec3(0.0f, ball->radius + 6.0f, 0.0f) : at + head + glm::vec3(0.0f, top + 2.5f, 0.0f), 1.0f);
                     if (c.w > 0.1f) {
                         float sx = (c.x / c.w * 0.5f + 0.5f) * gRenderer->getScreenWidth();
                         float sy = (1.0f - (c.y / c.w * 0.5f + 0.5f)) * gRenderer->getScreenHeight();
                         float a = std::clamp(1.0f - (dist - 80.0f) / 40.0f, 0.0f, 1.0f);
-                        hud.enemyBars.push_back({ sx, sy, np->health / np->maxHealth, a, np->sinceHurt < 0.3f, np->poise / std::max(1.0f, np->maxPoise) });
+                        hud.enemyBars.push_back({ sx, sy, ball ? (float)ball->count / (float)std::max(1, ball->peak) : swarm ? (float)swarm->size() / (float)std::max(1, swarm->peak) : np->health / np->maxHealth, a, np->sinceHurt < 0.3f, np->poise / std::max(1.0f, np->maxPoise) });
                     }
                 }
                 if (np->uuid == lockOn.target && !np->dead()) {     // the lock-on marker, on its chest
@@ -3772,7 +3788,7 @@ int main() {
         if (gSettings.bodyFoam && here->world) {
             const float near = WaterMask::SPAN * 0.5f - 2.0f;
             auto wet = [&](const Human& h, glm::vec3 at) {
-                if (h.chain) {                                       // (long: any of it, in the wide mask's reach)
+                if (h.chain && !h.chain->def.land) {                 // (long: any of it, in the wide mask's reach)
                     for (const glm::vec3& j : h.chain->at)
                         if (std::fabs(j.x - camera.position.x) < near * WaterMask::WIDE && std::fabs(j.z - camera.position.z) < near * WaterMask::WIDE) return true;
                     return false;
@@ -3786,7 +3802,7 @@ int main() {
             for (auto& np : here->sim.npcs().all())
                 if (wet(*np, glm::mix(np->prevPosition, np->position, alphaM))) wetNpcs.push_back(np.get());
             if (me || !wetNpcs.empty()) {
-                waterMask.begin(camera.position, std::any_of(wetNpcs.begin(), wetNpcs.end(), [](const Npc* n) { return n->chain != nullptr; }));
+                waterMask.begin(camera.position, std::any_of(wetNpcs.begin(), wetNpcs.end(), [](const Npc* n) { return n->serpent != nullptr; }));
                 charRenderer.maskPass = true;
                 charRenderer.resetPortal();
                 if (me)
@@ -3805,7 +3821,7 @@ int main() {
                     else if (mm && sk != monSkins.end() && !sk->second.empty())
                         waterMask.body(np->serpent ? np->serpent->middle.y : np->waterTop, [&](const glm::mat4& vp) {
                             charRenderer.drawMonster(*mm, sk->second, vp, camera.position, glm::vec3(0.0f), 0.0f);
-                        }, np->chain ? 1.6f : 0.0f);
+                        }, np->serpent ? 1.6f : 0.0f);
                 }
                 charRenderer.maskPass = false;
                 waterMask.end();
@@ -4156,9 +4172,56 @@ int main() {
                 if (b.age < 0.15f) circleAt(b.at + glm::vec3(0, 0.9f, 0), b.radius * (0.3f + b.age * 6.0f), 1.6f, glm::vec3(2.2f, 2.3f, 2.6f));   // the flash on the ground
                 i++;
             }
+            // on the water (`water = true`): a wave rolling out, a curling crest with foam along its top, up over whatever
+            // it comes to; a whirlpool, arms of foam winding in and down. In the water's own flat colours
             for (const Simulation::GroundEffect& w : here->sim.groundEffects()) {
                 const ground::Def* gd = gGroundEffects.at(w.def);
-                if (!gd || gd->particles.empty() || gd->shape != ground::Shape::Ring || here->sim.groundAge(w) < 0.0f) continue;
+                const float age = here->sim.groundAge(w);
+                if (!gd || !gd->water || age < 0.0f || glm::length(w.origin - camera.position) > 400.0f) continue;
+                lightCharacters(w.origin);
+                const glm::vec3 tint = glm::min(charRenderer.skyTint + charRenderer.blockTint, glm::vec3(1.15f));
+                const glm::vec3 foam = glm::vec3(0.95f, 0.98f, 1.0f) * tint, mid = gd->color * tint, low = gd->color * glm::vec3(0.55f, 0.72f, 0.86f) * tint;
+                if (gd->shape == ground::Shape::Ring) {
+                    const float r = gd->growFrom + gd->growSpeed * age;       // (between ticks too)
+                    const float base = std::atan2(w.dir.z, w.dir.x), half = glm::radians(std::clamp(gd->arc, 0.0f, 180.0f));
+                    const float rise = std::clamp((r - gd->growFrom) / 14.0f, 0.0f, 1.0f) * std::clamp((gd->growTo - r) / 26.0f, 0.0f, 1.0f);
+                    const int n = std::clamp((int)(r * half / 2.6f), 8, 56);
+                    glm::vec3 p0(0.0f), o0(0.0f); float h0 = 0.0f;
+                    for (int k = 0; k <= n; k++) {
+                        const float u = 2.0f * k / n - 1.0f, a = base + half * u;
+                        const glm::vec3 o(std::cos(a), 0.0f, std::sin(a));
+                        glm::vec3 p = w.origin + o * r;
+                        for (int y = 9; y >= 0; y--) if (here->physics->solidAt((int)std::floor(p.x), (int)std::floor(w.origin.y) + y, (int)std::floor(p.z))) { p.y += (float)y + 1.0f; break; }
+                        const float h = rise * std::pow(std::max(0.0f, 1.0f - u * u), 0.4f) * (1.0f + 0.10f * std::sin(a * 23.0f + age * 7.0f));
+                        if (k > 0 && h + h0 > 0.05f) {
+                            const float m = 0.5f * (h + h0);
+                            auto bar = [&](float out, float up, float thick, glm::vec3 col) { blobs.beam(gvp, p0 + o0 * out + glm::vec3(0, up * h0, 0), p + o * out + glm::vec3(0, up * h, 0), thick * m, col); };
+                            bar(-5.5f, 0.6f, 3.6f, low); bar(-3.2f, 2.4f, 4.4f, low); bar(-1.2f, 4.8f, 4.2f, mid); bar(0.2f, 2.2f, 4.2f, mid); bar(0.7f, 5.0f, 3.2f, mid); bar(0.4f, 7.0f, 2.6f, mid); bar(1.7f, 8.0f, 1.9f, foam); bar(2.2f, 0.5f, 1.7f, foam);
+                        }
+                        if (gSettings.particles > 0 && h > 0.35f && !gd->particles.empty() && std::uniform_real_distribution<float>(0.0f, 1.0f)(groundRng) < frameDt * 9.0f)
+                            gParticles.burst(gd->particles, p + o * 1.8f + glm::vec3(0, 8.0f * h, 0), glm::normalize(o * 0.6f + glm::vec3(0, 1, 0)), 1.0f, 0.5f, 1.0f);
+                        p0 = p; o0 = o; h0 = h;
+                    }
+                } else if (gd->pull > 0.0f) {
+                    const float in = std::clamp(age / 0.8f, 0.0f, 1.0f) * std::clamp((gd->endsSeconds - age) / 0.7f, 0.0f, 1.0f), R = gd->radius * in;
+                    for (int arm = 0; arm < 6; arm++) {
+                        glm::vec3 last(0.0f);
+                        for (int s = 0; s <= 12; s++) {
+                            const float u = (float)s / 12.0f, a = 1.0472f * arm + age * (2.6f + 1.2f * (arm & 1)) + 2.7f * u, r = R * (1.0f - 0.93f * u);
+                            const glm::vec3 p = w.origin + glm::vec3(std::cos(a) * r, 0.25f + 1.1f * in * (1.0f - u), std::sin(a) * r);
+                            if (s > 0) blobs.beam(gvp, last, p, (arm & 1 ? 0.9f : 1.7f) * (0.5f + 0.8f * std::sin(3.1416f * u)), arm & 1 ? foam : arm % 4 ? mid : low);
+                            last = p;
+                        }
+                    }
+                    if (gSettings.particles > 0 && !gd->particles.empty() && std::uniform_real_distribution<float>(0.0f, 1.0f)(groundRng) < frameDt * 22.0f) {
+                        const float a = std::uniform_real_distribution<float>(0.0f, 6.2832f)(groundRng);
+                        gParticles.burst(gd->particles, w.origin + glm::vec3(std::cos(a), 0.05f, std::sin(a)) * (R * 0.8f), glm::vec3(-std::sin(a), 0.7f, std::cos(a)), 1.0f, 0.5f, 1.0f);
+                    }
+                }
+            }
+            for (const Simulation::GroundEffect& w : here->sim.groundEffects()) {
+                const ground::Def* gd = gGroundEffects.at(w.def);
+                if (!gd || gd->water || gd->particles.empty() || gd->shape != ground::Shape::Ring || here->sim.groundAge(w) < 0.0f) continue;
                 float base = std::atan2(w.dir.z, w.dir.x), half = glm::radians(std::clamp(gd->arc, 0.0f, 180.0f));
                 int n = std::max(3, (int)(w.radius * half * 0.25f));
                 for (int k = 0; k < n; k++) {
@@ -4208,6 +4271,15 @@ int main() {
                 glm::vec3 at = b.pos + b.vel * (alpha * PHYSICS_STEP);
                 glm::vec3 d = glm::length(b.vel) > 1e-3f ? glm::normalize(b.vel) : glm::vec3(1, 0, 0);
                 glm::vec3 c = b.d->look.color;
+                if (b.d->school == "water") {              // a stream, each drop reaching back to the next, in the light there is
+                    lightCharacters(at);
+                    const glm::vec3 lit = glm::min(charRenderer.skyTint + charRenderer.blockTint, glm::vec3(1.1f));
+                    const float back = std::min(b.travelled, 7.6f);
+                    blobs.beam(vp, at - d * back, at, 1.7f, c * glm::vec3(0.72f, 0.9f, 1.0f) * lit);
+                    blobs.beam(vp, at - d * back * 0.9f + glm::vec3(0, 0.75f, 0), at + glm::vec3(0, 0.75f, 0), 0.7f, glm::vec3(0.97f) * lit);
+                    gParticles.burst(b.d->look.trail, at - d * 1.0f, -d, 0.6f, 0.6f);
+                    continue;
+                }
                 blobs.beam(vp, at - d * 2.2f, at, 0.45f, c * 0.8f);
                 blobs.beam(vp, at - d * 0.8f, at + d * 0.4f, 0.9f, c * 1.1f);
                 gParticles.burst(b.d->look.trail, at - d * 1.0f, -d, 0.6f, 0.6f);
@@ -5352,9 +5424,18 @@ int main() {
             player.position = p; player.velocity = glm::vec3(0.0f);
             controller.reset(player);
             camera.position = p + glm::vec3(0.0f, player.eyeHeight, 0.0f);
-        } else if (w == "wound") {                 // wound <npc type> <0..1>: every one of those at that share of its health (testing)
-            std::string k; float f = 0.4f; ls >> k >> f;
-            for (auto& n : here->sim.npcs().all()) if (n->typeId == k) n->health = n->maxHealth * f;
+        } else if (w == "wound") {                 // wound <npc type> <0..1> [me]: every one of those at that share of its health (testing); me: by you
+            std::string k, by; float f = 0.4f; ls >> k >> f >> by;
+            for (auto& n : here->sim.npcs().all()) if (n->typeId == k) { n->health = n->maxHealth * f; if (by == "me") { n->lastHitBy = player.uuid; n->sinceHurt = 0.0f; } }
+        } else if (w == "lake") {                  // lake <key> [voxels off its edge] [degrees]: to a slice's lake (starter, big, mystery, lake1 ..)
+            std::string k = "mystery"; float off = 8.0f, a = 0.0f; ls >> k >> off >> a; glm::vec4 c;
+            if (const auto* sg = dynamic_cast<const SliceGenerator*>(here->gen.get()); sg && sg->lakeCircle(k, c)) {
+                const float t = glm::radians(a); glm::vec2 q(c.x, c.y);
+                for (float r = 0; r < 900.0f && sg->lakeWaterAt(k, c.x + std::cos(t) * r, c.y + std::sin(t) * r); r += 1.0f) q = { c.x + std::cos(t) * r, c.y + std::sin(t) * r };
+                q += glm::vec2(std::cos(t), std::sin(t)) * off;
+                player.position = glm::vec3(q.x, (float)std::max(sg->getSurfaceY((int)q.x, (int)q.y), (int)c.w) + 2.0f, q.y); player.velocity = glm::vec3(0.0f); controller.reset(player);
+                std::cout << "script: the " << k << " lake, middle " << c.x << " " << c.y << ", " << c.z << " across from it; you at " << q.x << " " << q.y << "\n";
+            }
         } else if (w == "watch") {                 // watch <npc type>|off: the camera kept on it (testing)
             ls >> scriptWatch; if (scriptWatch == "off") scriptWatch.clear();
         } else if (w == "look") {

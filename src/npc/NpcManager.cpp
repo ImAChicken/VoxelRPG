@@ -2,6 +2,7 @@
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
 #include "NpcManager.h"
 #include "Serpent.h"
+#include "Viper.h"
 
 auto NpcManager::spawnPack(const std::string& typeId, glm::vec3 at, glm::vec3 facing, uint32_t seed) -> std::vector<Npc*> {
         std::vector<Npc*> made;
@@ -119,7 +120,7 @@ auto NpcManager::applyBody(Npc& n, const NpcType& t) -> void {
             n.chain = std::make_shared<ChainBody>();
             n.chain->def = t.chain;
             n.chain->lay(n.position, glm::length(n.facing) > 1e-3f ? n.facing : glm::vec3(0, 0, 1));
-            n.serpent = std::make_shared<Serpent>();
+            if (t.chain.land) n.viper = std::make_shared<Viper>(); else n.serpent = std::make_shared<Serpent>();
         }
         n.flier = t.flies; n.flySpeed = t.flySpeed; n.flyFast = t.flyFast;
         for (int i = 0; i < (int)spell::Element::COUNT; i++) n.resist[i] = t.resist[i];
@@ -156,7 +157,19 @@ auto NpcManager::tick(float dt, IPhysics& physics, NpcWorld& world, const std::v
             n.healthSeen = n.health;
             if (n.type && n.type->healsAfter > 0.0f && !n.dead() && n.sinceHurt > n.type->healsAfter)
                 n.health = n.healthSeen = n.maxHealth;
-            if (n.chain) { n.intent.clearOneShots(); continue; }     // (Simulation::serpentTick moves it)
+            if (n.ball && n.ball != n.uuid && !n.dead()) {         // (knotted in a ball of snakes, or on its way back to it: Simulation::ballTick)
+                if (n.looseFor >= 0.0f) physics.moveHuman(n, n.intent, dt);
+                n.intent.clearOneShots();
+                continue;
+            }
+            if (n.swarm && !n.dead() && (n.swarm != n.uuid || n.swarmFight)) {     // (in a swarm of snakes: Simulation::swarmTick says where to)
+                n.inbox.clear();
+                if (!restingStill(n) || ((++n.restTicks + (uint32_t)n.uuid) % 30u) == 0u) physics.moveHuman(n, n.intent, dt);
+                physics.stepRagdoll(n, dt);
+                n.intent.clearOneShots();
+                continue;
+            }
+            if (n.serpent) { n.intent.clearOneShots(); continue; }     // (Simulation::serpentTick moves it)
             // senses
             n.senseTimer -= dt;
             if (n.senseTimer <= 0.0f && !n.dead()) {

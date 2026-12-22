@@ -1,0 +1,3 @@
+The sounds in viper/
+
+Made for this game by tools: noise through two wavering bands (Claude, 2026-12-22). CC0 1.0, as the other sounds here.

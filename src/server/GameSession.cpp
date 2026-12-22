@@ -153,6 +153,8 @@ auto GameSession::attach() -> void {
                 if (k == "bonfire") sky.bonfire = true;
                 else if (k == "king") { sf >> sky.kingId; sky.kingSpawned = true; }
                 else if (k == "king_down") sky.kingDown = true;
+                else if (k == "moon") { sf >> sky.moonId; sky.moonSpawned = true; }
+                else if (k == "moon_down") sky.moonDown = true;
                 else if (k == "home") sky.home = true;
                 else if (k == "starter_bonfire") sky.starterBonfire = true;
                 else if (k == "market") sky.market = true;
@@ -577,6 +579,7 @@ auto GameSession::tickSlice(const std::vector<glm::vec3>& players) -> void {
         const auto* sg = dynamic_cast<const SliceGenerator*>(gen.get());
         if (!sg || !world || !structs) return;
         tickKing(*sg, players);
+        tickMoon(*sg, players);
         tickTrails(*sg, players);
         const auto& list = sg->placeSites();
         for (size_t i = 0; i < list.size() && i < 32; i++) {
@@ -631,6 +634,41 @@ auto GameSession::tickKing(const SliceGenerator& sg, const std::vector<glm::vec3
                 sky.kingId = k->uuid;
                 sky.kingSpawned = true;
             }
+        }
+    }
+
+auto GameSession::tickMoon(const SliceGenerator& sg, const std::vector<glm::vec3>& players) -> void {
+        if (sky.moonDown) return;
+        if (sky.moonSpawned) {
+            const Npc* m = sim.npcs().find(sky.moonId);
+            if (!m || m->dead()) sky.moonDown = true;
+            return;
+        }
+        glm::vec4 c;
+        if (!sg.lakeCircle("mystery", c)) return;
+        float near = 1e9f, wide = 0.0f;
+        for (const glm::vec3& q : players) near = std::min(near, glm::length(glm::vec2(q.x - c.x, q.z - c.y)));
+        if (near > 450.0f) return;
+        // (its water round the middle all there, or it'd take the loaded half of it for the whole)
+        for (int a = 0; a < 16; a++) {
+            const float t = 6.2831853f * (float)a / 16.0f; float r = 0.0f;
+            while (r < 256.0f && sg.lakeWaterAt("mystery", c.x + std::cos(t) * (r + 8.0f), c.y + std::sin(t) * (r + 8.0f))) r += 8.0f;
+            if (!world->isColumnLoaded((int)(c.x + std::cos(t) * r), (int)(c.y + std::sin(t) * r))) return;
+            wide = std::max(wide, r);
+        }
+        if (near > wide + 150.0f) return;
+        // its middle's deepest water near enough
+        glm::ivec2 at((int)c.x, (int)c.y); bool wet = false;
+        for (int r = 0; r < (int)c.z && !wet; r += 8) for (int a = 0; a < 12 && !wet; a++) {
+            const glm::ivec2 p((int)(c.x + std::cos(a * 0.5236f) * r), (int)(c.y + std::sin(a * 0.5236f) * r));
+            if (sg.lakeWaterAt("mystery", (float)p.x, (float)p.y)) { at = p; wet = true; }
+        }
+        if (!wet) return;
+        int y = gen->getSurfaceY(at.x, at.y);
+        for (int k = 0; k < 90 && world->typeAtVoxel(at.x, y + 1, at.y) == BLOCK_WATER; k++) y++;
+        if (Npc* m = sim.npcs().spawn("moon_serpent", glm::vec3(at.x + 0.5f, (float)y - 4.0f, at.y + 0.5f), glm::vec3(0, 0, 1))) {
+            sky.moonId = m->uuid; sky.moonSpawned = true;
+            std::cout << "The moon serpent: in the mystery lake at " << at.x << " " << y << " " << at.y << "\n";
         }
     }
 
@@ -1064,6 +1102,8 @@ auto GameSession::save(bool commit, const std::function<void(const std::string& 
             if (sky.bonfire) sf << "bonfire\n";
             if (sky.kingSpawned) sf << "king " << sky.kingId << "\n";
             if (sky.kingDown) sf << "king_down\n";
+            if (sky.moonSpawned) sf << "moon " << sky.moonId << "\n";
+            if (sky.moonDown) sf << "moon_down\n";
             if (sky.home) sf << "home\n";
             if (sky.starterBonfire) sf << "starter_bonfire\n";
             if (sky.market) sf << "market\n";

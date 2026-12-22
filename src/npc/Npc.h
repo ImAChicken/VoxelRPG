@@ -192,9 +192,18 @@ public:
     float       swingAir = 0.0f;       // s it has been up
     bool        swingTriedNext = false;// … and whether it has rolled for the swing after it
     std::shared_ptr<struct Serpent> serpent;       // what moves its chain (npc/Serpent.h), if it has one
+    EntityId    ball = 0;              // whose ball of snakes it's in (npc/ViperBall.h: the heart's id, its own if it's the heart; 0: none),
+    int         ballSize = 0;         // … how many are knotted in it (the heart's),
+    float       looseFor = -1.0f;      // … s since it was knocked out of it (under 0: it's in it),
+    float       grip = 0.0f;           // … and how far it's been drawn in (0..1)
+    EntityId    swarm = 0;             // whose swarm of snakes it's in (npc/ViperSwarm.h: its head's id, its own if it leads; 0: none);
+    bool        swarmFight = false;    // … (the head) led by the swarm's fight, its own brain left be;
+    float       swarmRun = 0.0f, swarmReady = 0.0f, swarmStuck = 0.0f;    // … broken off to bite till then, not again before, s held up
+    std::shared_ptr<struct Viper> viper;           // what lays its chain (npc/Viper.h), if it's a snake on the land
     std::vector<EntityId> serpentHit;  // whom this bite or breach has hit (Serpent::blow)
     uint32_t    serpentBlow = 0;
     float       serpentLook = 0.0f;    // world time it next looks for whom it's after
+    float       companyLook = 0.0f;    // … and (a calm one) for who is by its water
     std::vector<float> swingReady;     // world time each may be picked again (Swing::every)
     void startSwing(int k, float nowAt) {
         swing = k; swingT = swingAir = 0.0f; swingDone = swingLeapt = swingLanded = swingSlammed = swingTriedNext = false;
@@ -203,9 +212,10 @@ public:
         swingReady[(size_t)k] = nowAt + type->swings[(size_t)k].every;
     }
     // May this swing be gone into now (its health, its wait)? Picked: one with a weight, and not an opening
+    bool swingCounts(int k) const { const NpcType::Swing& s = type->swings[(size_t)k]; return ballSize >= s.least && ballSize <= s.most; }
     bool swingMay(int k, float nowAt) const {
         const NpcType::Swing& s = type->swings[(size_t)k];
-        return (s.below >= 1.0f || health < maxHealth * s.below) &&
+        return swingCounts(k) && (s.below >= 1.0f || health < maxHealth * s.below) &&
                (s.every <= 0.0f || swingReady.size() != type->swings.size() || nowAt >= swingReady[(size_t)k]);
     }
     bool swingPick(int k, float nowAt) const { const NpcType::Swing& s = type->swings[(size_t)k]; return !s.opening && s.weight > 0.0f && swingMay(k, nowAt); }

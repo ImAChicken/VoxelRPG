@@ -5,6 +5,8 @@
 #include "../world/DayClock.h"
 #include <functional>
 #include "../npc/Encounters.h"
+#include "../npc/ViperBall.h"
+#include "../npc/ViperSwarm.h"
 #include "../game/CombatHits.h"
 #include "BodyPoses.h"
 #include "Spawners.h"
@@ -375,6 +377,22 @@ public:
     Npc* landMonster(const std::string& npc, glm::vec3 bobber, Human& by);
     // Chain bodies (npc/Serpent.h): whom each is after, its next tick, and what its mouth and body touch
     void serpentTick(const std::vector<Human*>& all, float dt);
+    void viperTick(float dt);
+    // a land snake's line laid after its body, this tick (npc/Viper.h; the game calls it for a server's copies)
+    void layViper(Npc& n, float dt);
+    // Swarms of snakes (npc/ViperSwarm.h; sim/SimulationSwarm.cpp)
+    void swarmTick(const std::vector<Human*>& all, float dt);
+    std::vector<ViperSwarm> swarmList;
+    const ViperSwarm* swarmOf(EntityId head) const { for (const auto& s : swarmList) if (s.head == head) return &s; return nullptr; }
+    // Balls of snakes (npc/ViperBall.h): who's knotted with whom, the ones knocked loose, and how they all lie
+    void ballTick(const std::vector<Human*>& all, float dt);
+    void cutsOnly(const std::vector<Human*>& all, const std::vector<Npc*>& in, int light, int heavy);
+    void ballFling(Npc& n, glm::vec3 vel);                  // out of its ball
+    void ballPose(ViperBall& s, std::vector<Npc*>& in, float dt);
+    std::vector<ViperBall> ballList;
+    struct BallCut { float t = 0.0f; int killed = 0; };
+    std::unordered_map<EntityId, BallCut> ballCuts;        // each body swinging at one: how far into it, how many it's cut
+    const ViperBall* ballOf(EntityId heart) const { for (const auto& s : ballList) if (s.heart == heart) return &s; return nullptr; }
 
     // ── Swings (NpcType::swings: a monster model's own attacks) ─
     // The brain starts one (npc/States.h); here its clip time runs on

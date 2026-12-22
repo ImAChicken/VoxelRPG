@@ -40,7 +40,7 @@ auto combat::sweeps(const Human& a, const Human& b, float t0, float t1) -> bool 
     if (b.chain) {                                              // a line of bones: any of its boxes in reach, in front
         const float reach = d.reach * a.attack.grow(a.isPlayer());
         const bool round = d.arcFrom <= -179.0f && d.arcTo >= 179.0f;
-        for (int i = 0; i < (int)b.chain->at.size(); i++) {
+        for (int i = 0; i < b.chain->bare(); i++) {
             const glm::vec3 q = hitshape::closest(b.chain->box(i), a.bodyPoint(0.6f)), o = q - a.position;
             if (std::sqrt(o.x * o.x + o.z * o.z) > reach || o.y < d.yLo || o.y > d.yHi) continue;
             const float g = sideAngle(a.attack.dir, o);
@@ -87,7 +87,7 @@ auto combat::limbBoxes(const Human& b, const hitshape::Posed* pb,
                       std::vector<std::pair<int, hitshape::OBB>>& out) -> void {
     out.clear();
     if (b.chain) {                                              // the head first: it wins where two overlap
-        for (int i = 0; i < (int)b.chain->at.size(); i++) out.push_back({ ChainBody::boneOf(i), b.chain->box(i) });
+        for (int i = 0; i < b.chain->bare(); i++) out.push_back({ ChainBody::boneOf(i), b.chain->box(i) });
         return;
     }
     if (pb && pb->now && pb->body) {
@@ -477,7 +477,7 @@ auto combat::separate(const std::vector<Human*>& bodies, const std::function<boo
             Human& b = *bodies[j];
             const float minD = a.radius() + b.radius();
             if (a.ragdoll.controlsLocked() || b.ragdoll.controlsLocked()) continue;   // a fallen body is a ragdoll
-            if (a.flying || b.flying || a.chain || b.chain) continue;
+            if (a.flying || b.flying || (a.chain && (!a.chain->def.land || a.chain->clump)) || (b.chain && (!b.chain->def.land || b.chain->clump))) continue;
             glm::vec3 d = b.position - a.position;
             if (d.y > a.height || -d.y > b.height) continue;
             glm::vec2 h(d.x, d.z);

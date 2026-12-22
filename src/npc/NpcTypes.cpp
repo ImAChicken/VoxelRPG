@@ -210,6 +210,7 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                                 out = { (float)a->get(0)->value_or(0.0), (float)a->get(1)->value_or(0.0), (float)a->get(2)->value_or(0.0) };
                         };
                         v3((*b)["rune_at"], d->runeAt);
+                        v3((*b)["lights"], d->lights);
                         if (auto* ax = (*b)["rune_axes"].as_array(); ax && ax->size() == 2) {
                             glm::vec3 r = d->runeRight, u = d->runeUp;
                             if (auto* a = ax->get(0)->as_array(); a && a->size() == 3) r = { (float)a->get(0)->value_or(1.0), (float)a->get(1)->value_or(0.0), (float)a->get(2)->value_or(0.0) };
@@ -242,6 +243,8 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                         num("speed", k.speed); num("fast", k.fast); num("turn", k.turn); num("rise", k.rise); num("slither", k.slither);
                         num("bite", k.bite); num("slam", k.slam); num("sight", k.sight); num("keep", k.keep); num("forget", k.forget);
                         k.step = std::max(1.0f, k.step);
+                        k.calm = (*c)["manner"].value_or(std::string()) == "calm"; k.land = (*c)["manner"].value_or(std::string()) == "viper"; num("tall", k.tall); k.swarm = (int)(*c)["swarm"].value_or((int64_t)0); k.ball = (int)(*c)["ball"].value_or((int64_t)0);
+                        k.jet = (*c)["jet"].value_or(std::string()); k.wave = (*c)["wave"].value_or(std::string()); k.whirl = (*c)["whirl"].value_or(std::string());
                     }
                     if (auto* h = t["hop"].as_table()) {
                         d->hops = true;
@@ -308,6 +311,10 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                                 s.track = (float)(*st)["track"].value_or((double)s.track);
                                 s.ground = (*st)["ground"].value_or(std::string());
                                 s.groundAt = (float)(*st)["ground_at"].value_or(0.0);
+                                if (auto* e = (*st)["status"].as_table()) {
+                                    s.status = spell::statusFrom((*e)["status"].value_or(std::string())); s.statusAmount = (float)(*e)["amount"].value_or(0.0); s.statusTime = (float)(*e)["time"].value_or(3.0);
+                                }
+                                s.least = (int)(*st)["least"].value_or((int64_t)0); s.most = (int)(*st)["most"].value_or((int64_t)999);
                                 s.id = (*st)["id"].value_or(std::string());
                                 s.next = (*st)["next"].value_or(std::string());
                                 s.nextAt = (float)(*st)["next_at"].value_or((double)s.length);

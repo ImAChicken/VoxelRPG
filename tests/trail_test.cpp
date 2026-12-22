@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
         std::set<std::string> covered, keys; int wolves = 0, others = 0; std::string bad;
         for (const auto& p : placed) {
             keys.insert(p.key); covered.insert(p.key.substr(0, p.key.find('@')));
-            for (auto& [id, n] : p.spawn->npcs) (id.compare(0, 4, "wolf") == 0 ? wolves : others) += n;
+            for (auto& [id, n] : p.spawn->npcs) (id.compare(0, 4, "wolf") == 0 ? wolves : others) += id == "viper_swarm" ? 1 : n;      // (a viper swarm's one enemy, of twenty)
             const TerrainColumn c = g.column((int)p.pos.x, (int)p.pos.y);
             if (c.waterLevel > c.ground) bad += " " + p.key + " (wet)";
             for (const Site& st : g.placeSites()) {

@@ -39,6 +39,8 @@ bool Registry::load(const char* path) {
                 d.touches = to == "allies" ? Touches::Allies : to == "all" ? Touches::All : to == "none" ? Touches::None : Touches::Enemies;
                 d.groundOnly = v["ground_only"].value_or(true);
                 d.frontWidth = (float)v["front_width"].value_or((double)d.frontWidth);
+                d.water = v["water"].value_or(false);
+                d.pull = (float)v["pull"].value_or(0.0); d.core = (float)v["core"].value_or(0.0);
                 d.radius = (float)v["radius"].value_or((double)d.radius);
                 d.width = (float)v["width"].value_or((double)d.width);
                 d.every = std::max(0.05f, (float)v["every"].value_or((double)d.every));

@@ -20,6 +20,15 @@
 //   Reel     its poise broken: head down on the water, dazed
 //   Dead     it goes over and sinks, tail last
 //
+// The moon serpent (Eddie, 2026-12-22) is the same line with another manner (ChainDef `calm`, `water()`): it swims by
+// whoever comes to its lake and looks at them, and hurt, it fights with the water (`casts`: the Simulation leaves them):
+//
+//   Watch    its head a little out of the water, looking at you
+//   Jet      out of a Rear: a stream of water from its mouth, swept onto you
+//   Surge    out of a Rear: thrown down on the water in front of you; a wave rolls out from there
+//   Sweep    its tail up out of the water, and round across the shore
+//   Whirl    round and round under you: a whirlpool; then sometimes up through it (Dive, Breach)
+//
 // The Simulation runs it (serpentTick) and deals what it touches. It keeps to its water: a lake's middle and how far
 // it reaches are found from where it's put. (Claude, 2026-12-21)
 #include "../entity/ChainBody.h"
@@ -30,9 +39,9 @@
 class IPhysics;
 
 struct Serpent {
-    enum class Move : uint8_t { Swim, Rise, Sway, Rear, Strike, Rest, Dive, Breach, Reel, Dead, Launch, Slither };
+    enum class Move : uint8_t { Swim, Rise, Sway, Rear, Strike, Rest, Dive, Breach, Reel, Dead, Launch, Slither, Watch, Jet, Surge, Sweep, Whirl };
     static const char* name(Move m) {
-        static const char* N[] = { "swim", "rise", "sway", "rear", "strike", "rest", "dive", "breach", "reel", "dead", "launch", "slither" };
+        static const char* N[] = { "swim", "rise", "sway", "rear", "strike", "rest", "dive", "breach", "reel", "dead", "launch", "slither", "watch", "jet", "surge", "sweep", "whirl" };
         return N[(int)m];
     }
     Move  move = Move::Swim;
@@ -40,6 +49,10 @@ struct Serpent {
     // its water
     bool  found = false;
     glm::vec3 middle{ 0.0f };               // y: the water's top
+    std::vector<float> shore;               // how far its water goes each way from the middle (24 of them); used when `roams`
+    bool  roams = false;                    // it keeps to all its lake, whatever its shape (the moon serpent), not the round of `reach` in it
+    float edge(glm::vec2 way) const;        // how far it may go that way
+    float broad = 60.0f;                    // … about how far, all round
     float reach = 60.0f, floor = 0.0f;      // voxels it keeps within; the bed's height at the middle
     // whom it's after (set each tick; none: it swims about)
     bool  hunting = false;
@@ -53,12 +66,22 @@ struct Serpent {
     bool  ashore = false;                   // out on the land
     std::function<float(glm::vec3)> ground; // the top of what's solid under (or just over) a point; set by the Simulation
     bool  biting = false, slamming = false; // now: its mouth, its body hurts what it touches
+    // someone it isn't fighting, near its water, that it's curious about (a calm one; set each tick), and where
+    bool  company = false;
+    glm::vec3 friendAt{ 0.0f };
+    uint64_t companyId = 0;
+    // what it does with the water this tick: the Simulation leaves it and empties this
+    struct Cast { enum What : uint8_t { Jet, Wave, Whirl } what; glm::vec3 at, dir; float delay; };
+    std::vector<Cast> casts;
     uint32_t blow = 0;                      // counts each bite and breach (nobody's hit twice by one)
 
     // The next tick. h's joints are moved; `rng` 0..1
     void tick(ChainBody& b, float dt, const std::function<float()>& rng);
     // Its lake, from a point in or over it. False: no water there (or not loaded yet)
+    // … or near it: saved with its head over the shore, or out on the land. While some of the lake isn't loaded it waits, a while
     bool findWater(const IPhysics& physics, glm::vec3 from);
+    int  waited = 0;
+    glm::vec3 inWater(glm::vec3 p, float margin) const;                     // the nearest place in its water, that far in from its edge
     // Hooked (game/Fishing.h; Eddie, 2026-12-21: "just pulls it up from the bobber"): lying under the bobber, out it rises at
     // whoever's on the other end
     bool hooked = false;
@@ -74,13 +97,15 @@ private:
     float swum = 0.0f, next = 3.0f, side = 1.0f, climb = 0.0f;
     int   strikes = 0;
     float landT = 0.0f, homeT = 0.0f;       // s it's been ashore, on its way home
-    bool  launched = false, past = false;
+    bool  launched = false, past = false, peek = false, wavesNext = false;
+    enum class Plan : uint8_t { None, Whirl, Sweep, Rise } plan = Plan::None, did = Plan::None;    // (its next move with the water, and its last)
+    float spat = 0.0f;                      // s to its jet's next drop
     glm::vec3 base{ 0.0f }, baseTo{ 0.0f }, from{ 0.0f }, aim{ 0.0f }, to{ 0.0f };
     std::vector<glm::vec3> still;           // the coils' places as it reared (they work round them)
     void lead(ChainBody& b, glm::vec3 head);                    // the head there, the joints along its track
     void steer(ChainBody& b, glm::vec3 to, float speed, float y, float dt);
     void raised(ChainBody& b, glm::vec3 head, float dt);        // the neck from its base to a head there, the coils behind
-    glm::vec3 inWater(glm::vec3 p, float margin) const;
+
     void straighten(ChainBody& b, int root);
     void unfold(ChainBody& b);
     void offGround(ChainBody& b);           // every bone up out of the bed, the shore, the land

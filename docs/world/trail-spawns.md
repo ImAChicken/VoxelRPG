@@ -39,7 +39,8 @@ npcs = { wolf = 2, wolf_blade = 1, wolf_rune_fire = 1 }
 | `spread` | how far apart they stand (9) |
 | `respawn` | seconds after the last one falls before they're back (600), and never while you're within 240 voxels. 0: never |
 
-As shipped, the trails out of the start have one wolf and then two, the next
+[Ground vipers](../engine/chain-bodies.md#the-ground-viper) lie singly or in twos in the grass a few steps off some trails, away from
+the wolves, and one [viper swarm](../engine/chain-bodies.md#the-viper-swarm) waits near each map's big lake. As shipped, the trails out of the start have one wolf and then two, the next
 ones threes and a rune wolf, and the trails to the big and mystery lakes whole
 packs with a Bladefang.
 

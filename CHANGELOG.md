@@ -5,6 +5,26 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-22 (Claude) — The viper swarm (Eddie: "each snake should be individual ... one snake taking the head position and the rest running
+  after breadcrumbs it places and attacking a player in range. If the head is attacked another will become the head"). Twenty small vipers
+  that slither as one stream: it circles you and pours over you, a few at a time springing at you to bite. Hit the head and the next one
+  leads. One hit kills any of them. One on each slice's map, by the big lake; `spawn viper_swarm`. npc/ViperSwarm, sim/SimulationSwarm.cpp;
+  docs/engine/chain-bodies.md. Test: `viper_swarm_test`.
+- 2026-12-22 (Claude) — The viper ball, the same twenty in one rolling, writhing knot (Eddie: "this snake rat King ball"; "Let's keep this one as
+  an alternate"). Each killed knocks others loose, and they slither back in; a Windburst blows it apart. Not placed anywhere:
+  `spawn viper_ball`. npc/ViperBall, `Simulation::ballTick`. Test: `viper_ball_test`.
+- 2026-12-22 (Claude) — The ground viper (Eddie: "a ground viper as well. Not a swimming creature. Not as big. A smaller snake that attacks
+  from the ground"), after a photo of a bush viper: raised green scales, about 14 ft long. It lies coiled in the grass and only
+  sees you close by; then it rears, hisses, slithers up, coils and strikes, and its bite is poison. One or two at a time along the slices'
+  trails and among the roaming groups. New: monsters' swings can leave a status (`status = { … }`). npc/Viper, tools/gen_ground_viper.py,
+  docs/engine/chain-bodies.md. Test: `viper_test`.
+- 2026-12-22 (Claude) — The moon serpent, a second serpent, from a painting Eddie sent ("We need more enemy variety. I think another
+  serpent like this would be good"). Blue fading to violet, with a sail, silky fins, long feelers and three small horns, in the slices'
+  mystery lake. It's calm: it swims by you, puts its head out to look at you, and glows at night. Hurt it and it fights with
+  the water: a jet, waves to jump or dive under, its tail across the shore, a whirlpool. Leave it be and it calms down and heals.
+  New: `manner = "calm"` for chain bodies, silks that trail behind the joints, ground effects on the water (`water`, `pull`, `core`). Fixed:
+  a serpent saved with its head over the shore stood still for good, and one with its head under water was drawn all dark.
+  npc/Serpent, tools/gen_moon_serpent.py, `GameSession::tickMoon`; docs/engine/chain-bodies.md. Test: `moon_serpent_test`.
 - 2026-12-22 (Claude) — Swimming sounds (Eddie: "We need swimming sounds"): splashing in, strokes, treading water, wading,
   your head going under and coming up, and under the water a low bed with everything above it gone dull. The sea serpent
   splashes on its big moves and churns as it swims. audio/SoundDirector `inWater`, docs/engine/sound.md (new).

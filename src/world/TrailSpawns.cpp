@@ -83,7 +83,7 @@ bool Table::load(const std::string& path) {
                 s.spread = std::clamp((float)(*t)["spread"].value_or((double)s.spread), 3.0f, 40.0f);
                 s.respawn = std::max(0.0f, (float)(*t)["respawn"].value_or((double)s.respawn));
                 if (auto* n = (*t)["npcs"].as_table())
-                    for (auto& [k, v] : *n) if (int c = std::clamp((int)v.value_or((int64_t)1), 0, 12)) s.npcs.push_back({ std::string(k.str()), c });
+                    for (auto& [k, v] : *n) if (int c = std::clamp((int)v.value_or((int64_t)1), 0, 30)) s.npcs.push_back({ std::string(k.str()), c });
                 s.line = (int)t->source().begin.line;
                 made.push_back(std::move(s));
             }

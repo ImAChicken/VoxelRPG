@@ -24,6 +24,7 @@
 //   touches  enemies, allies, all, none (a look and a shake only); ground_only: not a body in the air
 //   effects  damage, poise, knock, react: what it does to a body
 //   radius   a circle's size (vox)
+//   water    left on the water's top: a ring is a wave, a circle with pull a whirlpool; core: how near its middle it hurts
 //   telegraph s it shows before it can act (a `once` acts when it ends)
 //   unavoidable  a guard or a roll doesn't save you: only being out of it
 //   emit     summon (npcs.toml type) when it acts, on its owner's side: count, plus
@@ -73,6 +74,10 @@ struct Def {
     float   telegraph = 0.0f;            // s it shows before it can act
     bool    unavoidable = false;         // no guard or roll saves you (combat::shotHit's unavoidable)
     float   frontWidth = 3.0f;           // vox: how deep a ring's front is
+    bool    water = false;               // on the water's top (left there): a ring is a wave, meeting swimmers at the surface too (dived under,
+                                         // or jumped, it passes); a circle reaches whoever's in the water, down to reach_height
+    float   pull = 0.0f;                 // vox/s a circle draws swimmers in with (a whirlpool)
+    float   core = 0.0f;                 // > 0: only this near its middle (vox) does it hurt
     float   reachHeight = 4.0f;          // vox above or below where it was left that it still meets feet
     // what it does to each body it reaches (combat::shotHit: a guard facing it takes it, a roll lets it pass)
     float   damage = 0.0f, poise = 0.0f, knock = 0.0f;

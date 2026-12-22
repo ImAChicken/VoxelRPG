@@ -140,3 +140,12 @@ size = [4, 7]
 weight = 2
 time = "night"
 from_spawn = [400, 0]
+
+[[group]]
+id = "ground_vipers"           # one or two in the grass
+biomes = ["Plains", "forest", "dense_forest", "shrubland", "autumn_uplands", "swamp"]
+npcs = { ground_viper = 1 }
+size = [1, 2]
+weight = 2
+time = "day"
+spread = 14

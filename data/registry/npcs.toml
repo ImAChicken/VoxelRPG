@@ -1488,3 +1488,218 @@ idle = "stand"
 sight = { range = 170, fov = 360 }
 voice = { pitch = 0.4, range = 0.3, size = 1.0, speed = 0.7, breath = 0.6, rough = 0.8, nasal = 0.1, style = "growl", volume = 1.0 }
 xp = 600
+
+[[npc]]
+# The moon serpent (Eddie, 2026-12-22: "another serpent like this would be good"): the same line of bones with another manner
+# (npc/Serpent.h): it means nobody harm, comes to look at whoever's by its lake (the slices' mystery lake), and glows at
+# night. Whoever hurts it, it fights with the water: a jet, a wave, a sweep of its tail, a whirlpool. Lost sight of them for
+# `forget` s it's calm again, and heals. Its model: tools/gen_moon_serpent.py
+id = "moon_serpent"
+name = "Moon Serpent"
+prize = [ { item = "serpent_meat", count = 10 } ]
+faction = "beasts"
+look = ""
+health = 760
+poise = 200
+armor = 6
+boss = true
+body = { shape = "monster", model = "moon_serpent", height = 12, width = 16, hit_height = 12, mass = 1900, color = [0.55, 0.62, 0.88], lights = [0.55, 0.85, 1.0] }
+chain = { manner = "calm", joints = 24, step = 9, girth = 6.2, tail = 1.4, neck = 9, head = [7.5, 8.5, 14], head_ahead = 9, head_share = 2.0, mouth_share = 3.0, neck_share = 1.0, body_share = 0.6, tail_share = 0.5, speed = 22, fast = 50, turn = 1.4, rise = 40, bite = 24, slam = 20, sight = 190, keep = 260, forget = 14, jet = "serpent_jet", wave = "serpent_wave", whirl = "serpent_whirl" }
+states = ["idle", "dead"]
+idle = "stand"
+sight = { range = 190, fov = 360 }
+voice = { pitch = 0.75, range = 0.4, size = 0.8, speed = 0.6, breath = 0.7, rough = 0.2, nasal = 0.1, style = "growl", volume = 0.8 }
+xp = 450
+
+[[npc]]
+# The ground viper (Eddie, 2026-12-22: "a ground viper as well. Not a swimming creature. Not as big. A smaller snake that attacks
+# from the ground"): about 14 ft of it, as thick as your arm, green as the grass it lies in. It lies coiled and doesn't see far, so you
+# can walk into one; seen you, it rears and hisses, slithers up and strikes from its coil, and its bite is poison. Its brain
+# and its swings are a monster's like the wolf's; the line of bones is laid after it (npc/Viper.h). Its model: tools/gen_ground_viper.py
+id = "ground_viper"
+name = "Ground Viper"
+faction = "beasts"
+look = ""
+health = 45
+poise = 18
+body = { shape = "monster", model = "ground_viper", height = 4, width = 6, hit_height = 9, mass = 22, color = [0.45, 0.66, 0.36] }
+chain = { manner = "viper", joints = 22, step = 2.08, girth = 1.25, tail = 0.3, neck = 5, head = [2.0, 1.4, 2.7], head_ahead = 1.8, tall = 9, head_share = 1.75, mouth_share = 2.5, neck_share = 1.0, body_share = 0.8, tail_share = 0.6 }
+accel = 120
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "stand"
+territory = { radius = 40, leash = 130 }
+sight = { range = 38, fov = 360 }
+hearing = 0.8
+alert_time = [0.5, 0.9]
+style = "pack"
+attackers = 2
+engage_dist = 13
+hold_dist = 16
+turn_speed = 260
+aggression = 0.85
+voice = { pitch = 0.9, range = 0.2, size = 0.3, speed = 1.0, breath = 1.0, rough = 0.2, nasal = 0.0, style = "growl", volume = 0.5 }
+xp = 12
+
+[[npc.swings]]
+id = "strike"                 # out of its coil: the head drawn back, then thrown (a guard facing it takes it; step aside once it's thrown)
+clip = ""
+hit_at = 0.62
+length = 1.25
+track = 0.46
+damage = 8
+poise = 10
+knock = 6
+reach = 14
+arc = 26
+weight = 1.0
+status = { status = "poison", amount = 2, time = 5 }
+
+[[npc.swings]]
+id = "double"                 # a quick one, and another after it
+clip = ""
+hit_at = 0.46
+length = 0.8
+track = 0.34
+damage = 6
+poise = 8
+knock = 4
+reach = 12.5
+arc = 30
+weight = 0.45
+next = "strike"
+next_at = 0.7
+next_chance = 0.8
+status = { status = "poison", amount = 2, time = 3 }
+
+[[npc.swings]]
+id = "spring"                 # from out of reach: all of it leaves the ground at you
+clip = ""
+hit_at = 0.78
+length = 1.4
+track = 0.42
+damage = 10
+poise = 22
+knock = 12
+reach = 9
+arc = 45
+range = [17, 30]
+every = 5
+leap = { at = 0.5, speed = 52, lift = 9 }
+status = { status = "poison", amount = 2, time = 5 }
+
+[[npc]]
+# The viper ball (Eddie, 2026-12-22: "20 or so snakes that become this snake rat King ball ... if peices are broken or moved,
+# they should return to the clump. Individual vipers can be killed with a single hit"). This is ONE of its snakes; `spawn
+# viper_ball` makes chain.ball of them, and any near each other knot together and fight as one (npc/ViperBall.h). Swings
+# with `least` are the ball's, and hit by how many are left in it; those with `most` are what one alone does
+id = "viper_ball"
+name = "Viper Ball"
+faction = "beasts"
+look = ""
+health = 1
+poise = 1
+body = { shape = "monster", model = "swarm_viper", height = 4, width = 5, hit_height = 6, mass = 9, color = [0.36, 0.58, 0.34] }
+chain = { manner = "viper", ball = 20, joints = 22, step = 1.456, girth = 1.05, tail = 0.25, neck = 5, head = [1.5, 1.1, 2.0], head_ahead = 1.3, tall = 6, head_share = 1, mouth_share = 1, neck_share = 1, body_share = 1, tail_share = 1 }
+accel = 130
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 14
+territory = { radius = 60, leash = 180 }
+sight = { range = 60, fov = 360 }
+hearing = 1.0
+alert_time = [0.3, 0.5]
+style = "pack"
+attackers = 2
+engage_dist = 15
+hold_dist = 22
+turn_speed = 300
+aggression = 0.95
+voice = { pitch = 1.0, range = 0.2, size = 0.2, speed = 1.0, breath = 1.0, rough = 0.2, nasal = 0.0, style = "growl", volume = 0.4 }
+xp = 2
+
+[[npc.swings]]
+id = "lash"                   # the heads nearest you drawn back, then thrown, a handful at once
+clip = ""
+least = 4
+hit_at = 0.7
+length = 1.35
+track = 0.55
+damage = 14
+poise = 22
+knock = 14
+reach = 19
+arc = 38
+weight = 1.0
+status = { status = "poison", amount = 2, time = 5 }
+
+[[npc.swings]]
+id = "roll"                   # the whole of it rolls at you, and on past: get out of its way
+clip = ""
+least = 8
+hit_at = 1.0
+length = 1.7
+track = 0.6
+damage = 18
+poise = 45
+knock = 30
+reach = 13
+arc = 90
+range = [20, 60]
+weight = 1.0
+every = 4
+knockdown = true
+leap = { at = 0.65, speed = 62, aim = false }
+
+[[npc.swings]]
+id = "bite"                   # one alone
+clip = ""
+most = 3
+hit_at = 0.5
+length = 1.0
+track = 0.36
+damage = 4
+poise = 4
+knock = 2
+reach = 9
+arc = 30
+status = { status = "poison", amount = 1, time = 4 }
+
+[[npc]]
+# The viper swarm (Eddie, 2026-12-22: "each snake should be individual ... one snake taking the head position and the rest running
+# after breadcrumbs it places and attacking a player in range. If the head is attacked another will become the head"). This is ONE
+# of its snakes; `spawn viper_swarm` makes chain.swarm of them, and any near each other fall in together (npc/ViperSwarm.h: the numbers
+# of how they go about it are there). One hit kills any of them
+id = "viper_swarm"
+name = "Viper Swarm"
+faction = "beasts"
+look = ""
+health = 1
+poise = 1
+body = { shape = "monster", model = "swarm_viper", height = 4, width = 5, hit_height = 6, mass = 9, color = [0.36, 0.58, 0.34] }
+chain = { manner = "viper", swarm = 20, joints = 22, step = 1.456, girth = 1.05, tail = 0.25, neck = 5, head = [1.5, 1.1, 2.0], head_ahead = 1.3, tall = 6, head_share = 1, mouth_share = 1, neck_share = 1, body_share = 1, tail_share = 1 }
+accel = 190
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "wander"
+wander_radius = 34
+territory = { radius = 60, leash = 200 }
+sight = { range = 46, fov = 360 }
+hearing = 0.9
+alert_time = [0.2, 0.4]
+turn_speed = 420
+aggression = 0.95
+voice = { pitch = 1.0, range = 0.2, size = 0.2, speed = 1.0, breath = 1.0, rough = 0.2, nasal = 0.0, style = "growl", volume = 0.4 }
+xp = 2
+
+[[npc.swings]]
+id = "snap"                   # off the ground at you, out of its stride
+clip = ""
+hit_at = 0.42
+length = 0.85
+track = 0.2
+damage = 3
+poise = 4
+knock = 2
+reach = 7
+arc = 55
+leap = { at = 0.14, speed = 46, lift = 7 }
+status = { status = "poison", amount = 1, time = 4 }

@@ -109,6 +109,7 @@ private:
     };
     void inWater(const Human& h, Body& b, float dt, bool person, bool heard);
     void serpent(const Npc& n, Body& b, float dt);
+    void viper(const Npc& n, Body& b, float dt, float speed);
     void spell(const SimEvent& e, const Player& self);
     void channel(const Human& h, Body& b, float dt, bool heard);
     // a spell's recording for this: its own by id, else its school's; "" none

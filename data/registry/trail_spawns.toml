@@ -359,6 +359,75 @@ trail = "spur-2"
 at = 0.50
 npcs = {}
 
+# ── Ground vipers (2026-12-22): coiled in the grass a few steps off the trail, away from the wolves. They only see you close by ──
+[[spawn]]
+worlds = ["slice"]
+trail = "starter-lake1"
+at = 0.52
+side = 13
+npcs = { ground_viper = 1 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake1-lake2"
+at = 0.55
+side = -13
+npcs = { ground_viper = 2 }
+
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-mystery"
+at = 0.38
+side = 14
+npcs = { ground_viper = 2 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "start-lake1"
+at = 0.56
+side = 13
+npcs = { ground_viper = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake2-lake3"
+at = 0.28
+side = -13
+npcs = { ground_viper = 1 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "lake1-mystery"
+at = 0.54
+side = 14
+npcs = { ground_viper = 2 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "mystery-ring"
+at = 0.68
+side = -14
+npcs = { ground_viper = 2 }
+
+# ── The viper swarm: twenty small ones that go about as one (npc/ViperSwarm.h). One to a map, by the big lake ──
+[[spawn]]
+worlds = ["slice"]
+trail = "lake2-big"
+at = 0.72
+side = 18
+spread = 5
+respawn = 1200
+npcs = { viper_swarm = 20 }
+
+[[spawn]]
+worlds = ["slice2"]
+trail = "big-ring"
+at = 0.31
+side = 18
+spread = 5
+respawn = 1200
+npcs = { viper_swarm = 20 }
+
 # ── Any other trail (another seed's) ──
 
 [[spawn]]
@@ -370,3 +439,9 @@ npcs = { wolf = 2 }
 trail = "*"
 at = 0.72
 npcs = { wolf = 3, wolf_rune_frost = 1 }
+
+[[spawn]]
+trail = "*"
+at = 0.55
+side = 13
+npcs = { ground_viper = 1 }

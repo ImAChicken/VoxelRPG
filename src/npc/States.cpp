@@ -383,7 +383,7 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
             // (closes to its melee swings' reach: the gap closers, range
             // min over 0, are picked on the way in)
             reach = 0.0f;
-            for (const NpcType::Swing& sw : n.type->swings) if (sw.rangeMin <= 0.0f) reach = std::max(reach, sw.reach);
+            for (int i = 0; i < (int)n.type->swings.size(); i++) if (const NpcType::Swing& sw = n.type->swings[(size_t)i]; sw.rangeMin <= 0.0f && n.swingCounts(i)) reach = std::max(reach, sw.reach);
             if (reach <= 0.0f) for (const NpcType::Swing& sw : n.type->swings) reach = std::max(reach, sw.reach);
             reach *= 0.8f;
         }
@@ -523,7 +523,11 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
                 in.move = left * side * 0.35f + keep;
                 in.speedScale = 0.6f;
             }
-            if ((slotted && offSpot > 12.0f) || (!slotted && dist > reach + 12.0f)) { to(Sub::Approach, 0); break; }
+            const bool snake = n.viper && !n.ballSize;                 // (one by itself: a ball of them goes about it as any monster)
+            if (snake && dist < 9.5f) { in.move = -dir + left * side * 0.4f; in.speedScale = 0.8f; }      // (you're on top of it: room to strike)
+            else if (snake && dist < reach + 5.0f) in.move = glm::vec2(0.0f);       // (near enough: coiled, waiting for its moment)
+            else if (snake) { in.move = dir + left * side * 0.3f; in.speedScale = 0.7f; }
+            if ((slotted && !snake && offSpot > 12.0f) || (!slotted && dist > reach + 12.0f)) { to(Sub::Approach, 0); break; }
             if (subTime <= 0.0f) {
                 float r = n.rand01();
                 if (n.stamina < 35.0f && !hopper && !horde && !swinger) to(Sub::Guard, 1.0f);
@@ -587,6 +591,7 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
                 n.startSwing(k, w.now());
                 wasAttacking = true;
                 gapTry = -1;
+                slips = n.rand01() < 0.35f;
                 to(Sub::Recover, hunter ? n.randRange(0.9f, 1.4f) : n.randRange(0.4f, 0.9f));
                 break;
             }
@@ -612,6 +617,9 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
             }
             in.move = -dir * 0.4f + left * side * 0.3f;
             in.speedScale = 0.6f;
+            if (n.viper && n.ballSize) {}
+            else if (n.viper && !slips && dist > 8.0f) in.move = glm::vec2(0.0f);       // (coiled up again where it is, for another)
+            else if (n.viper) in.speedScale = 0.9f;
             if (subTime <= 0.0f) to(Sub::Circle, n.randRange(0.3f, 0.9f));
             break;
         }

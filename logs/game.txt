@@ -1,26 +1,27 @@
-Starting VoxelRPG... (2026-12-21 21:08:49, network version 26)
+Starting VoxelRPG... (2026-12-22 15:47:26, network version 26)
 Keyboard bindings loaded: "data/controls/keyboard.toml"
 Controller layout loaded: "data/controls/pad.toml"
 Registry loaded: 212 block types from data/registry/blocks.toml
-Item registry: 358 items (blocks + data/registry/items.toml)
+Item registry: 361 items (blocks + data/registry/items.toml)
 Movesets: 15 (125 attacks) from data/registry/movesets.toml
-Spells: 26 from data/registry/spells.toml
-Ground effects: 22 from data/registry/ground_effects.toml, 8 spells' zones
+Spells: 27 from data/registry/spells.toml
+Ground effects: 24 from data/registry/ground_effects.toml, 8 spells' zones
 Drop kinds: 2 from data/registry/drops.toml
-Traders: 7 from data/registry/traders.toml
+Traders: 8 from data/registry/traders.toml
 Radio stations: 14 from data/registry/radio_stations.toml
 Audiobooks: 24 on 3 shelves from data/registry/audiobooks.toml
 Held models: 47 from data/models/held
 Factions: 9 from data/registry/factions.toml
 Sound: SAMSUNG (NVIDIA High Definition Audio) at 48000 Hz
+Sounds: 220 recordings for 82 kinds of sound (data/audio/sounds.toml, 306 ms)
 Loot tables: 18
-NPC types: 37, looks: 19
+NPC types: 42, looks: 20
 Dungeons: 10 from data/registry/portals.toml
 Animations: 253 clips in 2 pack(s)
-Monster models: 10 from data/models/monsters
+Monster models: 13 from data/models/monsters
 Avatars: 4 from data/avatars
 Decorations: 25 plants, 18 decor, 4 ground patches, 5 landmarks, 14 trees from data/registry/decorations.toml
-Structure registry: 689 types from data/registry/structures.toml
+Structure registry: 691 types from data/registry/structures.toml
 Blueprints: 10 from data/blueprints
 Palettes: 8
 Default pack loaded
@@ -63,35 +64,16 @@ world saved
 Loading world: home-Quack/instances/caribbean
 Caribbean Village world, 32 x 32 chunks
 VoxelPhysics initialized
-2 NPCs loaded
+7 NPCs loaded
 Shaders loaded OK
 Shaders loaded OK
 Tree impostors: 46 kinds' pictures (6 x 6 views)
 Game mode: Survival
 World streaming on 6 worker thread(s)
-Sounds: 92 recordings for 13 kinds of sound (data/audio/sounds.toml)
-spawned 1 sea_serpent
-Shaders loaded OK
-Shaders loaded OK
-Shaders loaded OK
+spawned 20 viper_swarm
+stream: 57 vox/s, 6 workers, a column's mesh 234 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.1; chunk distance 6)
 You died
-stream: 60 vox/s, 6 workers, a column's mesh 225 ms, 2 waiting, 0 to upload, nearest unmeshed ahead 6.0 chunks (worst 6.0; chunk distance 6)
-stream: 38 vox/s, 6 workers, a column's mesh 209 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 7.0; chunk distance 6)
-You died
-stream: 77 vox/s, 6 workers, a column's mesh 235 ms, 4 waiting, 0 to upload, nearest unmeshed ahead 6.7 chunks (worst 6.0; chunk distance 6)
-stream: 56 vox/s, 6 workers, a column's mesh 261 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-Saved 10 chunks
-Save committed: saves/home-Quack/instances/caribbean
-Save committed: saves/home-Quack
-world saved
-enemy killed
-stream: 57 vox/s, 6 workers, a column's mesh 201 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 6.0; chunk distance 6)
-stream: 55 vox/s, 6 workers, a column's mesh 102 ms, 0 waiting, 0 to upload, nearest unmeshed ahead 7.0 chunks (worst 7.0; chunk distance 6)
-You died
-Shaders loaded OK
-through to home-Quack
-through to home-Quack/instances/caribbean
-enemy killed
+Saved 5 chunks
 Save committed: saves/home-Quack/instances/caribbean
 Save committed: saves/home-Quack
 world saved

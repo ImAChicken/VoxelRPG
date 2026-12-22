@@ -105,6 +105,7 @@ public:
     static constexpr float KEEP_RANGE  = 16.0f;   // vox: circles at about this distance
     static constexpr float LOSE_AFTER  = 3.0f;    // s out of sight → search
 
+    bool slips = false;                     // (a viper, its strike done: off to the side, or it stays coiled)
     enum class Sub : uint8_t { Approach, Circle, Attack, Guard, Recover };
 
     const char* name() const override { return "combat"; }

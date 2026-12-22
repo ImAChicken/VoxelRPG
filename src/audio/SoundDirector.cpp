@@ -134,6 +134,26 @@ auto sound::SoundDirector::serpent(const Npc& n, Body& b, float dt) -> void {
         }
     }
 
+// A snake on the land (npc/Viper.h): the grass as it goes over it, a hiss as it sees you and now and then coiled, a shorter,
+// sharper one as it's about to strike
+auto sound::SoundDirector::viper(const Npc& n, Body& b, float dt, float speed) -> void {
+        if (n.dead() || (n.chain->clump && !n.chain->solid)) return;       // (a ball of them: its heart is heard for them all)
+        const bool ball = n.chain->clump, many = n.chain->def.swarm > 0;      // (one of a swarm: only some of them are heard, and less often)
+        auto play = [&](sfx::Kind k, const char* what, float gain, float pitch) {
+            PlayDesc d; d.pos = n.position + glm::vec3(0, 3, 0); d.gain = gain; d.pitch = pitch * (0.93f + unit() * 0.14f);
+            gAudio.play(gSfx.get(k, what, rng()), d);
+        };
+        b.stride += speed * dt;
+        if (b.stride > 7.0f) { b.stride = 0.0f; if (!many || n.uuid % 4 == 0) play(sfx::Kind::Step, "plant", 0.35f, 1.3f); }
+        const bool up = n.stateName == "combat" || n.stateName == "alert" || (n.puppet && n.shownFight);
+        b.tread = up ? b.tread - dt : 0.0f;
+        if (up && b.tread <= 0.0f && n.swing < 0) { b.tread = ball ? 0.35f + 0.5f * unit() : many ? 5.0f + 9.0f * unit() : 3.0f + 3.0f * unit(); play(sfx::Kind::Cue, "viper_hiss", ball ? 0.55f : 0.8f, ball ? 1.1f + 0.3f * unit() : 1.0f); }
+        const uint8_t striking = n.swing >= 0;
+        if (b.over.size() != 1) b.over.assign(1, 0);
+        if (striking && !b.over[0]) { play(sfx::Kind::Cue, "viper_strike", 0.9f, 1.0f); b.tread = std::max(b.tread, 2.0f); }
+        b.over[0] = striking;
+    }
+
 auto sound::SoundDirector::spellSet(sfx::Kind k, const spell::Def& s, const std::string& after) const -> std::string {
         if (gSfx.has(k, s.id + after)) return s.id + after;
         if (gSfx.has(k, s.school + after)) return s.school + after;
@@ -195,7 +215,8 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
             // far bodies only keep their state (no sound)
             float dist = glm::length(h.position - self.position);
             bool inEarshot = dist < 360.0f;
-            if (h.chain) { if (npc && npc->serpent && npc->serpent->found && inEarshot) serpent(*npc, b, dt); }
+            if (npc && npc->viper) { if (inEarshot) viper(*npc, b, dt, speed); }
+            else if (h.chain) { if (npc && npc->serpent && npc->serpent->found && inEarshot) serpent(*npc, b, dt); }
             else inWater(h, b, dt, person, inEarshot);
             channel(h, b, dt, inEarshot);
             // landing
@@ -307,6 +328,7 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
                 PlayDesc d; d.pos = e.at != glm::vec3(0.0f) ? e.at : self.position; d.gain = 0.9f;
                 if (gSfx.has(sfx::Kind::Cue, "revived")) gAudio.play(gSfx.get(sfx::Kind::Cue, "revived", rng()), d);
             } else if (e.kind == SimEvent::Kind::GroundActed) {
+                if (const auto* g = gGroundEffects.at(e.ground); g && g->water) continue;       // (heard as it goes, below)
                 // a ground effect went off (a lightning strike): a big blast where it fell. A spell's area is one too: only
                 // fire and lightning go off like that (a heal or a frost has its own sound, above)
                 if (const auto* g = gGroundEffects.at(e.ground); g && g->id.rfind("spell:", 0) == 0) {
@@ -328,6 +350,21 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
             }
         }
 
+        // ── on the water: a wave breaking as it starts and rushing on, a whirlpool turning
+        for (const auto& w : sim.groundEffects()) {
+            const auto* g = gGroundEffects.at(w.def);
+            const float age = sim.groundAge(w);
+            if (!g || !g->water || age < 0.0f || glm::length(w.origin - self.position) > 360.0f) continue;
+            const bool wave = g->shape == ground::Shape::Ring;
+            float& last = spellAt.emplace(-100000 - (int)(w.id % 90000u), -10.0f).first->second;
+            const bool first = last < 0.0f;
+            if (clock - last < (wave ? 0.34f : 0.55f)) continue;
+            last = clock;
+            PlayDesc d; d.pitch = 0.92f + unit() * 0.16f;
+            d.pos = wave ? w.origin + w.dir * std::min(w.radius, std::max(0.0f, glm::dot(self.position - w.origin, w.dir))) : w.origin;
+            if (first && gSfx.has(sfx::Kind::SpellHit, wave ? "wave" : "whirlpool")) { d.gain = 1.0f; gAudio.play(gSfx.get(sfx::Kind::SpellHit, wave ? "wave" : "whirlpool", rng()), d); }
+            else { d.gain = wave ? 0.9f : 1.0f; d.pitch *= wave ? 0.75f : 0.55f; gAudio.play(gSfx.get(sfx::Kind::Stroke, "serpent", rng(), 1.0f), d); }
+        }
         // ── the wind: a bed that swells with the gusts where you're exposed
         if (!windId || !gAudio.playing(windId)) {
             PlayDesc d; d.inWorld = false; d.bus = Bus::Ambience; d.gain = 0.0f;

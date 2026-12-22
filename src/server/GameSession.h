@@ -222,6 +222,7 @@ public:
     // down (ROADMAP Mushroom Islands phase 1, steps 6 and 7). Kept in
     // sky.dat. Not on a client: its server does it.
     struct SkyState { bool bonfire = false, kingSpawned = false, kingDown = false; uint64_t kingId = 0;
+                      bool moonSpawned = false, moonDown = false; uint64_t moonId = 0;    // (the moon serpent: tickMoon)
                       bool home = false, starterBonfire = false, market = false, bankChest = false, tradeChest = false, radio = false, cookingPot = false; uint32_t homePlan = 0;   // (the starter island's: tickStarter)
                       uint32_t valleyPlaced = 0;                   // (the River Valley's climb: one bit per ValleyGenerator site placed)
                       uint32_t slicePlaced = 0;
@@ -253,6 +254,10 @@ public:
     // beaten he stays dead). What he leaves is his npcs.toml `prize`.
     void placeClearing(const SliceGenerator& sg, const SliceGenerator::Site& st);
     void tickKing(const SliceGenerator& sg, const std::vector<glm::vec3>& players);
+    // ── The moon serpent (Claude, 2026-12-22; Eddie: "another serpent like this would be good") ── In the
+    // mystery lake, once a player comes near and it has loaded: calm unless it's hurt (npc/Serpent.h), so it's
+    // there to be met, not beaten; beaten, it's gone (sky.dat moon, moon_down)
+    void tickMoon(const SliceGenerator& sg, const std::vector<glm::vec3>& players);
     // ── Who waits along the trails (world/TrailSpawns.h, trail_spawns.toml) ── (Claude, 2026-12-20)
     // Each group once a player comes within TRAIL_WAKE (past where bodies are drawn) and its ground
     // has loaded; all fallen: back after its respawn, once nobody is near. Changed in the file: the
