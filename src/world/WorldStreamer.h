@@ -84,7 +84,11 @@ public:
 
     // Call once per frame with the chunk the player is in
     // Columns the streamer must not load itself: a client playing
-    // on a server gets the ones the server has changed from it
+    // on a server gets the ones the server has changed from it, whole and
+    // once (ServerHost::sendChunks). So they're never dropped here either,
+    // and a load begun before the server's word came is thrown away: with
+    // neither, the ground by a gate was a hole after a ride away and back
+    // (Eddie's laptops, 2026-12-23)
     std::function<bool(int, int)> skipLoad;
     // Which way water runs at a world column (TerrainGenerator::
     // flowAt; worker threads call it). Unset: all water is still

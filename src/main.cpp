@@ -1211,6 +1211,11 @@ int main() {
         std::atomic<bool> building{ false };
     };
     std::map<std::string, std::unique_ptr<Watch>> watches;    // by the server's world name
+    // The columns a server has changed come from it, not from the seed: which they are, asked of the
+    // connection that fills this streamer's world (it outlives the streamer, and may stop being 'remote')
+    auto serversColumns = [](WorldStreamer& to, ClientWorld* from) {
+        to.skipLoad = [from](int cx, int cz) { return from->isModified(cx, cz); };
+    };
     std::function<void(const std::string&)> endWalkFn;         // (a way into another game's server, closed: endWalk below)
     std::function<bool(const Simulation::Transfer&)> crossHomeFn;   // (through a server's gate home: crossHome below)
     realm::Realm homeRealm;                                    // our home save's realm while we're on a server (the way home)
@@ -1836,7 +1841,9 @@ int main() {
         std::unique_ptr<WorldStreamer> next;
         if (auto it = farStreamers.find(to->name()); it != farStreamers.end()) { next = std::move(it->second); farStreamers.erase(it); }
         else {
-            next = std::make_unique<WorldStreamer>(*to->world, to->chunkSource(), blockTable, lightTable(to));
+            const bool servers = remote && to->name().rfind("srv:", 0) == 0;      // (crossed before its far side was streamed)
+            next = std::make_unique<WorldStreamer>(*to->world, servers ? remote->chunkSource() : to->chunkSource(), blockTable, lightTable(to));
+            if (servers) serversColumns(*next, remote.get());
             const TerrainGenerator* g = to->gen.get();
             next->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
             next->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
@@ -2110,6 +2117,7 @@ int main() {
         std::unique_ptr<ClientWorld> old = std::move(remote);
         remote = std::move(w->cw);
         remote->becomePlayer(player.uuid, true);          // (where you are: here, you went through)
+        if (!fromServer) old->crossed(world);             // (seen here first: the server finishes it if its body stops short)
         old->becomeWatcher();
         GameSession* was = here;
         switchFocus(to);
@@ -2227,7 +2235,7 @@ int main() {
             streamer->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
         }
         // columns the server has changed come from the server, not the seed
-        streamer->skipLoad = [&](int cx, int cz) { return remote && remote->isModified(cx, cz); };
+        serversColumns(*streamer, remote.get());
         memory.load(remote->cacheFolder() + "/lowres.dat");
         memorySeen = 0;
         if (dynamic_cast<const SkyGenerator*>(here->gen.get())) makeSkyFar(remote->cacheFolder() + "/skyfar.dat");
@@ -2906,6 +2914,7 @@ int main() {
         auto& fs = farStreamers["srv:" + walk.world];
         if (!fs) {
             fs = std::make_unique<WorldStreamer>(*W.s->world, W.cw->chunkSource(), blockTable, lightTable(W.s));
+            serversColumns(*fs, W.cw.get());
             const TerrainGenerator* g = W.s->gen.get();
             fs->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
             fs->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };
@@ -6940,6 +6949,7 @@ int main() {
                         // the whole world round the far end, as if you were there (it
                         // becomes your streamer when you walk through: nothing to pop in)
                         fs = std::make_unique<WorldStreamer>(*W.s->world, W.cw->chunkSource(), blockTable, lightTable(W.s));
+                        serversColumns(*fs, W.cw.get());
                         const TerrainGenerator* g = W.s->gen.get();
                         fs->flowAt = [g](int x, int z) { return g->flowAt(x, z); };
                         fs->treesAt = [g](int cx, int cz) { auto t = std::make_shared<trees::Places>(); g->treesNear(cx * VOXEL_DIM - 2, cz * VOXEL_DIM - 2, cx * VOXEL_DIM + VOXEL_DIM + 1, cz * VOXEL_DIM + VOXEL_DIM + 1, *t); return std::shared_ptr<const trees::Places>(t); };

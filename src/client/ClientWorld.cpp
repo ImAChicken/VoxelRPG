@@ -208,6 +208,8 @@ auto ClientWorld::reconcile(const proto::Snapshot& s) -> void {
         me.mana = s.you.mana;                       // (built on the server, where hits are judged)
         auto it = predicted.find(s.ackTick);
         if (it == predicted.end()) {
+            // (none of your inputs used yet, and you're placed: you've gone on since, unless it's put you elsewhere)
+            if (s.ackTick == 0 && placed && glm::length(s.you.pos - me.position) < BIG_ERROR) return;
             if (s.ackTick == 0 || predicted.empty()) { me.position = s.you.pos; me.velocity = s.you.vel; placed = true; }
             return;
         }

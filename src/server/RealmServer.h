@@ -95,9 +95,12 @@ public:
         tickRealm(dt);
         // the ground round the spawn and the gates
         worlds.watch(main->name(), glm::vec3(main->gen->spawnPoint(main->world->sizeX(), main->world->sizeZ())));
-        for (GameSession* s : worlds.all()) s->keepPeace(false);       // (everyone here plays a character: the safe islands stay so)
+        // everyone here plays a character: the safe islands stay so (a character's own home, opened to LAN: whatever an old
+        // save's setting says, as at home; main.cpp)
+        for (GameSession* s : worlds.all()) s->keepPeace(main->name().rfind("home-", 0) == 0);
         // every world steps (each host round its steps), bodies cross
         worlds.tick(dt, 1, dt);
+        finishCrossings();
         for (auto& h : hosts) h.second->takeEvents();
     }
 
@@ -275,6 +278,30 @@ private:
         if (name.empty()) return;                         // (not a player of a client: it just lives there now)
         b.expect(name, &p);
         log(name + " went through to " + to.name());
+    }
+    // Someone's game saw them go through a portal and their body here hasn't, with nothing more to come (ServerHost::
+    // dueCrossings): through it, if they're by it
+    static constexpr float CROSS_REACH = 24.0f;            // vox
+    void finishCrossings() {
+        struct Due { GameSession* s; EntityId id; std::string world; };
+        std::vector<Due> due;
+        for (auto& h : hosts) for (auto& [p, world] : h.second->dueCrossings()) due.push_back({ h.first, p->uuid, world });
+        for (const Due& d : due) {
+            Player* p = d.s->sim.findPlayer(d.id);
+            GameSession* to = worlds.get(d.world);
+            if (!p || !to || !to->world || to == d.s) continue;
+            const glm::vec3 half(0.0f, p->height * 0.5f, 0.0f);
+            PortalLinks::Crossing c;
+            glm::vec3 at;
+            if (!d.s->portals.into(d.world, p->position + half, CROSS_REACH, c, at)) continue;
+            const float off = glm::length(at - half - p->position);
+            p->position = at - half;
+            Human* h = Worlds::transfer(*d.s, *to, { d.id, c.world, c.through, c.exitCentre, c.exitNormal });
+            if (!h) continue;
+            char b[96]; std::snprintf(b, sizeof(b), " (its game was through first; here %.2f short)", off);
+            log("player " + std::to_string(d.id) + " taken into " + to->name() + b);
+            moved(static_cast<Player&>(*h), *d.s, *to);
+        }
     }
     // ── Dying and coming back (game/Respawn.h) ────────────
     // Any world of the realm: the main one, or an instance still open (a bonfire in one that closed is no choice)

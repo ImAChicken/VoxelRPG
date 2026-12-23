@@ -5,6 +5,13 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-23 (Claude) — The first LAN game's bugs, from Eddie's two laptops ("multiplayer is having a few bugs"): (1) a hole in the ground round a gate after
+  going far away and back, or straight after joining: a column the server has changed is sent once, and the game threw its copy away (or a blank made for it
+  landed on top); it's kept now, and blanks are dropped. (2) Walking through a gate and being thrown back to it 3 s later: the game was through and the
+  server's body a hair short, with nothing more coming to move it; the game says so now (`Msg::Crossed`) and the server takes it through. Steps that arrived
+  late are no longer walked again the next time you come back (a jerk by the gate). (3) Closing LAN seemed to lock the game up on Linux: the server had saved
+  but its program couldn't end; it leaves at once now, and the game stops waiting 3 s after the save. (4) An old save with enemies on had them on the starter
+  island once opened to LAN. Network version 27: update every machine. docs/engine/multiplayer.md "The ground", "Through a gate". Tests: `net_test`, `lan_test`.
 - 2026-12-23 (Claude) — Your world behind the start menu (Eddie: "the last characters last opened world should be opened behind the start menu"): your
   last character sitting by their bonfire, and choosing them is only the menu going away. The cursor on somebody else shows them there; the creator
   works in the scene; the very first start makes an island whoever you make then has. Characters always wake by a bonfire now, the last they

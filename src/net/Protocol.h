@@ -65,12 +65,15 @@
 //                 waits for their ChunkData instead of generating them
 namespace proto {
 
-constexpr uint32_t VERSION = 26;       // 26: Input's jump held (swimming: VoxelPhysics::swimTick); 25: WorldRequest Op::Drop (from the pack onto the ground); 24: Msg::WorldList, Msg::Arrive (into another game's server, seamless); 23: Hello's character (game/Characters.h: what it carries, taken as it comes); 22: gates pair with any world (the realm text's pair lines, gate actions connect: / disconnect / close:); 21: the Mushroom King's clearing in the slices' land (worldgen/SliceGenerator.h kingSpot); 20: course in world.vxrp (a pocket's far island), a world's own portals in the realm's text; 19: landplants in world.vxrp (an older client would grow plants the server's world hasn't); 18: Msg::Spell (spells, projectiles and their flashes, by name), a monster's swing, lunge and cast in BodyState; 17: Msg::Ground (ground effects left and gone off, by name), a summons' summoner in Spawn; 15: the Craft and Shop requests (game/CraftRequest.h, ShopRequest.h, FishRequest.h), the bank, journal, lure and bait in PlayerState, Msg::Look; then 16: Msg::Talk, Msg::Atvs, the ATV's controls in Input, WorldRequest Op::Ride and Op::Plan, Msg::Plans, Msg::DevEdit, Msg::Command; 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
+constexpr uint32_t VERSION = 27;       // 27: Msg::Crossed (through a gate, as the game saw it), a connection's input ticks jump as it changes hands (INPUT_JUMP); 26: Input's jump held (swimming: VoxelPhysics::swimTick); 25: WorldRequest Op::Drop (from the pack onto the ground); 24: Msg::WorldList, Msg::Arrive (into another game's server, seamless); 23: Hello's character (game/Characters.h: what it carries, taken as it comes); 22: gates pair with any world (the realm text's pair lines, gate actions connect: / disconnect / close:); 21: the Mushroom King's clearing in the slices' land (worldgen/SliceGenerator.h kingSpot); 20: course in world.vxrp (a pocket's far island), a world's own portals in the realm's text; 19: landplants in world.vxrp (an older client would grow plants the server's world hasn't); 18: Msg::Spell (spells, projectiles and their flashes, by name), a monster's swing, lunge and cast in BodyState; 17: Msg::Ground (ground effects left and gone off, by name), a summons' summoner in Spawn; 15: the Craft and Shop requests (game/CraftRequest.h, ShopRequest.h, FishRequest.h), the bank, journal, lure and bait in PlayerState, Msg::Look; then 16: Msg::Talk, Msg::Atvs, the ATV's controls in Input, WorldRequest Op::Ride and Op::Plan, Msg::Plans, Msg::DevEdit, Msg::Command; 14: Msg::Respawn and the Rest request (game/Respawn.h); 13: focus and mana in BodyState; 2: Request, the names in Welcome; 3: off hands (Loadout, BodyState); 4: a piece's spec in Request; 12: farm and eat requests;
                                       // 5: a hit's point in Event, a held heavy in Input; 6: Travel (several worlds); 7: Gate, RealmState; 8: Hello's watch; 9: Swap; 10: the axe swing in BodyState; 11: Container, ContainerState
 constexpr int TICK_HZ = 60;            // the simulation
 constexpr int DEV_EDIT_MAX = 262144;  // voxels in one Msg::DevEdit (64 x 64 x 64)
 constexpr int SNAPSHOT_EVERY = 3;      // ticks between snapshots (20 Hz)
 constexpr int INPUT_REDUNDANCY = 4;    // inputs repeated in each Input packet (loss)
+// A connection that becomes your player connection (through a portal: Swap) goes on from this many ticks later, so the
+// server can tell what's sent on it now from what was still on its way when you last left it (INPUT_STALE)
+constexpr uint32_t INPUT_JUMP = 256, INPUT_STALE = 128;
 constexpr float VIEW_RANGE = 220.0f;   // voxels: bodies further away aren't sent
 
 enum class Msg : uint8_t {
@@ -98,6 +101,9 @@ enum class Msg : uint8_t {
                           // another game's gate ("world <name> <players> <kept 0|1> <open 0|1> <label>" lines; RealmServer::worldList)
     Arrive = 47,          // client to server, on a watch connection: you walked through your own game's gate into the world it
                           // watches: be a player here (str character, str look, vec3 where, vec3 facing; ServerHost "Arrive")
+    Crossed = 48,         // client to server: the game saw you go through a portal into the world another of your connections
+                          // watches (str world, u32 the last input tick sent here). The server's own step does it as a rule;
+                          // when its body stopped a hair short, this is what takes it through (RealmServer::finishCrossings)
     Talk = 38,            // text, both ways: talking to an NPC (ServerHost::talk): "open <npc>", "ask <n>", "bye" up;
                           // "line <npc> <text>", "trade <npc> <trader>", "busy <npc> <why>" down
     Swap = 34,            // you went through a portal into the world your watch connection sees: that one's yours now, this
@@ -239,6 +245,9 @@ inline ArriveMsg readArrive(wire::Reader& r) {
     ArriveMsg a; a.character = r.str(1 << 20); a.look = r.str(4096);
     a.at.x = r.f32(); a.at.y = r.f32(); a.at.z = r.f32(); a.facing.x = r.f32(); a.facing.y = r.f32(); a.facing.z = r.f32();
     return a;
+}
+inline std::vector<uint8_t> crossed(const std::string& world, uint32_t tick) {
+    wire::Writer w; w.u8((uint8_t)Msg::Crossed); w.str(world); w.u32(tick); return w.buf;
 }
 inline Hello readHello(wire::Reader& r) {
     Hello h; h.version = r.u32(); h.name = r.str(64); h.look = r.str(4096);

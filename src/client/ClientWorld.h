@@ -184,10 +184,13 @@ public:
     bool swapped = false;
     std::string swapTo;
     glm::mat4 swapThrough{ 1.0f };
+    // The game saw you go through a portal into another of the server's worlds before its word came (Msg::Crossed)
+    void crossed(const std::string& world) { conn->send(proto::crossed(world, tick), net::Channel::Reliable); }
     void becomeWatcher() { watching = true; myId = 0; placed = false; predicted.clear(); predictedVel.clear(); sentFrames.clear(); }
     // (placed: the game knows where you are already: you went through here)
     void becomePlayer(uint64_t id, bool alreadyPlaced = false) {
         watching = false; myId = id; placed = alreadyPlaced;
+        tick += proto::INPUT_JUMP;
         predicted.clear(); predictedVel.clear(); sentFrames.clear();
         loadoutSent.clear();                       // (the server's new side gets the arrangement again)
     }

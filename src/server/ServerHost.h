@@ -88,6 +88,9 @@ public:
         bool        watching = false;                   // a watch connection: no body, sees round watchAt (Hello's watch)
         glm::vec3   watchAt{ 0.0f };
         uint32_t    lastGateTick = 0;
+        std::string crossTo;                            // its game saw it go through a portal into this world (Msg::Crossed)
+        uint32_t    crossTick = 0, crossSince = 0;      // ... with this input; when it said so
+        uint32_t    demotedTick = 0;                    // the last input used before it became a watch connection (0: never a player's)
         bool        deathSent = false;                  // told where it can respawn (Msg::Respawn) since it died
         uint32_t    lastRespawnTick = 0;
         uint32_t    lastCatch = 0;           // (fishing: game/FishRequest.h)
@@ -234,6 +237,7 @@ public:
             for (auto& o : list) if (o.get() != &c && o->joined && o->known.erase(p->uuid)) o->conn->send(gone, net::Channel::Reliable);
             c.player = nullptr;
             c.watching = true; c.watchAt = at;
+            c.demotedTick = std::max(1u, c.lastUsed); c.crossTo.clear();
             c.inputs.clear(); c.held = HumanIntent(); c.lastUsed = 0;
             return true;
         }
@@ -256,6 +260,21 @@ public:
         c.hands.onSay = [conn](const std::string& s) { conn->send(proto::text(proto::Msg::Notice, s), net::Channel::Reliable); };
         c.known.erase(p.uuid);
         log(c.name + " came through to " + session.name() + " (seamless)");
+    }
+    // Players whose game saw them go through a portal (Msg::Crossed), with every input up to that one used, and whose
+    // body here still hasn't: a hair short of it, and nothing more will come to move it. (RealmServer takes them through;
+    // before 2026-12-23 the game waited 3 s and joined again, back where it started)
+    static constexpr uint32_t CROSS_WAIT = 20;   // ticks for an input that's lost
+    std::vector<std::pair<Player*, std::string>> dueCrossings() {
+        std::vector<std::pair<Player*, std::string>> out;
+        for (auto& cp : list) {
+            Client& c = *cp;
+            if (!c.player || c.crossTo.empty()) continue;
+            if (c.lastUsed < c.crossTick && serverTick - c.crossSince < CROSS_WAIT) continue;
+            if (!c.player->dead()) out.push_back({ c.player, c.crossTo });
+            c.crossTo.clear();
+        }
+        return out;
     }
     // ... and here's where it went: its body (already in this world's
     // simulation) waits for its client to join again (a few seconds)
@@ -491,6 +510,9 @@ private:
     std::vector<SimEvent> events;
     uint32_t serverTick = 0;
 
+    // Sent before this connection became a watch one, and late (proto::INPUT_JUMP)
+    static bool stale(const Client& c, uint32_t t) { return c.watching && c.demotedTick && t <= c.demotedTick + proto::INPUT_STALE; }
+
     void refuse(Client& c, const std::string& why) {
         c.conn->send(proto::text(proto::Msg::Refused, why), net::Channel::Reliable);
         log("refused " + (c.name.empty() ? std::string("a client") : c.name) + ": " + why);
@@ -503,7 +525,7 @@ private:
         // (a watcher only listens; its inputs are kept: a client that saw itself
         // go through a portal sends them here before this becomes its player
         // connection, and they're used from then on: promote)
-        if (c.watching && kind != proto::Msg::Bye && kind != proto::Msg::Input && kind != proto::Msg::Arrive) return;
+        if (c.watching && kind != proto::Msg::Bye && kind != proto::Msg::Input && kind != proto::Msg::Arrive && kind != proto::Msg::Crossed) return;
         switch (kind) {
         case proto::Msg::Hello: {
             if (c.joined) return;
@@ -556,7 +578,14 @@ private:
         case proto::Msg::Input: {
             if (!c.joined) return;
             for (const proto::InputFrame& f : proto::readInput(r))
-                if (f.tick > c.lastUsed && !c.inputs.count(f.tick) && c.inputs.size() < 120) c.inputs[f.tick] = f;
+                if (!stale(c, f.tick) && f.tick > c.lastUsed && !c.inputs.count(f.tick) && c.inputs.size() < 120) c.inputs[f.tick] = f;
+            break;
+        }
+        case proto::Msg::Crossed: {
+            const std::string to = r.str(512);
+            const uint32_t at = r.u32();
+            if (!r.ok() || !c.joined || stale(c, at)) return;         // (gone through already: its word and ours crossed on the way)
+            c.crossTo = to; c.crossTick = at; c.crossSince = serverTick;
             break;
         }
         case proto::Msg::Loadout: {

@@ -267,7 +267,6 @@ int main(int argc, char** argv) {
 
         sinceCheckpoint += DT;
         if (sinceCheckpoint >= cfg.checkpointSeconds) { server.save(lan); sinceCheckpoint = 0.0f; }
-        if (lan && console.closed && !gStop) { std::cout << "The game that opened this world is gone\n"; gStop = true; }
 
         std::string cmd;
         while (console.next(cmd)) {
@@ -315,6 +314,7 @@ int main(int argc, char** argv) {
             else if (cmd == "quit-nosave") { save = false; gStop = true; }
             else if (!cmd.empty()) std::cout << "commands: status, save, portal [open <dungeon>|close|time <min>], roaming [on|off|reload], op <name>, deop <name>, stop, quit-nosave\n";
         }
+        if (lan && console.closed && !gStop) { std::cout << "The game that opened this world is gone\n"; gStop = true; }
         if (maxTicks >= 0 && ++ticks >= maxTicks) break;
 
         next += std::chrono::microseconds(16667);
@@ -328,5 +328,9 @@ int main(int argc, char** argv) {
     server.closeAll(false);                      // (the hosts, then the worlds: RealmServer::closeAll)
     if (lan) { std::error_code ec; std::filesystem::remove(lanFile, ec); }      // (saved: the world's free again)
     std::cout << "Server stopped\n";
+    std::cout.flush();
+    // everything's saved and closed. Straight out: the console's thread may still be waiting for a line, and on Linux an
+    // ordinary exit can wait for it for ever (the C library tidies stdin, which that thread holds)
+    if (maxTicks < 0) std::_Exit(0);
     return 0;
 }

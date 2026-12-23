@@ -36,6 +36,10 @@ port 27015 (UDP) forwarded to you, as with any server.
 reads. `app/ChildProcess.h` runs the server, `net/LanAddress.h` finds the address. The server's side is `--lan <file> --admin <name>`: no server.toml, every checkpoint
 committed. Its log is `logs/server.txt`. Test: `lan_test` (it runs the real server).
 
+**Stopping it:** the game sends `stop` and closes the server's input. The server saves, removes the file that said it was up, and leaves at once (`std::_Exit`: an ordinary
+exit on Linux can wait for ever for the thread that reads the console). If the file's gone and the program is still there 3 s later, the game ends it
+(`LanHost::gone`): everything's saved by then.
+
 ## Who owns what
 
 | Thing | Owner | How the other side hears |
@@ -56,6 +60,28 @@ A client may **rearrange** its pack (drag items, pick what's in hand, set loadou
 the server takes it only if it holds exactly the same items (`proto::applyLoadout`). Anything that **adds or removes**
 items must be a request instead, or the server refuses the arrangement and sends its own pack back. This is why
 cooking or selling on a client used to look as if it worked and then undo itself.
+
+## The ground
+
+Both sides make the land from the same seed, so only the **columns that differ** from it are sent (`Modified` lists them, `ChunkData` is one whole, `Edits` are
+single voxels after that). Each is sent **once** to a connection, when it's near what that connection looks at.
+
+So the client must never lose one. A streamer that fills a server's world has `WorldStreamer::skipLoad` set (main.cpp `serversColumns`), and for those
+columns it doesn't make them from the seed, doesn't unload them however far away you go, and throws away one it was already making when the server's word came. Any new
+streamer on a server's world needs it: without it there's a hole in the ground where somebody built, or round a gate.
+
+## Through a gate
+
+Your game watches the world behind a gate over a second connection (`Hello`'s `watch`), so walking through only swaps the two (`Swap`). Whichever side sees you cross first
+starts it:
+
+| First | What happens |
+|---|---|
+| The server | `Swap` tells the game, which moves you and the camera |
+| Your game (the usual one) | it's through at once and says so on the connection it leaves (`Crossed`, with its last input's number). The server uses the inputs up to that one, and its body crosses by itself. If it stopped short of the gate, or an input was lost, it's taken through (`RealmServer::finishCrossings`), as long as it's within 24 voxels of that gate |
+| Your game, and the server never agrees | after 3 s it joins again where the server has you |
+
+A connection that becomes yours goes on from 256 input numbers later (`proto::INPUT_JUMP`), so the server can tell late steps from your last visit from new ones.
 
 ## Making a change: requests
 

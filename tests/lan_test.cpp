@@ -17,6 +17,8 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iostream>
 #include <thread>
 using namespace testworld;
 namespace fs = std::filesystem;
@@ -61,7 +63,17 @@ std::string value(const std::string& text, const std::string& key) { std::string
 glm::vec3 posOf(const std::string& text) { glm::vec3 p(0.0f); std::istringstream(value(text, "pos")) >> p.x >> p.y >> p.z; return p; }
 }
 
-int main() {
+// This program again, as a server that saves and then never goes (Linux, 2026-12-23: the game waited two minutes for it)
+int stuckServer(const char* ready) {
+    { std::ofstream f(ready); f << LanHost::PORT << "\n"; }
+    std::string l; while (std::getline(std::cin, l) && l != "stop") {}
+    std::error_code ec; fs::remove(ready, ec);
+    std::this_thread::sleep_for(std::chrono::seconds(60));
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    for (int i = 1; i + 1 < argc; i++) if (std::string(argv[i]) == "--lan") return stuckServer(argv[i + 1]);
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     if (!loadData()) { std::printf("run from the repo root (needs data/registry)\n"); return 1; }
     realm::gDungeonKinds.load();
@@ -130,6 +142,20 @@ int main() {
         check(std::fabs(posOf(now).x - x) < 4.0f && value(now, "look") == "90 -12" && value(now, "away").empty(), "  the host's place is kept: where they were at the end");
         check(now.find("inv.") == std::string::npos && now.find("realm_world") == std::string::npos, "    only their place: what they carry is the character's own file's");
         check(!fs::exists(folder + "/players/Ann_Lee.dat") && fs::exists(folder + "/players/Bo.dat") && !fs::exists(LanHost::READY) && !fs::exists(folder + "/.staging"), "    nothing of the server's left behind, but the friend's place for next time");
+    }
+    std::printf("a server that saved and won't go\n");
+    {
+        LanHost h;
+        const std::string why = h.begin(W, false, "Ann Lee", "Ann Lee", lines(me), W, ChildProcess::beside("lan_test"));
+        check(why.empty() && up(h), "it's up " + why);
+        const auto t0 = std::chrono::steady_clock::now();
+        h.askStop();
+        bool gone = false;
+        while (!(gone = h.gone()) && std::chrono::steady_clock::now() - t0 < std::chrono::seconds(20)) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        const float s = std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count();
+        check(gone && s < 8.0f, "  the game doesn't wait for it: " + std::to_string(s).substr(0, 3) + " s");
+        h.finish();
+        characters::writeFile(placeFile, place + "look=30 -5\n");
     }
     std::printf("opened inside another world of the realm\n");
     {
@@ -207,11 +233,11 @@ int main() {
     }
     std::printf("a trip world's gate on a server (friends walk through it to the host)\n");
     {
-        const std::string N = "_lan_gate"; fs::remove_all("saves/" + N, ec);
+        const std::string N = "home-_lan_gate"; fs::remove_all("saves/" + N, ec);
         std::string trip;
         {
             GameSession g; g.beginNew(N, 7, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0), -1, TerrainStyle::NoErosion, WorldGenParams(), FlatOptions(), false);
-            g.info.setSpawnPortal(true); g.buildGenerator(); g.attach(); g.save(true, [](const std::string&) {}); g.close();
+            g.info.setSpawnPortal(true); g.info.setRoamingSpawns(true); g.buildGenerator(); g.attach(); g.save(true, [](const std::string&) {}); g.close();
             realm::Realm r; r.load(N, false); if (realm::Instance* i = r.create("vertical_slice_3", 5)) { trip = i->id; r.connect(realm::Realm::MAIN, trip); } r.save();
         }
         RealmServer server; server.log = [](const std::string&) {};
@@ -223,6 +249,7 @@ int main() {
             bool open = false;
             for (int i = 0; i < 60 * 60 && !open; i++) { server.tick(DT); open = server.portals.seamlessMain; std::this_thread::sleep_for(std::chrono::milliseconds(3)); }
             check(open, "  the gate opens through, both ends loaded");
+            check(!m->sim.roaming.enabled, "  a character's home, hosted: no enemies on it, whatever its old save says");
             server.closeAll(false);
         }
         fs::remove_all("saves/" + N, ec);

@@ -164,6 +164,36 @@ public:
             }
         return c;
     }
+    // The way into 'world' nearest a body's middle, no further than reach, as if it had just gone in: at, its middle
+    // the moment it's through the face (a server's body that stopped short of where its game saw it cross:
+    // server/RealmServer.h finishCrossings)
+    bool into(const std::string& world, glm::vec3 mid, float reach, Crossing& c, glm::vec3& at) const {
+        PortalLink::Face f[2];
+        float best = reach;
+        for (const PortalLink& l : links)
+            for (int e = 0; e < 2; e++) {
+                if (l.viewOnly) break;
+                if (!l.end(e).world.empty() || l.other(e).world != world) continue;
+                for (int i = 0, n = l.faces(e, f); i < n; i++) {
+                    const PortalEnd& E = f[i].in;
+                    glm::vec3 q = E.local(mid);
+                    if (q.z < 0.0f && n > 1) continue;                   // (behind this face: in front of the other)
+                    glm::vec3 to = q;
+                    to.x = std::clamp(q.x, -E.half.x + 0.5f, E.half.x - 0.5f);
+                    to.y = std::clamp(q.y, -E.half.y, E.half.y);
+                    to.z = -0.01f;
+                    const float d = glm::length(to - q);
+                    if (d >= best) continue;
+                    best = d;
+                    at = E.centre + E.right() * to.x + E.up * to.y + E.normal * to.z;
+                    c.link = &l; c.end = e; c.back = f[i].back;
+                    c.through = PortalLink::through(E, f[i].out);
+                    c.world = world;
+                    c.exitCentre = f[i].out.centre; c.exitNormal = f[i].out.normal;
+                }
+            }
+        return best < reach;
+    }
     // Behind an end that opens: a hole in the wall, for bodies only
     bool passable(int x, int y, int z) const {
         if (links.empty()) return false;

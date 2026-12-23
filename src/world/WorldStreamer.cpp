@@ -335,6 +335,7 @@ auto WorldStreamer::collectResults(int pcx, int pcz) -> void {
             if (r.kind == JobKind::Load) {
                 // New voxel data — cheap, apply right away
                 s.loading = false;
+                if (skipLoad && skipLoad(r.cx, r.cz)) continue;        // (the server's, since: its own copy comes, or came)
                 world.setChunk(r.cx, r.cz, std::move(r.chunk));
             } else {
                 s.meshing = false;
@@ -425,6 +426,7 @@ auto WorldStreamer::unloadFarMeshes(int pcx, int pcz) -> void {
             if (nearExtra(cx, cz, EXTRA_RADIUS + 1 + UNLOAD_SLACK)) continue;
             const Slot& s = slot(cx, cz);
             if (s.loading || s.meshing || world.isDirty(cx, cz)) continue;
+            if (skipLoad && skipLoad(cx, cz)) continue;                // (sent once: it couldn't be had again)
             world.setChunk(cx, cz, nullptr);
         }
     }

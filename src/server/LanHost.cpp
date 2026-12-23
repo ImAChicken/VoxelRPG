@@ -27,7 +27,7 @@ std::string LanHost::shareAddress() const {
 
 std::string LanHost::begin(const std::string& world, bool dev, const std::string& who, const std::string& name,
                            const std::string& player, const std::string& inWorld, const std::string& serverExe) {
-    main = world; devWorld = dev; character = who; host = serverName(name); leaving.clear(); startedIn = inWorld;
+    main = world; devWorld = dev; character = who; host = serverName(name); leaving.clear(); startedIn = inWorld; wasUp = false; savedAt = {};
     if (host.empty()) return "no name to play under";
     if (serverExe.empty()) return "VoxelRPG-Server isn't beside the game";
     std::error_code ec;
@@ -45,11 +45,24 @@ std::string LanHost::begin(const std::string& world, bool dev, const std::string
 LanHost::State LanHost::poll() {
     std::ifstream f(READY);
     int p = 0;
-    if (f >> p && p > 0) { portAt = p; return State::Ready; }
+    if (f >> p && p > 0) { portAt = p; wasUp = true; return State::Ready; }
     return proc.running() ? State::Starting : State::Failed;
 }
 void LanHost::askStop() {
-    if (!proc.send("stop")) proc.closeInput();
+    // (its input closed as well: a server waiting for one more line couldn't leave, on Linux, and the game waited for it:
+    // Eddie, 2026-12-23: "closing the lan seemed to lock up the game")
+    proc.send("stop");
+    proc.closeInput();
+}
+bool LanHost::gone() {
+    if (!proc.running()) return true;
+    // it takes back its word that it's up when everything's saved: nothing left to wait for but the program itself
+    std::error_code ec;
+    if (!wasUp || fs::exists(READY, ec)) return false;
+    const auto now = std::chrono::steady_clock::now();
+    if (savedAt == std::chrono::steady_clock::time_point{}) savedAt = now;
+    if (std::chrono::duration<float>(now - savedAt).count() > EXIT_WAIT) { proc.kill(); return proc.wait(2.0f); }
+    return false;
 }
 bool LanHost::goInto(const std::string& inWorld) {
     realm::Realm r;

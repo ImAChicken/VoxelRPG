@@ -37,8 +37,8 @@ What runs where and what works on a server: docs/engine/multiplayer.md. Parts 1 
   page: docs/engine/characters.md; the server's main world in the list 2026-12-21). Still to come: others
   walking the same way (now only the connecting player); taking the old address-only gate path out (`Realm::servers`);
   a server setting to keep its own copy of characters (Eddie chose taking them as they come for now).
-- **Open to LAN on two machines** (Eddie): built 2026-12-23 and tried on one (docs/engine/multiplayer.md); a friend's game joining over a real network, and Windows'
-  question about it, aren't. Later: friends' games finding yours without typing an address.
+- **Open to LAN on two machines, again** (Eddie): his first try (2026-12-23, the Linux laptop hosting, the Windows one joining) found four bugs, fixed the same day
+  (CHANGELOG). To check on the laptops: closing LAN on Linux, and the gate both ways. Later: friends' games finding yours without typing an address.
 - **Characters on two machines** (Eddie): walk a new character through a gate onto a friend's server and back.
 
 ## Avatars (built 2026-12-14: CHANGELOG "Avatars"; docs/engine/avatars.md)
@@ -236,6 +236,7 @@ Slice world")
   culling Off first), the portal view's opening box / tunnel at the
   camera (`portalview::begin`, the `tunnel` / `justOut` cases), and on
   a server the watched world streaming round the far end.
+  (2026-12-23: the hole in the ground round a server's gate is fixed, CHANGELOG; it may have been this.)
 - **The canyon village** (island generator, older): check its look in
   game (seed 42, world 5056, 9280); its plaza was a grey disc with a
   river through it. See docs/project/handoff-history.md "In progress when this

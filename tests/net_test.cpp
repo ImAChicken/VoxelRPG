@@ -1070,6 +1070,47 @@ int main() {
         check(D.w->swapTo == (I2 ? I2->name() : std::string()), "  (into the crypt)");
         check(h2 && h2->players() == 1 && !h2->watcherNamed("dee") && server.mainHost().watcherNamed("dee"),
               "  the crypt's watch connection is its player connection now; the main one watches");
+        // the way back, her game seeing it first (Msg::Crossed) while her body on the server stands a hair short of the
+        // gate, nothing more coming to move it (Eddie's laptops, 2026-12-23: thrown back where you'd started)
+        if (I2 && dpl) {
+            // what was still on its way when she left the main world isn't kept for when she's back
+            HumanIntent late; late.move = glm::vec2(1, 0);
+            for (int k = 0; k < 3; k++) D.w->sendInput(late, glm::vec3(1, 0, 0), 0.0f);
+            D.w->crossed(I2->name());                            // (and her own word for the crossing the server's already made)
+            pump(20, nullptr);
+            ServerHost::Client* wc = server.mainHost().watcherNamed("dee");
+            check(wc && wc->inputs.empty() && wc->crossTo.empty(), "  her last steps in the main world, late, aren't kept for her next visit");
+            const PortalLink* back = nullptr;
+            for (const PortalLink& l : I2->portals.links) if (l.a.world == m->name() || l.b.world == m->name()) back = &l;
+            check(back != nullptr, "  the gate back");
+            Player* in = I2->sim.players().empty() ? nullptr : I2->sim.players()[0].get();
+            const uint64_t id = in ? in->uuid : 0;
+            if (back && in) {
+                const PortalEnd e = back->a.world.empty() ? back->a : back->b;
+                in->position = e.centre - e.up * e.half.y + e.normal * 0.6f; in->velocity = glm::vec3(0.0f);
+                watch.crossed(m->name());
+                D.w->swapped = false;
+                const bool went = pump(60, [&] { return m->sim.findPlayer(id) != nullptr; });
+                check(went && I2->sim.players().empty(), "  her body, 0.6 short of it, is taken through in a moment");
+                ServerHost::Client* back2 = nullptr;
+                for (auto& c : server.mainHost().clients()) if (c->player && c->name == "dee") back2 = c.get();
+                check(back2 && !back2->watching && h2->watcherNamed("dee"), "  and the two connections swap, as ever");
+                const Player* out = m->sim.findPlayer(id);
+                check(out && glm::length(out->position - (gl.a.centre - gl.a.up * gl.a.half.y)) < 3.0f, "  out of the main gate");
+                // from across the world it's only a claim
+                if (Player* pm = m->sim.findPlayer(id)) pm->position += glm::vec3(200.0f, 0.0f, 0.0f);
+                D.w->becomePlayer(id, true);
+                D.w->crossed(I2->name());
+                pump(60, nullptr);
+                check(m->sim.findPlayer(id) != nullptr, "  saying so from nowhere near a gate does nothing");
+                // and in again, the last steps up to it lost on the way
+                watch.becomeWatcher();
+                if (Player* pm = m->sim.findPlayer(id)) { pm->position = gl.a.centre - gl.a.up * gl.a.half.y + gl.a.normal * 3.0f; pm->velocity = glm::vec3(0.0f); }
+                D.w->crossed(I2->name());
+                const bool in2 = pump(90, [&] { return I2->sim.findPlayer(id) != nullptr; });
+                check(in2 && h2->players() == 1, "  in again, her last steps lost on the way: taken through all the same");
+            }
+        }
         D.stop();
 
         // from another game's gate (docs/engine/characters.md): its worlds listed, one watched round its gate, walked into

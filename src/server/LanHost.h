@@ -1,5 +1,6 @@
 #pragma once
 #include "../app/ChildProcess.h"
+#include <chrono>
 #include <string>
 
 // ══════════════════════════════════════════════════════════
@@ -38,7 +39,8 @@ public:
     State poll();                                  // (each frame till it's Ready or Failed)
     void left(const std::string& lines) { leaving = lines; }
     void askStop();                                // told to stop; then wait for gone()
-    bool gone() { return !proc.running(); }
+    bool gone();                                   // (saved but still there after EXIT_WAIT: ended)
+    static constexpr float EXIT_WAIT = 3.0f;
     void finish();                                 // it's gone: the host's place back as single player has it
     void giveUp();                                 // it never came up, or the host couldn't join: stopped, everything as it was
 
@@ -62,7 +64,8 @@ public:
 private:
     ChildProcess proc;
     std::string main, character, host, leaving, before, startedIn;
-    bool devWorld = false, active = false, hadFile = false;
+    bool devWorld = false, active = false, hadFile = false, wasUp = false;
+    std::chrono::steady_clock::time_point savedAt{};
     int portAt = PORT;
     std::string folder() const;
     bool goInto(const std::string& inWorld);       // Realm::here: that world of the realm. True: not the main one
