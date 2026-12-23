@@ -115,6 +115,14 @@ public:
         axis=0;
         return true;
     }
+    // Its bonfire (Eddie, 2026-12-23: "we also may need to add a bonfire to the Caribbean island world"): on the sand between the
+    // spawn and the pier, clear of the loungers (GameSession::tickCoast puts it there)
+    static constexpr int FIRE_X=20, FIRE_Z=90;
+    bool bonfireAt(glm::ivec3& at) const {
+        if (!resort()) return false;
+        at={mid+FIRE_X,getSurfaceY(mid+FIRE_X,mid+FIRE_Z),mid+FIRE_Z};
+        return true;
+    }
     int seaLevel() const override { return 160; }
     // Which of the island's waters a bobber is in, for its own fish (fish.toml `lakes`, game/Fishing.h Spot::lake;
     // Eddie, 2026-12-21: the Caribbean village's own fish): the stream's plunge pools up the mountain, else the sea

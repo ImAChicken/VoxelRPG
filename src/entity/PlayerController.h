@@ -97,7 +97,8 @@ public:
     }
 
     // Is the camera far enough back to see the body?
-    bool bodyVisible() const { return cameraBack > 5.0f; }
+    bool bodyVisible() const { return showBody || cameraBack > 5.0f; }
+    bool showBody = false;               // (the start menu's scene: its own camera looks at them, main.cpp Title)
 
     // ── Read this frame's input ───────────────────────────
     void readInput(Player& player, const Camera& camera,

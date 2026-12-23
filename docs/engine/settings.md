@@ -7,7 +7,7 @@ Esc, then Settings, opens the player's preferences. Every change shows at once a
 
 | Tab | What's on it |
 |---|---|
-| Game | Screen (toolbar, hints, damage numbers, combo display), Mouse and controller, Combat, Fishing, Saving |
+| Game | Screen (toolbar, hints, damage numbers, combo display), Mouse and controller, Combat, Fishing, Start menu, Saving |
 | Display | The graphics preset, how far you see (chunk and render distance), Speed (render scale, loading threads, hidden chunk culling, draw order, particles), Shadow speed, Tree speed |
 | World | The preset, Ground, Buildings, Water, Sky |
 | Nature | The preset, Grass, Plants, Trees |

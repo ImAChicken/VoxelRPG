@@ -46,6 +46,7 @@ struct GameSettings {
     int charLineColor = 0;   // 0 black, 1 tinted by the surface
     int avatarLight = 1;    // 0 classic light bands, 1 painted shadows
     int charHairMesh  = 1;   // 0 voxels, 1 shards, 2 soft shards
+    int startScene    = 1;   // behind the start menu: 0 plain, 1 your last character's world, them sitting at their bonfire
     int runeGlow      = 1;   // monsters' runes (the rune wolves): 0 plain paint, 1 glowing, their eyes lit as they cast
 
     // World look: every shader effect can go back to the plain
@@ -172,6 +173,7 @@ struct GameSettings {
         charLineColor = std::clamp(charLineColor, 0, 1);
         avatarLight = std::clamp(avatarLight,0,1);
         charHairMesh  = std::clamp(charHairMesh, 0, 2);
+        startScene    = std::clamp(startScene, 0, 1);
         runeGlow      = std::clamp(runeGlow, 0, 1);
         plantStyle    = std::clamp(plantStyle, 0, 1);
         waterStyle    = std::clamp(waterStyle, 0, 2);
@@ -287,6 +289,7 @@ struct GameSettings {
             charLineColor = (int)t["characters"]["line_color"].value_or((int64_t)charLineColor);
             avatarLight = (int)t["characters"]["avatar_light"].value_or((int64_t)avatarLight);
             charHairMesh  = (int)t["characters"]["hair_mesh"].value_or((int64_t)charHairMesh);
+            startScene    = (int)t["characters"]["start_scene"].value_or((int64_t)startScene);
             runeGlow      = (int)t["characters"]["rune_glow"].value_or((int64_t)runeGlow);
             plantStyle    = (int)t["world"]["plants"].value_or((int64_t)plantStyle);
             waterStyle    = (int)t["world"]["water"].value_or((int64_t)waterStyle);
@@ -394,6 +397,7 @@ struct GameSettings {
           << "line_color = " << charLineColor << "   # 0 black, 1 tinted\n"
           << "avatar_light = " << avatarLight << "   # 0 classic, 1 painted shadows\n"
           << "hair_mesh  = " << charHairMesh  << "   # 0 voxels, 1 shards, 2 soft shards\n"
+          << "start_scene = " << startScene << "   # behind the start menu: 0 plain, 1 your last character's world\n"
           << "rune_glow  = " << runeGlow      << "   # monsters' runes: 0 plain, 1 glowing (eyes lit as they cast)\n\n"
           << "[world]\n"
           << "plants = " << plantStyle << "   # 0 plain pictures, 1 natural: off-grid, rounded light, wind\n"

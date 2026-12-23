@@ -5,6 +5,11 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-23 (Claude) — Your world behind the start menu (Eddie: "the last characters last opened world should be opened behind the start menu"): your
+  last character sitting by their bonfire, and choosing them is only the menu going away. The cursor on somebody else shows them there; the creator
+  works in the scene; the very first start makes an island whoever you make then has. Characters always wake by a bonfire now, the last they
+  rested at in that world. A bonfire on the Caribbean's beach. A save that can't be read is left alone. Settings > Game > Start menu: Plain for none of it.
+  game/Wake, main.cpp `Title`; docs/engine/characters.md. Test: `wake_test`.
 - 2026-12-23 (Claude) — Open to LAN (Eddie: "Yes let's do open to LAN"). The pause menu hosts the world you're playing: saved, run by the server in
   the background, and you back in where you stood, with an address for friends. Close LAN, or quitting, saves and stops it; so does a crash.
   server/LanHost, app/ChildProcess, net/LanAddress, `VoxelRPG-Server --lan`; docs/engine/multiplayer.md "Open to LAN". Test: `lan_test`.

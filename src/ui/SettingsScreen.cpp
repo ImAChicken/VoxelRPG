@@ -41,6 +41,9 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
               "Relaxed: bites hook themselves, a wider arc, a faster catch bar, nothing lost when you let go.");
     addChoice("Fishing reel", &gSettings.fishingEighths, { "Arc", "Eighths" },
               "Arc follows the stick with some weight; Eighths snaps to eight places round the pool.");
+    heading("Start menu");
+    addChoice("Behind it", &gSettings.startScene, { "Plain", "Your world" },
+              "Your last character by their bonfire, their world loaded as the game starts. Plain starts quicker.");
     heading("Saving");
     addChoice("Auto save", &gSettings.autosave, { "Off", "On" },
               "Worlds save themselves every few minutes. Dev worlds never do.");

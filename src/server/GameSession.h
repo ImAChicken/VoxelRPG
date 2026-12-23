@@ -249,6 +249,9 @@ public:
     // by the lake (homegen: a small one, its door to the lake; built as
     // a plan, so the hammer can change it later). Kept in sky.dat. Not
     // on a client: its server does it.
+    // The Caribbean's bonfire, on its beach, whenever it isn't there (worlds from before it had one too)
+    void tickCoast();
+    bool coastFire = false;
     void tickStarter();
     // ── The River Valley's climb (worldgen/ValleyGenerator.h sites) ──
     // Each site, once a player comes near and its ground has loaded: a

@@ -1,5 +1,6 @@
 // game/Respawn.h: where a dead player can come back, and how it's written down.
 #include "Respawn.h"
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -35,9 +36,23 @@ void Points::write(std::ostream& out) const {
     writeSpot(out, "respawn_bonfire", bonfire);
     writeSpot(out, "respawn_bed", bed);
     writeSpot(out, "respawn_portal", portal);
+    for (const Spot& f : fires) { Spot q = f; q.what.clear(); writeSpot(out, "respawn_fire", q); }      // (a line each)
+}
+
+void Points::restedAt(const Spot& fire) {
+    if (!fire.set()) return;
+    bonfire = fire;
+    fires.erase(std::remove_if(fires.begin(), fires.end(), [&](const Spot& f) { return f.world == fire.world; }), fires.end());
+    fires.push_back(fire);
+    if (fires.size() > FIRES) fires.erase(fires.begin());
 }
 
 bool Points::read(const std::string& key, const std::string& value) {
+    if (key == "respawn_fire") {
+        Spot f;
+        if (readSpot(value, f)) { fires.erase(std::remove_if(fires.begin(), fires.end(), [&](const Spot& o) { return o.world == f.world; }), fires.end()); fires.push_back(f); }
+        return true;
+    }
     if (key == "respawn_bonfire") { readSpot(value, bonfire); return true; }
     if (key == "respawn_portal") { readSpot(value, portal); return true; }
     if (key == "respawn_bed") { readSpot(value, bed); return true; }

@@ -36,6 +36,7 @@
 namespace characters {
 
 inline const char* ROOT = "saves/characters";
+inline const char* WORLDS = "saves/";                 // (the tests point these at folders of their own)
 
 // A name that can be a folder: letters, digits, spaces, '-' and '_' (1 to 24 of them, trimmed)
 inline std::string clean(std::string n) {
@@ -51,7 +52,15 @@ inline std::string file(const std::string& name) { return folder(name) + "/chara
 inline bool exists(const std::string& name) { return !name.empty() && std::filesystem::exists(file(name)); }
 
 // Its home: its own Starter fish island, a world like any other (saves/<homeWorld>)
+// home.txt in its folder says which, when it isn't named for it: the island behind the very first start menu was made
+// before anyone had a name (freshHome). last.txt: the world it was last in ("<world>", "dev <world>")
+inline std::string firstLine(const std::string& path) {
+    std::ifstream f(path); std::string l; std::getline(f, l);
+    while (!l.empty() && l.back() == '\r') l.pop_back();
+    return l;
+}
 inline std::string homeWorld(const std::string& name) {
+    if (const std::string own = name.empty() ? std::string() : firstLine(folder(name) + "/home.txt"); !own.empty()) return own;
     std::string w = "home-";
     for (char c : name) w += c == ' ' ? '_' : c;
     return w;
@@ -100,7 +109,9 @@ inline std::string nameTrouble(const std::string& typed) {
     for (const std::string& c : list()) {
         std::string a = homeWorld(c), b = homeWorld(n);
         for (std::string* w : { &a, &b }) for (char& ch : *w) ch = (char)std::tolower((unsigned char)ch);
-        if (a == b) return c + " already exists: pick another name";
+        std::string ln = c, nn = n;
+        for (std::string* w : { &ln, &nn }) for (char& ch : *w) ch = ch == ' ' ? '_' : (char)std::tolower((unsigned char)ch);
+        if (a == b || ln == nn) return c + " already exists: pick another name";
     }
     return "";
 }
@@ -113,6 +124,32 @@ inline std::string suggestName(uint32_t seed) {
     const uint32_t n = (uint32_t)(sizeof(N) / sizeof(N[0])), at = (seed * 2654435761u) >> 8;
     for (uint32_t i = 0; i < n; i++) if (const std::string s = N[(at + i) % n]; nameTrouble(s).empty()) return s;
     for (int k = 2;; k++) if (const std::string s = std::string(N[at % n]) + " " + std::to_string(k); nameTrouble(s).empty()) return s;
+}
+
+inline void setHome(const std::string& name, const std::string& world) {
+    std::ofstream(folder(name) + "/home.txt") << world << "\n";
+    std::error_code ec;                                    // (somebody's: never given to anybody else, them deleted or not)
+    if (std::filesystem::exists(std::string(WORLDS) + world, ec)) std::ofstream(std::string(WORLDS) + world + "/owner.txt") << name << "\n";
+}
+struct LastWorld { std::string world; bool dev = false; };
+inline LastWorld lastWorld(const std::string& name) {
+    LastWorld w; w.world = firstLine(folder(name) + "/last.txt");
+    if (w.world.rfind("dev ", 0) == 0) { w.dev = true; w.world = w.world.substr(4); }
+    if (w.world.empty()) w.world = homeWorld(name);
+    return w;
+}
+inline void setLastWorld(const std::string& name, const std::string& world, bool dev) {
+    if (exists(name)) std::ofstream(folder(name) + "/last.txt") << (dev ? "dev " : "") << world << "\n";
+}
+// An island nobody owns yet: one left from a start menu nobody made a character at, else a new name
+inline std::string freshHome() {
+    const std::vector<std::string> all = list();
+    for (int k = 1;; k++) {
+        const std::string w = "home-fresh-" + std::to_string(k);
+        bool taken = !firstLine(std::string(WORLDS) + w + "/owner.txt").empty();
+        for (const std::string& c : all) taken = taken || homeWorld(c) == w;
+        if (!taken) return w;
+    }
 }
 
 // ── Splitting a player's lines ────────────────────────────

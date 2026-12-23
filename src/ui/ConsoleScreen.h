@@ -38,6 +38,8 @@ public:
     // What Tab can put in a line (main.cpp: CommandRegistry::complete)
     std::function<completion::Result(const std::string&)> completer;
 
+    // What's been printed so far no longer shown over the game (it's still in the console)
+    void quiet() { for (auto& l : lines) l.age = 1e6f; }
     void print(const std::string& text) {
         // Long messages wrap so nothing runs off screen
         const size_t width = 76;

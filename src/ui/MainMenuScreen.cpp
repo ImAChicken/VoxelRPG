@@ -13,31 +13,41 @@ auto MainMenuScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
 
         ui.begin();
 
-        // Full screen dark overlay
-        ui.drawRect(0, 0, (float)sw, (float)sh, theme.overlay);
+        // Over a world the first pages leave it be, but for a shade down their side; the rest (and with no world) dim it all
+        const bool open = scene && (state == State::Home || state == State::Characters);
+        if (open) {
+            const float edge = std::min(760.0f, (float)sw * 0.62f); const int steps = 64;
+            for (int i = 0; i < steps; i++) {
+                const float k = 1.0f - (float)i / (float)steps; const float c[4] = { 8.0f, 10.0f, 16.0f, 170.0f * k * k * (3.0f - 2.0f * k) };
+                const float x0 = std::floor(edge * (float)i / (float)steps), x1 = std::floor(edge * (float)(i + 1) / (float)steps);   // (whole pixels: no seams)
+                ui.drawRect(x0, 0, x1 - x0, (float)sh, c);
+            }
+        } else ui.drawRect(0, 0, (float)sw, (float)sh, theme.overlay);
 
         // Title
         std::string title = "VoxelRPG";
         int titleW = ui.textWidth(title, theme.titleScale);
-        float titleX = (sw - titleW) * 0.5f;
+        float titleX = open ? 60.0f : (sw - titleW) * 0.5f;
+        if (open) { const float dark[4] = { 6.0f, 6.0f, 8.0f, 210.0f }; ui.drawText(title, titleX + 3.0f, 83.0f, dark, theme.titleScale); ui.drawText("A voxel adventure", 62.0f, 80.0f + theme.titleScale * 8 + 14, dark, 2); }   // (whatever's behind it)
         ui.drawText(title, titleX, 80.0f,
                     theme.title, theme.titleScale);
 
         // Subtitle
         std::string sub = "A voxel adventure";
         int subW = ui.textWidth(sub, 2);
-        ui.drawText(sub, (sw - subW) * 0.5f, 80.0f +
+        ui.drawText(sub, open ? 60.0f : (sw - subW) * 0.5f, 80.0f +
                     theme.titleScale * 8 + 12,
-                    theme.textDim, 2);
+                    open ? theme.text : theme.textDim, 2);
 
+        overChar.clear();
         float panelW = 500.0f;
         float panelX = (sw - panelW) * 0.5f;
 
         if (state == State::Home) {
             result = drawHome(ui, theme);
         } else if (state == State::Characters) {
-            float cw = std::min(620.0f, (float)sw - 20.0f);
-            result = drawCharacterPanel(ui, (sw - cw) * 0.5f, 180.0f, cw, theme);
+            float cw = open ? std::min(520.0f, (float)sw * 0.48f) : std::min(620.0f, (float)sw - 20.0f);
+            result = drawCharacterPanel(ui, open ? 40.0f : (sw - cw) * 0.5f, 180.0f, cw, theme);
         } else if (state == State::Main) {
             const float gw = std::min(600.0f, (float)sw - 20.0f);
             result = drawMainButtons(ui, (sw - gw) * 0.5f, 180.0f,
@@ -121,7 +131,7 @@ auto MainMenuScreen::drawJoinPanel(UIRenderer& ui, float px, float py, float pw,
 auto MainMenuScreen::drawHome(UIRenderer& ui, const UITheme& theme) -> ScreenResult {
         const char* names[3] = { "Choose Character", "World Generator", "Quit" };
         const float bw = std::max((float)theme.buttonW, 300.0f), bh = (float)theme.buttonH + 8.0f, gap = 14.0f;
-        const float bx = ((float)ui.getWidth() - bw) * 0.5f;
+        const float bx = scene ? 60.0f : ((float)ui.getWidth() - bw) * 0.5f;
         float y = std::max(200.0f, (float)ui.getHeight() * 0.42f);
         ScreenResult res = ScreenResult::Continue;
         for (int i = 0; i < 3; i++, y += bh + gap) {
@@ -170,6 +180,7 @@ auto MainMenuScreen::drawCharacterPanel(UIRenderer& ui, float px, float py, floa
         auto row = [&](const std::string& n, float h, bool last) {
             const float w = lw - dw - 8.0f, dx = px + pad + w + 8.0f;
             const bool hov = isHovered(px + pad, y, w, h), hd = isHovered(dx, y, dw, h), armed = deleteArm == n;
+            if (hov || hd) overChar = n;
             ui.drawRect(px + pad, y, w, h, hov ? theme.buttonBgHover : theme.buttonBg);
             ui.drawBorder(px + pad, y, w, h, last || hov ? theme.accent : theme.buttonBorder, last ? 2.0f : 1.0f);
             const int d = characters::daysAgo(n);

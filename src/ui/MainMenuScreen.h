@@ -47,6 +47,11 @@ public:
     void setPlayAs(const std::string& name) { playAsMine = !name.empty(); if (playAsMine) playAsName = name; }   // (scripts)
     void showCharacters(const std::string& message = "") { state = State::Characters; scanCharacters(); charMessage = message; mousePrevPressed = mousePressed = true; }
     void setTab(int t) { state = t == 0 ? State::Characters : t == 1 ? State::Main : t == 3 ? State::LoadWorld : State::Home; scanCharacters(); scanSaves(); if (t == 4) openJoin(); }   // (scripts)
+    // A world's drawn behind it (main.cpp Title): no backdrop on the first pages, which stand to the left
+    void setScene(bool on) { scene = on; }
+    // The character the cursor's on (Choose Character), to be shown there
+    const std::string& hoveredCharacter() const { return overChar; }
+    bool choosing() const { return state == State::Characters; }
     // A page back; false: there's none (the start menu itself)
     bool goBack();
 
@@ -123,6 +128,8 @@ private:
     std::string deleteArm;                     // Delete pressed once on this one: press again to delete
     std::string charPicked;                    // PlayCharacter's, JoinCharacter's
     int         charPage = 0;
+    std::string overChar;                      // the row the cursor's on
+    bool        scene = false;
     // World Generator: who plays
     bool        playAsMine = false;
     std::string playAsName;

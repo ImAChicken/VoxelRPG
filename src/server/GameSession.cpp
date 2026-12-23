@@ -429,7 +429,20 @@ auto GameSession::tickSky(const std::vector<glm::vec3>& players, const std::func
         }
     }
 
+auto GameSession::tickCoast() -> void {
+        const auto* c = dynamic_cast<const CaribbeanGenerator*>(gen.get());
+        glm::ivec3 at;
+        if (coastFire || !c || !world || !structs || !c->bonfireAt(at)) return;
+        for (int dz : { -10, 0, 10 }) for (int dx : { -10, 0, 10 }) if (!world->isColumnLoaded(at.x + dx, at.z + dz)) return;
+        coastFire = true;                                     // (looked at once each time it's opened)
+        const uint16_t type = gStructures.find("bonfire");
+        bool there = false;
+        structs->forEachInstance([&](const StructureInstance& si) { there = there || (si.type == type && glm::length(glm::vec3(si.origin - at)) < 24.0f); });
+        if (type && !there && !structs->place(type, at, 0, EditSource::Script, 0)) std::cerr << "Caribbean island: the bonfire didn't fit\n";
+    }
+
 auto GameSession::tickStarter() -> void {
+        tickCoast();                                          // (the other safe island, on the same calls)
         const auto* sg = dynamic_cast<const StarterGenerator*>(gen.get());
         if (!sg || !world || !structs || !editor || !plans || !sg->places().ok) return;
         if (sky.home && sky.starterBonfire && sky.market && sky.bankChest && sky.tradeChest && sky.radio && sky.cookingPot) return;

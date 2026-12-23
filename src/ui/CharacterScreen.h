@@ -53,6 +53,8 @@ public:
     // Making a new character (the start menu's New Character; Eddie, 2026-12-23: "The character name should be selected in
     // one of the tabs in this menu instead of before getting there"): a Name tab first, and Create, which wants a name
     void beginNew(const Appearance& start) { begin(start); making = true; tab = NAME_TAB; newName.clear(); nameNote.clear(); charFocus = true; }
+    // In the start menu's scene: the body there is the preview, so no backdrop and no box for one
+    void setInScene(bool on) { inScene = on; }
     bool isNew() const { return making; }
     std::string characterName() const { return characters::clean(newName); }
     void setName(const std::string& n) { newName = n; }          // (scripts)
@@ -109,7 +111,7 @@ private:
     bool   accepted = false;
     int    tab = 0;
     static constexpr int NAME_TAB = 9;
-    bool   making = false, charFocus = false, createNow = false;
+    bool   making = false, charFocus = false, createNow = false, inScene = false;
     std::string newName, nameNote;
     void nameTab(UIRenderer& ui, float px, float pw);
 public:

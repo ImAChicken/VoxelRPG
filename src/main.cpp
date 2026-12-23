@@ -79,6 +79,7 @@
 #include "ui/UIRenderer.h"
 #include "ui/MainMenuScreen.h"
 #include "server/LanHost.h"
+#include "game/Wake.h"
 #include "ui/PauseMenuScreen.h"
 #include "ui/HudScreen.h"
 #include "ui/FishingView.h"
@@ -686,6 +687,25 @@ int main() {
     // where it is. Set by the main menu (Choose Character, or World Generator's "Playing as"; "" there:
     // the world type's default character, resolved in enterWorld)
     std::string playingAs;
+    // ── The start menu's scene ────────────────────────────
+    // Eddie, 2026-12-23: "Instead of having the current background at the start menu, the last characters last opened world
+    // should be opened behind the start menu", them sitting at its bonfire (game/Wake.h). It is the game itself, opened on
+    // them: choosing them only takes the menu away (titlePlay). With nobody yet it's a new Starter island and a character
+    // to be made, theirs once they are. Off: Settings > Start menu
+    struct Title {
+        bool on = false, want = true;      // up; to be opened at the next chance (at the start, and back from a world)
+        bool placed = false, ready = false;   // sat down by the fire; and the ground round it drawn
+        bool play = false;                 // straight on into the game once it's ready (a character that wasn't here)
+        bool fresh = false;                // nobody's yet: a new island, and whoever's made here has it
+        bool safe = false, known = false, wasThird = false, edit = false;
+        std::string who, over;             // whose; the one shown instead (the cursor's on them)
+        float t = 0.0f, placedT = 0.0f, shade = 1.0f, glide = 0.0f, simT = 0.0f, swing = -34.0f, dist = 22.0f;
+        glm::vec3 fire{ 0.0f }, seat{ 0.0f }, camAt{ 0.0f }, camAim{ 0.0f, 0.0f, 1.0f }, fromAt{ 0.0f }, fromFront{ 0, 0, 1 };
+        bool camSet = false;
+        AnimInput editIn; std::string editHeld; float mouth = 0.0f; int pose = 0;     // (the creator's: what the body here does)
+        struct Look { Appearance look; std::vector<GearLook> gear; };
+        std::map<std::string, Look> looks;
+    } title;
     bool creating = false;            // the creator open from the start menu, on a new character: no world behind it
     bool carrying = false;            // on a server with our own character (Hello's character): saved from what it sends back
     int   fadePhase = 0;              // 0 none, 1 going dark, 2 coming back
@@ -1320,7 +1340,7 @@ int main() {
             mine = fresh + kept;
         }
         if (!characters::save(playingAs, mine)) std::cerr << "couldn't save the character " << playingAs << "\n";
-        if (!remote) characters::writeFile(characters::placeFile(portals.realm.folder(), playingAs), place);
+        if (!remote) { characters::writeFile(characters::placeFile(portals.realm.folder(), playingAs), place); characters::setLastWorld(playingAs, portals.realm.main, portals.realm.dev); }
     };
     auto saveWorld = [&]() {
         if (remote) saveCharacter(false);          // (ours, as the server has it: game/Characters.h)
@@ -1414,6 +1434,12 @@ int main() {
         if (save) saveWorld();
         else if (remote) saveCharacter(false);      // (leaving a server: our character as it has it, saved or not)
         if (remote && lan.on()) { std::ostringstream me; writePlayer(me); lan.left(me.str()); }   // (hosting: as the server had us)
+        if (remote && carrying && !lan.on()) {
+            // (Eddie: "Quiting from a server ... should load the player at the starter Island bonfire")
+            const std::string home = characters::homeWorld(playingAs);
+            characters::setLastWorld(playingAs, home, false);
+            realm::Realm r; if (r.load(home, false) && !r.here.empty()) { r.here.clear(); r.save(); }
+        }
         if (remote) remote->leave();
         dropFarStreamers();
         streamer.reset();
@@ -2240,6 +2266,364 @@ int main() {
         gInput.resetMouseDelta(window);
         return "";
     };
+    // Into the world a trip's asked for (portals.travel), the same player: this window's side of it (the fade's at its darkest)
+    auto tripNow = [&]() {
+        std::ostringstream keep;
+        writePlayer(keep);
+        travelKeep = keep.str();
+        const std::string target = portals.travel.world;
+        const bool devRealm = portals.realm.dev;
+        // the world being left keeps running (server/Worlds.h);
+        // only what this window draws of it goes
+        saveWorld();
+        lockOn.clear(); gParticles.clear(); elements.clear(); trails.clear(); popups.clear(); gCamShake.clear();
+        streamer.reset(); farView.reset();
+        dev.attach(nullptr);
+        hands.wood = nullptr; hands.ground = nullptr;
+        dropWoodMeshes();
+        npcBodies.clear();
+        travelling = true;
+        enterWorld(false, target, 0, GameMode::Survival, WorldType::Classic, 0, -1,
+                   TerrainStyle::NoErosion, WorldGenParams(), FlatOptions(), devRealm);
+        travelling = false;
+        portals.arrived();
+    };
+
+    // ── The start menu's scene (Title, above) ─────────────
+    const bool scripted = std::getenv("VOXELRPG_SCRIPT") != nullptr && std::getenv("VOXELRPG_SCENE") == nullptr;   // (test scripts open their own worlds)
+    const char* OPENING = "saves/opening.txt";       // there while one's being opened: still there at the start, it crashed on them
+    auto stopSitting = [&]() { rest.phase = 0; player.activityClip = -1; controller.seated = false; };
+    // The scene away, its world closed (saved, but for one nobody's in yet)
+    auto closeTitle = [&]() {
+        if (!title.on) return;
+        const bool keep = !title.fresh, third = title.wasThird;
+        title = Title(); title.want = false;
+        stopSitting();
+        controller.showBody = false; controller.thirdPersonWanted = third;
+        leaveWorld(keep);
+        playingAs.clear();
+    };
+    // Open the game on a character ("": nobody yet), by the bonfire they wake at (game/Wake.h). play: straight on into it
+    auto openTitle = [&](const std::string& who, bool play) {
+        title = Title(); title.want = false; title.who = who; title.play = play; title.fresh = who.empty();
+        loadScreen(play ? who : std::string("VoxelRPG"), "", -1.0f);
+        std::string world = characters::freshHome(); bool dev = false;
+        auto there = [](const std::string& w, bool d) { return std::filesystem::exists(std::string(WorldSaveManager::rootFor(d)) + "/" + w + "/world.vxrp"); };
+        respawn::Points spots; bool away = false;
+        auto place = [&](const std::string& w, bool d) {
+            spots = respawn::Points(); away = false;
+            characters::readLines(characters::loadPlace(std::string(WorldSaveManager::rootFor(d)) + "/" + w, who), [&](const std::string& k, const std::string& v) { if (k == "away") away = v == "1"; else spots.read(k, v); });
+        };
+        if (!who.empty()) {
+            const characters::LastWorld last = characters::lastWorld(who);
+            world = characters::homeWorld(who);
+            if (last.world != world && there(last.world, last.dev)) {
+                // a World Generator world they were taken into: if there's a bonfire in it for them
+                WorldSaveManager info; place(last.world, last.dev);
+                if (info.loadWorld(last.world, last.dev) && (wake::hasFires(info.getWorldType()) || spots.fireIn(last.world))) { world = last.world; dev = last.dev; }
+            }
+            place(world, dev);
+            // a save that can't be read opens as a world of nothing much, and saving that would finish it: left alone
+            WorldSaveManager info;
+            if (there(world, dev) && (!info.loadWorld(world, dev) || !(wake::hasFires(info.getWorldType()) || spots.fireIn(world)))) throw std::runtime_error("saves/" + world + " can't be read");
+        }
+        std::string inside;
+        if (there(world, dev)) { realm::Realm r; if (r.load(world, dev)) inside = wake::worldFor(r, spots, away); }
+        { std::filesystem::create_directories("saves"); std::ofstream(OPENING) << who << "\n"; }
+        if (who.empty()) {
+            playingAs.clear();
+            if (there(world, false)) enterWorld(false, world, 0, GameMode::Survival, WorldType::Classic, 0);
+            else {
+                std::random_device rd;
+                enterWorld(true, world, ((uint64_t)rd() << 20) ^ rd(), GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
+                here->info.setRoamingSpawns(false); here->info.setSpawnPortal(true); here->sim.roaming.enabled = false;
+            }
+        } else if (world == characters::homeWorld(who)) playCharacter(who, false);
+        else { playingAs = who; characters::remember(who); enterWorld(false, world, 0, GameMode::Survival, WorldType::Classic, 0, -1, TerrainStyle::GuidedRivers, WorldGenParams(), FlatOptions(), dev); }
+        if (!here->world || !here->gen) throw std::runtime_error("the world didn't open");
+        // (it may have been on its way back to where they stood: they wake by a fire instead)
+        portals.travel = PortalDirector::Travel(); portals.menuOpen = false; fade = 0.0f; fadePhase = 0; hud.travelFade = 0.0f;
+        if (const realm::Instance* in = inside.empty() ? nullptr : portals.realm.find(inside)) {
+            loadScreen(play ? who : std::string("VoxelRPG"), portals.nameOf(*in), -1.0f);
+            portals.resume(*in, glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ())), glm::vec3(0, 0, 1));
+            tripNow();
+        } else { portals.realm.here.clear(); portals.realm.save(); }
+        fade = 0.0f; fadePhase = 0; corruptRed = 0.0f;                 // (nor the red of a corrupted world they quit in)
+        // the fire: theirs in this world, or its first
+        if (const respawn::Spot* f = player.respawnAt.fireIn(here->name())) { title.known = true; title.seat = title.fire = f->pos; }
+        else if (!wake::firstFire(*here, title.fire)) title.fire = glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ()));
+        player.position = title.fire + glm::vec3(0.0f, 1.0f, 0.0f); player.velocity = glm::vec3(0.0f);
+        if (player.dead()) player.health = player.maxHealth;
+        player.ragdoll.reset(); player.combatStance = false;
+        const WorldType kind = here->info.getWorldType();
+        title.safe = kind == WorldType::Starter || kind == WorldType::Caribbean;
+        if (title.safe) here->sim.day.time = 0.42f;                   // (Eddie: "the time should be set to day"; the day's number stays)
+        title.wasThird = controller.thirdPersonWanted;
+        controller.reset(player);
+        controller.thirdPersonWanted = true; controller.showBody = true; controller.seated = true;
+        camera.position = title.fire + glm::vec3(0.0f, 16.0f, 0.0f);
+        physicsTime = 0.0f;
+        title.on = true;
+        gState = GameState::MainMenu;
+        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+    };
+    // … and if that goes wrong, false, with nothing left open
+    auto openTitleSafely = [&](const std::string& who, bool play) {
+        std::string what;
+        try { openTitle(who, play); return true; }
+        catch (const std::exception& e) { what = e.what(); }
+        std::cerr << "start menu: couldn't open on " << (who.empty() ? std::string("a new island") : who) << ": " << what << "\n";
+        title = Title(); title.want = false; stopSitting(); controller.showBody = false;
+        travelling = false; fade = 0.0f; fadePhase = 0;
+        try { leaveWorld(false); } catch (const std::exception& e) { std::cerr << "  closing it: " << e.what() << "\n"; }
+        playingAs.clear();
+        gState = GameState::MainMenu;
+        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        std::error_code ec; std::filesystem::remove(OPENING, ec);
+        return false;
+    };
+    // The last character played, or nobody yet
+    auto openLast = [&]() {
+        if (scripted || gSettings.startScene == 0) return;
+        const std::vector<std::string> all = characters::byRecent();
+        std::string who = all.empty() ? std::string() : all.front();
+        std::error_code ec;
+        static bool first = true;
+        if (first && !who.empty() && std::filesystem::exists(OPENING, ec) && characters::firstLine(OPENING) == who) {
+            // the game went down while opening it the last time: not again by itself (it's still in the list, to choose)
+            std::cerr << "start menu: the last start stopped while opening " << who << "'s world; a new island instead\n";
+            who.clear();
+        }
+        first = false;
+        if (!openTitleSafely(who, false) && !who.empty()) openTitleSafely("", false);
+    };
+    // Their body sat down by the fire
+    auto titleSit = [&]() {
+        glm::vec3 d = title.fire - title.seat; d.y = 0.0f;
+        rest.face = glm::length(d) > 0.01f ? glm::normalize(d) : glm::vec3(0, 0, 1);
+        rest.phase = 2; rest.t = 0.0f; rest.where = "Bonfire"; rest.fire = true; rest.wasThird = title.wasThird;
+        controller.seated = true;
+        player.facing = rest.face;
+    };
+    // … and the camera across it from them, the menu's side left clear
+    auto titleCamera = [&](float dt) {
+        const float focus = title.edit ? characterScreen.previewFocus() : 0.0f;
+        const float tall = title.edit ? (float)characterScreen.look().heightVoxels : 10.0f;
+        const glm::vec3 subject = title.seat + glm::vec3(0.0f, title.edit ? glm::mix(tall * 0.5f, tall * 0.9f, focus) : 6.0f, 0.0f);
+        const float dist = title.edit ? glm::mix(19.0f, 7.5f, focus) : title.dist;
+        const float rise = glm::radians(title.edit ? glm::mix(8.0f, 2.0f, focus) : 14.0f);
+        const float yaw = std::atan2(rest.face.z, rest.face.x) + glm::radians(title.swing);
+        const glm::vec3 out(std::cos(yaw) * std::cos(rise), std::sin(rise), std::sin(yaw) * std::cos(rise));
+        const glm::vec3 at = subject + out * dist;
+        const glm::vec3 right = glm::normalize(glm::cross(-out, glm::vec3(0, 1, 0)));
+        const float aspect = (float)std::max(1, gRenderer->getScreenWidth()) / (float)std::max(1, gRenderer->getScreenHeight());
+        const float half = dist * std::tan(glm::radians(Camera::FOV_DEG * 0.5f)) * aspect;
+        const glm::vec3 aim = subject - right * half * (title.edit ? 0.52f : 0.40f);     // (them to the right of the menu)
+        const float k = title.camSet ? 1.0f - std::exp(-dt * 5.0f) : 1.0f;
+        title.camAt = glm::mix(title.camAt, at, k); title.camAim = glm::mix(title.camAim, aim, k); title.camSet = true;
+        const glm::vec3 f = glm::normalize(title.camAim - title.camAt);
+        camera.position = title.camAt;
+        camera.setLook(glm::degrees(std::atan2(f.z, f.x)), glm::degrees(std::asin(std::clamp(f.y, -1.0f, 1.0f))));
+        if (title.edit) {                                          // (the creator's turn: front is toward the camera)
+            const float turn = yaw + glm::radians(characterScreen.previewTurn());
+            player.facing = glm::vec3(std::cos(turn), 0.0f, std::sin(turn));
+        }
+    };
+    // Where to look from: across the fire, a little to one side. The place that sees the most of them and the fire, with
+    // nothing right in front of it, nor on the menu's side
+    auto titleAngle = [&]() {
+        auto full = [&](glm::vec3 p) {
+            const uint16_t id = here->world->typeAtVoxel((int)std::floor(p.x), (int)std::floor(p.y), (int)std::floor(p.z));
+            if (!id) return false;
+            const auto& d = gRegistry.get(id);
+            return d.isSolid() || d.opacity == VoxelOpacity::Full;
+        };
+        auto clear = [&](glm::vec3 from, glm::vec3 to) {
+            const float l = glm::length(to - from); const glm::vec3 d = (to - from) / std::max(l, 1e-3f);
+            for (float s = 0.0f; s < l - 1.5f; s += 0.6f) if (full(from + d * s)) return false;
+            return true;
+        };
+        const float base = std::atan2(rest.face.z, rest.face.x), rise = glm::radians(14.0f);
+        const glm::vec3 across(-rest.face.z, 0.0f, rest.face.x);
+        float best = -1e9f;
+        for (float d : { 22.0f, 18.0f, 14.0f })
+            for (float a : { -34.0f, 34.0f, -52.0f, 52.0f, -18.0f, 18.0f, -72.0f, 72.0f, -95.0f, 95.0f, -125.0f, 125.0f }) {
+                const float y = base + glm::radians(a);
+                const glm::vec3 out(std::cos(y) * std::cos(rise), std::sin(rise), std::sin(y) * std::cos(rise)), at = title.seat + glm::vec3(0.0f, 6.0f, 0.0f) + out * d;
+                const glm::vec3 right = glm::normalize(glm::cross(-out, glm::vec3(0, 1, 0)));
+                float score = -std::fabs(a) * 0.012f + (d - 14.0f) * 0.06f;
+                for (glm::vec3 p : { glm::vec3(0, 9, 0), glm::vec3(0, 5, 0), glm::vec3(0, 2, 0), across * 3.0f + glm::vec3(0, 5, 0), across * -3.0f + glm::vec3(0, 5, 0) }) score += clear(at, title.seat + p) ? 2.0f : -1.5f;
+                score += clear(at, title.fire + glm::vec3(0, 5, 0)) ? 1.0f : 0.0f;
+                for (float side : { -9.0f, -5.0f, 0.0f, 4.0f }) for (float up : { -3.0f, 1.0f, 5.0f }) if (!clear(at, at - out * 9.0f + right * side + glm::vec3(0, up, 0))) score -= 0.6f;
+                if (score > best) { best = score; title.swing = a; title.dist = d; }
+            }
+    };
+    auto titleFrame = [&](float dt) {
+        title.t += dt;
+        if (!portals.inInstance()) portals.tickMainGate(*here, here->info.getSpawnPortal());
+        portals.syncGates([&](const std::string& n) { return worlds.get(n); });
+        here->tickVillages({ player.position }, [](const std::string&) {});
+        here->tickSky({ player.position }, [](const std::string&) {});
+        here->tickStarter();
+        here->tickValley({ player.position });
+        if (!title.placed && wake::loadedRound(*here, title.fire, 16)) {
+            glm::vec3 real(0.0f);
+            const bool built = wake::fireNear(*here, title.fire, 34.0f, real);
+            if (built || title.t > 8.0f) {
+                if (built) title.fire = real;
+                // where they sat when they rested there, if there's still room; else beside it
+                glm::vec3 seat = title.seat;
+                const int x = (int)std::floor(seat.x), y = (int)std::floor(seat.y + 0.01f), z = (int)std::floor(seat.z);
+                auto solid = [&](int yy) { return gRegistry.get(here->world->typeAtVoxel(x, yy, z)).isSolid(); };
+                const bool good = title.known && solid(y - 1) && !solid(y) && !solid(y + 6);
+                if (!good && !wake::seat(*here, title.fire, glm::vec3(here->gen->spawnPoint(here->world->sizeX(), here->world->sizeZ())), seat))
+                    seat = title.fire + glm::vec3(9.0f, 1.0f, 0.0f);
+                title.seat = player.position = seat; player.velocity = glm::vec3(0.0f); player.grounded = true;
+                controller.reset(player);
+                playerBody->resetAnimation();
+                title.placed = true;
+                titleSit();
+                titleAngle();
+            }
+        }
+        if (!title.placed) { camera.position = title.fire + glm::vec3(0.0f, 16.0f, 0.0f); return; }
+        title.placedT += dt;
+        // the safe islands go on living (their villagers); anywhere else everyone holds still: nobody's fought from a menu
+        if (title.safe) {
+            title.simT = std::min(title.simT + dt, 0.1f);
+            while (title.simT >= PHYSICS_STEP) { here->sim.setIntent(player.uuid, HumanIntent()); here->sim.step(PHYSICS_STEP); title.simT -= PHYSICS_STEP; }
+            here->sim.takeEvents(); here->sim.takeTransfers();
+            player.position = title.seat; player.velocity = glm::vec3(0.0f);
+        }
+        controller.renderPosition = title.seat;
+        if (!title.ready) {
+            titleAngle();
+            title.camSet = false;
+            const WorldStreamer::Stats st = streamer->stats(glm::vec2(title.seat.x, title.seat.z), glm::vec2(0.0f));
+            title.ready = title.placedT > 0.5f && ((st.waiting < 8 && st.uploads < 4) || title.placedT > 7.0f);
+            if (title.ready) { std::error_code ec; std::filesystem::remove(OPENING, ec); }
+        } else title.shade = std::max(0.0f, title.shade - dt / 0.8f);
+        titleCamera(dt);
+    };
+    // Dark until there's something to see
+    auto titleShade = [&]() {
+        if (title.shade <= 0.0f && !title.play) return;
+        UIRenderer* ui = gRenderer->getUIRenderer();
+        const auto& theme = gResourcePacks.getTheme();
+        const float sw = (float)ui->getWidth(), sh = (float)ui->getHeight();
+        const float c[4] = { theme.bg[0], theme.bg[1], theme.bg[2], 255.0f * (title.play ? 1.0f : title.shade) };
+        ui->begin();
+        ui->drawRect(0, 0, sw, sh, c);
+        if (title.play) ui->drawTextCentered(title.who, 0, sh * 0.5f - 60, sw, 30, theme.title, 3);
+        ui->end();
+    };
+    // Into the game, as they sit: the menu's gone, they get up, and the camera comes round behind them
+    auto titlePlay = [&]() {
+        const bool third = title.wasThird; const float glide = title.play ? 0.0f : 1.4f;
+        const glm::vec3 at = title.camAt, front = glm::normalize(title.camAim - title.camAt);
+        title = Title(); title.want = false; title.glide = glide; title.fromAt = at; title.fromFront = front;
+        controller.reset(player);
+        controller.showBody = glide > 0.0f; controller.thirdPersonWanted = true; controller.seated = true;
+        rest.wasThird = third;
+        camera = Camera();
+        camera.setLook(glm::degrees(std::atan2(rest.face.z, rest.face.x)) + 35.0f, -24.0f);        // (as sitDown)
+        standUp();
+        console.quiet();                                           // (what loading had to say)
+        autosaveTimer = 0.0f; physicsTime = 0.0f;
+        gState = GameState::Playing;
+        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+        camera.firstMouse = true;
+        gInput.resetMouseDelta(window);
+    };
+    // The camera on its way there (title.camAt, camAim: where it's drawn from this frame). false: it's arrived
+    auto titleGlide = [&](float dt) {
+        if (title.glide <= 0.0f) return false;
+        title.glide -= dt;
+        if (title.glide <= 0.0f) { controller.showBody = false; return false; }
+        const float u = std::clamp(1.0f - title.glide / 1.4f, 0.0f, 1.0f), k = u * u * (3.0f - 2.0f * u);
+        // round them, not through them: the way swings about the body
+        const glm::vec3 mid = player.position + glm::vec3(0.0f, 9.0f, 0.0f), a = title.fromAt - mid, b = camera.position - mid;
+        const float ya = std::atan2(a.z, a.x), dy = std::remainder(std::atan2(b.z, b.x) - ya, 6.2831853f), y = ya + dy * k;
+        const float r = glm::mix(glm::length(glm::vec2(a.x, a.z)), std::max(3.0f, glm::length(glm::vec2(b.x, b.z))), k);
+        title.camAt = glm::mix(mid + glm::vec3(std::cos(y) * r, glm::mix(a.y, b.y, k), std::sin(y) * r), camera.position, std::pow(k, 6.0f));
+        const glm::vec3 round = glm::normalize(glm::mix(title.fromFront, glm::normalize(mid - title.camAt), std::min(1.0f, u * 3.0f)));
+        title.camAim = glm::normalize(glm::mix(round, camera.front, std::pow(k, 3.0f)));
+        return true;
+    };
+    // Choose Character: the one in the scene, at once; anybody else once their own world's there
+    auto playAsIs = [&](const std::string& who) {
+        if (title.on && title.who == who && title.placed) { titlePlay(); return; }
+        closeTitle();
+        if (openTitleSafely(who, true)) return;
+        mainMenu.showCharacters("couldn't open " + who + "'s world (logs/game.txt says why)");
+        title.want = true;
+    };
+    // The one the cursor's on, shown in the scene: their look and what they wear, from their file
+    std::string scriptOver;                                  // (scripts: scene over <name>)
+    auto titleOver = [&](const std::string& who) {
+        if (who.empty()) { if (!mainMenu.choosing()) title.over.clear(); return; }      // (off the list's rows: the last one stays till the page is left)
+        if (who == title.who) { title.over.clear(); return; }
+        if (!title.looks.count(who)) {
+            Player p; Title::Look l;
+            characters::readLines(characters::load(who), [&](const std::string& k, const std::string& v) { p.read(k, v); });
+            p.inventory.finishLoad(); p.devInventory.finishLoad();
+            l.look = p.appearance; l.gear = gearLooksOf(p.inventory);
+            title.looks[who] = std::move(l);
+        }
+        title.over = who;
+    };
+    // The creator, from the start menu: in the scene, standing where they sat, if there is one
+    auto openCreator = [&]() {
+        characterScreen.beginNew(loadDefaultCharacter());
+        previewBody->resetAnimation();
+        creating = true;
+        title.over.clear();
+        title.edit = title.on;
+        if (title.on) { stopSitting(); controller.seated = true; }
+        gState = GameState::Character;
+    };
+    // What the creator would have its preview do, done by the body in the scene
+    auto titleCreator = [&]() {
+        title.editHeld.clear();
+        AnimInput idle;
+        CharacterScreen::AnimView av = characterScreen.animPreview();
+        if (av.active && av.state >= 0) idle = animpreview::stateInput(av.state, av.time);
+        if (av.active && av.clip >= 0) {
+            idle.previewClip = av.clip; idle.previewTime = av.time;
+            const std::string& n = gAnims.info(av.clip).name;
+            if (n.find("Sword") != std::string::npos) title.editHeld = "sword";
+            if (n.find("TreeChopping") != std::string::npos) title.editHeld = "axe";
+        }
+        if (av.active && (idle.combat || idle.attack)) title.editHeld = "sword";
+        if (av.active && idle.swing >= 0.0f) title.editHeld = "axe";
+        title.editIn = idle;
+        auto sample = sound::gAudio.faceOf(sound::SoundDirector::PREVIEW);
+        int held = characterScreen.previewReaction();
+        if (int response = characterScreen.previewResponse.pose()) held = response;
+        title.mouth = sample.mouth; title.pose = held ? held : sample.pose;
+    };
+    // Made, or not: back to the list; onto the island they were made on; or to one of their own
+    auto closeCreator = [&](bool made) {
+        title.edit = false;
+        if (title.on && title.placed) titleSit();
+        gState = GameState::MainMenu;
+        if (!made) { mainMenu.showCharacters(); return; }
+        const std::string name = characterScreen.characterName();
+        const Appearance look = characterScreen.look();
+        saveDefaultCharacter(look);
+        std::ostringstream lines; look.write(lines);
+        if (!characters::create(name, lines.str(), gKits.nameFor(worldTypeKey(WorldType::Starter)))) { mainMenu.showCharacters("couldn't save " + name); return; }
+        if (!(title.on && title.fresh && title.placed)) { playAsIs(name); return; }
+        // the island behind the menu is theirs, and what its nobody was given (its kit) with it: no loading
+        playingAs = title.who = name; title.fresh = false;
+        player.appearance = look;
+        characters::setHome(name, portals.realm.main);
+        characters::remember(name);
+        saveCharacter(false);
+        std::cout << "playing as " << name << " (new, on " << portals.realm.main << ")\n";
+        titlePlay();
+    };
+
     // The world we were hosting, or tried to, opened again alone, where we were in it
     auto backAlone = [&](const std::string& world, bool dev, const std::string& what) {
         enterWorld(false, world, 0, GameMode::Survival, WorldType::Classic, 0, -1, TerrainStyle::GuidedRivers, WorldGenParams(), FlatOptions(), dev);
@@ -2298,6 +2682,7 @@ int main() {
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         glfwSetWindowTitle(window, "VoxelRPG");
         mainMenu.onEnter();
+        title.want = true;
         mainMenu.showJoinError(why);
     };
 
@@ -3077,9 +3462,14 @@ int main() {
                 (6.f*gust*airWind.strength*sky*sky*(1.f-.7f*canopy));
         };
         if (rules.hasBody) {
-            playerBody->setAppearance(player.appearance, hairMesh(), false, gearLooksOf(player.activeInventory()));
+            // (the start menu's scene: the one being made, or the one the cursor's on)
+            const auto over = title.on && !title.edit ? title.looks.find(title.over) : title.looks.end();
+            if (title.on && title.edit) playerBody->setAppearance(characterScreen.look(), hairMesh(), false, characterScreen.previewGear);
+            else if (over != title.looks.end()) playerBody->setAppearance(over->second.look, hairMesh(), false, over->second.gear);
+            else playerBody->setAppearance(player.appearance, hairMesh(), false, gearLooksOf(player.activeInventory()));
             const ItemDef* wielded = player.wielded();
             AnimInput in = animFor(player, player.combatStance || wielded, camera.pitch);
+            if (title.on && title.edit) { const float yaw = in.facingYawDeg; in = title.editIn; in.facingYawDeg = yaw; }
             // the axe swing (game/AxeSwing.h): stops if the axe is
             // put away or the body is knocked down
             if (player.swing.active() &&
@@ -3111,6 +3501,7 @@ int main() {
             // the left hand: the active off-hand slot
             // (in combat: the loadout's off hand, a shield …)
             playerBody->setOffhandModel(Simulation::offHandOf(player));
+            if (title.on) { playerBody->setHeldModel(title.edit ? title.editHeld : std::string()); playerBody->setOffhandModel(""); if (title.edit) playerBody->setTalk(title.mouth, title.pose); }
             bool spotted=false;
             if (!player.dead() && playerBody->isAvatar()) {
                 for (const auto& n:here->sim.npcs().all())
@@ -5107,8 +5498,10 @@ int main() {
             leaveWorld(true);
             backAlone(world, dev, "LAN closed: playing alone again");
         } else if (r == ScreenResult::SaveAndQuit || r == ScreenResult::QuitNoSave) {
+            loadScreen(r == ScreenResult::SaveAndQuit ? "Saving" : "Leaving", "", -1.0f);
             leaveWorld(r == ScreenResult::SaveAndQuit);
             gState = GameState::MainMenu;
+            title.want = true;
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
             glfwSetWindowTitle(window, "VoxelRPG");
             mainMenu.onEnter();
@@ -5484,6 +5877,7 @@ int main() {
         } else if (w == "tomenu") {                // tomenu: Save and Quit to the main menu (testing)
             leaveWorld(true);
             gState = GameState::MainMenu;
+            title.want = true;
             mainMenu.onEnter();
         } else if (w == "charjoin") {              // charjoin <character> [address]: the character's Join page, a server's worlds asked for (testing)
             std::string n, a; ls >> n >> a;
@@ -5499,8 +5893,14 @@ int main() {
             std::string t, a, b; ls >> t >> a >> b;
             mainMenu.showNew(worldTypeFromKey(t), slice2::sizeFromKey3(a), slice2::windFromKey3(b));
         } else if (w == "newchar") {               // newchar: Choose Character's New Character, as a click (testing)
-            characterScreen.beginNew(loadDefaultCharacter()); previewBody->resetAnimation();
-            creating = true; gState = GameState::Character;
+            openCreator();
+        } else if (w == "scene") {                 // scene: the start menu's scene, waited for (its state printed); scene play: Choose Character on the one in it; scene over <name>: the cursor on that one (testing)
+            std::string what; ls >> what;
+            if (what == "play") { if (title.on) titlePlay(); }
+            else if (what == "pick") { std::getline(ls >> std::ws, what); playAsIs(what); }
+            else if (what == "over") { scriptOver.clear(); std::getline(ls >> std::ws, scriptOver); }
+            else if (title.want || (title.on && (!title.ready || title.shade > 0.01f))) { scriptAt--; scriptWait = 1; }
+            else std::cout << "scene: " << (title.on ? (title.fresh ? std::string("nobody yet") : title.who) + " in " + here->name() : std::string("none")) << (title.edit ? " (creator)" : "") << "\n";
         } else if (w == "newcharname") {           // newcharname <name>: typed into its Name tab; newcharmake: Create pressed (testing)
             std::string n; std::getline(ls >> std::ws, n); characterScreen.setName(n);
         } else if (w == "newcharmake") {
@@ -6424,7 +6824,7 @@ int main() {
         // behind the pause menu. Costs well under a
         // millisecond: the heavy lifting is on other threads.
         if (here->world && streamer &&
-            gState != GameState::MainMenu) {
+            (gState != GameState::MainMenu || title.on)) {
             glm::ivec2 pc =
                 here->world->worldToChunk(camera.position);
             {   // where you're heading (on foot, riding, the ATV): the chunks ahead load first
@@ -6580,7 +6980,7 @@ int main() {
 
             // Autosave every few minutes (Settings → Auto save);
             // dev worlds only save when asked
-            autosaveTimer += frameTime;
+            if (!title.on) autosaveTimer += frameTime;
             if (autosaveTimer >= AUTOSAVE_SECONDS) {
                 if (gSettings.autosave && !here->info.isDevWorld() && !remote) saveWorld();
                 else autosaveTimer = 0.0f;
@@ -6601,7 +7001,19 @@ int main() {
         if (gState == GameState::MainMenu) {
 
             UIRenderer* ui = gRenderer->getUIRenderer();
+            if (title.want) { title.want = false; openLast(); }
+            mainMenu.setScene(title.on);
+            if (title.on) {
+                titleOver(!scriptOver.empty() ? scriptOver : mainMenu.choosing() ? mainMenu.hoveredCharacter() : std::string());
+                titleFrame(dt);
+                drawWorld();
+                titleShade();
+            }
+            if (title.on && title.play) { if (title.ready) titlePlay(); }     // (one that wasn't here: only the wait, no menu)
+            else {
             ScreenResult r = mainMenu.update(*ui, dt);
+            // off somewhere else: the scene's world closed first
+            if (r == ScreenResult::NewWorld || r == ScreenResult::LoadWorld || r == ScreenResult::PlayCharacterAt || r == ScreenResult::JoinCharacter || r == ScreenResult::JoinServer) closeTitle();
             // the character's Join page: a server's worlds asked for (Msg::WorldList), its answer listed
             if (std::string a = mainMenu.takeListRequest(); !a.empty()) {
                 std::string h; int port;
@@ -6630,15 +7042,9 @@ int main() {
                 playingAs = mainMenu.getPlayAs();                     // (World Generator's "Play as": one of yours, or the world's own)
                 if (!playingAs.empty()) characters::remember(playingAs);
             }
-            if (r == ScreenResult::NewCharacter) {
-                // the creator, before there's any world: nothing's made until Create
-                characterScreen.beginNew(loadDefaultCharacter());
-                previewBody->resetAnimation();
-                creating = true;
-                gState = GameState::Character;
-            }
+            if (r == ScreenResult::NewCharacter) openCreator();
             if (r == ScreenResult::PlayCharacter) {
-                playCharacter(mainMenu.getCharacter(), false);
+                playAsIs(mainMenu.getCharacter());
             } else if (r == ScreenResult::PlayCharacterAt) {
                 // one of its home worlds: its island, then through the gate's trip to the instance (a loading fade)
                 playCharacter(mainMenu.getCharacter(), false);
@@ -6656,7 +7062,7 @@ int main() {
                 carrying = true;
                 serverHome = hasHome ? home : std::string(); serverHomeDev = false;
                 const std::string why = joinServer(mainMenu.getJoinWorldAddress(), name, characters::load(playingAs), mainMenu.getJoinWorld());
-                if (!why.empty()) { carrying = false; serverHome.clear(); playingAs.clear(); mainMenu.showCharJoinError(why); }
+                if (!why.empty()) { carrying = false; serverHome.clear(); playingAs.clear(); title.want = true; mainMenu.showCharJoinError(why); }
                 else if (hasHome) homeRealm.load(home, false);
             } else if (r == ScreenResult::NewWorld && !mainMenu.getNewWorldCopyOf().empty()) {
                 // a copy of a dev world, under the new name (in the
@@ -6702,9 +7108,10 @@ int main() {
                 playingAs.clear();
                 carrying = false;
                 std::string why = joinServer(mainMenu.getJoinAddress(), mainMenu.getJoinName());
-                if (!why.empty()) mainMenu.showJoinError(why);
+                if (!why.empty()) { title.want = true; mainMenu.showJoinError(why); }
             } else if (r == ScreenResult::Quit) {
                 glfwSetWindowShouldClose(window, true);
+            }
             }
 
         } else if (gState == GameState::Playing && travelRejoin) {
@@ -6723,25 +7130,7 @@ int main() {
             if (fadePhase == 1) {
                 fade = std::min(1.0f, fade + dt / 0.35f);
                 if (fade >= 1.0f) {
-                    std::ostringstream keep;
-                    writePlayer(keep);
-                    travelKeep = keep.str();
-                    const std::string target = portals.travel.world;
-                    const bool devRealm = portals.realm.dev;
-                    // the world being left keeps running (server/Worlds.h);
-                    // only what this window draws of it goes
-                    saveWorld();
-                    lockOn.clear(); gParticles.clear(); elements.clear(); trails.clear(); popups.clear(); gCamShake.clear();
-                    streamer.reset(); farView.reset();
-                    dev.attach(nullptr);
-                    hands.wood = nullptr; hands.ground = nullptr;
-                    dropWoodMeshes();
-                    npcBodies.clear();
-                    travelling = true;
-                    enterWorld(false, target, 0, GameMode::Survival, WorldType::Classic, 0, -1,
-                               TerrainStyle::NoErosion, WorldGenParams(), FlatOptions(), devRealm);
-                    travelling = false;
-                    portals.arrived();
+                    tripNow();
                     fadePhase = 2; fadeHold = 0.0f;
                 }
             } else if (fadePhase == 2) {
@@ -8044,8 +8433,8 @@ int main() {
                             const StructureType* rt = gStructures.get(rs->type);
                             // your respawn spot, in any world (game/Respawn.h); a server keeps its own (the Rest request)
                             const bool bed = rt && rt->hasTag("bed");      // a bed is its own spot (game/Respawn.h)
-                            (bed ? player.respawnAt.bed : player.respawnAt.bonfire) =
-                                respawn::Spot{ here->name(), player.position, rt ? rt->displayName : std::string(bed ? "Bed" : "Bonfire"), false };
+                            const respawn::Spot spot{ here->name(), player.position, rt ? rt->displayName : std::string(bed ? "Bed" : "Bonfire"), false };
+                            if (bed) player.respawnAt.bed = spot; else player.respawnAt.restedAt(spot);
                             if (remote) { WorldRequest q; q.op = WorldRequest::Op::Rest; q.name = std::to_string(rid); remote->request(q); }
                             say(std::string("You rest by the ") + (rt ? rt->displayName : std::string("fire")) + ". You'll come back here.");
                             // sit down by it (restFrame: then the Rest menu: roast fish, get up)
@@ -8130,7 +8519,11 @@ int main() {
             }
             if (!rules.hasBody) hands.clearTarget();
 
+            const bool gliding = titleGlide(dt);          // (just out of the start menu: the camera on its way round)
+            const Camera mine = camera;
+            if (gliding) { camera.position = title.camAt; camera.setLook(glm::degrees(std::atan2(title.camAim.z, title.camAim.x)), glm::degrees(std::asin(std::clamp(title.camAim.y, -1.0f, 1.0f)))); }
             drawWorld();
+            if (gliding) camera = mine;
             hud.draw(*gRenderer->getUIRenderer(),
                      player, controller, hands, dev);
             fishView.draw(*gRenderer->getUIRenderer(), rod, gInput.padLastUsed());
@@ -8320,7 +8713,9 @@ int main() {
 
         } else if (gState == GameState::Character) {
 
-            if (!creating) drawWorld();                  // (from the start menu there's no world to draw)
+            characterScreen.setInScene(title.on);
+            if (title.on) { titleCreator(); titleFrame(dt); }
+            if (title.on || !creating) drawWorld();      // (from a plain start menu there's no world to draw)
             UIRenderer* ui = gRenderer->getUIRenderer();
             // Esc while typing a favorite's name only leaves the box
             bool typing = characterScreen.escLeftTyping();
@@ -8331,7 +8726,7 @@ int main() {
             // The turning preview, drawn into the screen's
             // empty right-hand panel
             CharacterScreen::Rect pr = characterScreen.previewRect();
-            if (pr.w > 0) {
+            if (pr.w > 0 && !title.on) {
                 bool fitChanged=previewBody->fitView!=characterScreen.previewFit;
                 previewBody->fitView=characterScreen.previewFit;
                 previewBody->setAppearance(characterScreen.look(),hairMesh(),fitChanged,characterScreen.previewGear);
@@ -8378,15 +8773,8 @@ int main() {
 
             if (r == ScreenResult::CloseMenu || esc) {
                 if (creating) {
-                    // made now, look and name together, then off to its island; Cancel: back to the list
                     creating = false;
-                    if (characterScreen.wasAccepted()) {
-                        const std::string name = characterScreen.characterName();
-                        saveDefaultCharacter(characterScreen.look());
-                        std::ostringstream look; characterScreen.look().write(look);
-                        if (characters::create(name, look.str(), gKits.nameFor(worldTypeKey(WorldType::Starter)))) playCharacter(name, false);
-                        else { gState = GameState::MainMenu; mainMenu.showCharacters("couldn't save " + name); }
-                    } else { gState = GameState::MainMenu; mainMenu.showCharacters(); }
+                    closeCreator(characterScreen.wasAccepted());
                 } else {
                 if (characterScreen.wasAccepted()) {
                     player.appearance = characterScreen.look();
@@ -8466,7 +8854,7 @@ int main() {
             }
             gInput.setDpadTaken(gState == GameState::Playing && (mp3View.open || player.riding));   // (riding: the D-pad's the music's)
         }
-        sound::gAudio.setBus(sound::Bus::Ambience, gState == GameState::MainMenu ? 0.0f : gSettings.ambienceVolume);
+        sound::gAudio.setBus(sound::Bus::Ambience, gState == GameState::MainMenu && !title.on ? 0.0f : gSettings.ambienceVolume);
         sound::gAudio.setMuffling(gSettings.soundWalls != 0);
         reelTurns(dt);
         {   // the menus, the ATVs, the golden pole (audio/Moments.h)
@@ -8475,7 +8863,7 @@ int main() {
             sound::gMoments.menus(dt, did, on, menu, gState == GameState::Inventory && inventoryScreen.hasBox());
             const bool shop = gState == GameState::Trade || gState == GameState::Market || gState == GameState::Bank;
             sound::gMoments.coins(shop ? player.activeInventory().count(market::coinId()) : -1);
-            if (gState == GameState::MainMenu || !here->world) sound::gMoments.stopLoops();
+            if ((gState == GameState::MainMenu && !title.on) || !here->world) sound::gMoments.stopLoops();
             else {
                 sound::gMoments.atvs(dt, here->sim.atvs(), camera.position);
                 sound::Moments::Pole pl;
@@ -8490,7 +8878,7 @@ int main() {
         sound::gAudio.update(dt,
             [&](uint64_t who, glm::vec3& at) { return sound::gSounds.where(who, at, here->sim); },
             [&](int x, int y, int z) -> uint16_t { 
-                if (!here->world || gState == GameState::MainMenu) return 0;
+                if (!here->world || (gState == GameState::MainMenu && !title.on)) return 0;
                 const uint16_t id = here->world->typeAtVoxel(x, y, z);
                 return eyeUnderNow && id == BLOCK_WATER ? (uint16_t)0 : id;      // (under it too: water's what the sound comes through)
             });
@@ -8580,7 +8968,8 @@ int main() {
     // ── Shutdown ──────────────────────────────────────────
     // Closing the window while in a world still saves it
     // (a dev world only saves when asked, so not that)
-    if (gState != GameState::MainMenu && here->world)
+    if (title.on) closeTitle();
+    else if (gState != GameState::MainMenu && here->world)
         leaveWorld(!here->info.isDevWorld() && !remote);
     music::gMusic.shutdown();                       // (an audiobook's place is saved)
     // the sound device stops here, before the program's globals go: its thread

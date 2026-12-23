@@ -8,7 +8,7 @@ the character is saved independent of world."
 Who plays which world (Eddie: "The selected character should always load into it's starter Island world. The other
 worlds should use the world specific character unless we use a dev tool to select a different character"):
 
-- **Choose Character** always takes the one you click to its own Starter fish island, and from there through
+- **Choose Character** wakes the one you click by a bonfire in the world they were last in (below), and from there through
   its gates.
 - **A World Generator world** (New World, Load World) is played by **its own player**, kept in the world's
   `player.dat` as before; old worlds' players are as they were. A new world's player gets its world type's kit.
@@ -22,10 +22,12 @@ Code: `src/game/Characters.h` (the files), `src/ui/MainMenuScreen.h/.cpp` (the m
 
 ## The start menu
 
+![The menu over the last world, choosing somebody else, and making somebody new](images/start-menu.jpg)
+
 (Eddie, 2026-12-23: "There should be 3 options on the menu, choose character, world generator, and quit.")
 
 - **Choose Character**: the one you last played at the top, **New Character** under it, then the rest, the latest first. A click
-  plays that one, on its own Starter fish island. **Delete** asks again first. A deleted character's home island stays in `saves/` (make one of the
+  plays that one, by the bonfire they wake at. **Delete** asks again first. A deleted character's home island stays in `saves/` (make one of the
   same name and it's that island again).
 - **World Generator**: **New World**, **Load World** and **Join Server**, and **Play as**: the world's own character, or one of yours. It goes for all
   three, and can be changed on the Join page too.
@@ -35,6 +37,39 @@ Esc (or the controller's B) goes back a page; on the start menu itself Esc close
 
 **New Character** opens the character creator, before there's any world. Its first tab is **Name**; the others are the ones the pause menu's creator has. **Suggest**
 gives a name nobody has (a controller can't type one). Nothing is saved until **Create**, which wants a name first. Then they arrive on their island.
+
+### The world behind it
+
+(Eddie, 2026-12-23: "the last characters last opened world should be opened behind the start menu. Either sitting at the last bonfire in that world, or
+the first bonfire if they have never accessed one.")
+
+The picture behind the menu is the game itself, already open on your last character, sitting by a fire. Choosing them takes the menu away: they get up
+and the camera comes round behind them, with no loading. The cursor on another character shows that one there instead. Playing them opens
+their own world behind their name. **New Character** opens the creator in the scene, on the body standing there.
+
+**Where a character wakes** (`game/Wake.h`):
+
+| They were in | They wake |
+|---|---|
+| a world with bonfires (their island, the Caribbean, a slice, the valley, the Mushroom Islands) | at the one they last rested at there (`respawn_fire`, one for each world), else its first |
+| a corrupted pocket, a dungeon: no bonfire | in the world it was opened from |
+| a trip that's closed since | in the main world: their island |
+| a server, or a World Generator world with no bonfire | on their island |
+| a World Generator world with bonfires (Play as) | there |
+
+It's always mid-morning on the island and the Caribbean. Those two go on living behind the menu. Anywhere else everyone holds still, so nobody's
+fought from a menu. The Caribbean's bonfire is on the beach (`CaribbeanGenerator::bonfireAt`), put in worlds from before it had one too.
+
+**Nobody yet.** The first time, a new Starter island is made behind the menu, with a character of no name. Whoever's made there has that island
+(`home.txt` in their folder names it), so they step straight into it.
+
+**When a save won't open.** One that can't be read is left alone and says so, and a new island is there instead. If the game goes down while it's opening one at
+the start (`saves/opening.txt` is still there), the next start doesn't try that one by itself.
+
+**Settings > Game > Start menu** turns the scene off (Plain): it starts about 2 seconds sooner, and every character loads as they're chosen.
+
+In main.cpp: `Title`, `openTitle`, `titleFrame`, `titlePlay`, `openCreator`, `closeCreator`. Every way out of the scene closes its world with
+`closeTitle`. Test scripts go without it unless `VOXELRPG_SCENE=1`. Test: `wake_test`.
 
 ### The character's Join page
 
@@ -58,6 +93,8 @@ With **The server's own** it asks for an address and a name: the server's own pl
 saves/characters/<name>/character.dat   the character: everything Player::write writes, less where it stands
 saves/<world>/players/<name>.dat        where that character is in that world (and its realm's instances)
 saves/home-<name>/                      its own Starter fish island, an ordinary world
+saves/characters/<name>/home.txt        its island's name, when it isn't that one (made before they had a name)
+saves/characters/<name>/last.txt        the world they were last in
 ```
 
 `characters::split` sorts a player's lines. Its place in a world is the keys `pos`, `facing`, `mode`, `spawn`,

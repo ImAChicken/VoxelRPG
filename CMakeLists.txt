@@ -133,7 +133,7 @@ set(CORE_SOURCES
     src/game/GroundEffects.cpp
     src/game/Village.cpp
     src/game/Villagers.cpp
-    src/game/WorldActions.cpp
+    src/game/WorldActions.cpp src/game/Wake.cpp
     src/net/Protocol.cpp
     src/npc/Encounters.cpp
     src/npc/NpcManager.cpp
@@ -388,6 +388,7 @@ if(VOXELRPG_TESTS)
     add_executable(seamless_test tests/seamless_test.cpp)
     add_executable(server_test tests/server_test.cpp)
     add_executable(lan_test tests/lan_test.cpp)
+    add_executable(wake_test tests/wake_test.cpp)
     add_dependencies(lan_test VoxelRPG-Server)      # (it runs it)
     add_executable(net_test tests/net_test.cpp)
     add_executable(net_bot tests/net_bot.cpp)      # a screenless player for trying a server (not a test)
@@ -399,7 +400,7 @@ if(VOXELRPG_TESTS)
         target_link_libraries(sound_test PRIVATE ${CMAKE_DL_LIBS} m)
     endif()
     voxelrpg_link_net(sound_test)
-    foreach(t atv_test smooth_test tree_impostors impostor_test biome_colors_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test swim_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test ground_effect_test shack_test king_test trail_test hub_test character_test slice2_test slice3_test serpent_test moon_serpent_test bandit_test viper_test viper_ball_test viper_swarm_test wisp_test portal_test corruption_test worlds_test seamless_test server_test lan_test net_test net_bot sound_test hair_test dev_menu_test completion_test respawn_test)
+    foreach(t atv_test smooth_test tree_impostors impostor_test biome_colors_test tile_test dungeon_test ragdoll_test woodcut_test combat_test sim_test npc_test anim_test inventory_test hit_test flat_test spawner_test chest_test icon_test build_test piece_test glass_test parts_test blueprint_test villager_test roaming_test slope_test swim_test steer_test controls_test slime_test monster_test mushroom_test wolf_test sky_test grapple_test magic_test plan_test home_test village2_test farm_test valley_test fishing_test spell_test bow_test boss_test ground_effect_test shack_test king_test trail_test hub_test character_test slice2_test slice3_test serpent_test moon_serpent_test bandit_test viper_test viper_ball_test viper_swarm_test wisp_test portal_test corruption_test worlds_test seamless_test server_test lan_test wake_test net_test net_bot sound_test hair_test dev_menu_test completion_test respawn_test)
         target_link_libraries(${t} PRIVATE voxelrpg_core)
         if(MSVC)
             target_compile_options(${t} PRIVATE /utf-8)

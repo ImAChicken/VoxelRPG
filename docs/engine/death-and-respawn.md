@@ -25,6 +25,8 @@ starter island's bonfire and then went into a dungeon can pick either: the dunge
 home (a trip through the fade, as if through the gate). The menu names the world when it isn't the one you're in:
 "Respawn at the bonfire (home)", "… (Undead Crypt)".
 
+Each world's last bonfire is kept too (`respawn_fire`, a line each): it's where the [start menu](characters.md#the-world-behind-it) finds them.
+
 The spots are saved in the player's file (`respawn_bonfire=x y z <world>`, `respawn_bed=…`, `respawn_portal=…`; the world is
 the realm's name for it: `<main>` or `<main>/instances/<id>`). A player saved while dead loads already past
 the revive window, so they see the menu.

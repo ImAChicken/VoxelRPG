@@ -54,6 +54,11 @@ struct Points {
     Spot bonfire;                   // the last bonfire rested at
     Spot bed;                       // the last bed slept in
     Spot portal;                    // the last portal come out of or used
+    // The last bonfire rested at in each world (the start menu sits you there: game/Wake.h), the latest last. At most FIRES
+    static constexpr size_t FIRES = 24;
+    std::vector<Spot> fires;
+    void restedAt(const Spot& fire);                               // a bonfire: the last one, and that world's
+    const Spot* fireIn(const std::string& world) const { for (const Spot& f : fires) if (f.world == world) return &f; return bonfire.world == world && bonfire.set() ? &bonfire : nullptr; }
     void write(std::ostream& out) const;
     bool read(const std::string& key, const std::string& value);   // true: one of these keys
 };

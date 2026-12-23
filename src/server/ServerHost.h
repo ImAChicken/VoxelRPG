@@ -1287,7 +1287,8 @@ private:
         p.health = p.maxHealth;
         p.stamina = p.maxStamina;
         p.chooseSpawn(p.position);
-        (t->hasTag("bed") ? p.respawnAt.bed : p.respawnAt.bonfire) = respawn::Spot{ session.name(), p.position, t->displayName, false };
+        const respawn::Spot spot{ session.name(), p.position, t->displayName, false };
+        if (t->hasTag("bed")) p.respawnAt.bed = spot; else p.respawnAt.restedAt(spot);
     }
     // This world only (no RealmServer): the portal spot if it's here, else the world's spawn; the bonfire if it's here
     std::vector<respawn::Option> optionsHere(Player& p) {

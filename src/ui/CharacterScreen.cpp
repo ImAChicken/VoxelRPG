@@ -71,7 +71,7 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         caret += dt;
 
         ui.begin();
-        ui.drawRect(0, 0, sw, sh, theme.overlay);
+        if (!inScene) ui.drawRect(0, 0, sw, sh, theme.overlay);
 
         // ── Layout ────────────────────────────────────────
         float pw = std::min(620.0f, sw * 0.52f), ph = std::min(720.0f, sh - 30.0f);
@@ -189,8 +189,10 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         // ── Preview area (the body is drawn into it after) ─
         float qx = px + pw + 20, qy = py, qw = sw - qx - 20, qh = ph;
         if (qw > 100) {
-            ui.drawRect(qx, qy, qw, qh, theme.bg);
-            ui.drawBorder(qx, qy, qw, qh, theme.border, 1.0f);
+            if (!inScene) {
+                ui.drawRect(qx, qy, qw, qh, theme.bg);
+                ui.drawBorder(qx, qy, qw, qh, theme.border, 1.0f);
+            }
             const char* lights[]={"Studio","Sunset","Moon","World"};
             // Keep controls outside the viewport so the 3D pass cannot cover them.
             const int cols=qw>=490 ? 8 : qw>=246 ? 4 : 2;
