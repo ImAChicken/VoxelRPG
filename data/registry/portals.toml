@@ -22,6 +22,11 @@
 #   close_warn  s of warning before a closed instance moves everyone out
 #   land_plants false: no plants, bushes, logs or stones on its dry land
 #               (trees and water plants stay); left out, they grow
+#   character   true: offered at a character's gates (their starter island and
+#               the worlds opened from it); left out, only in World Generator
+#               worlds, whose gates list everything. Home and other servers
+#               are always on a gate's list; the console's `portal open <id>`
+#               opens any of these anywhere
 #   seed        a fixed seed: the same map every time (left out: a new one each time)
 
 # A destination (not a dungeon: type is another world type) has no
@@ -72,6 +77,7 @@ close_warn = 30
 # one opened. Seed 5 at this size and these trails has the Glimmer meadow and its second golden pole.
 [[dungeon]]
 id = "vertical_slice_3"
+character = true
 name = "Vertical Slice 3"
 type = "slice3"
 seed = 5
@@ -201,6 +207,7 @@ say_won = "The fountain's gift is yours. The garden fades..."
 # (land you've been to keeps what it was made with).
 [[dungeon]]
 id = "caribbean"
+character = true
 name = "Caribbean Island"
 type = "caribbean"
 persistent = true

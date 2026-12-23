@@ -173,6 +173,12 @@ public:
     }
     bool gateInReach(GameSession& s, const Player& p, glm::vec3 look = glm::vec3(0.0f)) const;
     void openMenu();
+    // May a gate here open this kind? A character's realm (their home island's: its name starts "home-") has a short list,
+    // portals.toml `character`; a World Generator world has them all. (A client asks by the server's name for its world)
+    bool offered(const realm::DungeonKind& k) const {
+        const std::string& w = remote ? remoteWorld : realm.main;
+        return k.menu && k.type != WorldType::Pocket && (k.character || w.rfind("home-", 0) != 0);
+    }
     // An option picked: what happened, for the player
     std::string choose(int i);
     //   from  the world whose gate the menu is at (a realm key; a server's player's world, not realm.here)

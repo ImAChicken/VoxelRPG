@@ -414,8 +414,8 @@ auto PortalDirector::openMenu() -> void {
             options.push_back({ "Connect: " + nameOf(i) + "  (" + realm.leftText(i) + ")", "connect:" + i.id });
         }
         // a new world (a kept one only while it isn't open: then it's in the list above)
-        for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
-            if (k.menu && k.type != WorldType::Pocket && !openKinds.count(k.id) && !(realm.find(me) && realm.find(me)->kind == k.id && k.persistent))
+        for (const bool keptFirst : { true, false }) for (const realm::DungeonKind& k : realm::gDungeonKinds.all())
+            if (k.persistent == keptFirst && offered(k) && !openKinds.count(k.id) && !(realm.find(me) && realm.find(me)->kind == k.id && k.persistent))
                 options.push_back({ "Open: " + k.name + "  (" + (k.persistent ? std::string("kept") : std::to_string((int)k.minutes) + " min") + ")", "open:" + k.id });
         // another game's server, by its address (main.cpp asks for it)
         if (serversAllowed) {

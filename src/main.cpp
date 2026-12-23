@@ -2310,6 +2310,7 @@ int main() {
         controller.showBody = false; controller.thirdPersonWanted = third;
         leaveWorld(keep);
         playingAs.clear();
+        std::error_code ec; std::filesystem::remove(OPENING, ec);      // (left before it had all loaded: that's no crash)
     };
     // Open the game on a character ("": nobody yet), by the bonfire they wake at (game/Wake.h). play: straight on into it
     auto openTitle = [&](const std::string& who, bool play) {
@@ -6051,6 +6052,8 @@ int main() {
                 if (!found || glm::length(g.centre() - player.position) < glm::length(at - player.position)) { at = g.centre(); found = true; }
             if (Gate g; !remote && gateOfHere(g)) { at = g.centre(); found = true; }
             if (found) { const glm::vec3 d = at - player.position; camera.setLook(glm::degrees(std::atan2(d.z, d.x)), 0.0f); }
+        } else if (w == "gatemenu") {              // gatemenu: the menu of the gate you're by, as Interact opens it
+            portals.interact(*here, player, camera.front);
         } else if (w == "lookat") {                // lookat x y z: turn the camera to look at a point
             glm::vec3 at; ls >> at.x >> at.y >> at.z;
             float raise = controller.usingThirdPerson(player.rules()) ? PlayerController::THIRD_PERSON_RAISE : 0.0f;

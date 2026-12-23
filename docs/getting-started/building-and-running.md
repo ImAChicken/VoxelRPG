@@ -24,7 +24,7 @@ wrong); keep the two in step.
 | Game + server | `.\build.bat` | `./build.sh` |
 | Also every test | `.\build.bat tests` | `./build.sh tests` |
 | Everything, then run every test | | `./build.sh check` |
-| Zips for friends (`dist/`) | `.\package.bat` | `./build.sh package` |
+| Zips for friends (`dist/`; before a release read BUILDING.txt "MAKE THE DOWNLOADS FOR FRIENDS") | `.\package.bat` | `./build.sh package` |
 | Start clean | delete `build\` | `./build.sh clean` |
 
 Underneath, that's:

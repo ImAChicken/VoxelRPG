@@ -3,8 +3,9 @@
 //   every size and windiness over several seeds: the start, gate, shack, five lakes, the big lake's pole, the landmarks
 //   and the ATV park all there, a road to every lake; the island its size; far less sand than Slice 2
 //   the windier the choice, the longer the roads for the same ground
+//   every river joined to the lake it leaves and the one it enters, never uphill, never over its banks
 //   the choices kept in world.vxrp, and the world the same when it's opened again
-// SLICE3_MAP=<dir> writes each map as a picture (ppm). SLICE3_SEEDS=n tries more seeds. (Claude, 2026-12-21)
+// SLICE3_MAP=<dir> writes each map as a picture (ppm). SLICE3_SEEDS=n tries more seeds. SLICE3_RIVERS=n: the rivers only, on n seeds. (Claude, 2026-12-21)
 #include "TestWorld.h"
 #include "server/GameSession.h"
 #include "server/ChunkKeeper.h"
@@ -157,6 +158,78 @@ int main() {
         }
         fs::remove_all(std::string("saves/") + NAME, ec);
     }
+    // every river from its lake's water to where it ends without a break, never uphill, never over its own banks (Eddie,
+    // 2026-12-23: "Noticed an issue with the river continuity": one stopped at a sand bank, 10 under the lake behind it)
+    std::printf("the rivers run from their lakes\n");
+    {
+        const char* rs = std::getenv("SLICE3_RIVERS");          // (SLICE3_RIVERS=n: more seeds; each fault printed)
+        const int seeds = rs ? std::max(1, std::atoi(rs)) : 2;
+        for (int which = 0; which < 2; which++) {
+            int rivers = 0, dry = 0, up = 0, cutOff = 0, low = 0, noEnd = 0, spill = 0, lakes = 0; std::string at;
+            auto fault = [&](const char* what, int seed, glm::vec2 q) {
+                const std::string t = std::string(what) + " at " + std::to_string((int)q.x) + " " + std::to_string((int)q.y) + ", seed " + std::to_string(seed);
+                if (rs) std::printf("    %s\n", t.c_str()); if (at.empty()) at = t; };
+            for (int i = 0; i < seeds; i++) {
+                const int seed = i == 0 ? (which ? 4 : 5) : i == 1 ? 7 : 7 + i;
+                const slice2::Params P = slice2::params3(seed, 1, 2);
+                SliceGenerator g((uint64_t)seed, slice::MAP_CHUNKS, 2, false, which ? nullptr : &P);
+                const slice::Chart& C = g.map();
+                // from here over water, column to column: does it come to that lake's own water?
+                auto meets = [&](glm::vec2 from, int lake) {
+                    const int R = 700, N = 2 * R + 1, lv = (int)C.lakes[(size_t)lake].level;
+                    std::vector<uint8_t> seen((size_t)N * N, 0); std::vector<glm::ivec2> q{ { R, R } }; seen[(size_t)(R * N + R)] = 1;
+                    const glm::ivec2 o((int)std::floor(from.x) - R, (int)std::floor(from.y) - R);
+                    for (size_t j = 0; j < q.size(); j++) {
+                        const glm::ivec2 c = q[j], w = o + c; const TerrainColumn t = g.column(w.x, w.y);
+                        if (t.waterLevel <= t.ground) continue;
+                        float ry = 0;
+                        if (t.waterLevel == lv && g.riverAt(w.x + 0.5f, w.y + 0.5f, ry) > SliceGenerator::RIVER_HALF + 2.0f) return true;
+                        for (const glm::ivec2 d : { glm::ivec2(1, 0), glm::ivec2(-1, 0), glm::ivec2(0, 1), glm::ivec2(0, -1) }) {
+                            const glm::ivec2 m = c + d; if (m.x < 0 || m.y < 0 || m.x >= N || m.y >= N || seen[(size_t)(m.y * N + m.x)]) continue;
+                            seen[(size_t)(m.y * N + m.x)] = 1; q.push_back(m);
+                        }
+                    }
+                    return false;
+                };
+                for (const auto& r : C.rivers) {
+                    if (r.pts.size() < 2) continue;
+                    rivers++;
+                    std::vector<glm::vec2> p, s; for (const auto& q : r.pts) p.push_back(slice::Chart::world(q));
+                    s.push_back(p.front()); for (size_t q = 0; q + 1 < p.size(); q++) { s.push_back(p[q] * .75f + p[q + 1] * .25f); s.push_back(p[q] * .25f + p[q + 1] * .75f); } s.push_back(p.back());
+                    if (r.from >= 0) {
+                        lakes++;
+                        if (!meets((p[0] + p[1]) * 0.5f, r.from)) { cutOff++; fault("cut off from its lake", seed, p[0]); }
+                        const TerrainColumn t = g.column((int)s[1].x, (int)s[1].y);      // (at its mouth: past it, it may fall down a hill)
+                        if ((int)C.lakes[(size_t)r.from].level - t.waterLevel > 4) { low++; fault(("starts " + std::to_string((int)C.lakes[(size_t)r.from].level - t.waterLevel) + " under its lake").c_str(), seed, p[0]); }
+                    }
+                    if (r.to >= 0 && !meets((p[p.size() - 2] + p.back()) * 0.5f, r.to)) { noEnd++; fault("never reaches its lake", seed, p.back()); }
+                    int was = 1 << 30, dryWas = 0, spillWas = 0;
+                    for (size_t q = 1; q + 2 < s.size(); q++) for (int t = 0; t < 4; t++) {     // (its very ends are rounded off into the lakes)
+                        const glm::vec2 m = s[q] + (s[q + 1] - s[q]) * (t / 4.0f); const int x = (int)std::floor(m.x), z = (int)std::floor(m.y);
+                        const TerrainColumn c = g.column(x, z);
+                        if (c.waterLevel <= c.ground) { dry++; if (!dryWas++) fault("dry", seed, m); continue; }
+                        if (c.waterLevel > was) { up++; fault("runs uphill", seed, m); }
+                        was = c.waterLevel;
+                        // its banks here: dry ground against the water lower than the water's top
+                        const glm::vec2 way = glm::normalize(s[q + 1] - s[q]), side(-way.y, way.x);
+                        for (float e : { -1.0f, 1.0f }) {
+                            TerrainColumn in = c;
+                            for (float d = 1.0f; d < 16.0f; d += 1.0f) {
+                                const TerrainColumn b = g.column((int)std::floor(m.x + side.x * d * e), (int)std::floor(m.y + side.y * d * e));
+                                if (b.waterLevel <= b.ground) { if (b.ground < in.waterLevel) { spill++; if (!spillWas++) fault(("spills " + std::to_string(in.waterLevel - b.ground)).c_str(), seed, m + side * (d * e)); } break; }
+                                in = b;
+                            }
+                        }
+                    }
+                }
+            }
+            const std::string n = which ? "Slice 2: " : "Slice 3: ", first = at.empty() ? "" : ", first " + at;
+            check(rivers > 0 && cutOff == 0 && low == 0, n + std::to_string(lakes) + " rivers joined to the lakes they leave (" + std::to_string(cutOff) + " cut off, " + std::to_string(low) + " under them)" + first);
+            check(noEnd == 0 && dry == 0, "  and to where they end (" + std::to_string(noEnd) + " short of a lake, " + std::to_string(dry) + " dry places)");
+            check(up == 0 && spill == 0, "  never uphill, never over their banks (" + std::to_string(up) + ", " + std::to_string(spill) + ")");
+        }
+    }
+    if (std::getenv("SLICE3_RIVERS")) return 0;
     std::printf("bridges where the roads cross the rivers\n");
     for (int which = 0; which < 2; which++) {
         const slice2::Params P = slice2::params3(5, 1, 2);

@@ -154,6 +154,28 @@ int main() {
         check(at >= 0, "the gate's menu: Connect: a server (where the game can join one)");
         P.choose(at);
         check(P.askServer, "  choosing it asks for the address (main.cpp)");
+        // a character's gates: home, the Caribbean, Slice 3 and servers (Eddie, 2026-12-23); a World Generator world's, everything
+        auto opens = [](PortalDirector& p) { std::string s; for (auto& o : p.options) if (o.action.rfind("open:", 0) == 0) s += o.action.substr(5) + " "; return s; };
+        {
+            check(opens(P).find("crypt") != std::string::npos && opens(P).find("river_valley") != std::string::npos, "a World Generator world's gate opens every place");
+            PortalDirector H;
+            H.realm.main = "home-Ann"; H.realm.hasGate = H.realm.gateBuilt = true; H.serversAllowed = true;
+            H.openMenu();
+            check(opens(H) == "caribbean vertical_slice_3 ", "a character's opens the Caribbean and Slice 3: " + opens(H));
+            check(H.options[H.options.size() - 2].action == "server" && H.options.back().action == "leave", "  and servers");
+            for (const char* id : { "vertical_slice_3-000005", "crypt-000001" }) { realm::Instance i; i.id = id; i.kind = std::string(id).substr(0, std::string(id).rfind('-')); H.realm.instances.push_back(i); }
+            H.realm.here = "vertical_slice_3-000005";
+            H.openMenu();
+            bool home = false, left = false; for (auto& o : H.options) { home |= o.action == std::string("connect:") + realm::Realm::MAIN; left |= o.action == "connect:crypt-000001"; }
+            check(home && opens(H) == "caribbean vertical_slice_3 ", "  from inside Slice 3: home too");
+            check(left, "  a place already open from before can still be gone back to");
+            H.readRemote("here -\nworld home-Ann\n");
+            H.openMenu();
+            check(opens(H) == "caribbean vertical_slice_3 ", "  the same for whoever joins them over LAN");
+            H.readRemote("here -\nworld island\n");
+            H.openMenu();
+            check(opens(H).find("crypt") != std::string::npos, "  and everything on a World Generator world's server");
+        }
         PortalDirector Q;
         Q.realm.load(MAIN, false);
         Q.openMenu();

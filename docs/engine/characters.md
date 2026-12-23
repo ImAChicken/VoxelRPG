@@ -112,6 +112,20 @@ Playing a character, no enemies turn up on its Starter fish island or on the Car
 A World Generator world keeps what its Enemies row says, a server what its owner set. The console's `roaming on` brings them back until the
 island is next opened.
 
+## Where a character's gates go
+
+Eddie, 2026-12-23: "On the starter Island and character saves, we need access to the starter Island home, the Caribbean
+island, and slice 3 as an instance, and the server connection." So the gate on a character's island, and the gates of the
+worlds opened from it, list only those four. Home shows when you're away from it.
+
+- Which places are listed is data: `character = true` in data/registry/portals.toml (F6 reloads it). `PortalDirector::offered`
+  reads it, for the menu and for what a server lets a player open.
+- A World Generator world's gate still lists every place. It's told apart by its name: a character's worlds start `home-`.
+- A world of another kind that was already open stays on the list until its time runs out, so nobody loses the way back.
+- The console's `portal open <id>` opens any of them anywhere, for testing.
+
+Test: `character_test`.
+
 ## Kits
 
 Every table in `kits.toml` with `items` is a kit, by its name. A kit can also `include` the `kit` command's lists:

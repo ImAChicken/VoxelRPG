@@ -4,7 +4,7 @@
 #   ./build.sh             game + server only (fast)
 #   ./build.sh tests       also every headless test program in tests/
 #   ./build.sh check       build everything, then run every test (each should end "all passed")
-#   ./build.sh package     build, then make dist/VoxelRPG-Client.zip and dist/VoxelRPG-Server.zip
+#   ./build.sh package     build, then make dist/VoxelRPG-Client-Linux.zip and dist/VoxelRPG-Server-Linux.zip
 #   ./build.sh clean       delete build/ (the next build downloads the libraries again)
 # VOXELRPG_BUILD_DIR=<folder> builds somewhere other than build/.
 set -euo pipefail

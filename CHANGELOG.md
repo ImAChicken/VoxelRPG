@@ -5,6 +5,20 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-23 (Claude) — The downloads made ready for v0.2 (Eddie: "Any last details before v0.2"). The client zip had no painted skies, both zips carried
+  the sound pack we may not pass on, and version.txt gave the network version as 32 whatever it was. All fixed; the zips now hold the libraries' licences,
+  version.txt has the game's version and commit, packaging warns about uncommitted changes, and Linux zips have names of their own. The testers' README
+  is up to date. tools/package.cmake, tools/dist/README-Client.txt, BUILDING.txt "MAKE THE DOWNLOADS FOR FRIENDS".
+- 2026-12-23 (Claude) — A character's gates list only home, the Caribbean, Vertical Slice 3 and servers (Eddie: "Let's refine the portal registry a bit").
+  World Generator worlds keep the whole list, and so does the console (`portal open <id>`). portals.toml `character = true`,
+  `PortalDirector::offered`; docs/engine/characters.md "Where a character's gates go". Test: `character_test`.
+- 2026-12-23 (Claude) — Rivers join their lakes in Vertical Slices 2 and 3 (Eddie, with a picture: "Noticed an issue with the river continuity"). Most
+  started about 10 voxels under the lake they came from, and some behind a bank of sand. They flow out at the lake's own level now, run on into open
+  water at both ends, and no longer stand above low ground beside them. The map preview (tools/vertical_slice2_map.html) has the same rule. Worlds already
+  made get the new rivers too, but for chunks somebody had changed. Network version 28: update every machine. `SliceGenerator::riversIn`, `column2`,
+  SliceChart2.cpp; docs/world/world-generation.md "Where rivers meet lakes". Test: `slice3_test`.
+- 2026-12-23 (Claude) — The start menu: quitting before the scene behind it had loaded was taken for a crash, and the next start showed a new island
+  instead of your last character (seen in Eddie's laptop log). main.cpp `closeTitle`.
 - 2026-12-23 (Claude) — The first LAN game's bugs, from Eddie's two laptops ("multiplayer is having a few bugs"): (1) a hole in the ground round a gate after
   going far away and back, or straight after joining: a column the server has changed is sent once, and the game threw its copy away (or a blank made for it
   landed on top); it's kept now, and blanks are dropped. (2) Walking through a gate and being thrown back to it 3 s later: the game was through and the

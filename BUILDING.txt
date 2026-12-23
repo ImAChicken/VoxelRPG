@@ -28,10 +28,19 @@ MAKE THE DOWNLOADS FOR FRIENDS
   Builds, then writes:
     dist\VoxelRPG-Client.zip    friends: unzip, run VoxelRPG.exe, Join Server
     dist\VoxelRPG-Server.zip    whoever hosts: unzip, run Start-Server.bat
-  dist\ is not committed. Put the zips on GitHub as a Release:
+  dist\ is not committed. Before a release:
+    - commit and push first (package.bat warns when something isn't)
+    - the version: project(VoxelRPG VERSION ...) at the top of CMakeLists.txt;
+      it goes in each zip's version.txt with the network version
+    - the hand-painted textures below are in place on this PC, or friends
+      get plain tiles for those materials
+  Then put the zips on GitHub as a Release:
     website:  repo page -> Releases -> "Draft a new release" -> pick a tag
-              like v0.1 -> drag both zips in -> Publish. Send friends the link.
-    or:       gh release create v0.1 dist\VoxelRPG-Client.zip dist\VoxelRPG-Server.zip --title "v0.1" --notes "First test build"
+              like v0.2 -> drag the zips in -> Publish. Send friends the link.
+    or:       gh release create v0.2 dist\VoxelRPG-Client.zip dist\VoxelRPG-Server.zip --title "v0.2" --notes "What's new"
+  Linux zips from ./build.sh package are named ...-Linux.zip and can go on
+  the same release. If the repo is private, only people added to it can
+  download its releases: send friends the zip some other way.
   After any change to the game, run package.bat again and make a new
   release: clients and server must be from the same build.
 
@@ -137,8 +146,8 @@ Build:
     ./build.sh tests           also every test program
     ./build.sh check           everything, then run every test: "ok" or
                                "FAIL" a line, "All tests passed." at the end
-    ./build.sh package         build, then dist/VoxelRPG-Client.zip and
-                               dist/VoxelRPG-Server.zip (Linux builds: give
+    ./build.sh package         build, then dist/VoxelRPG-Client-Linux.zip and
+                               dist/VoxelRPG-Server-Linux.zip (give
                                them to Linux friends; Windows friends need
                                the zips from package.bat)
     ./build.sh clean           delete build/ (start clean)

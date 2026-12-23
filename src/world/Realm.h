@@ -101,6 +101,8 @@ struct DungeonKind {
     std::string saySealed = "This door is sealed. You chose another.";
     std::string sayWon = "The gift is yours.";
     bool menu = true;             // offered on a gate's menu (false: opened some other way, the pocket by its pole)
+    bool character = false;       // offered at a character's own gates too (their home and what's opened from it); false: only in
+                                  // a World Generator world (Eddie, 2026-12-23: "Let's refine the portal registry a bit")
     bool persistent = false;      // a kept world: no clock, never deleted when its gate closes (portal reset deletes it)
     bool respawnPortal = true;    // going in or out sets your portal respawn (false: the pocket; dying in it brings you
                                   // back at the portal you really travelled through, while its world is open)
@@ -181,6 +183,7 @@ public:
                                                 { "say_offer", &k.sayOffer }, { "say_chosen", &k.sayChosen }, { "say_sealed", &k.saySealed }, { "say_won", &k.sayWon } })
                         *words = (*d)[key].value_or(*words);
                     k.menu = (*d)["menu"].value_or(true);
+                    k.character = (*d)["character"].value_or(false);
                     k.respawnPortal = (*d)["respawn_portal"].value_or(true);
                     k.persistent = (*d)["persistent"].value_or(false);
                     if (!k.id.empty()) out.push_back(k);

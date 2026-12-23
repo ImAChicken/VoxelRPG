@@ -480,6 +480,8 @@ private:
         // essentially let a player travel to whatever other portal is available")
         if (action.rfind("open:", 0) == 0 || action.rfind("connect:", 0) == 0 || action == "disconnect") {
             if (action.rfind("connect:", 0) == 0 && !R.isWorld(action.substr(8))) return "";
+            if (action.rfind("open:", 0) == 0)                // (only what this gate's menu has; the console's `portal open` opens any)
+                if (const realm::DungeonKind* k = realm::gDungeonKinds.find(action.substr(5)); !k || !portals.offered(*k)) return "";
             portals.options = { { "", action } };
             std::string said = portals.choose(0, from);
             if (ServerHost* h = hostOf(&s)) h->tell(said);

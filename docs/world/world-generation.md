@@ -121,7 +121,7 @@ sliders and rules list are the design), then the same code in C++.
 | Lakes | the big and mystery lakes in their corners, three more apart; every lake two whole sections clear of the beach; each at its own level, climbing from the spawn to the big lake |
 | Heights | lake, ring-road, beach and ocean sections fixed; the rest the same climb with mountains lifted on it, then erosion over the mountains. Two thirds of the coast ends in sheer cliffs |
 | Roads | the first slice's rules (a spanning tree of the spawn and the lakes, one more link, ring roads), never up a step steeper than a road can climb. The portal two sections in on the spawn beach, its road on to the fishing shack by the sea |
-| Rivers | built from the bottom up: each lake flows to the sea, a lower lake or a lower river. A river that comes into a lake's section ends in that lake or on its outflowing river. Never off a cliff or along a cliff top |
+| Rivers | built from the bottom up: each lake flows to the sea, a lower lake or a lower river. A river that comes into a lake's section ends in that lake or on its outflowing river. Never off a cliff or along a cliff top. Each starts at its lake's water level and only falls |
 | Trails | where a river joins two lakes no road does, a trail beside it (18 wide), and the rare landmark beside it where it's most desolate |
 | Biomes | one per section: beach; the Hollow (the mystery lake and one ring); plains along the first road (the spawn to Lake 1); the big lake's plateau; the rest by where it sits on the climb, plus how rugged it is |
 | Glimmer meadow | the rare landmark's section (about one world in four). Teal-tipped grass, and flowers that glow teal and violet (`glimmer_bloom`, `glimmer_bell`) |
@@ -152,6 +152,17 @@ graded back), and each section's biome.
 world's seed is the first one up from the one given whose world has a Glimmer
 meadow (`slice2::glimmerSeed`, saved as the world's seed). The gate home stands
 in the meadow's middle and you arrive by it. It will become an unlock later.
+
+### Where rivers meet lakes (Slices 2 and 3)
+
+The plan works in samples 32 voxels apart, and the drawn shore of a lake is softened and wobbled, so it can lie a few
+strides inside the plan's. `SliceGenerator::riversIn` therefore carries each river on past the plan's shore to open
+water, at the lake it leaves and the lake it enters. (Eddie, 2026-12-23, "Noticed an issue with the river continuity":
+one stopped at a bank of sand, 10 voxels under the lake behind it. The plan had taken its first level from the lake's bed.)
+
+Where the land beside a river is lower than its water, `column2` gives it a low bank. `slice3_test` walks every river:
+joined at both ends, never uphill, never over its banks (`SLICE3_RIVERS=40` tries 40 maps of each slice). On a few maps
+other than the portals' own, the plan leaves a stray scrap of lake far from the rest, and a river there starts or ends by itself.
 
 ### Bridges (Slices 2 and 3)
 

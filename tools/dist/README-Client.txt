@@ -12,8 +12,8 @@ most useful thing you can do (see "Reporting a problem" at the end).
 Playing alone
 -------------
 Choose Character -> New Character: make someone, and you start on their own
-island. Its gate leads everywhere else. (World Generator makes worlds of
-any kind.)
+island. Its gate leads to the Caribbean island, the Vertical Slice and
+friends' servers. (World Generator makes worlds of any kind.)
 
 Playing with friends at home
 ----------------------------
@@ -37,14 +37,17 @@ If it says "no answer", the address is wrong, the server isn't running, or
 the host's router isn't letting you in (that's for the host to fix).
 
 On a server you can walk, fight, build with the Builder's Hammer, use
-tools, open chests, and go through the dungeon gate together. Not on a
-server yet: talking to villagers, searching bodies, and the dev tools.
+tools, open chests, talk, and go through the gates together. Not on a
+server yet: searching bodies.
 
 Things to try
 -------------
-- The gate near the start: interact with it to open a dungeon (the
-  Undead Crypt), walk through, and find the boss. The dungeon closes
-  after a while; its clock is on screen.
+- The gate near the start: interact with it, open the Vertical Slice 3,
+  and walk through. Follow the roads and trails past the lakes to the
+  golden pole, and touch it when you're ready for a fight. It stays open
+  4 hours of play. The things living along the way drop coins.
+- The Caribbean island, by the same gate: shops, a bank and good fishing.
+- Fishing: every lake has its own fish. Cook them at a cooking pot.
 - The Builder's Hammer: tap the right mouse button to pick a piece,
   left click to place it, hold the right button on a piece to take it
   down. The menu's Palettes tab changes what walls are made of.
@@ -97,7 +100,6 @@ terrain shadows) to see if one of them is the problem.
 
 Known problems (no need to report these)
 ----------------------------------------
-- On a server, "Close" in the gate's menu doesn't close the dungeon.
 - Turning the camera fast near a gate on a server can show flickering
   bits of the world for a moment.
 
@@ -112,6 +114,13 @@ Send the host (or whoever gave you the game):
 - if the game crashed: the logs\crash-....txt it left (a message box
   says which), and the crash-....dmp beside it if they ask for it
 - version.txt, which says which build this is
+
+Credits
+-------
+The people whose work is in the game, and its licences, are in
+data/avatars/CREDITS.md, the LICENSE and ATTRIBUTION files beside the
+things they cover in data/, art/skyboxes/License.txt, and licenses/ (the
+code libraries).
 
 Mica uses adapted artwork by SickMayo under CC BY 4.0. See data/avatars/boardwalk/ATTRIBUTION.txt for credits, source and changes.
 

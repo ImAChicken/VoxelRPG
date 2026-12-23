@@ -559,7 +559,11 @@ auto slice2::build(const Params& opt, Build* info) -> slice::Chart {
         const int link = toLake ? ga : gat >= 0 ? gat : dest;
         Rv rv; rv.from = li; rv.to = toSea ? -1 : toLake ? ga : -2; rv.dest = dest; rv.link = link; rv.joins = joined ? ga : -1; rv.joinAt = joined ? gb : -1; rv.path = path;
         double w = lv0;
-        for (int k : path) { w = std::max(endAt2, std::min(w, (double)H[(size_t)k] - 1)); rv.lv.push_back(w); rv.cut.push_back(std::max(0.0, (double)H[(size_t)k] - 1 - w)); }
+        // (its own lake's samples count as the lake's top, not its bed: from the bed's height the whole river ran 10 under the
+        // lake it left. Eddie, 2026-12-23: "Noticed an issue with the river continuity")
+        for (int k : path) { const double top = lakeAt[(size_t)k] == li ? lv0 : (double)H[(size_t)k] - 1;
+            w = std::max(endAt2, std::min(w, top)); rv.lv.push_back(w); rv.cut.push_back(std::max(0.0, (double)H[(size_t)k] - 1 - w)); }
+        if (joined) rv.lv.back() = endAt2;                                      // (into the other river at its level)
         const int ri = (int)rivers.size();
         rivers.push_back(rv);
         for (size_t q = 0; q < path.size(); q++) if (!water[(size_t)path[q]]) rSet(path[q], ri, (int)q);

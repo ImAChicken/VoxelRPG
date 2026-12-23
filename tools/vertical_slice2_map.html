@@ -523,7 +523,9 @@ function make(opt){
     const link = g.lake!==undefined ? g.lake : g.at!==undefined ? g.at : dest;    // (the first lake it reaches: for the trails)
     // its water only falls; where the ground stands well above it, it would need a gorge
     const lv = [], cut = []; let w = lv0, vol = 0;
-    for (const k of path){ w = Math.max(endAt, Math.min(w, H[k] - 1)); lv.push(w); const c = Math.max(0, H[k] - 1 - w); cut.push(c); vol += c; }
+    // (its own lake's samples count as the lake's top, not its bed: from the bed the whole river ran 10 under its lake)
+    for (const k of path){ w = Math.max(endAt, Math.min(w, lakeAt[k]===li ? lv0 : H[k] - 1)); lv.push(w); const c = Math.max(0, H[k] - 1 - w); cut.push(c); vol += c; }
+    if (g.join!==undefined) lv[lv.length-1] = endAt;                       // (into the other river at its level)
     let gorgeLen = 0, maxCut = 0, falls = 0; for (let q=0;q<path.length;q++){ if (cut[q] > 6) gorgeLen++; maxCut = Math.max(maxCut, cut[q]); if (q && lv[q-1]-lv[q] > 8) falls++; }
     const pts = path.map(k=>[k%G,k/G|0]);
     const ri = rivers.length;

@@ -399,6 +399,37 @@ auto SliceGenerator::riversIn() -> void {
             if (r.pts.size() < 2) continue;
             std::vector<glm::vec2> p; std::vector<float> y;
             for (size_t i = 0; i < r.pts.size(); i++) { p.push_back(slice::Chart::world(r.pts[i])); y.push_back(r.lv[i]); }
+            // Out of its lake's own water, and into the one it ends in: the chart's ends are the shore's samples, and the
+            // drawn shore (waterF, softened and wobbled) can lie a few strides further in, a bank of sand between them
+            // (Eddie, 2026-12-23: "Noticed an issue with the river continuity"). On to where it's surely water.
+            auto into = [&](int lake, glm::vec2 at) {
+                std::vector<glm::vec2> way;
+                if (lake < 0 || lake >= (int)chart.lakes.size()) return way;
+                // (the shortest way: a thin arm of the lake may not be drawn as water at all, and a stray sample or two of it can
+                // lie apart from the rest)
+                const int k0 = (int)at.y * slice::G + (int)at.x;
+                std::vector<int> q{ k0 }; std::unordered_map<int, int> from{ { k0, -1 } };
+                int end = -1;
+                for (size_t i = 0; i < q.size() && q.size() < 4000 && end < 0; i++) {
+                    const int k = q[i], x = k % slice::G, z = k / slice::G;
+                    if (waterF[(size_t)k] >= 0.8f) { end = k; break; }
+                    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+                        const int X = x + dx, Z = z + dz; if (X < 0 || Z < 0 || X >= slice::G || Z >= slice::G) continue;
+                        const int m = Z * slice::G + X;
+                        if (chart.sea[(size_t)m] || lakeNear[(size_t)m] != lake || from.count(m)) continue;
+                        from[m] = k; q.push_back(m);
+                    }
+                }
+                if (end < 0) {                                  // (a pond of a lake: the wettest of it)
+                    for (int k : q) if (end < 0 || waterF[(size_t)k] > waterF[(size_t)end]) end = k;
+                    if (waterF[(size_t)end] < 0.6f) end = -1;
+                }
+                for (int k = end; k >= 0 && k != k0; k = from[k]) way.insert(way.begin(), slice::Chart::world(k));
+                return way;
+            };
+            const std::vector<glm::vec2> head = into(r.from, r.pts.front()), tail = into(r.to, r.pts.back());
+            for (const glm::vec2& q : head) { p.insert(p.begin(), q); y.insert(y.begin(), (float)chart.lakes[(size_t)r.from].level); }
+            for (const glm::vec2& q : tail) { p.push_back(q); y.push_back((float)chart.lakes[(size_t)r.to].level); }
             {
                 std::vector<glm::vec2> sp{ p.front() }; std::vector<float> sy{ y.front() };
                 for (size_t i = 0; i + 1 < p.size(); i++) {
@@ -573,7 +604,12 @@ auto SliceGenerator::column2(int wx, int wz) const -> TerrainColumn {
                     ground = std::min(ground, ry - 2.0f - 3.0f * (1.0f - u * u));
                     c.waterLevel = std::max(c.waterLevel, (int)std::floor(ry));
                     river = true; onRoad = false;
-                } else riverBank = d < RIVER_HALF + 8.0f;
+                } else {
+                    riverBank = d < RIVER_HALF + 8.0f;
+                    // where the land beside it lies lower than its water: a low bank, sloping off outwards
+                    if (!wet && ry > (float)slice2::SEA + 1.0f && d < RIVER_HALF + 12.0f)
+                        ground = std::max(ground, std::ceil(ry) - std::max(0.0f, d - RIVER_HALF - 3.0f) * 0.7f);
+                }
             }
         }
         c.ground = (int)std::floor(ground);

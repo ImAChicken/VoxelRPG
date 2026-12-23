@@ -166,7 +166,6 @@ private:
     std::vector<float> shoreF;                          // (Slice 3) samples from the sea
     static constexpr float SAND_WIDE = 4.0f;            // samples: how wide the spawn's sand is
     std::vector<float> heightF, seaF;                   // (Slice 2) per sample: the chart's ground; the sea, softened
-    static constexpr float RIVER_HALF = 10.0f;          // (Slice 2) voxels: a river 20 wide
     static constexpr float RIVER_BANK = 72.0f;          // voxels past its edge a gorge's walls are graded back
     valley::Noise fine;
     std::vector<float> ampF, offF, mountF, roughF, waterF, depthF;   // per sample
@@ -254,6 +253,7 @@ private:
     std::vector<Bridge> bridgeList;
     std::unordered_map<int64_t, int> bridgeTops;        // per chunk: the highest a bridge's rail is
 public:
+    static constexpr float RIVER_HALF = 10.0f;          // (Slice 2) voxels: a river 20 wide
     // (Slice 2) voxels from the nearest river's middle (1e9 none near), its water's top there, its way downstream
     float riverAt(float wx, float wz, float& y, glm::vec2* dir = nullptr) const;
     // (Slice 2) its rivers run downstream (the chunk shader moves their surface)
