@@ -81,7 +81,7 @@ public:
         float       requestBudget = REQUEST_BURST;      // requests it may still make now
         uint32_t    lastRequestTick = 0;
         uint32_t    lastHoe = 0, lastBlast = 0;         // ticks (their cooldowns)
-        std::string look;                               // (from its Hello: kept for a hand-over)
+        std::string look, character;                    // (from its Hello: kept for a hand-over)
         ServerHost* handTo = nullptr;                   // belongs in that world: handed over after this poll
         std::string realmSent;                          // the realm state it last had
         std::string openBox;                            // the chest it has open (Msg::Container): its id, or "b<id>" a body's pack
@@ -204,7 +204,7 @@ public:
         c->handTo = nullptr;
         Client& cl = *c;
         list.push_back(std::move(c));
-        join(cl, cl.name, cl.look);
+        join(cl, cl.name, cl.look, cl.character);     // (the character it brought too: it used to be this server's old copy of it)
     }
     // This player went through a portal out of this world (its body is
     // already in the other world's simulation): the client is told to
@@ -531,7 +531,7 @@ private:
             }
             for (auto& o : list) if (o.get() != &c && o->joined && o->name == name) return refuse(c, name + " is already playing");
             if ((int)players() >= maxPlayers) return refuse(c, "the server is full");
-            c.name = name; c.look = h.look;
+            c.name = name; c.look = h.look; c.character = h.character;
             if (route) {
                 if (ServerHost* to = route(name, fileWorld(name)); to && to != this) { c.handTo = to; return; }
             }

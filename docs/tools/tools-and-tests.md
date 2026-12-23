@@ -58,7 +58,7 @@ and the `foreach`, and CMake's configure step re-run.
 | People and fights | `sim_test`, `npc_test`, `steer_test`, `combat_test`, `hit_test`, `bow_test`, `boss_test`, `slime_test`, `mushroom_test`, `serpent_test` (the sea serpent's line of bones), `monster_test`, `wolf_test`, `ragdoll_test`, `anim_test`, `villager_test`, `roaming_test`, `spawner_test` |
 | Gameplay | `dev_menu_test` (every item is on a [dev menu page](#the-dev-menu); from the repo root), `completion_test` ([console Tab](#the-console)), `inventory_test`, `chest_test`, `fishing_test`, `farm_test`, `woodcut_test`, `grapple_test`, `magic_test`, `spell_test`, `atv_test`, `controls_test`, `slope_test` |
 | Portals and dungeons | `portal_test`, `seamless_test`, `dungeon_test`, `tile_test` |
-| Network and sound | `net_test`, `server_test`, `sound_test` |
+| Network and sound | `net_test`, `lan_test`, `server_test`, `sound_test` |
 
 Also built: `net_bot` (a fake player for a server), and benchmarks
 (`light_bench`, `sections_bench`, `stream_bench`, `village_perf`).

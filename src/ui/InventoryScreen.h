@@ -68,8 +68,8 @@ public:
     bool hasBox() const { return chest != nullptr; }          // a chest's open beside it
 
     // What the pause menu would offer (the left panel's buttons)
-    void setPauseContext(bool remoteGame, bool devMenuOk, bool devWorldNow) {
-        remote = remoteGame; devMenuAllowed = devMenuOk; devWorld = devWorldNow;
+    void setPauseContext(bool remoteGame, bool devMenuOk, bool devWorldNow, const std::string& lanNow) {
+        remote = remoteGame; devMenuAllowed = devMenuOk; devWorld = devWorldNow; lanLine = lanNow;
     }
     // A line under the buttons for a moment ("world saved")
     void notice(const std::string& text) { noticeText = text; noticeAge = 0.0f; }
@@ -98,6 +98,7 @@ private:
     int cardCount = 0;
     bool   mouseDown = false, mousePrev = false, rightDown = false, rightPrev = false;
     bool   remote = false, devMenuAllowed = false, devWorld = false;
+    std::string lanLine;                  // our world opened to LAN: its address (PauseMenuScreen::setLan)
     std::string noticeText, refusal;
     float  refusalAge = 99.0f;
     float  noticeAge = 99.0f;

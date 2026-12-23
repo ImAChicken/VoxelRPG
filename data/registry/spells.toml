@@ -630,3 +630,19 @@ effects = [
   { kind = "push", amount = 10, lift = 0.0 },
 ]
 look = { color = [0.72, 0.9, 1.0], cast = "none", trail = "jet_trail", hit = "jet_hit", tick = "jet_hit" }
+
+# ── A will-o'-wisp's flame (npcs.toml will_o_wisp) ── slow enough to walk out of the way of. No book has it
+[[spell]]
+id = "wisp_flame"
+name = "Wisp Flame"
+school = "fire"
+delivery = "projectile"
+use = "tap"
+tags = ["child", "fire", "projectile"]
+range = 90
+speed = 58
+effects = [
+  { kind = "damage", amount = 7 },
+  { kind = "status", status = "burn", amount = 2, time = 2 },
+]
+look = { color = [0.95, 0.24, 0.62], light = 5, cast = "none", trail = "wisp_flame_trail", hit = "wisp_out", tick = "wisp_flame_trail" }

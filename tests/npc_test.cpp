@@ -23,6 +23,28 @@ int main() {
         auto resident = gNpcTypes.look("villager");
         check(resident && resident->make(42).isAvatar() && resident->make(42)==resident->make(42),
               "ordinary villagers use stable seeded avatars");
+        // the bandits (Eddie, 2026-12-22): the Archer's clothes on every one, a quiver on the archers alone, and by chance one of 3 heights,
+        // 3 builds and a green, orange or brown
+        const auto* gang = gNpcTypes.look("bandit"); const auto* bow = gNpcTypes.look("bandit_archer");
+        check(gang && bow && gang->creatorLook && bow->creatorLook, "the bandits wear the Archer preset");
+        if (gang && bow && gang->creatorLook && bow->creatorLook) {
+            std::set<int> heights; std::set<std::pair<int, float>> bodies; std::set<int> cloth, hues; std::set<std::pair<int, int>> hair; std::set<std::array<int, 6>> faces; bool same = true, back = true, tone = true;
+            for (uint32_t s = 1; s <= 400; s++) {
+                const Appearance a = gang->make(s * 7919u), b = bow->make(s * 7919u);
+                heights.insert(a.heightVoxels); bodies.insert({ a.heightVoxels, a.shoulders });
+                const glm::u8vec3 c = a.style.cloth; cloth.insert(c.r << 16 | c.g << 8 | c.b); tone = tone && c.b <= c.r + 10 && c.b < c.g + 12;   // (never blue)
+                back = back && a.style.wings == 0 && b.style.wings == 4;
+                Appearance d = b; d.style.wings = 0; same = same && d == a && a.style.outer == gang->creatorLook->style.outer && a.style.trim == gang->make(1).style.trim && a.bottomColor == gang->creatorLook->bottomColor;
+                hair.insert({ a.avHair, a.style.cut }); hues.insert(a.hair.r << 16 | a.hair.g << 8 | a.hair.b); faces.insert({ a.avEyes, a.avBrows, a.avMouth, a.style.nose, a.style.jawWidth, a.style.beard });
+            }
+            check(same, "  the same clothes on all of them"); check(back, "  arrows on the archers' backs and nobody else's");
+            check(heights.size() == 3 && bodies.size() == 9, "  3 heights and 3 builds, every pair of them (" + std::to_string(bodies.size()) + ")");
+            check(hair.size() == 18 && hues.size() == 10 && faces.size() > 150, "  " + std::to_string(hair.size()) + " haircuts, " + std::to_string(hues.size()) + " hair colours, " + std::to_string(faces.size()) + " faces among 400");
+            check(cloth.size() == 12 && tone, "  in " + std::to_string(cloth.size()) + " greens, oranges and browns");
+        }
+        for (auto id : { "bandit", "bandit_shield", "bandit_staff", "bandit_frost", "bandit_fist", "bandit_archer", "bandit_brute", "bandit_captain" }) {
+            const auto* t = gNpcTypes.find(id); check(t && t->look == (std::string(id) == "bandit_archer" ? "bandit_archer" : "bandit") && t->wear.empty(), std::string("  the ") + id + " has it, with no armour over it");
+        }
         World sample;
         auto* guard=sample.sim.npcs().spawn("dusk_guard",{200,GROUND,200},{0,0,1});
         check(guard && guard->appearance.avatar==3 && guard->appearance.avHair==19 &&
@@ -156,12 +178,13 @@ int main() {
         check(back, "gives up and goes back to its patrol");
 
         // leash: chased past it, it turns back
-        Player& q = w.player(glm::vec3(200, GROUND, 185));
+        const glm::vec3 look = glm::normalize(glm::vec3(b->facing.x, 0, b->facing.z) + glm::vec3(1e-4f));
+        Player& q = w.player(glm::vec3(b->position.x, GROUND, b->position.z) + look * 20.0f);      // (in front of it, wherever its patrol has it)
         b->home = b->position;
         bool chasing = w.until(4.0f, [&] { return b->stateName == "combat" && b->target == q.uuid; });
         check(chasing, "fights a new player");
         for (int i = 0; i < 60 * 12 && b->stateName == "combat"; i++) {
-            q.position += glm::vec3(0, 0, -30.0f * DT);   // runs away (faster than it walks while circling)
+            q.position += look * (30.0f * DT);   // runs away (faster than it walks while circling)
             q.resetMotion();
             w.sim.step(DT);
         }

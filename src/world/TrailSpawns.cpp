@@ -79,6 +79,7 @@ bool Table::load(const std::string& path) {
                 if (auto* w = (*t)["worlds"].as_array()) for (auto& x : *w) if (auto v = x.value<std::string>()) s.worlds.push_back(*v);
                 s.trail = (*t)["trail"].value_or(std::string("*"));
                 s.at = std::clamp((float)(*t)["at"].value_or(0.5), 0.0f, 1.0f);
+                s.night = (*t)["when"].value_or(std::string()) == "night";
                 s.side = (float)(*t)["side"].value_or(0.0);
                 s.spread = std::clamp((float)(*t)["spread"].value_or((double)s.spread), 3.0f, 40.0f);
                 s.respawn = std::max(0.0f, (float)(*t)["respawn"].value_or((double)s.respawn));
@@ -151,19 +152,35 @@ bool Table::remove(size_t i, const std::string& path) {
     return writeBack(text, path) && load(path);
 }
 
+// How closely a spawn's `trail` names this trail: most for its very name, then a pattern ("start-*", "*-ring") by how
+// much of the name it spells out, 1 for any ("*"), 0 not it
+static int names(const std::string& want, const std::string& id) {
+    if (want == id) return 1000;
+    if (want == "*") return 1;
+    const size_t star = want.find('*');
+    if (star == std::string::npos) return 0;
+    const std::string a = want.substr(0, star), b = want.substr(star + 1);
+    return id.size() >= a.size() + b.size() && id.compare(0, a.size(), a) == 0 && id.compare(id.size() - b.size(), b.size(), b) == 0 ? 1 + (int)(a.size() + b.size()) : 0;
+}
+
 std::vector<Placed> resolve(const Table& t, const std::vector<Trail>& list, const std::string& world) {
+    // (Slice 3 has a list of its own; without one it'd go by Slice 2's, as its Glimmer twin does)
+    bool ownList = false;
+    for (const Spawn& s : t.spawns) for (const std::string& w : s.worlds) ownList = ownList || w == world;
     auto here = [&](const Spawn& s) {
         if (s.worlds.empty()) return true;
-        for (const std::string& w : s.worlds) if (w == world || (w == "slice2" && (world == "slice2_glimmer" || world == "slice3"))) return true;
+        for (const std::string& w : s.worlds) if (w == world || (!ownList && w == "slice2" && (world == "slice2_glimmer" || world == "slice3"))) return true;
         return false;
     };
-    std::set<std::string> own;
-    for (const Spawn& s : t.spawns) if (here(s)) own.insert(s.trail);
+    // each trail goes by the ones that name it most closely, a world's own before those for any
+    auto fits = [&](const Spawn& s, const Trail& tr) { const int k = here(s) ? names(s.trail, tr.id) : 0; return k ? k * 2 + (s.worlds.empty() ? 0 : 1) : 0; };
     std::vector<Placed> out;
     std::map<std::string, int> used;
-    for (const Trail& tr : list)
+    for (const Trail& tr : list) {
+        int best = 0;
+        for (const Spawn& s : t.spawns) best = std::max(best, fits(s, tr));
         for (const Spawn& s : t.spawns) {
-            if (!here(s) || s.npcs.empty() || !(s.trail == tr.id || (s.trail == "*" && !own.count(tr.id)))) continue;
+            if (!best || s.npcs.empty() || fits(s, tr) != best) continue;
             Placed p;
             p.spawn = &s;
             p.key = tr.id + "@" + std::to_string((int)std::lround(s.at * 1000.0f));
@@ -173,11 +190,13 @@ std::vector<Placed> resolve(const Table& t, const std::vector<Trail>& list, cons
             std::ostringstream o;
             o << (int)std::lround(p.pos.x) << ' ' << (int)std::lround(p.pos.y) << ' ' << s.spread;
             for (auto& [id, c] : s.npcs) o << ' ' << id << ' ' << c;
+            if (s.night) o << " night";
             uint32_t h = 2166136261u;
             for (char ch : o.str()) h = (h ^ (uint8_t)ch) * 16777619u;
             p.made = h;
             out.push_back(p);
         }
+    }
     return out;
 }
 

@@ -115,12 +115,12 @@
 
 [[npc]]
 id = "bandit"
+coins = [6, 10]
 name = "Bandit"
 faction = "bandits"
 look = "bandit"
 weapon = "iron_sword"
 loot = "bandit"
-wear = ["leather_jerkin"]
 health = 100
 poise = 35
 states = ["idle", "patrol", "alert", "combat", "search", "return", "dead"]
@@ -133,22 +133,22 @@ alert_time = [0.9, 1.6]
 battle_cry = { range = 90, cooldown = 20 }
 slots = ["front", "rear_flank", "left", "right"]
 aggression = 0.75
+fight = { combo = 2, combo_chance = 0.6, finish = 0.35, rush = 0.35, rush_from = [18, 40] }
 reaction = 0.38
 read_chance = 0.5
 turn_speed = 360
 on_menu_attack = "interrupt"
 voice = { pitch = 0.3, range = 0.45, size = 0.6, speed = 0.55, breath = 0.15, rough = 0.35, nasal = 0.15, style = "soft" }
 voice_vary = 0.12
-barks = { spot = ["Hey! You there!", "Get him!", "Fresh meat!"], hurt = ["Agh!", "Gah!", "Ugh."], die = ["Nooo...", "Argh..."], greet = ["What do you want?"] }
+barks = { shaken = ["He's down?!", "The captain!", "I didn't sign up for this!"], spot = ["Hey! You there!", "Get him!", "Fresh meat!"], hurt = ["Agh!", "Gah!", "Ugh."], die = ["Nooo...", "Argh..."], greet = ["What do you want?"] }
 
 [[npc]]
-id = "swordsman"
+id = "swordsman"             # (a sword hand by the old rules, not one of the seven: placed nowhere now; the tests fight it)
 name = "Swordsman"
 faction = "bandits"
 look = "bandit"
 weapon = "iron_sword"
 loot = "bandit"
-wear = ["plate_cuirass", "iron_gauntlets"]
 health = 100
 poise = 35
 states = ["idle", "alert", "combat", "search", "return", "dead"]
@@ -247,13 +247,13 @@ barks = { spot = ["Eek!", "Help! Bandits!"], hurt = ["Ow!", "Please, no!"], die 
 # keep to the tower (a short leash), so you take it floor by floor
 [[npc]]
 id = "bandit_archer"
+coins = [6, 10]
 name = "Bandit Archer"
 faction = "bandits"
-look = "bandit"
+look = "bandit_archer"
 weapon = "short_bow"
 sidearm = "bone_dagger"
 loot = "bandit"
-wear = ["leather_cap"]
 health = 70
 poise = 22
 states = ["idle", "alert", "combat", "search", "return", "dead"]
@@ -272,19 +272,18 @@ turn_speed = 360
 aggression = 0.7
 voice = { pitch = 0.36, range = 0.45, size = 0.55, speed = 0.6, breath = 0.15, rough = 0.3, nasal = 0.2, style = "soft" }
 voice_vary = 0.12
-barks = { spot = ["Up here!", "Got you in my sights!"], hurt = ["Ow!", "Gah!"], die = ["Ugh..."] }
+barks = { shaken = ["He's down?!", "The captain!", "I didn't sign up for this!"], spot = ["Up here!", "Got you in my sights!"], hurt = ["Ow!", "Gah!"], die = ["Ugh..."] }
 
 [[npc]]
 id = "bandit_brute"
+coins = [15, 25]
 name = "Bandit Brute"
 faction = "bandits"
 look = "bandit"
-weapon = "iron_axe"
-offhand = "wooden_shield"
+weapon = "iron_warhammer"
 loot = "bandit"
-wear = ["leather_jerkin", "iron_helmet"]
 health = 170
-poise = 60
+poise = 75
 armor = 1
 states = ["idle", "alert", "combat", "search", "return", "dead"]
 idle = "stand"
@@ -294,22 +293,142 @@ hearing = 1.0
 alert_time = [0.8, 1.4]
 slots = ["front", "left", "right"]
 aggression = 0.6
+fight = { reach = 12, heavy = 0.6, hold = 0.9, combo = 1, combo_chance = 0.35, finish = 0.8, roll = 0.0 }
 reaction = 0.45
 read_chance = 0.6
-turn_speed = 280
+turn_speed = 220
 voice = { pitch = 0.18, range = 0.3, size = 0.8, speed = 0.45, breath = 0.3, rough = 0.6, nasal = 0.1, style = "grunty" }
 voice_vary = 0.1
-barks = { spot = ["You lost?", "Wrong tower."], hurt = ["Hrng!"], die = ["Ohh..."] }
+barks = { shaken = ["He's down?!", "The captain!", "I didn't sign up for this!"], spot = ["You lost?", "Hold still."], hurt = ["Hrng!"], die = ["Ohh..."] }
+xp = 30
+
+# The bandits' seven (Eddie, 2026-12-22: "Let's do sword, sword and shield, hammer, martial staff, ice staff, flame fists, and bow"),
+# all in the Archer's clothes (data/characters/presets.toml bandit), so it's what they hold and how they move that tells them
+# apart: `bandit` the sword, `bandit_brute` the hammer, `bandit_archer` the bow, and these. How each handles its weapon is `fight`
+[[npc]]
+id = "bandit_shield"           # sword and shield: comes in behind it, and stands in front of the rest. Get round it, or break its guard
+coins = [6, 10]
+name = "Bandit Shieldbearer"
+faction = "bandits"
+look = "bandit"
+loot = "bandit"
+weapon = "iron_sword"
+offhand = "wooden_shield"
+health = 110
+poise = 55
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "stand"
+territory = { radius = 50, leash = 140 }
+sight = { range = 70, fov = 140 }
+alert_time = [0.8, 1.4]
+slots = ["front", "left", "right"]
+engage_dist = 9
+hold_dist = 16
+aggression = 0.6
+reaction = 0.25
+read_chance = 0.85
+turn_speed = 260
+fight = { reach = 12, heavy = 0.15, combo = 1, combo_chance = 0.45, roll = 0.0, guard = 0.85 }
+voice = { pitch = 0.24, range = 0.35, size = 0.7, speed = 0.45, breath = 0.15, rough = 0.4, nasal = 0.1, style = "grunty" }
+voice_vary = 0.12
+barks = { shaken = ["He's down?!", "The captain!", "I didn't sign up for this!"], spot = ["Get behind me!", "Shields up!"], hurt = ["Hngh!", "Is that it?"], die = ["Ugh... go..."] }
+xp = 30
+
+[[npc]]
+id = "bandit_staff"            # the martial staff: long, quick strings of strikes, then out again
+coins = [6, 10]
+name = "Bandit Staff Fighter"
+faction = "bandits"
+look = "bandit"
+loot = "bandit"
+weapon = "quarterstaff"
+health = 90
+poise = 32
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "stand"
+territory = { radius = 50, leash = 150 }
+sight = { range = 75, fov = 150 }
+alert_time = [0.7, 1.2]
+slots = ["left", "right", "rear_flank", "front"]
+engage_dist = 12
+hold_dist = 25
+aggression = 0.8
+reaction = 0.3
+read_chance = 0.6
+turn_speed = 460
+fight = { reach = 16, heavy = 0.15, combo = 4, combo_chance = 0.9, finish = 0.5, roll = 0.7, slip = 0.4, rush = 0.4, rush_from = [20, 44] }
+voice = { pitch = 0.42, range = 0.4, size = 0.5, speed = 0.6, breath = 0.15, rough = 0.2, nasal = 0.15, style = "soft" }
+voice_vary = 0.12
+barks = { shaken = ["He's down?!", "The captain!", "I didn't sign up for this!"], spot = ["Come on, then.", "Mind your knees!"], hurt = ["Tch!", "Ow!"], die = ["Well... struck..."] }
+xp = 28
+
+[[npc]]
+id = "bandit_frost"            # the ice staff: keeps back and throws ice, slowing you for the others; freezes whoever gets close
+coins = [6, 10]
+name = "Bandit Frostcaster"
+faction = "bandits"
+look = "bandit"
+loot = "bandit"
+weapon = "ice_staff"
+health = 70
+poise = 22
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "stand"
+territory = { radius = 40, leash = 120 }
+sight = { range = 85, fov = 160 }
+hearing = 1.2
+alert_time = [0.6, 1.1]
+style = "caster"
+range = [26, 62]
+casts = [ { spell = "rime_lance", range = [12, 66], every = 2.2 }, { spell = "ice_spike", range = [20, 70], every = 3.0 }, { spell = "frostbind", range = [0, 14], every = 4.0 } ]
+slots = ["ring"]
+aggression = 0.7
+read_chance = 0.4
+turn_speed = 360
+fight = { reach = 15, combo = 2, combo_chance = 0.5, roll = 0.9, slip = 0.7 }
+voice = { pitch = 0.45, range = 0.35, size = 0.45, speed = 0.45, breath = 0.45, rough = 0.1, nasal = 0.2, style = "soft" }
+voice_vary = 0.12
+barks = { shaken = ["He's down?!", "The captain!", "I didn't sign up for this!"], spot = ["You'll catch your death.", "Hold them there!"], hurt = ["Agh!", "Keep them off me!"], die = ["So... cold..."] }
+xp = 32
+
+[[npc]]
+id = "bandit_fist"             # flame fists: runs in, a flurry in your face, and out before you answer. Sets you alight
+coins = [6, 10]
+name = "Bandit Firefist"
+faction = "bandits"
+look = "bandit"
+loot = "bandit"
+weapon = "flaming_fist"
+health = 85
+poise = 30
+states = ["idle", "alert", "combat", "search", "return", "dead"]
+idle = "stand"
+territory = { radius = 60, leash = 160 }
+sight = { range = 70, fov = 150 }
+alert_time = [0.4, 0.8]
+style = "pack"
+attackers = 2
+slots = ["rear_flank", "left", "right", "front"]
+engage_dist = 7
+hold_dist = 20
+aggression = 0.9
+reaction = 0.24
+read_chance = 0.7
+turn_speed = 540
+fight = { reach = 9.5, heavy = 0.15, combo = 4, combo_chance = 0.9, finish = 0.5, roll = 1.0, slip = 0.55, rush = 0.8, rush_from = [14, 42] }
+voice = { pitch = 0.38, range = 0.6, size = 0.5, speed = 0.75, breath = 0.2, rough = 0.45, nasal = 0.15, style = "grunty" }
+voice_vary = 0.12
+barks = { shaken = ["He's down?!", "The captain!", "I didn't sign up for this!"], spot = ["Ha! My turn!", "Feel that heat?"], hurt = ["Gah!", "Lucky!"], die = ["Burned... out..."] }
 xp = 30
 
 [[npc]]
 id = "bandit_captain"
+coins = [50, 70]
 name = "Bandit Captain"
 faction = "bandits"
 look = "bandit"
 weapon = "iron_warhammer"   # (was the Crypt Greatsword; he drops it: loot.toml bandit_captain)
 loot = "bandit_captain"
-wear = ["chainmail", "iron_helmet", "iron_greaves", "leather_boots"]
 health = 320
 poise = 90
 armor = 1
@@ -322,6 +441,8 @@ alert_time = [0.4, 0.8]
 battle_cry = { range = 120, cooldown = 30 }
 slots = ["front"]
 aggression = 0.85
+leader = true                # killed, the rest lose their nerve a while: they back off and don't attack for 4 to 7 s
+fight = { heavy = 0.45, hold = 0.8, combo = 2, combo_chance = 0.6, finish = 0.7 }
 reaction = 0.3
 read_chance = 0.7
 turn_speed = 260
@@ -447,6 +568,7 @@ barks = { spot = ["You... will join them..."], hurt = ["Hrrkh!"], die = ["No... 
 # faster at half health. Its prize is the room's (portals.toml duel_prizes), not its own
 [[npc]]
 id = "fountain_champion"
+coins = [50, 70]
 name = "The Champion"
 faction = "bandits"
 look = "dusk_guard"
@@ -476,6 +598,7 @@ barks = { spot = ["So, a challenger.", "Draw, and let us see."], hurt = ["Good!"
 # Golden pole encounter. Later thirds currently reuse the opening kit.
 [[npc]]
 id = "storm_summoner"
+coins = [50, 70]
 name = "Storm Summoner"
 faction = "undead"
 look = "storm_summoner"
@@ -508,6 +631,7 @@ barks = { spot = ["RAAAAAAGH!"], hurt = ["Hrrkh!"], die = ["No..."], phase = ["T
 # fight with the Inferno Blade, a little less health for an earlier fight.
 [[npc]]
 id = "flame_tyrant"
+coins = [50, 70]
 name = "Flame Tyrant"
 faction = "undead"
 look = "flame_tyrant"
@@ -552,6 +676,7 @@ heals_after = 4          # s without hits, then back to full health (a training 
 
 [[npc]]
 id = "slime"
+coins = [2, 4]
 name = "Slime"
 faction = "slimes"
 look = ""
@@ -579,6 +704,7 @@ xp = 8
 # touch) but are drawn as their own models with their own clips.
 [[npc]]
 id = "mushnub"
+coins = [2, 4]
 name = "Mushnub"
 faction = "fungi"
 look = ""
@@ -603,6 +729,7 @@ xp = 9
 
 [[npc]]
 id = "mushnub_evolved"
+coins = [6, 10]
 name = "Spiny Mushnub"
 faction = "fungi"
 look = ""
@@ -641,6 +768,7 @@ xp = 20
 # cap and arms that lag, the squash (docs/engine/combat.md "Monster moves").
 [[npc]]
 id = "mushroom_king"
+coins = [50, 70]
 name = "Mushroom King"
 faction = "fungi"
 look = ""
@@ -850,6 +978,7 @@ poses = [[0, "Duck", 0.0], [0.5, "Duck", 0.5, -1], [0.68, "Duck", 0.7], [0.72, "
 # and fight on the bank. The fishling hops and bites like a Mushnub; the fishman punches.
 [[npc]]
 id = "fishling"
+coins = [2, 4]
 name = "Fishling"
 faction = "deep"
 look = ""
@@ -875,6 +1004,7 @@ xp = 10
 
 [[npc]]
 id = "fishman"
+coins = [15, 25]
 name = "Fishman"
 faction = "deep"
 look = ""
@@ -907,6 +1037,7 @@ xp = 40
 # Gallop (its run), Walk, Idle, Idle_HitReact1, Death
 [[npc]]
 id = "wolf"
+coins = [2, 4]
 name = "Wolf"
 faction = "beasts"
 look = ""
@@ -1006,6 +1137,7 @@ poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_
 # now and then, and the sword is sometimes still good (loot.toml wolf_blade)
 [[npc]]
 id = "wolf_blade"
+coins = [6, 10]
 name = "Bladefang"
 faction = "beasts"
 look = ""
@@ -1113,6 +1245,7 @@ poses = [[0, "Idle_2_HeadLow", 1.2], [0.35, "Idle_2_HeadLow", 1.6, -1], [0.4, "I
 # Emberfang: throws firebolts
 [[npc]]
 id = "wolf_rune_fire"
+coins = [6, 10]
 name = "Emberfang"
 faction = "beasts"
 look = ""
@@ -1169,6 +1302,7 @@ poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_
 # Frostfang: throws ice spikes, and a frost nova when you're close
 [[npc]]
 id = "wolf_rune_frost"
+coins = [6, 10]
 name = "Frostfang"
 faction = "beasts"
 look = ""
@@ -1225,6 +1359,7 @@ poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_
 # Stormfang: throws fans of sparks
 [[npc]]
 id = "wolf_rune_storm"
+coins = [6, 10]
 name = "Stormfang"
 faction = "beasts"
 look = ""
@@ -1281,6 +1416,7 @@ poses = [[0, "Gallop_Jump", 0.2], [0.12, "Gallop_Jump", 0.3, -1], [0.3, "Gallop_
 # Mossfang: throws spore clouds, and grows bark skin
 [[npc]]
 id = "wolf_rune_nature"
+coins = [6, 10]
 name = "Mossfang"
 faction = "beasts"
 look = ""
@@ -1473,6 +1609,7 @@ barks = { greet = ["Use the bank chest for your deposits."] }
 # it follows you any distance from its lake while it can see you within `keep`; hidden or further for `forget` s, it's lost you. Break its poise and it lies dazed on the water a while.
 [[npc]]
 id = "sea_serpent"
+coins = [50, 70]
 name = "Sea Serpent"
 prize = [ { item = "serpent_meat", count = 20 }, { item = "serpent_head", count = 1 } ]   # a pot of Serpent Stew (recipes.toml)
 faction = "beasts"
@@ -1495,6 +1632,7 @@ xp = 600
 # night. Whoever hurts it, it fights with the water: a jet, a wave, a sweep of its tail, a whirlpool. Lost sight of them for
 # `forget` s it's calm again, and heals. Its model: tools/gen_moon_serpent.py
 id = "moon_serpent"
+coins = [50, 70]
 name = "Moon Serpent"
 prize = [ { item = "serpent_meat", count = 10 } ]
 faction = "beasts"
@@ -1517,6 +1655,7 @@ xp = 450
 # can walk into one; seen you, it rears and hisses, slithers up and strikes from its coil, and its bite is poison. Its brain
 # and its swings are a monster's like the wolf's; the line of bones is laid after it (npc/Viper.h). Its model: tools/gen_ground_viper.py
 id = "ground_viper"
+coins = [2, 4]
 name = "Ground Viper"
 faction = "beasts"
 look = ""
@@ -1593,6 +1732,7 @@ status = { status = "poison", amount = 2, time = 5 }
 # viper_ball` makes chain.ball of them, and any near each other knot together and fight as one (npc/ViperBall.h). Swings
 # with `least` are the ball's, and hit by how many are left in it; those with `most` are what one alone does
 id = "viper_ball"
+coins = [0, 1]
 name = "Viper Ball"
 faction = "beasts"
 look = ""
@@ -1670,6 +1810,7 @@ status = { status = "poison", amount = 1, time = 4 }
 # of its snakes; `spawn viper_swarm` makes chain.swarm of them, and any near each other fall in together (npc/ViperSwarm.h: the numbers
 # of how they go about it are there). One hit kills any of them
 id = "viper_swarm"
+coins = [0, 1]
 name = "Viper Swarm"
 faction = "beasts"
 look = ""
@@ -1703,3 +1844,47 @@ reach = 7
 arc = 55
 leap = { at = 0.14, speed = 46, lift = 7 }
 status = { status = "poison", amount = 1, time = 4 }
+
+# ── Will-o'-wisps (npc/Wisp.h, docs/engine/wisps.md; Eddie, 2026-12-22: "Will o wisps is good. Let's do that") ──
+# A light by the trail at night: come near and it leads you off into the dark, then turns on you and lights up its echoes
+# round you. Out, nothing touches it; put out the one that led you and the rest go with it.
+# wisp = { echoes = how many light up with it, echo_health = a share of its own, notice = vox: this near it starts away,
+#          haunt = vox: how far off it leads, ring = vox: how far off they drift round you, every = [s, s] between their moves }
+# Its two swings, by id: "dart" (straight through you; the blow lands as it reaches you) and "flame" (thrown)
+[[npc]]
+id = "will_o_wisp"
+coins = [6, 10]
+name = "Will-o'-Wisp"
+faction = "spirits"
+look = ""
+health = 55
+poise = 12
+body = { shape = "wisp", height = 7, width = 6, hit_height = 8, mass = 8, color = [0.35, 0.95, 0.80], lights = [0.95, 0.24, 0.62] }
+fly = { speed = 20, fast = 78, hover = 7 }
+wisp = { echoes = 3, echo_health = 0.3, notice = 36, haunt = 300, ring = 24, every = [1.1, 2.0] }
+states = ["idle", "combat", "dead"]
+idle = "stand"
+turn_speed = 720
+xp = 16
+
+[[npc.swings]]
+id = "dart"                   # a flare, then straight through where you stand (a guard stops it, a roll lets it by)
+clip = ""
+hit_at = 2.0
+length = 2.3
+damage = 9
+poise = 14
+knock = 10
+reach = 8
+arc = 180
+weight = 0.6
+
+[[npc.swings]]
+id = "flame"
+clip = ""
+spell = "wisp_flame"
+hit_at = 0.7
+length = 0.95
+damage = 0
+reach = 60
+weight = 0.4

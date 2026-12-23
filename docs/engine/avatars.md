@@ -432,6 +432,12 @@ data/avatars/looks.txt. See dusk_guard in data/characters/presets.toml
 and data/registry/npcs.toml. Missing names fall back to normal preset
 handling. Keep shared names stable. Private player saves are independent.
 
+A look that starts from a creator preset can change parts of it, the same for all or by chance per NPC (`<part>_choices`): any `look_…`
+line, and some that stand for one thing: `look_height` (16, 17, 18), `look_frame` (thickness: shoulders, ribs, waist, hips, arms, legs, belly)
+and `look_back` (0 nothing, 4 a quiver); for the head `look_haircut` (hair, cut), `look_features` (eyes, brows, mouth, nose), `look_jaw`,
+`look_beard` and `look_marks`. The bandits do: all wear Archer in 3 heights, 3 builds, 12 greens, oranges and browns and 18 haircuts, and only
+`bandit_archer` has the quiver.
+
 ## Wind and garment clearance
 
 - Hair > Preview wind offers Still, Breeze and Gusts. The preview setting

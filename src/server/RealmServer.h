@@ -95,6 +95,7 @@ public:
         tickRealm(dt);
         // the ground round the spawn and the gates
         worlds.watch(main->name(), glm::vec3(main->gen->spawnPoint(main->world->sizeX(), main->world->sizeZ())));
+        for (GameSession* s : worlds.all()) s->keepPeace(false);       // (everyone here plays a character: the safe islands stay so)
         // every world steps (each host round its steps), bodies cross
         worlds.tick(dt, 1, dt);
         for (auto& h : hosts) h.second->takeEvents();
@@ -530,6 +531,7 @@ private:
             hostFor(*w);
             // its entry gate's ground kept loaded (the portal joins it to the main gate)
             if (const dungeon::Run* r = w->dungeon(); r && r->hasEntryGate()) worlds.watch(n, r->entryGate().arrival());
+            else if (Gate g; !w->dungeon() && !w->corruption.pocket && portals.tripGate(*w, g)) worlds.watch(n, g.arrival());   // (a trip world's too: left out, it never opened through)
         }
         if (R.hasGate) worlds.watch(main->name(), portals.mainGate().arrival());
         portals.syncGates([&](const std::string& n) { return worlds.get(n); });

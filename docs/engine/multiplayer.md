@@ -10,6 +10,32 @@ Code: `src/server/ServerHost.h` (the server's side of one world: clients, reques
 `src/net/Protocol.h` (every message), `src/game/WorldActions.h` (`WorldRequest`, the one way the world changes).
 Test: `net_test`, which runs a server and test clients in one program with no network.
 
+
+## Open to LAN
+
+(Eddie, 2026-12-23: "do we have a way to turn an active single player session into a lan multiplayer world?")
+
+**Open to LAN** in the pause menu hosts the world you're playing. The world is saved and closed, `VoxelRPG-Server` is started on it in the background, and
+your game joins it like anyone else's would, where you stood, as an admin. The pause menu then shows the address. Friends on your network
+choose **World Generator → Join Server** and type it. They arrive by your world's spawn and walk through its gate to wherever you are.
+
+**Close LAN** saves, puts everyone out and opens the world alone again, where you are. **Save and Quit** does the same and goes to the start menu.
+
+| When | What happens |
+|---|---|
+| You're through a gate (Slice 3, the island) | you stay there, and closing puts you back in there |
+| You're in a corrupted pocket, or a dev world | it can't be opened |
+| The game is closed, or crashes | the server sees its input end, saves and stops. The next time that world's opened, your character gets what the server had (`lan.txt` in the world's folder marks it) |
+| Port 27015 is taken | the next free one; the address shows it |
+| The server can't start | the world opens alone again, and it says why |
+
+The first time, Windows asks whether `VoxelRPG-Server` may use the network: friends can't join until it's allowed on private networks. Playing over the internet needs
+port 27015 (UDP) forwarded to you, as with any server.
+
+`server/LanHost.h` has the hand-over (GL-free): your place goes to the server as its own kind of player file and comes back as what single player
+reads. `app/ChildProcess.h` runs the server, `net/LanAddress.h` finds the address. The server's side is `--lan <file> --admin <name>`: no server.toml, every checkpoint
+committed. Its log is `logs/server.txt`. Test: `lan_test` (it runs the real server).
+
 ## Who owns what
 
 | Thing | Owner | How the other side hears |

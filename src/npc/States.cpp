@@ -86,7 +86,14 @@ auto npcstates::Combat::onEvent(Npc& n, NpcWorld& w, const NpcEvent& e) -> bool 
             if (Human* h = w.find(e.who); h && w.hostile(n, *h)) brain::know(n, w, e.who, h->position);
             return true;
         }
-        if (e.kind == K::SawEnemy || e.kind == K::HeardNoise || e.kind == K::AllyDied) return true;   // busy
+        if (e.kind == K::AllyDied) {
+            // their leader: those with it lose their nerve a while
+            if (const Human* d = w.find(e.who); d && !d->isPlayer() && static_cast<const Npc*>(d)->type && static_cast<const Npc*>(d)->type->leader && !(n.type && n.type->leader)) {
+                shaken = n.randRange(4.0f, 7.0f); w.releaseAttack(n); n.shaken = true;
+            }
+            return true;
+        }
+        if (e.kind == K::SawEnemy || e.kind == K::HeardNoise) return true;   // busy
         return false;
     }
 
@@ -339,6 +346,47 @@ auto npcstates::Combat::rangedFight(Npc& n, NpcWorld& w, const Human& t, float d
         return true;
     }
 
+auto npcstates::Combat::casterFight(Npc& n, NpcWorld& w, const Human& t, float dist, glm::vec2 dir, glm::vec2 left, float dt) -> bool {
+        HumanIntent& in = n.intent;
+        const NpcType& ty = *n.type;
+        if (n.attack.active() && n.attack.kind == AttackKind::Cast) { in.move = glm::vec2(0.0f); return true; }      // (casting)
+        if (n.attack.active() || n.move != Human::Move::None) return true;
+        const glm::vec3 eye = n.position + glm::vec3(0.0f, n.height * 0.78f, 0.0f);
+        const bool line = n.seesTarget && w.clearLine(eye, t.position + glm::vec3(0.0f, t.height * 0.55f, 0.0f));
+        const bool down = t.ragdoll.controlsLocked() || t.getUpGrace > 0.0f;
+        n.castWait -= dt;
+        if (!line || dist > ty.rangeMax) {
+            n.walkTo(w, n.seesTarget ? t.position : n.lastKnown, 1.0f, dist > ty.rangeMax * 1.5f && n.stamina > 40.0f, std::min(ty.rangeMin, dist * 0.7f));
+            backing = stuckFor = 0.0f;
+            return true;
+        }
+        if (n.castWait <= 0.0f && !down && shaken <= 0.0f) {
+            const NpcType::Cast* can[8]; int k = 0;
+            for (const NpcType::Cast& c : ty.casts) if (k < 8 && dist >= c.rangeMin && dist <= c.rangeMax && gSpells.attack(c.spell)) can[k++] = &c;
+            if (k) {
+                const NpcType::Cast& c = *can[std::min(k - 1, (int)(n.rand01() * (float)k))];
+                n.castWait = c.every * n.randRange(0.75f, 1.25f);
+                n.face(t.position); in.special = gSpells.attack(c.spell); in.move = glm::vec2(0.0f);
+                return true;
+            }
+            n.castWait = 0.3f;
+        }
+        // caught close: its weapon, till there's room again
+        if (dist < ty.fightWith.reach + 1.0f || (onSidearm && dist < ty.rangeMin * 0.8f) || stuckFor > STUCK_AFTER) { onSidearm = true; stuckFor = std::max(0.0f, stuckFor - dt); return false; }
+        onSidearm = false;
+        if (dist < ty.rangeMin) {
+            in.move = -dir * 0.9f + left * side * 0.35f; in.speedScale = 1.0f; in.sprint = false;
+            backing += dt;
+            const float moving = glm::length(glm::vec2(n.velocity.x, n.velocity.z));
+            stuckFor = moving < 3.0f && backing > 0.2f ? stuckFor + dt : std::max(0.0f, stuckFor - dt);
+            return true;
+        }
+        backing = stuckFor = 0.0f;
+        in.move = left * side * 0.45f; in.speedScale = 0.5f; in.sprint = false;
+        if (subTime <= 0.0f) { if (n.rand01() < 0.4f) side = -side; subTime = n.randRange(0.8f, 2.0f); }
+        return true;
+    }
+
 auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> void {
         HumanIntent& in = n.intent;
         // it goes by what it knows: where it sees the target, or
@@ -360,6 +408,16 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
             n.facing = glm::vec3(std::cos(now), 0.0f, std::sin(now));
         }
         subTime -= dt;
+        static const NpcType::Fight PLAIN;
+        const NpcType::Fight& how = n.type ? n.type->fightWith : PLAIN;
+        // its leader's down: it gives ground and doesn't attack, till it has its nerve back
+        if (shaken > 0.0f && !n.attack.active()) {
+            shaken -= dt; n.shaken = shaken > 0.0f;
+            in.guard = dist < 24.0f && n.weaponDamage > 0.0f;
+            in.move = dist < 34.0f ? -dir + left * side * 0.3f : left * side * 0.3f; in.speedScale = 0.8f; in.sprint = false;
+            return;
+        }
+        if (n.type && n.type->style == "caster" && casterFight(n, w, t, dist, dir, left, dt)) return;
         if (n.type && n.type->style == "ranged" && rangedFight(n, w, t, dist, dir, left, dt)) return;
         if (n.type && n.type->style == "boss") { bossFight(n, w, t, dist, dir, dt); return; }
         // a fight opens with its opening move, if it has one (a roar)
@@ -368,7 +426,7 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
             for (int i = 0; i < (int)n.type->swings.size(); i++)
                 if (n.type->swings[i].opening) { n.startSwing(i, w.now()); in.move = glm::vec2(0.0f); return; }
         }
-        if (n.type && !n.type->casts.empty() && castSpell(n, t, dist, dt)) return;
+        if (n.type && !n.type->casts.empty() && n.type->style != "caster" && castSpell(n, t, dist, dt)) return;
         if (n.flier) { flyerFight(n, w, t, dt); return; }
         // a hopper (a slime): no weapon, no guard, no rolls. Its
         // attack is a lunge, a long hop at the target; it hurts by
@@ -378,7 +436,7 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
         // a swinger (a monster model with swings): no weapon, no guard,
         // no rolls; it swings what it has (Simulation::swingTick)
         const bool swinger = n.type && !n.type->swings.empty();
-        float reach = hopper && n.type ? std::max(6.0f, n.type->lungeRange * 0.85f) : FIGHT_RANGE * n.scale;
+        float reach = hopper && n.type ? std::max(6.0f, n.type->lungeRange * 0.85f) : how.reach * n.scale;
         if (swinger) {
             // (closes to its melee swings' reach: the gap closers, range
             // min over 0, are picked on the way in)
@@ -409,7 +467,7 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
         // Like a person: it has to see the swing coming for a moment
         // first (reaction: a quick light is on it before it can), and
         // it sizes each swing up once (read_chance), not every tick
-        if (!hopper && !swinger && !busy && t.attack.active() && dist < FIGHT_RANGE + 4.0f && n.seesTarget) {
+        if (!hopper && !swinger && !busy && t.attack.active() && dist < std::max(FIGHT_RANGE, how.reach) + 4.0f && n.seesTarget) {
             const AttackDef& d = t.attack.def();
             bool fresh = readDef != &d || t.attack.t < readT;
             float until = d.activeStart - t.attack.t;
@@ -417,7 +475,7 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
             if (fresh && until > 0.0f && t.attack.t >= reaction && sub != Sub::Guard) {
                 readDef = &d;
                 float r = n.rand01(), chance = n.type ? n.type->readChance : 0.6f;
-                if (r < chance * 0.5f && n.stamina > combat::ROLL_STAMINA) {
+                if (r < chance * how.roll && n.stamina > combat::ROLL_STAMINA) {
                     in.move = (n.rand01() < 0.5f ? left : -left) * 0.7f - dir * 0.7f;
                     in.dodge = true;
                     to(Sub::Recover, 0.5f);
@@ -430,12 +488,22 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
         // chain the combo: press again once the swing is active
         if (n.attack.active()) {
             const AttackDef& d = n.attack.def();
-            if (comboLeft > 0 && d.comboFrom >= 0.0f && n.attack.t >= d.activeEnd && !n.attack.queuedLight) {
-                in.attackLight = true;
+            if (drawFor > 0.0f) { drawFor -= dt; in.heavyHeld = drawFor > 0.0f && d.chargeAt >= 0.0f; }      // (a heavy held back, charging)
+            if (comboLeft > 0 && d.comboFrom >= 0.0f && n.attack.t >= d.activeEnd && !n.attack.queuedLight && !n.attack.queuedHeavy) {
+                if (comboLeft == 1 && finishing) { in.attackHeavy = true; finishing = false; }
+                else in.attackLight = true;
                 comboLeft--;
             }
             return;
         }
+        drawFor = 0.0f;
+        // done with its attack, and the target still on it: away, to one side
+        if (slipping && !busy) {
+            slipping = false;
+            if (dist < how.reach + 5.0f && n.stamina > combat::ROLL_STAMINA) { in.move = -dir * 0.8f + left * side * 0.6f; in.dodge = true; to(Sub::Recover, 0.5f); return; }
+        }
+        // behind its guard: most of the time it's waiting, and on its way in (a shield)
+        if (how.guard > 0.0f && sub != Sub::Attack && sub != Sub::Recover && !busy && dist < 42.0f) in.guard = hiding;
         // how far it is from where it should be
         glm::vec2 toSpot(spot.x - n.position.x, spot.z - n.position.z);
         float offSpot = glm::length(toSpot);
@@ -530,8 +598,9 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
             if ((slotted && !snake && offSpot > 12.0f) || (!slotted && dist > reach + 12.0f)) { to(Sub::Approach, 0); break; }
             if (subTime <= 0.0f) {
                 float r = n.rand01();
+                hiding = how.guard > 0.0f && n.rand01() < how.guard;
                 if (n.stamina < 35.0f && !hopper && !horde && !swinger) to(Sub::Guard, 1.0f);
-                else if (!targetDown && r < aggression && w.requestAttack(n)) to(Sub::Attack, hopper ? 4.0f : 2.0f);   // its turn (a hopper's hops take longer)
+                else if (!targetDown && r < aggression && w.requestAttack(n)) { to(Sub::Attack, hopper ? 4.0f : 2.0f); rushing = !hopper && !swinger && dist > how.rushMin && dist < how.rushMax + 8.0f && n.rand01() < how.rush; }   // its turn (a hopper's hops take longer)
                 else if (hopper || horde || swinger) to(Sub::Circle, n.randRange(0.2f, 0.6f));
                 else if (n.rand01() < 0.25f) to(Sub::Guard, n.randRange(0.5f, 1.0f));
                 else {
@@ -595,9 +664,22 @@ auto npcstates::Combat::fight(Npc& n, NpcWorld& w, const Human& t, float dt) -> 
                 to(Sub::Recover, hunter ? n.randRange(0.9f, 1.4f) : n.randRange(0.4f, 0.9f));
                 break;
             }
-            if (dist > reach - 2.0f) { n.walkTo(w, tp, 1.0f, false, reach - 3.0f); n.facing = glm::vec3(dir.x, 0, dir.y); break; }
-            if (n.rand01() < 0.25f) in.attackHeavy = true;
-            else { in.attackLight = true; comboLeft = n.rand01() < 0.5f ? 1 : 0; }
+            if (rushing) {
+                // a run in, and the running attack (a dash punch, a dash slash) as it gets there
+                if (dist > reach + 5.0f || !n.sprinting) { n.walkTo(w, tp, 1.0f, true, reach * 0.5f); if (dist <= reach) rushing = false; break; }
+                in.move = dir; in.sprint = true; in.speedScale = 1.0f;
+            }
+            if (!rushing && dist > reach - 2.0f) { n.walkTo(w, tp, 1.0f, false, reach - 3.0f); n.facing = glm::vec3(dir.x, 0, dir.y); in.guard = how.guard > 0.0f && dist > reach + 3.0f; break; }
+            comboLeft = n.rand01() < how.comboChance ? 1 + std::min(how.combo - 1, (int)(n.rand01() * (float)how.combo)) : 0;
+            if (how.combo <= 0) comboLeft = 0;
+            if (rushing && n.moveset && n.moveset->runHeavy) { in.special = n.moveset->runHeavy; comboLeft = 0; }
+            else if (n.rand01() < how.heavy) {
+                in.attackHeavy = true; comboLeft = 0;
+                if (how.hold > 0.0f) { drawFor = how.hold * n.randRange(0.6f, 1.2f); in.heavyHeld = true; }
+            } else in.attackLight = true;
+            finishing = comboLeft > 0 && n.rand01() < how.finish;
+            slipping = n.rand01() < how.slip;
+            rushing = false;
             wasAttacking = true;
             to(Sub::Recover, n.randRange(0.3f, 0.8f));
             break;

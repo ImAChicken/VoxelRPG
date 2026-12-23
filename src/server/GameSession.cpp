@@ -90,6 +90,7 @@ auto GameSession::attach() -> void {
         // setting; the world says what biome a spot is and whether
         // it's no place for one (water, near anything built, a villager)
         sim.roaming.enabled = info.getRoamingSpawns();
+        peaceDue = true;                        // (keepPeace: the safe islands)
         sim.roaming.resetTimers();
         sim.roaming.worldSpawn = glm::vec3(gen->spawnPoint(world->sizeX(), world->sizeZ()));
         sim.roaming.hasWorldSpawn = true;
@@ -210,6 +211,8 @@ auto GameSession::burstChest(uint32_t id) -> bool {
 auto GameSession::attachRemote(const std::string& cacheFolder) -> void {
         path = cacheFolder;
         chests.clear();
+        plans = std::make_unique<PlanManager>(*world, *editor, structs.get());   // (its buildings' plans, read from Msg::Plans, never built from: without
+                                                                                 //  this copy their roofs weren't drawn and the Build tab saw none of them)
         wood = std::make_unique<Woodcutting>();
         ground = std::make_unique<GroundItems>();
         ground->mirrored = true;                         // (the server's: Msg::Drops)
@@ -677,7 +680,10 @@ auto GameSession::tickTrails(const SliceGenerator& sg, const std::vector<glm::ve
         const float now = sim.now(), dt = trailAt < 0.0f ? 0.0f : now - trailAt;
         if (trailAt >= 0.0f && dt >= 0.0f && dt < 0.5f && trailRevision == trails::gTable.revision && trailResets == trails::gTable.resets) return;
         trailAt = now;
-        if (trailRevision < 0) { trailList = trails::of(sg.map()); trailResets = trails::gTable.resets; }
+        if (trailRevision < 0) {
+            trailList = trails::of(sg.map()); trailResets = trails::gTable.resets;
+            sim.trailNear = [this](glm::vec3 p) { float best = 1e9f, a, b; for (const trails::Trail& t : trailList) best = std::min(best, t.nearest({ p.x, p.z }, a, b)); return best; };
+        }
         if (trailRevision != trails::gTable.revision) {
             trailPlaces = trails::resolve(trails::gTable, trailList, worldTypeKey(info.getWorldType()));
             trailRevision = trails::gTable.revision;
@@ -697,7 +703,13 @@ auto GameSession::tickTrails(const SliceGenerator& sg, const std::vector<glm::ve
             sky.trails.erase(sky.trails.begin() + (std::ptrdiff_t)i);
         }
         const float S = 24.0f;
+        const bool night = sim.roaming.isNight(sim.day.time * 24.0f);
         for (const trails::Placed& p : trailPlaces) {
+            if (p.spawn->night && !night) {                      // gone with the dawn (beaten ones wait out their time as ever)
+                for (size_t i = 0; i < sky.trails.size(); i++)
+                    if (sky.trails[i].key == p.key && !sky.trails[i].down) { dismiss(sky.trails[i]); sky.trails.erase(sky.trails.begin() + (std::ptrdiff_t)i); break; }
+                if (std::none_of(sky.trails.begin(), sky.trails.end(), [&](const trails::Live& l) { return l.key == p.key; })) continue;
+            }
             float near = 1e9f;
             for (const glm::vec3& q : players) near = std::min(near, glm::length(glm::vec2(q.x, q.z) - p.pos));
             auto it = std::find_if(sky.trails.begin(), sky.trails.end(), [&](const trails::Live& l) { return l.key == p.key; });
@@ -742,7 +754,10 @@ auto GameSession::tickTrails(const SliceGenerator& sg, const std::vector<glm::ve
                         break;
                     }
                     const float f = roll() * 6.2831853f;
-                    if (Npc* m = sim.npcs().spawn(id, at, glm::vec3(std::cos(f), 0.0f, std::sin(f)), rng)) { m->home = home; l.ids.push_back(m->uuid); }
+                    const NpcType* ty = gNpcTypes.find(id);
+                    glm::vec3 to(std::cos(f), 0.0f, std::sin(f));
+                    if (ty && ty->wisp.on) { const float s = p.spawn->side < 0.0f ? -1.0f : 1.0f; to = glm::vec3(-p.way.y * s, 0.0f, p.way.x * s); at.y += ty->hover; }   // (a wisp leads away from the trail)
+                    if (Npc* m = sim.npcs().spawn(id, at, to, rng)) { m->home = home; l.ids.push_back(m->uuid); }
                     else std::cerr << "trail_spawns.toml: no such npc \"" << id << "\" (" << p.key << ")\n";
                 }
             sky.trails.push_back(std::move(l));
@@ -989,9 +1004,9 @@ auto GameSession::towerPlan() -> TowerPlan {
         // the crew: away from the stairs and the posts, facing the way in
         const int G = P::FOUND, F2 = G + P::STORY, F3 = G + 2 * P::STORY;
         T.crew = {
-            { "bandit", { 30, G, 30 } }, { "bandit", { 50, G, 20 } }, { "bandit", { 46, G, 50 } },
-            { "bandit", { 34, F2, 20 } }, { "bandit", { 30, F2, 48 } }, { "bandit_archer", { 20, F2, 10 } },
-            { "bandit_brute", { 36, F3, 36 } }, { "bandit", { 26, F3, 20 } }, { "bandit_archer", { 46, F3, 60 } },
+            { "bandit", { 30, G, 30 } }, { "bandit", { 50, G, 20 } }, { "bandit_shield", { 46, G, 50 } },          // the way in: swords behind a shield
+            { "bandit_staff", { 34, F2, 20 } }, { "bandit_fist", { 30, F2, 48 } }, { "bandit_archer", { 20, F2, 10 } },   // quick ones, close in
+            { "bandit_brute", { 36, F3, 36 } }, { "bandit_shield", { 26, F3, 20 } }, { "bandit_frost", { 46, F3, 60 } },   // the hammer, the ice behind it
             { "bandit_captain", { 36, R, 40 } }, { "bandit_archer", { 60, R, 60 } },
         };
         return T;
@@ -1292,7 +1307,7 @@ auto GameSession::giftTaken(int which, glm::vec3 at) -> void {
         for (const GroundItems::Item& it : ground->all()) {
             if (mine && it.id == mine) return;
             const glm::vec3 off = it.pos - at;
-            if (!mine && drops::gDropKinds.at(it.kind).id == "treasure" && glm::length(glm::vec2(off.x, off.z)) < 6.0f && off.y > -4.0f && off.y < 16.0f) {
+            if (!mine && it.item != gItems.find("coin") && drops::gDropKinds.at(it.kind).id == "treasure" && glm::length(glm::vec2(off.x, off.z)) < 6.0f && off.y > -4.0f && off.y < 16.0f) {
                 mine = it.id;
                 return;
             }

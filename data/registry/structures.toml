@@ -1721,7 +1721,7 @@ layers = [
   { rows = [ "", "", "", "", "", "", "...rrrd" ], repeat = 4 },
   [ "", "", "", "", "", "", "......d" ],
 ]
-spawn = { npcs = { bandit = 1 }, max_alive = 3, radius = 14, activate = 96, respawn = 45, min_player_distance = 16 }
+spawn = { npcs = { bandit = 3, bandit_fist = 1, bandit_archer = 1 }, max_alive = 3, radius = 14, activate = 96, respawn = 45, min_player_distance = 16 }
 
 [[structure]]
 name = "training_post"
@@ -1764,7 +1764,7 @@ layers = [
   { rows = [ "", "", "", "", "", "", "", "d.......d" ], repeat = 3 },
   [ "", "", "", "", "", "", "", "wwwwwwwww" ],
 ]
-spawn = { npcs = { bandit = 2, swordsman = 1 }, max_alive = 4, radius = 16, activate = 110, respawn = 60, min_player_distance = 18 }
+spawn = { npcs = { bandit = 2, bandit_shield = 1, bandit_staff = 1, bandit_archer = 1 }, max_alive = 4, radius = 16, activate = 110, respawn = 60, min_player_distance = 18 }
 
 [[structure]]
 name = "headwaters_camp"
@@ -1777,7 +1777,7 @@ layers = [
   { rows = [ "", "", "", "", "", "", "", "d.........d" ], repeat = 4 },
   [ "", "", "", "", "", "", "", "wwwwwwwwwww" ],
 ]
-spawn = { npcs = { swordsman = 2, bandit = 1 }, max_alive = 5, radius = 18, activate = 120, respawn = 75, min_player_distance = 20 }
+spawn = { npcs = { bandit = 1, bandit_shield = 2, bandit_brute = 1, bandit_frost = 1, bandit_fist = 1 }, max_alive = 5, radius = 18, activate = 120, respawn = 75, min_player_distance = 20 }
 
 [[structure]]
 name = "lake_lookout"

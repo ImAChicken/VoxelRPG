@@ -389,6 +389,7 @@ auto Simulation::step(float dt) -> void {
         landPending(dt, all, hits);
         contactDamage(all);
         serpentTick(all, dt);
+        wispTick(all, dt);
         swingTick(all, dt);
         ballTick(all, dt);
         swarmTick(all, dt);
@@ -1312,8 +1313,15 @@ auto Simulation::prizes() -> void {
         if (mirror || !ground) return;         // (a server's copy: the server leaves it)
         for (auto& np : npcList.all()) {
             Npc& n = *np;
-            if (n.prizeLeft || !n.dead() || !n.type || n.type->prize.empty() || n.summoner || n.puppet) continue;
+            if (n.prizeLeft || !n.dead() || !n.type || (n.type->prize.empty() && n.type->coinsMost <= 0) || n.summoner || n.puppet) continue;
             n.prizeLeft = true;
+            if (n.wisp && !n.wisp->led()) continue;                // (a wisp's echo: only the one that led you has any)
+            if (n.type->coinsMost > 0) {
+                const int c = std::min(n.type->coinsMost, n.type->coinsLeast + (int)(n.rand01() * (float)(n.type->coinsMost - n.type->coinsLeast + 1)));
+                const uint16_t coin = gItems.find("coin");
+                // (a boss's float beside its prize: a serpent's would sink)
+                if (coin && c > 0) ground->drop(coin, c, groundUnder(n.position + glm::vec3(n.type->boss && !n.type->prize.empty() ? 7.0f : 0.0f, 3.0f, 0.0f)), glm::vec3(0.0f), n.type->boss ? "treasure" : "coins");
+            }
             const int m = (int)n.type->prize.size();
             for (int i = 0; i < m; i++) {
                 const uint16_t item = gItems.find(n.type->prize[i].item);

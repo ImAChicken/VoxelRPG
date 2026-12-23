@@ -1,4 +1,5 @@
 #pragma once
+#include "Wisp.h"
 #include "../game/Spells.h"
 #include "../audio/Voice.h"
 #include "../character/Appearance.h"
@@ -111,7 +112,23 @@ struct NpcType {
     //   ranged   keeps its distance and shoots (a bow); backs off from
     //            anyone too close, and with its back to a wall (or
     //            caught very close) fights with its sidearm
+    //   caster   keeps its distance like ranged and casts its spells (casts),
+    //            one that suits by chance; caught close, its weapon
     std::string style = "duelist";
+    // How it handles its weapon (fight = { … }; Eddie, 2026-12-22: the bandits' seven). As a sword's, unless it says
+    struct Fight {
+        float reach = 13.0f;                 // vox: close enough to swing
+        float heavy = 0.25f;                 // how often it opens with a heavy
+        float hold = 0.0f;                   // s it holds a heavy that charges (the telegraph; 0: lets go at once)
+        int   combo = 1;                     // presses after the first, at most …
+        float comboChance = 0.5f;            // … and how often it goes on at all
+        float finish = 0.0f;                 // how often the last of them's a heavy
+        float roll = 0.5f;                   // of the attacks it answers, how many it rolls from (the rest it guards)
+        float guard = 0.0f;                  // how much of its waiting it spends behind its guard, closing in too
+        float slip = 0.0f;                   // how often it rolls away once its attack's done
+        float rushMin = 0.0f, rushMax = 0.0f, rush = 0.0f;   // from this far off, how often its turn's a run in and its running attack (movesets.toml run_heavy)
+    } fightWith;
+    bool  leader = false;                    // killed, those with it lose their nerve a while (npc/States.h Combat::shaken)
     // ranged: the distance it shoots from (vox), how long it holds
     // the draw (s: the telegraph; a full draw is about 1.5) and the
     // pause between shots
@@ -147,6 +164,8 @@ struct NpcType {
     // treasure): a boss's reward, once, whoever killed it (Simulation::prizes)
     struct Prize { std::string item; int count = 1; };
     std::vector<Prize> prize;
+    // coins = [6, 10]: that many, by chance, scattered where it falls (drops.toml `coins`; a boss's float, as its prize does)
+    int coinsLeast = 0, coinsMost = 0;
     std::string loot;                  // loot table its pack is rolled from when first searched
     std::string trader;                // traders.toml id: talking to it opens that trade menu (a shopkeeper: the fisherman)
     std::vector<std::string> wear;     // worn items shown on it (items.toml: gear)
@@ -253,6 +272,7 @@ struct NpcType {
     // chain = { … }: its body is a line of bones, each its own hit box and share of the damage (entity/ChainBody.h),
     // moved by npc/Serpent.h: it lives in water
     ChainDef chain;
+    WispDef  wisp;                     // a will-o'-wisp (wisp = { … }; npc/Wisp.h)
 
     bool person() const { return shape == "human"; }
 

@@ -10,6 +10,7 @@
 #include "TestWorld.h"
 #include "server/GameSession.h"
 #include "server/ChunkKeeper.h"
+#include "world/Realm.h"
 #include "game/Trade.h"
 #include "game/Palettes.h"
 #include <cstdio>
@@ -40,10 +41,11 @@ int main(int argc, char** argv) {
     const bool list = argc > 1 && std::string(argv[1]) == "list";
 
     // the two slices as their portals open them (portals.toml)
-    for (auto [v, seed] : { std::pair<int, int>{ 1, 7 }, { 2, 4 } }) {
-        const std::string world = v == 1 ? "slice" : "slice2";
+    for (auto [v, seed] : { std::pair<int, int>{ 1, 7 }, { 2, 4 }, { 3, 5 } }) {
+        const std::string world = v == 1 ? "slice" : v == 2 ? "slice2" : "slice3";
         std::printf("%s\n", world.c_str());
-        SliceGenerator g((uint64_t)seed, SliceGenerator::SIZE_CHUNKS, v);
+        const slice2::Params P3 = slice2::params3(seed, 1, 2);                                     // (medium, winding: portals.toml)
+        SliceGenerator g((uint64_t)seed, v == 3 ? slice::MAP_CHUNKS : SliceGenerator::SIZE_CHUNKS, std::min(v, 2), false, v == 3 ? &P3 : nullptr);
         const auto all = trails::of(g.map());
         std::set<std::string> ids; for (const auto& t : all) ids.insert(t.id);
         check(ids.size() == all.size() && all.size() == g.map().roads.size(), "  every trail has a name of its own (" + std::to_string(all.size()) + ")");
@@ -58,13 +60,15 @@ int main(int argc, char** argv) {
         std::string wrong;
         for (const auto& s : T.spawns) {
             const bool here = !s.worlds.empty() && s.worlds[0] == world;
-            if (here && s.trail != "*" && !ids.count(s.trail)) wrong += " " + s.trail;
+            if (here && s.trail.find('*') == std::string::npos && !ids.count(s.trail)) wrong += " " + s.trail;
             for (auto& [id, n] : s.npcs) if (!gNpcTypes.find(id)) wrong += " " + id;
         }
         check(wrong.empty(), "  the file names only trails and NPCs there are" + wrong);
-        std::set<std::string> covered, keys; int wolves = 0, others = 0; std::string bad;
+        std::set<std::string> covered, keys; int wolves = 0, others = 0, bandits = 0, first = 99; std::string bad; std::set<std::string> kinds;
         for (const auto& p : placed) {
             keys.insert(p.key); covered.insert(p.key.substr(0, p.key.find('@')));
+            for (auto& [id, n] : p.spawn->npcs) if (id.rfind("bandit", 0) == 0) { bandits += n; kinds.insert(id); }
+            if (p.key.rfind("start-", 0) == 0 && p.spawn->at < 0.3f) { int n = 0; for (auto& [id, c] : p.spawn->npcs) n += c; first = std::min(first, n); }
             for (auto& [id, n] : p.spawn->npcs) (id.compare(0, 4, "wolf") == 0 ? wolves : others) += id == "viper_swarm" ? 1 : n;      // (a viper swarm's one enemy, of twenty)
             const TerrainColumn c = g.column((int)p.pos.x, (int)p.pos.y);
             if (c.waterLevel > c.ground) bad += " " + p.key + " (wet)";
@@ -75,12 +79,61 @@ int main(int argc, char** argv) {
         }
         check(keys.size() == placed.size(), "  " + std::to_string(placed.size()) + " groups on " + std::to_string(covered.size()) + " trails, " + std::to_string(wolves) + " wolves, " + std::to_string(others) + " others");
         check(bad.empty(), "  on dry ground, none on top of a bonfire or a landmark" + bad);
-        check(wolves > others * 4, "  wolves are the main enemy");
+        if (v < 3) check(wolves > others * 4, "  wolves are the main enemy");
+        else {
+            check(bandits > wolves && wolves > 10 && kinds.size() == 7, "  bandits are the main enemy (" + std::to_string(bandits) + " of them, " + std::to_string(kinds.size()) + " kinds), wolves between them");
+            check(first == 1, "  the first met is alone");
+            bool own = true; for (const auto& p : placed) own = own && p.spawn->worlds.size() == 1 && p.spawn->worlds[0] == "slice3";
+            check(own, "  all of it from Slice 3's own list");
+        }
         if (list) for (const auto& t : all) {
             std::printf("    %-16s %6.0f vox", t.id.c_str(), t.length);
             for (const Site& s : g.placeSites()) { float sh = 0, sd = 0; const float d = t.nearest({ (float)s.at.x, (float)s.at.z }, sh, sd); if (d < 220) std::printf("  [%s %d: %.2f, %.0f off]", SliceGenerator::siteStructure(s), s.index, sh, d); }
             std::printf("\n");
         }
+    }
+
+    std::printf("Slice 3 at its other sizes and seeds\n");
+    {
+        int maps = 0, groups = 0; std::string bad, bare;
+        for (int size = 0; size < 3; size++) for (int seed : { 4, 5, 9 }) {
+            const slice2::Params P3 = slice2::params3(seed, size, 2);
+            SliceGenerator g((uint64_t)seed, slice::MAP_CHUNKS, 2, false, &P3);
+            const auto all = trails::of(g.map());
+            const std::string m = std::string(slice2::size3(size).key) + std::to_string(seed) + ":";
+            std::set<std::string> with;
+            maps++;
+            for (const auto& p : trails::resolve(T, all, "slice3")) {
+                groups++; with.insert(p.key.substr(0, p.key.find('@')));
+                const TerrainColumn c = g.column((int)p.pos.x, (int)p.pos.y);
+                if (c.waterLevel > c.ground) bad += " " + m + p.key + "(wet)";
+                for (const Site& st : g.placeSites()) if (const float d = glm::length(p.pos - glm::vec2(st.at.x, st.at.z)); d < (float)st.r + 60.0f) bad += " " + m + p.key + "(" + SliceGenerator::siteStructure(st) + " " + std::to_string((int)d) + ")";
+            }
+            for (const auto& t : all) if (t.id.rfind("spur", 0) != 0 && !with.count(t.id)) bare += " " + m + t.id;
+        }
+        check(bare.empty(), "  no road or trail left empty on " + std::to_string(maps) + " maps (" + std::to_string(groups) + " groups)" + bare);
+        std::printf("    in the way of something:%s\n", bad.c_str());
+    }
+
+    std::printf("coins (npcs.toml coins; Eddie, 2026-12-22: \"Let's do the coin for all the enemy types in the vertical slice\")\n");
+    {
+        realm::gDungeonKinds.load("data/registry/portals.toml");
+        std::set<std::string> who{ "mushroom_king", "moon_serpent", "sea_serpent", "fishling", "fishman", "viper_ball" };
+        for (const auto& s : T.spawns) for (auto& [id, n] : s.npcs) who.insert(id);
+        for (const auto& c : GameSession::towerPlan().crew) who.insert(c.first);
+        for (const char* k : { "corrupted_pocket", "ember_pocket", "fountain_pocket" }) {
+            const auto& p = realm::gDungeonKinds.pocket(k);
+            if (!p.boss.empty()) who.insert(p.boss);
+            for (const auto* rooms : { &p.arena, &p.duel }) for (const auto& r : *rooms) for (const auto& w : r.waves) for (const std::string& id : w) who.insert(id);
+        }
+        std::string none;
+        for (const std::string& id : who) if (const NpcType* t = gNpcTypes.find(id); !t || t->coinsMost <= 0) none += " " + id;
+        check(none.empty() && who.size() > 25, "  every enemy in the slices has some (" + std::to_string(who.size()) + " kinds)" + none);
+        auto mid = [&](const char* id) { const NpcType* t = gNpcTypes.find(id); return t ? (t->coinsLeast + t->coinsMost) / 2 : -1; };
+        check(mid("wolf") == 3 && mid("bandit") == 8 && mid("bandit_brute") == 20 && mid("bandit_captain") == 60, "  as a common, an uncommon, a rare and a legendary fish sell for");
+        SliceGenerator g(5, slice::MAP_CHUNKS, 2, false, [] { static const slice2::Params P = slice2::params3(5, 1, 2); return &P; }());
+        float all = 0.0f; for (const auto& p : trails::resolve(T, trails::of(g.map()), "slice3")) for (auto& [id, n] : p.spawn->npcs) { const NpcType* t = gNpcTypes.find(id); all += (float)n * (float)(t->coinsLeast + t->coinsMost) * 0.5f; }
+        std::printf("    Slice 3's trails, every one of them beaten once: about %.0f coins\n", all);
     }
 
     std::printf("adding and removing (the trail command)\n");
@@ -178,6 +231,70 @@ int main(int argc, char** argv) {
         }
         fs::remove_all("saves/" + NAME, ec);
     }
+    std::printf("only at night (when = \"night\": the will-o'-wisps)\n");
+    {
+        const std::string NAME = "_trail_test";
+        std::error_code ec; fs::remove_all("saves/" + NAME, ec);
+        auto& G = trails::gTable;
+        G.spawns.clear(); G.loaded = true; G.revision++;
+        trails::Spawn s; s.trail = "starter-lake2"; s.at = 0.53f; s.side = 16.0f; s.night = true; s.npcs = { { "will_o_wisp", 1 } };
+        G.spawns.push_back(s);
+        {
+            GameSession g;
+            g.beginNew(NAME, 7, GameMode::Survival, WorldType::Slice, 0, -1, TerrainStyle::NoErosion, WorldGenParams(), FlatOptions(), false);
+            g.buildGenerator(); g.attach(); g.sim.roaming.enabled = false;
+            const auto* sg = dynamic_cast<const SliceGenerator*>(g.gen.get());
+            const auto placed = trails::resolve(G, trails::of(sg->map()), "slice");
+            const glm::vec3 c(placed[0].pos.x, (float)sg->getSurfaceY((int)placed[0].pos.x, (int)placed[0].pos.y), placed[0].pos.y), off = c + glm::vec3(0, 60, 200);
+            ChunkKeeper keeper(*g.world, g.chunkSource());
+            keeper.loadNow({ c, c + glm::vec3(250, 0, 0), c - glm::vec3(250, 0, 0), c + glm::vec3(0, 0, 250), c - glm::vec3(0, 0, 250) });
+            g.sim.addPlayer();
+            auto run = [&](float secs) { Player& p = *g.sim.players()[0]; for (float t = 0; t < secs; t += DT) { p.position = off; p.velocity = glm::vec3(0); g.sim.step(DT); g.tickSlice({ off }); } };
+            auto wisp = [&]() -> Npc* { for (auto& n : g.sim.npcs().all()) if (n->wisp && !n->dead()) return n.get(); return nullptr; };
+            g.sim.day.set(0.5f); run(1.5f);
+            check(!wisp(), "  nobody by day");
+            g.sim.day.set(0.95f); run(3.0f);
+            Npc* n = wisp();
+            check(n != nullptr, "  out at night");
+            if (n) {
+                const glm::vec2 out = glm::vec2(-placed[0].way.y, placed[0].way.x), to(n->wisp->haunt.x - n->home.x, n->wisp->haunt.z - n->home.z);
+                check(n->wisp->found && glm::length(to) > 120 && glm::dot(glm::normalize(to), out) > 0.3f, "    leading " + std::to_string((int)glm::length(to)) + " voxels off");
+                check(g.sim.trailNear && g.sim.trailNear(n->wisp->haunt) > 110, "    into the wilds, " + std::to_string((int)g.sim.trailNear(n->wisp->haunt)) + " from any trail");
+            }
+            g.sim.day.set(0.4f); run(1.5f);
+            check(!wisp(), "  gone with the dawn");
+            g.sim.day.set(0.95f); run(1.5f);
+            check(wisp() != nullptr, "  and back the next night");
+            g.close();
+        }
+        fs::remove_all("saves/" + NAME, ec);
+    }
+
+    std::printf("the safe islands (GameSession::keepPeace)\n");
+    for (WorldType type : { WorldType::Starter, WorldType::Caribbean, WorldType::Slice3 }) {
+        const std::string NAME = "_trail_test", what = worldTypeKey(type);
+        std::error_code ec; fs::remove_all("saves/" + NAME, ec);
+        const bool safe = type != WorldType::Slice3;
+        auto roamers = [](Simulation& sim) { int n = 0; for (auto& k : sim.npcs().all()) n += k->roamGroup != 0; return n; };
+        {
+            GameSession g;
+            g.beginNew(NAME, 5, GameMode::Survival, type, 0, -1, TerrainStyle::NoErosion, WorldGenParams(), FlatOptions(), false);
+            g.info.setRoamingSpawns(true);                     // (as a character's island made before this has it)
+            g.buildGenerator(); g.attach();
+            Npc* n = g.sim.npcs().spawn("bandit", glm::vec3(g.gen->spawnPoint(g.world->sizeX(), g.world->sizeZ())), glm::vec3(0, 0, 1));
+            n->roamGroup = 7;
+            g.keepPeace(false);
+            const bool kept = g.sim.roaming.enabled && roamers(g.sim) == 1;
+            g.peaceDue = true;
+            g.keepPeace(true);
+            check(kept && g.sim.roaming.enabled == !safe && roamers(g.sim) == (safe ? 0 : 1), "  " + what + (safe ? ": quiet with a character, those about gone too; a server's own setting kept" : ": left as it is"));
+            g.sim.roaming.enabled = true; g.keepPeace(true);
+            check(g.sim.roaming.enabled, "    only as it's opened: the console can turn them on");
+            g.close();
+        }
+        fs::remove_all("saves/" + NAME, ec);
+    }
+
     std::printf("%s\n", failures ? "SOME FAILED" : "all passed");
     return failures ? 1 : 0;
 }

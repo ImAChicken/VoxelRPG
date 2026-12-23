@@ -154,6 +154,23 @@ auto sound::SoundDirector::viper(const Npc& n, Body& b, float dt, float speed) -
         b.over[0] = striking;
     }
 
+// A will-o'-wisp (npc/Wisp.h): a small bell now and then while it leads, lower as it turns on you, a rush as it darts, and
+// a last one as it goes out for good
+auto sound::SoundDirector::wisp(const Npc& n, Body& b, float dt) -> void {
+        auto play = [&](const char* what, float gain, float pitch) {
+            PlayDesc d; d.pos = n.position + glm::vec3(0, 3, 0); d.gain = gain; d.pitch = pitch * (0.95f + unit() * 0.1f);
+            gAudio.play(gSfx.get(sfx::Kind::Cue, what, rng()), d);
+        };
+        if (b.over.size() != 3) b.over.assign(3, 0);
+        const uint8_t fights = n.stateName == "combat" || (n.puppet && n.shownFight), moves = n.swing >= 0, dead = n.dead();
+        const bool echo = n.type && n.maxHealth < n.type->health * 0.9f;
+        if (fights && !b.over[0]) play("wisp_turn", echo ? 0.45f : 1.0f, echo ? 1.35f : 1.0f);
+        if (moves && !b.over[1]) play("wisp_dart", 0.8f, 1.0f);
+        if (dead && !b.over[2]) play("wisp_out", echo ? 0.6f : 1.0f, echo ? 1.3f : 1.0f);
+        b.over = { fights, moves, dead };
+        if (!fights && !dead && (b.tread -= dt) <= 0.0f) { b.tread = 1.8f + 2.6f * unit(); play("wisp_call", 0.7f, unit() < 0.5f ? 1.0f : 1.19f); }
+    }
+
 auto sound::SoundDirector::spellSet(sfx::Kind k, const spell::Def& s, const std::string& after) const -> std::string {
         if (gSfx.has(k, s.id + after)) return s.id + after;
         if (gSfx.has(k, s.school + after)) return s.school + after;
@@ -216,6 +233,7 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
             float dist = glm::length(h.position - self.position);
             bool inEarshot = dist < 360.0f;
             if (npc && npc->viper) { if (inEarshot) viper(*npc, b, dt, speed); }
+            else if (npc && npc->wisp) { if (inEarshot) wisp(*npc, b, dt); }
             else if (h.chain) { if (npc && npc->serpent && npc->serpent->found && inEarshot) serpent(*npc, b, dt); }
             else inWater(h, b, dt, person, inEarshot);
             channel(h, b, dt, inEarshot);
@@ -280,6 +298,8 @@ auto sound::SoundDirector::frame(float dt, Simulation& sim, NpcManager& npcs, co
                     if ((st == "alert" || st == "combat") && calm && clock - b.lastSpot > 20.0f) { bark(*npc, "spot", 0.85f); b.lastSpot = clock; }
                     b.state = st;
                 }
+                if (npc->shaken && !b.shaken) bark(*npc, "shaken", 0.8f);        // (their leader's down)
+                b.shaken = npc->shaken;
                 if (npc->phaseTwo && !b.phased) { bark(*npc, "phase", 1.0f); b.phased = true; }
                 if ((st == "idle" || st == "patrol") && clock >= b.nextIdle) {
                     if (b.nextIdle > 0.0f && dist < 140.0f) bark(*npc, "idle", 0.5f);

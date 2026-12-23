@@ -1309,7 +1309,7 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
                     if (!onTrail(p, t)) continue;
                     n++;
                     std::snprintf(b, sizeof b, "%.2f ", p.spawn->at);
-                    if (full) c.log("  " + std::string(b) + who(*p.spawn) + (p.spawn->trail == "*" ? "  (from \"*\")" : ""));
+                    if (full) c.log("  " + std::string(b) + who(*p.spawn) + (p.spawn->night ? "  (at night)" : "") + (p.spawn->trail.find('*') != std::string::npos ? "  (from \"" + p.spawn->trail + "\")" : ""));
                 }
                 return n;
             };
@@ -1356,7 +1356,7 @@ auto registerDefaultCommands(CommandRegistry& reg) -> void {
                 const trails::Placed* pick = nullptr; float d = 1e9f;
                 for (const trails::Placed& p : placed) if (onTrail(p, *on) && glm::length(p.pos - me) < d) { d = glm::length(p.pos - me); pick = &p; }
                 if (!pick) { c.log("none on " + on->id); return; }
-                if (pick->spawn->trail == "*") { c.log("the nearest comes from \"*\", every trail without its own: give " + on->id + " its own (trail add) or change the file"); return; }
+                if (pick->spawn->trail.find('*') != std::string::npos) { c.log("the nearest comes from \"" + pick->spawn->trail + "\", every such trail without its own: give " + on->id + " its own (trail add) or change the file"); return; }
                 const std::string gone = who(*pick->spawn) + ", " + std::to_string((int)(d / 3.0f)) + " ft away";
                 c.log(T.remove((size_t)(pick->spawn - T.spawns.data())) ? "removed: " + gone : "couldn't (changed since it was read? trail reload)");
                 return;

@@ -380,6 +380,11 @@ public:
     void viperTick(float dt);
     // a land snake's line laid after its body, this tick (npc/Viper.h; the game calls it for a server's copies)
     void layViper(Npc& n, float dt);
+    // Will-o'-wisps (npc/Wisp.h; sim/SimulationWisp.cpp)
+    void wispTick(const std::vector<Human*>& all, float dt);
+    std::function<float(glm::vec3)> trailNear;                // how far the nearest trail is (GameSession, in a slice): a wisp leads away from them all
+    bool wispGround(glm::vec3 p, float up, float down, float& y) const;
+    void wispFly(Npc& n, glm::vec3 goal, float speed, float ease);
     // Swarms of snakes (npc/ViperSwarm.h; sim/SimulationSwarm.cpp)
     void swarmTick(const std::vector<Human*>& all, float dt);
     std::vector<ViperSwarm> swarmList;

@@ -19,6 +19,12 @@
 #include <fstream>
 #include <algorithm>
 
+// The start menu (Eddie, 2026-12-23: "There should be 3 options on the menu, choose character, world generator, and quit"):
+//   Home         those three
+//   Characters   the one last played, New Character, the rest: a click plays. New Character is the creator (its Name tab)
+//   Main         World Generator: New World, Load World, Join Server, and who plays them ("Play as": the world's own
+//                character, or one of yours). Joining as yours is the CharJoin page, as the world's own the Join page
+// Esc (or the pad's B) goes back a page: goBack
 class MainMenuScreen : public UIScreen {
 public:
     MainMenuScreen(GLFWwindow* win) : window(win) {
@@ -34,11 +40,15 @@ public:
     // Back on the Join page with a line saying what went wrong
     void showJoinError(const std::string& why) { state = State::Join; joinMessage = why; mousePrevPressed = mousePressed = true; }
 
-    // Select Character (game/Characters.h): the character picked (PlayCharacter: to its home
-    // island; made first when it's new, made = true)
+    // Choose Character (game/Characters.h): the character picked (PlayCharacter: to its home island)
     std::string getCharacter() const { return charPicked; }
-    bool        getCharacterNew() const { return charMade; }
-    void setTab(int t) { tab = t == 1 ? 1 : 0; state = tab == 0 ? State::Characters : State::Main; scanCharacters(); }   // (scripts)
+    // World Generator's "Play as": one of your characters, or "" the world's own
+    std::string getPlayAs() const { return playAsMine ? playAsName : std::string(); }
+    void setPlayAs(const std::string& name) { playAsMine = !name.empty(); if (playAsMine) playAsName = name; }   // (scripts)
+    void showCharacters(const std::string& message = "") { state = State::Characters; scanCharacters(); charMessage = message; mousePrevPressed = mousePressed = true; }
+    void setTab(int t) { state = t == 0 ? State::Characters : t == 1 ? State::Main : t == 3 ? State::LoadWorld : State::Home; scanCharacters(); scanSaves(); if (t == 4) openJoin(); }   // (scripts)
+    // A page back; false: there's none (the start menu itself)
+    bool goBack();
 
     void showNew(WorldType t, int size, int trails) {      // (scripts: the New World page on that type)
         state = State::NewWorld; worldType = t; genParams.sliceSize = size; genParams.sliceTrails = trails;
@@ -56,7 +66,7 @@ public:
     std::string getJoinWorld() const { return cjWorld; }
     std::string getHomeKey() const { return cjHome; }
     void showCharJoinError(const std::string& why) { state = State::CharJoin; cjMessage = why; mousePrevPressed = mousePressed = true; }
-    void openCharJoin(const std::string& character) { charPicked = character; enterCharJoin(); }   // (scripts)
+    void openCharJoin(const std::string& character) { setPlayAs(character); enterCharJoin(); }   // (scripts)
     void askWorldsOf(const std::string& address) { cjAddress = address; cjListWanted = address; cjListing = true; cjRows.clear(); cjListAddr = address; }   // (scripts)
     // (scripts) pick row n (from 1) of the server's worlds ("world") or the home worlds ("home"), as a click would
     bool scriptPick(const std::string& kind, int n) {
@@ -88,7 +98,7 @@ public:
     // Coming back from a world: always start at the main
     // page, not whichever panel was open before
     void onEnter() override {
-        state = tab == 0 ? State::Characters : State::Main;
+        state = State::Home;
         scanCharacters();
         mousePrevPressed = mousePressed = true;
     }
@@ -102,32 +112,31 @@ public:
     bool        getNewWorldVillage() const { return !copyFrom && worldType == WorldType::Flat && flat.village; }
 
 private:
-    enum class State { Characters, Main, NewWorld, LoadWorld, Join, CharJoin };
+    enum class State { Home, Characters, Main, NewWorld, LoadWorld, Join, CharJoin };
 
     GLFWwindow* window;
-    State       state       = State::Characters;
-    int         tab         = 0;               // the top tabs: 0 Select Character, 1 World Generator (State::Main)
+    State       state       = State::Home;
 
-    // Select Character
-    std::vector<std::string> chars;            // every character (characters::list)
-    int         charSel = -1;                  // the one picked in the list
-    std::string newCharName;                   // Create New's name box
-    bool        charTyping = false, charEnter = false;
+    // Choose Character
+    std::vector<std::string> chars;            // every character, the last played first (characters::byRecent)
     std::string charMessage;
-    int         deleteArm = -1;                // Delete pressed once on this one: press again to delete
-    std::string charPicked;                    // PlayCharacter's
-    bool        charMade = false;
+    std::string deleteArm;                     // Delete pressed once on this one: press again to delete
+    std::string charPicked;                    // PlayCharacter's, JoinCharacter's
+    int         charPage = 0;
+    // World Generator: who plays
+    bool        playAsMine = false;
+    std::string playAsName;
     void scanCharacters() {
-        chars = characters::list();
-        if (charSel >= (int)chars.size()) charSel = -1;
-        if (charSel < 0) {                     // the last one played, picked again
-            std::ifstream f("saves/last_character.txt");
-            std::string n; std::getline(f, n);
-            for (int i = 0; i < (int)chars.size(); i++) if (chars[(size_t)i] == n) charSel = i;
-        }
+        chars = characters::byRecent();
+        deleteArm.clear(); charMessage.clear();
+        if (std::find(chars.begin(), chars.end(), playAsName) == chars.end()) playAsName = chars.empty() ? std::string() : chars.front();
+        if (chars.empty()) playAsMine = false;
     }
-    void drawTabs(UIRenderer& ui, const UITheme& theme, float y);
+    ScreenResult drawHome(UIRenderer& ui, const UITheme& theme);
     ScreenResult drawCharacterPanel(UIRenderer& ui, float px, float py, float pw, const UITheme& theme);
+    // "Play as": the world's own character, or one of yours. True if it was changed
+    bool playAsRow(UIRenderer& ui, const UITheme& theme, float x, float y, float w, const char* own);
+    void openJoin();                           // the Join page that goes with it
     ScreenResult result     = ScreenResult::Continue;
 
     // New world inputs
@@ -224,7 +233,7 @@ private:
 
     void scanSaves() {
         saves = WorldSaveManager::list(false);
-        // (a character's home island is played from Select Character)
+        // (a character's home island is played from Choose Character)
         saves.erase(std::remove_if(saves.begin(), saves.end(), [](const std::string& s) { return s.rfind("home-", 0) == 0; }), saves.end());
         devSaves = WorldSaveManager::list(true);
     }
@@ -255,6 +264,11 @@ private:
     int choiceRow(UIRenderer& ui, const UITheme& theme, float x, float y, float w,
                   const std::vector<std::string>& labels, int selected, bool enabled = true);
 
+    // Who will play it, right-aligned in a page's heading
+    void playedBy(UIRenderer& ui, const UITheme& theme, float right, float y) {
+        const std::string t = playAsMine ? "played by " + playAsName : "played by its own character";
+        ui.drawText(t, right - (float)ui.textWidth(t, 1), y + 5.0f, playAsMine ? theme.accent : theme.textDim, 1);
+    }
     // A label at the left of a row (dimmed when the row is off)
     void rowLabel(UIRenderer& ui, const UITheme& theme, const char* text, float x, float y, float h, bool enabled) {
         ui.drawText(text, x, y + (h - ui.textHeight(2)) * 0.5f, enabled ? theme.text : theme.textDim, 2);
@@ -302,6 +316,7 @@ private:
         }
 
         ui.drawText("New World", lx, ly, theme.title, 2);
+        playedBy(ui, theme, lx + iw, ly);
         ly += 30.0f;
         const float bh = (float)theme.buttonH, rowGap = 6.0f;
         const float labW = 128.0f, cx = lx + labW, cw = iw - labW;
@@ -1190,6 +1205,7 @@ private:
         float ph = pad * 2 + 70.0f + (float)std::min<size_t>(std::max<size_t>(most, 1), (size_t)fit) * (rowH + gap) + 50.0f;
         drawPanel(ui, X, py, W, ph);
         ui.drawText("Load World", X + pad, py + pad, theme.title, 2);
+        playedBy(ui, theme, X + W - pad, py + pad);
         float colW = (W - pad * 3) * 0.5f;
         ScreenResult res = ScreenResult::Continue;
         auto column = [&](const char* title, const char* note, const std::vector<std::string>& list, bool dev, float cx) {
@@ -1231,13 +1247,6 @@ public:
     // Called by GLFW char callback
     void onChar(unsigned int codepoint) {
         if (codepoint < 32 || codepoint > 126) return;
-        if (state == State::Characters) {
-            if (!charTyping) return;
-            const std::string t = characters::clean(newCharName + (char)codepoint);
-            if (t.size() > newCharName.size()) newCharName = t;
-            else if (codepoint == ' ' && !newCharName.empty() && newCharName.size() < 24) newCharName += ' ';
-            return;
-        }
         if (state == State::CharJoin) {
             const bool ok = std::isalnum((int)codepoint) || codepoint == '.' || codepoint == ':' || codepoint == '-';
             if (ok && cjAddress.size() < 60) cjAddress += (char)codepoint;
@@ -1256,15 +1265,9 @@ public:
     }
 
     void onKey(int key) {
-        if (state == State::Characters) {
-            if (charTyping && key == GLFW_KEY_BACKSPACE && !newCharName.empty()) newCharName.pop_back();
-            if (key == GLFW_KEY_ENTER) charEnter = true;
-            return;
-        }
         if (state == State::CharJoin) {
             if (key == GLFW_KEY_BACKSPACE && !cjAddress.empty()) cjAddress.pop_back();
             if (key == GLFW_KEY_ENTER) cjEnter = true;
-            if (key == GLFW_KEY_ESCAPE) state = State::Characters;
             return;
         }
         if (state == State::Join) {

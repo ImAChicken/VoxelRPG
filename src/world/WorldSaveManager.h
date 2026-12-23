@@ -103,6 +103,7 @@ public:
         return !worldDev && worldType != WorldType::Flat && worldType != WorldType::Dungeon && worldType != WorldType::Starter && worldType != WorldType::Slice && !isSlice2(worldType)
             && worldType != WorldType::Pocket;   // (the starter island: a safe hub; the slice: no mobs yet; a corrupted pocket: its boss alone, and roamers spawned past its island hung in the void)
     }
+    bool roamingChosen() const { return worldRoaming >= 0; }     // someone set it (else it's the type's)
     bool setRoamingSpawns(bool on) { worldRoaming = on ? 1 : 0; return saveDescriptor(); }
     // Planned sites and trails (worldgen/ValleyGenerator.h plan): "plan=on|off"
     // in world.vxrp. On for a valley made since 2026-12-02 (portals.toml

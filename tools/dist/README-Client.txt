@@ -11,11 +11,21 @@ most useful thing you can do (see "Reporting a problem" at the end).
 
 Playing alone
 -------------
-Main menu -> New World. Everything works there.
+Choose Character -> New Character: make someone, and you start on their own
+island. Its gate leads everywhere else. (World Generator makes worlds of
+any kind.)
+
+Playing with friends at home
+----------------------------
+While you play: Esc -> Open to LAN. The pause menu then shows an address.
+Friends on the same network: World Generator -> Join Server, and type it.
+If Windows asks about VoxelRPG-Server, allow it on private networks.
+Keep VoxelRPG-Server beside VoxelRPG: it's what hosts.
 
 Playing on a server
 -------------------
-Main menu -> Join Server
+World Generator -> Join Server   (Play as: your own character, or one the
+                                  server keeps under the name you type)
   Address  what the host gave you, e.g. 203.0.113.5 or 203.0.113.5:27015
            (leave it empty only if the server runs on this same computer)
   Name     your character on that server. Use the same name next time to

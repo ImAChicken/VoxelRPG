@@ -6,6 +6,8 @@
 
 auto CharacterScreen::begin(const Appearance& current) -> void {
         original = edit = current;
+        making = charFocus = createNow = false;
+        if (tab == NAME_TAB) tab = 0;
         accepted = false;
         dragging = -1;
         mouseDown = mousePrev = true;     // ignore the click that opened us
@@ -40,6 +42,11 @@ auto CharacterScreen::animPreview() const -> AnimView {
     }
 
 auto CharacterScreen::onKey(int key) -> void {
+        if (making && tab == NAME_TAB && charFocus) {
+            if (key == GLFW_KEY_BACKSPACE && !newName.empty()) { newName.pop_back(); nameNote.clear(); }
+            if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) { nameNote = characters::nameTrouble(newName); if (nameNote.empty()) charFocus = false; }
+            return;
+        }
         if (lineFocus) {
             if (key == GLFW_KEY_BACKSPACE && !testLine.empty()) testLine.pop_back();
             if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) speakNow();
@@ -70,7 +77,7 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         float pw = std::min(620.0f, sw * 0.52f), ph = std::min(720.0f, sh - 30.0f);
         float px = 20.0f, py = std::max(15.0f, (sh - ph) * 0.5f);
         drawPanel(ui, px, py, pw, ph);
-        ui.drawText("Character", px + 16, py + 12, theme.title, 2);
+        ui.drawText(making ? "New" : "Character", px + 16, py + 12, theme.title, 2);
 
         if (clicked()) { beforeClick=edit; restoring=false; }
         auto restore=[&](auto& from,auto& to) {
@@ -85,20 +92,22 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         if (button(ui,views[zoom],px+170+3*cell,py+5,cell,28)) zoom=(zoom+1)%4;
 
         // Tabs
-        static const char* TABS[] = { "Body", "Face", "Hair", "Outfit", "Presets", "Moves", "Voice", "Design", "Gear" };
+        static const char* TABS[] = { "Body", "Face", "Hair", "Outfit", "Presets", "Moves", "Voice", "Design", "Gear", "Name" };
         {
-            const int NT = edit.isAvatar() && avBase() ? 9 : 7;
-            if (tab>=NT) tab=0;
+            std::vector<int> order = edit.isAvatar() && avBase() ? std::vector<int>{0,1,2,3,7,8,5,6,4} : std::vector<int>{0,1,2,3,4,5,6};
+            if (making) order.insert(order.begin(), NAME_TAB);
+            if (std::find(order.begin(), order.end(), tab) == order.end()) tab = 0;
+            const int NT = (int)order.size();
             float tx = px + 16, tw = (pw - 32 - 4 * (NT - 1)) / (float)NT, ty = py + 40, th = 30;
             for (int index = 0; index < NT; index++) {
-                int i=NT==9 ? std::array<int,9>{0,1,2,3,7,8,5,6,4}[index] : index;
+                const int i = order[(size_t)index];
                 float bx = tx + index * (tw + 4);
                 bool sel = tab == i, hov = hovered(bx, ty, tw, th);
                 ui.drawRect(bx, ty, tw, th, sel ? theme.buttonBgHover : (hov ? theme.bgHover : theme.buttonBg));
                 ui.drawBorder(bx, ty, tw, th, sel ? theme.accent : theme.buttonBorder, sel ? 2.0f : 1.0f);
                 int sc = ui.textWidth(TABS[i], 2) <= tw - 6 ? 2 : 1;
                 ui.drawTextCentered(TABS[i], bx, ty, tw, th, sel || hov ? theme.textHover : theme.text, sc);
-                if (hov && clicked() && tab != i) { tab = i; nameFocus = lineFocus = false; confirmDelete = -1; if (i == 5 && spinningPreview) turn = 20.0f; }
+                if (hov && clicked() && tab != i) { tab = i; nameFocus = lineFocus = false; charFocus = i == NAME_TAB; confirmDelete = -1; if (i == 5 && spinningPreview) turn = 20.0f; }
             }
             ui.drawRect(px + 16, ty + th + 6, pw - 32, 1, theme.border);
         }
@@ -117,6 +126,7 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         case 5: animationsTab(ui, px, pw, py + ph - (float)theme.buttonH - 24, dt); break;
         case 6: voiceTab(ui, px, pw); break;
         case 7: styleTab(ui); break;
+        case NAME_TAB: nameTab(ui, px, pw); break;
         case 8: {
             // Keep scripted previews and the picker on the same transient list.
             std::array<std::vector<const ItemDef*>,WORN_SLOTS> slots;
@@ -169,9 +179,11 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
             edit = original;
             result = ScreenResult::CloseMenu;
         }
-        if (button(ui, "Done", px + 16 + (bw + 10) * 2, by, bw, bh)) {
-            accepted = true;
-            result = ScreenResult::CloseMenu;
+        if (button(ui, making ? "Create" : "Done", px + 16 + (bw + 10) * 2, by, bw, bh) || createNow) {
+            createNow = false;
+            nameNote = making ? characters::nameTrouble(newName) : std::string();
+            if (nameNote.empty()) { accepted = true; result = ScreenResult::CloseMenu; }
+            else { tab = NAME_TAB; charFocus = true; nameFocus = lineFocus = false; }     // (it wants a name first)
         }
 
         // ── Preview area (the body is drawn into it after) ─
@@ -229,6 +241,22 @@ auto CharacterScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         if (edit.style.wristL!=edit.style.wristR || edit.style.cuffL!=edit.style.cuffR || edit.style.sleevesL!=edit.style.sleevesR) linked=false;
         ui.end();
         return result;
+    }
+
+// A new character's name, and what they start with
+auto CharacterScreen::nameTab(UIRenderer& ui, float px, float pw) -> void {
+        const auto& theme = gResourcePacks.getTheme();
+        const float bh = (float)theme.buttonH, sw = 130.0f, w = pw - 32 - sw - 8;
+        ui.drawText("Name", left, y + 4, theme.text, 2);
+        y += 30;
+        if (clicked()) charFocus = hovered(px + 16, y, w, bh);
+        else hovered(px + 16, y, w, bh);
+        drawInput(ui, newName, "what are they called?", px + 16, y, w, charFocus, std::fmod(caret, 1.0f) < 0.55f);
+        if (button(ui, "Suggest", px + 16 + w + 8, y, sw, bh)) { newName = characters::suggestName((uint32_t)std::chrono::steady_clock::now().time_since_epoch().count()); nameNote.clear(); }   // (a controller can't type one)
+        y += bh + 8;
+        ui.drawText(nameNote.empty() ? "up to 24 letters, numbers, spaces, - and _" : nameNote, left, y, nameNote.empty() ? theme.textDim : theme.accent, 1);
+        y += 34;
+        bodyPick(ui);
     }
 
 auto CharacterScreen::avStep(UIRenderer& ui, const char* name, const std::vector<std::string>& names, int& v, bool prettyNames) -> void {

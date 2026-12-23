@@ -11,6 +11,7 @@
 #include "net/Protocol.h"
 #include "game/ServerWorlds.h"
 #include <cstdio>
+#include <set>
 #include <filesystem>
 #include <algorithm>
 #include <fstream>
@@ -180,6 +181,29 @@ int main() {
         P.openMenu();
         check(P.menuLine.find("10.0.0.5") != std::string::npos, "  the menu says where it leads");
         fs::remove_all("saves/" + MAIN, ec);
+    }
+
+    std::printf("the start menu's list (Choose Character)\n");
+    {
+        const char *root = characters::ROOT, *last = characters::LAST;
+        characters::ROOT = "saves/_character_test_list"; characters::LAST = "saves/_character_test_last.txt";    // (never the real ones)
+        std::filesystem::remove_all(characters::ROOT, ec);
+        const auto now = std::filesystem::file_time_type::clock::now();
+        int h = 0;
+        for (const char* n : { "Ann", "Bo Reed", "Cy", "Dee" }) { characters::create(n, "", "starter"); std::filesystem::last_write_time(characters::file(n), now - std::chrono::hours(30 * h++ + 1), ec); }
+        auto l = characters::byRecent();
+        check(l == std::vector<std::string>({ "Ann", "Bo Reed", "Cy", "Dee" }), "the one saved last first");
+        characters::remember("Cy"); l = characters::byRecent();
+        check(l == std::vector<std::string>({ "Cy", "Ann", "Bo Reed", "Dee" }), "  the one last played before them all");
+        characters::remove("Cy"); l = characters::byRecent();
+        check(l == std::vector<std::string>({ "Ann", "Bo Reed", "Dee" }), "  deleted, the next one is");
+        check(characters::daysAgo("Ann") == 0 && characters::daysAgo("Bo Reed") == 1 && characters::daysAgo("Dee") == 3 && characters::daysAgo("Cy") == -1, "  how many days ago");
+        check(!characters::nameTrouble("  ").empty() && !characters::nameTrouble("ann").empty() && !characters::nameTrouble("Bo_Reed").empty() && characters::nameTrouble("Eve").empty(),
+              "a new one wants a name nobody has, nor one that would share their island");
+        std::set<std::string> names; for (uint32_t i = 0; i < 60; i++) { const std::string n = characters::suggestName(i * 7919u); if (characters::nameTrouble(n).empty()) names.insert(n); }
+        check(names.size() > 15, "  Suggest has " + std::to_string(names.size()) + " to give");
+        std::filesystem::remove_all(characters::ROOT, ec); std::filesystem::remove(characters::LAST, ec);
+        characters::ROOT = root; characters::LAST = last;
     }
 
     std::printf("Hello carries the character (protocol %u)\n", proto::VERSION);

@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -68,6 +69,50 @@ inline std::vector<std::string> list() {
     }
     std::sort(out.begin(), out.end());
     return out;
+}
+
+// Every character, the one last played first (saves/last_character.txt; else the file saved last), then by when each was saved
+inline const char* LAST = "saves/last_character.txt";
+inline void remember(const std::string& name) {
+    std::error_code ec; std::filesystem::create_directories("saves", ec);
+    std::ofstream f(LAST); f << name << "\n";
+}
+inline std::vector<std::string> byRecent() {
+    std::vector<std::string> out = list();
+    auto when = [](const std::string& n) { std::error_code ec; const auto t = std::filesystem::last_write_time(file(n), ec); return ec ? std::filesystem::file_time_type::min() : t; };
+    std::stable_sort(out.begin(), out.end(), [&](const std::string& a, const std::string& b) { return when(a) > when(b); });
+    std::string last; { std::ifstream f(LAST); std::getline(f, last); }
+    while (!last.empty() && last.back() == '\r') last.pop_back();
+    auto it = std::find(out.begin(), out.end(), last);
+    if (it != out.end()) std::rotate(out.begin(), it, it + 1);
+    return out;
+}
+// Days since it was last saved (-1: no telling)
+inline int daysAgo(const std::string& name) {
+    std::error_code ec; const auto t = std::filesystem::last_write_time(file(name), ec);
+    if (ec) return -1;
+    return std::max(0, (int)(std::chrono::duration_cast<std::chrono::hours>(std::filesystem::file_time_type::clock::now() - t).count() / 24));
+}
+// What's wrong with a new character's name ("": nothing). Two names may not share a home island ("A b", "A_b")
+inline std::string nameTrouble(const std::string& typed) {
+    const std::string n = clean(typed);
+    if (n.empty()) return "give them a name first";
+    for (const std::string& c : list()) {
+        std::string a = homeWorld(c), b = homeWorld(n);
+        for (std::string* w : { &a, &b }) for (char& ch : *w) ch = (char)std::tolower((unsigned char)ch);
+        if (a == b) return c + " already exists: pick another name";
+    }
+    return "";
+}
+
+// A name nobody has yet
+inline std::string suggestName(uint32_t seed) {
+    static const char* N[] = { "Alder", "Ash", "Aster", "Birch", "Bramble", "Briar", "Brook", "Cedar", "Clover", "Coral", "Dale", "Ember", "Fern", "Finch", "Flint", "Hazel",
+                               "Heath", "Heron", "Ivy", "Jasper", "Juniper", "Lark", "Laurel", "Linden", "Maple", "Marlin", "Moss", "Pike", "Reed", "Robin", "Rook", "Rowan",
+                               "Rush", "Sage", "Sorrel", "Sparrow", "Tarn", "Thistle", "Willow", "Wren" };
+    const uint32_t n = (uint32_t)(sizeof(N) / sizeof(N[0])), at = (seed * 2654435761u) >> 8;
+    for (uint32_t i = 0; i < n; i++) if (const std::string s = N[(at + i) % n]; nameTrouble(s).empty()) return s;
+    for (int k = 2;; k++) if (const std::string s = std::string(N[at % n]) + " " + std::to_string(k); nameTrouble(s).empty()) return s;
 }
 
 // ── Splitting a player's lines ────────────────────────────

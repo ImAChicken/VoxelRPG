@@ -196,9 +196,11 @@ public:
     int         ballSize = 0;         // … how many are knotted in it (the heart's),
     float       looseFor = -1.0f;      // … s since it was knocked out of it (under 0: it's in it),
     float       grip = 0.0f;           // … and how far it's been drawn in (0..1)
+    bool        shaken = false;        // its leader's just fallen: it's lost its nerve (npc/States.h Combat)
     EntityId    swarm = 0;             // whose swarm of snakes it's in (npc/ViperSwarm.h: its head's id, its own if it leads; 0: none);
     bool        swarmFight = false;    // … (the head) led by the swarm's fight, its own brain left be;
     float       swarmRun = 0.0f, swarmReady = 0.0f, swarmStuck = 0.0f;    // … broken off to bite till then, not again before, s held up
+    std::shared_ptr<struct Wisp> wisp;             // a will-o'-wisp's doings (npc/Wisp.h)
     std::shared_ptr<struct Viper> viper;           // what lays its chain (npc/Viper.h), if it's a snake on the land
     std::vector<EntityId> serpentHit;  // whom this bite or breach has hit (Serpent::blow)
     uint32_t    serpentBlow = 0;

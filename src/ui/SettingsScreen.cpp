@@ -203,7 +203,7 @@ SettingsScreen::SettingsScreen(GLFWwindow* win) : window(win) {
     addChoice("Hair mesh", &gSettings.charHairMesh, { "Voxels", "Shards", "Soft shards" },
               "How hair is drawn.");
     addChoice("Rune glow", &gSettings.runeGlow, { "Plain", "Glowing" },
-              "Runes on monsters glow, their eyes light up as they cast, and the moon serpent shines at night.");
+              "Runes on monsters glow, their eyes light up as they cast, the moon serpent shines at night, and will-o'-wisps light the ground.");
     addChoice("Monster motion", &gSettings.monsterMotion, { "Plain", "Weighty" },
               "Big monsters lean, sway and rock when hit, or play their animations as they are.");
 

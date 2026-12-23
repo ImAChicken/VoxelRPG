@@ -8,31 +8,38 @@ the character is saved independent of world."
 Who plays which world (Eddie: "The selected character should always load into it's starter Island world. The other
 worlds should use the world specific character unless we use a dev tool to select a different character"):
 
-- **Select Character → Play** always takes that character to its own Starter fish island, and from there through
+- **Choose Character** always takes the one you click to its own Starter fish island, and from there through
   its gates.
 - **A World Generator world** (New World, Load World) is played by **its own player**, kept in the world's
   `player.dat` as before; old worlds' players are as they were. A new world's player gets its world type's kit.
+  With **Play as** set to one of your characters, that one goes in instead, and the world's own is left as it was.
 - **The console's `character <name>`** (dev) plays one of your characters in the world you're in instead: the
   world is saved and opened again with them, at that character's place in it (its spawn the first time).
   `character world` goes back to the world's own player, `character list` names them all.
 
-Code: `src/game/Characters.h` (the files), `src/ui/MainMenuScreen.h/.cpp` (the menu's tabs), `src/main.cpp`
+Code: `src/game/Characters.h` (the files), `src/ui/MainMenuScreen.h/.cpp` (the menu), `src/main.cpp`
 (`playCharacter`, `saveCharacter`, the loading part of `enterWorld`). Kits: `src/game/Kits.h`, `data/registry/kits.toml`.
 
-## The main menu
+## The start menu
 
-The main menu has two tabs at the top.
+(Eddie, 2026-12-23: "There should be 3 options on the menu, choose character, world generator, and quit.")
 
-- **Select Character**: your characters. **Play** takes the one picked to its own Starter fish island. **Create New**
-  makes one: type a name, press Create. It starts on its new island, with the character creator open for its look.
-  **Delete** asks again before it deletes the character. Its home island stays in `saves/` (play a new character of the
-  same name and it's that island again). **Join a Server** opens the character's Join page (below).
-- **World Generator**: New World, Load World and Join Server, as before, each world with its own player.
+- **Choose Character**: the one you last played at the top, **New Character** under it, then the rest, the latest first. A click
+  plays that one, on its own Starter fish island. **Delete** asks again first. A deleted character's home island stays in `saves/` (make one of the
+  same name and it's that island again).
+- **World Generator**: **New World**, **Load World** and **Join Server**, and **Play as**: the world's own character, or one of yours. It goes for all
+  three, and can be changed on the Join page too.
+- **Quit**.
+
+Esc (or the controller's B) goes back a page; on the start menu itself Esc closes the game.
+
+**New Character** opens the character creator, before there's any world. Its first tab is **Name**; the others are the ones the pause menu's creator has. **Suggest**
+gives a name nobody has (a controller can't type one). Nothing is saved until **Create**, which wants a name first. Then they arrive on their island.
 
 ### The character's Join page
 
 (Eddie, 2026-12-20: "The join server tab should allow a connection to a new server or open your home worlds as well.")
-**Join a Server** under Select Character plays as the character picked. The page has three parts:
+**Join Server** with one of your characters under **Play as**. The page has three parts:
 
 - **An address** box and **Its worlds**. The server is asked which worlds it has (as at a gate: `Msg::WorldList`).
 - **Servers you've been to** (`saves/servers.txt`, the last used first, up to 8: game/ServerWorlds.h `known` /
@@ -43,7 +50,7 @@ The main menu has two tabs at the top.
 - **Its home worlds**: its island and the instances its realm has open (the Caribbean island, a crypt with its
   clock). **Play here** opens the island, then fades through to the instance.
 
-World Generator's **Join Server** stays as it was: the server's own player of the name you type.
+With **The server's own** it asks for an address and a name: the server's own player of that name.
 
 ## The files
 
@@ -58,9 +65,15 @@ saves/home-<name>/                      its own Starter fish island, an ordinary
 main world folder (an instance's player is the realm's, as before), with `away=1` inside an instance. A world's own
 player (no character) is still the whole of `player.dat`, never mixed with a character's files.
 
-A new character's file has `kit_pending=<kit>` (and `new_character=1` from Select Character). The first time it
+A new character's file has `kit_pending=<kit>` (files from before 2026-12-23 may have `new_character=1`: ignored). The first time it
 arrives anywhere it's given that kit and the dev kit, and the file is saved at once without those lines, so a kit is
 never given twice.
+
+## Safe islands
+
+Playing a character, no enemies turn up on its Starter fish island or on the Caribbean (`GameSession::keepPeace`, each time one is opened).
+A World Generator world keeps what its Enemies row says, a server what its owner set. The console's `roaming on` brings them back until the
+island is next opened.
 
 ## Kits
 
@@ -112,7 +125,7 @@ where the player is in its world. While you're there, what the server sends back
 journal, meals) is what's saved into your character file: on every autosave, and when you leave or are dropped. The
 dev inventory isn't a server's, so it's kept as it was.
 
-- **Join Server** in World Generator is the server's own player of the name you type, as before.
+- **Join Server** as **The server's own** is the server's own player of the name you type, as before.
 - **Through a gate, seamless** (Eddie, 2026-12-20: "a 45 second connection into an option instance or persistent
   world on another server. They should have an option to select and worlds should be sorted by player count. For
   now, this portal should only work for the connecting player."):

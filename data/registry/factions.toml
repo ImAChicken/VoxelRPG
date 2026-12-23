@@ -133,3 +133,9 @@ player_standing = -100
 a = "deep"
 b = "villagers"
 standing = -100
+
+# Lights in the dark (the will-o'-wisps): only people interest them
+[[faction]]
+id = "spirits"
+name = "Spirits"
+player_standing = -100

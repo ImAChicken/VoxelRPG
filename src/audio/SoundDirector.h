@@ -98,7 +98,7 @@ private:
         float stride = 0.0f;
         float attackT = -1.0f;
         float lastBark = -100.0f, lastSpot = -100.0f, nextIdle = 0.0f;
-        bool  phased = false;                 // a boss's second phase: its roar, once
+        bool  phased = false, shaken = false;                 // a boss's second phase: its roar, once
         float seen = 0.0f;
         std::string state;
         // in water
@@ -110,6 +110,7 @@ private:
     void inWater(const Human& h, Body& b, float dt, bool person, bool heard);
     void serpent(const Npc& n, Body& b, float dt);
     void viper(const Npc& n, Body& b, float dt, float speed);
+    void wisp(const Npc& n, Body& b, float dt);
     void spell(const SimEvent& e, const Player& self);
     void channel(const Human& h, Body& b, float dt, bool heard);
     // a spell's recording for this: its own by id, else its school's; "" none

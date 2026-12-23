@@ -62,11 +62,12 @@ auto InventoryScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         } else {
             ui.drawText("Menu", lx + pad, py + 14, theme.title, 2);
             if (!noticeText.empty() && noticeAge < 2.5f) ui.drawText(noticeText, lx + pad, py + 36, theme.accent, 1);
+            else if (remote && !lanLine.empty()) ui.drawText(lanLine, lx + pad, py + 36, theme.accent, 1);
             else if (remote) ui.drawText("on a server - the world keeps running", lx + pad, py + 36, theme.textDim, 1);
             else ui.drawText("the world keeps running", lx + pad, py + 36, theme.textDim, 1);
             bool pressed = mouseDown && !mousePrev;
             float bw = sideW - 2 * pad, bh = std::min(32.0f, (float)theme.buttonH), by = py + 58.0f;
-            for (const PauseButton& b : pauseButtons(remote, devMenuAllowed, devWorld)) {
+            for (const PauseButton& b : pauseButtons(remote, devMenuAllowed, devWorld, !lanLine.empty())) {
                 if (by + bh > py + ph - pad) break;
                 bool hov = mx >= lx + pad && mx < lx + pad + bw && my >= by && my < by + bh;
                 drawButton(ui, b.label, lx + pad, by, hov, 1, bw);

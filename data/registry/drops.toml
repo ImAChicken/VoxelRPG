@@ -37,6 +37,18 @@ color = [1.0, 0.82, 0.38]
 particles = "treasure_glow"
 rate = 9
 
+# coins off an enemy (npcs.toml coins): they jump out, lie there glinting and slide to you from a little further off
+[[drop]]
+id = "coins"
+falls = true
+size = 1.0
+life = 600
+reach = 4
+magnet = 16
+glow = 0.6
+light = 7
+color = [1.0, 0.82, 0.38]
+
 # How rare an item is (game/Rarity.h), common first. An item's own: items.toml rarity = "<id>";
 # a fish's: its fish.toml rarity. A treasure glows in its rarity's colour (common: the kind's own);
 # a ground drop glows `glow` and lights `light` voxels round it. The item card names it in its colour.

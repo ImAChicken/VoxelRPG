@@ -47,7 +47,7 @@ night            = [20, 6] # hours that count as night
 [[group]]
 id = "bandit_scouts"
 biomes = ["Plains", "forest", "dense_forest", "shrubland", "autumn_uplands", "road", "roadside", "foothills"]
-npcs = { bandit = 1 }
+npcs = { bandit = 3, bandit_archer = 1, bandit_fist = 1, bandit_staff = 1 }
 size = [2, 3]
 weight = 4
 time = "any"
@@ -55,7 +55,7 @@ time = "any"
 [[group]]
 id = "bandit_warband"
 biomes = ["Plains", "forest", "dense_forest", "shrubland", "autumn_uplands", "road", "roadside", "foothills", "highland_moor"]
-npcs = { bandit = 3, swordsman = 1 }
+npcs = { bandit = 2, bandit_shield = 2, bandit_archer = 1, bandit_staff = 1, bandit_brute = 1, bandit_frost = 1, bandit_fist = 1 }
 size = [3, 5]
 weight = 2
 time = "any"

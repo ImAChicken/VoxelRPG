@@ -13,6 +13,7 @@ glowing and spinning to indicate an item waiting to be picked up.")
 |---|---|
 | `ground` | Falls, bounces and lies there. Slides to you when you come near. Gone after 10 minutes. |
 | `treasure` | Hangs at waist height (over water, just off its top, coming up from the bottom if it was left there), turning and glowing, lighting the ground. Stays until someone walks into it, and doesn't slide to you. |
+| `coins` | As `ground`, glinting, and it slides to you from a little further off. An enemy's coins. |
 
 ## Which kind a drop is
 
@@ -28,6 +29,21 @@ what a boss leaves, and a loot chest's finds. Give any NPC `prize = [ { item = "
 Crypt Lord his greatsword, the Storm Summoner the Storm Warhammer, the Flame Tyrant
 the Inferno Blade. To try either kind, use the console:
 `drop <item> [count] [ground|treasure]`.
+
+## Coins
+
+Eddie, 2026-12-22: "Let's do the coin for all the enemy types in the vertical slice", each worth about what a fish sells for. In npcs.toml,
+`coins = [least, most]`: that many, by chance, wherever and however it falls. They jump out as `coins`; a boss's float as a `treasure`, beside its prize. What
+something summoned drops: nothing, and a [wisp's](wisps.md) echoes neither.
+
+| As | Coins | Who |
+|---|---|---|
+| a common fish (3) | 2 to 4 | wolf, ground viper, Mushnub, slime, Fishling |
+| an uncommon one (8) | 6 to 10 | the bandits, Bladefang, the rune wolves, will-o'-wisp, the evolved Mushnub |
+| a rare one (20) | 15 to 25 | the hammer bandit, Fishman |
+| a legendary one (60) | 50 to 70 | Bandit Captain, Mushroom King, both serpents, the fountain's champion, Storm Summoner, Flame Tyrant |
+
+A snake of the viper swarm has one or none: about 10 for all twenty. These are the types, so a wolf or a bandit met anywhere has them.
 
 ## Chest finds
 

@@ -234,6 +234,42 @@ air lights Sword_Aerial_A and _B. A plunge spends focus like a heavy.
 | Dagger | Air Slice, Air Flick | Drop Stab |
 | Fist | Air Jab, Air Cross | Meteor Drop |
 
+## People who fight: the bandits
+
+![The seven, by what they hold](images/bandits.jpg)
+
+Eddie, 2026-12-22: "Let's do sword, sword and shield, hammer, martial staff, ice staff, flame fists, and bow." They all wear the same
+clothes ([avatars](avatars.md)), so what they hold and how they move is what tells them apart.
+
+| Type (npcs.toml) | Holds | Goes about it |
+|---|---|---|
+| `bandit` | Sword | Cuts in twos and threes, now and then a dash slash from further off |
+| `bandit_shield` | Sword and shield | Comes in behind the shield and stands in front of the others. Never rolls. Get round it, or break its guard |
+| `bandit_brute` | Warhammer | Few blows, most of them heavy and held back first (the warning). Hard to stagger |
+| `bandit_staff` | Martial staff | Long strings of quick strikes from further out than a sword reaches, a vault in, a roll out |
+| `bandit_frost` | Rimeheart staff | Keeps 26 to 62 voxels off and throws ice, which slows you for the others; freezes whoever gets close. Fights with the staff if it's caught |
+| `bandit_fist` | Flaming fists | Runs in with a dash punch, a flurry in your face, and rolls away. Sets you alight. Two may be at you at once |
+| `bandit_archer` | Bow, then a dagger | Keeps its distance and shoots |
+
+The Bandit Captain (the tower's roof) is their `leader`: when he's killed, those with him lose their nerve for 4 to 7 seconds. They back off
+behind their guard and don't attack (`Combat::shaken`).
+
+How a type handles its weapon is `fight = { … }` on it (`NpcType::Fight`); what's left out is a sword's:
+
+| Field | |
+|---|---|
+| `reach` | voxels: close enough to swing (13) |
+| `heavy`, `hold` | how often it opens with a heavy (0.25), and s it holds one that charges |
+| `combo`, `combo_chance`, `finish` | presses after the first at most (1), how often it goes on at all (0.5), how often the last is a heavy |
+| `roll` | of the attacks it answers, how many it rolls from; the rest it guards (0.5) |
+| `guard` | how much of its waiting and closing in it spends behind its guard |
+| `slip` | how often it rolls away once its attack's done |
+| `rush`, `rush_from` | how often its turn is a run in and its weapon's running attack, from how far off |
+
+`style = "caster"` keeps its distance (`range`) as an archer does and casts one of its `casts` that suits, by chance.
+
+`bandit_test` sets each against someone and compares how they go about it, then all of them as a gang.
+
 ## Monster moves: swings, gap closers, packs and runes
 
 A monster with its own model (no weapon of ours) fights with `swings` in

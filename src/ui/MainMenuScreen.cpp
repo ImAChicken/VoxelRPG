@@ -33,13 +33,15 @@ auto MainMenuScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
         float panelW = 500.0f;
         float panelX = (sw - panelW) * 0.5f;
 
-        if (state == State::Characters || state == State::Main) drawTabs(ui, theme, 172.0f);
-        if (state == State::Characters) {
-            float cw = std::min(640.0f, (float)sw - 20.0f);
-            result = drawCharacterPanel(ui, (sw - cw) * 0.5f, 214.0f, cw, theme);
+        if (state == State::Home) {
+            result = drawHome(ui, theme);
+        } else if (state == State::Characters) {
+            float cw = std::min(620.0f, (float)sw - 20.0f);
+            result = drawCharacterPanel(ui, (sw - cw) * 0.5f, 180.0f, cw, theme);
         } else if (state == State::Main) {
-            result = drawMainButtons(ui, panelX, 222.0f,
-                                     panelW, theme);
+            const float gw = std::min(600.0f, (float)sw - 20.0f);
+            result = drawMainButtons(ui, (sw - gw) * 0.5f, 180.0f,
+                                     gw, theme);
         } else if (state == State::NewWorld) {
             // Wider: settings on the left, island map on the right
             float nw = std::min(1000.0f, (float)sw - 20.0f);
@@ -49,7 +51,8 @@ auto MainMenuScreen::update(UIRenderer& ui, float dt) -> ScreenResult {
             result = drawLoadWorldPanel(ui, panelX, 180.0f,
                                         panelW, theme);
         } else if (state == State::Join) {
-            result = drawJoinPanel(ui, panelX, 190.0f, panelW, theme);
+            const float jw = std::min(600.0f, (float)sw - 20.0f);
+            result = drawJoinPanel(ui, (sw - jw) * 0.5f, 180.0f, jw, theme);
         } else if (state == State::CharJoin) {
             float cw = std::min(640.0f, (float)sw - 20.0f);
             result = drawCharJoinPanel(ui, (sw - cw) * 0.5f, std::min(180.0f, std::max(10.0f, (float)sh - 560.0f)), cw, theme);
@@ -77,10 +80,13 @@ auto MainMenuScreen::getNewWorldSeed() const -> uint64_t {
 
 auto MainMenuScreen::drawJoinPanel(UIRenderer& ui, float px, float py, float pw, const UITheme& theme) -> ScreenResult {
         const float pad = (float)theme.panelPad, bh = (float)theme.buttonH;
-        float ph = 250.0f;
+        float ph = 250.0f + bh + 10.0f;
         drawPanel(ui, px, py, pw, ph);
         ui.drawText("Join Server", px + pad, py + pad, theme.title, 2);
-        float labW = 110.0f, cx = px + pad + labW, cw = pw - 2 * pad - labW, y = py + 54.0f;
+        float labW = 130.0f, cx = px + pad + labW, cw = pw - 2 * pad - labW, y = py + 54.0f;
+        ui.drawText("Play as", px + pad, y + (bh - 16) * 0.5f, theme.text, 2);
+        if (playAsRow(ui, theme, cx, y, cw, "The server's own") && playAsMine) { openJoin(); return ScreenResult::Continue; }
+        y += bh + 10.0f;
         cursorTimer += 0.016f;
         bool cur = std::fmod(cursorTimer, 1.0f) < 0.5f;
         ui.drawText("Address", px + pad, y + (bh - 16) * 0.5f, theme.text, 2);
@@ -91,7 +97,7 @@ auto MainMenuScreen::drawJoinPanel(UIRenderer& ui, float px, float py, float pw,
         if (isHovered(cx, y, cw, bh) && justClicked()) joinField = 1;
         drawInput(ui, joinName, "your name", cx, y, cw, joinField == 1, cur);
         y += bh + 8.0f;
-        ui.drawText(joinMessage.empty() ? "address or address:port   your name is your character on that server" : joinMessage,
+        ui.drawText(joinMessage.empty() ? "your name is your character on that server" : joinMessage,
                     px + pad, y, joinMessage.empty() ? theme.textDim : theme.accent, 1);
         y += 26.0f;
         float bw = (pw - 2 * pad - 12.0f) * 0.5f;
@@ -111,109 +117,157 @@ auto MainMenuScreen::drawJoinPanel(UIRenderer& ui, float px, float py, float pw,
         return ScreenResult::Continue;
     }
 
-// The two tabs at the top (Eddie, 2026-12-20: "a new tab called select character at the top, and
-// we should put the old new world load world under a tab called world generator")
-auto MainMenuScreen::drawTabs(UIRenderer& ui, const UITheme& theme, float y) -> void {
-        const char* names[2] = { "Select Character", "World Generator" };
-        const float tw = (float)std::max(ui.textWidth(names[0], 2), ui.textWidth(names[1], 2)) + 40.0f, th = (float)theme.buttonH - 6.0f, gap = 12.0f;
-        float x = ((float)ui.getWidth() - (tw * 2 + gap)) * 0.5f;
-        for (int i = 0; i < 2; i++, x += tw + gap) {
-            const bool on = tab == i, hov = isHovered(x, y, tw, th);
-            ui.drawRect(x, y, tw, th, on ? theme.buttonBgHover : theme.buttonBg);
-            ui.drawBorder(x, y, tw, th, on ? theme.accent : theme.buttonBorder, on ? 2.0f : 1.0f);
-            ui.drawTextCentered(names[i], x, y, tw, th, on ? theme.accent : hov ? theme.textHover : theme.text, 2);
-            if (hov && justClicked() && !on) {
-                tab = i;
-                state = i == 0 ? State::Characters : State::Main;
-                scanCharacters(); scanSaves();
-                deleteArm = -1; charMessage.clear();
-            }
+// The start menu itself: three choices
+auto MainMenuScreen::drawHome(UIRenderer& ui, const UITheme& theme) -> ScreenResult {
+        const char* names[3] = { "Choose Character", "World Generator", "Quit" };
+        const float bw = std::max((float)theme.buttonW, 300.0f), bh = (float)theme.buttonH + 8.0f, gap = 14.0f;
+        const float bx = ((float)ui.getWidth() - bw) * 0.5f;
+        float y = std::max(200.0f, (float)ui.getHeight() * 0.42f);
+        ScreenResult res = ScreenResult::Continue;
+        for (int i = 0; i < 3; i++, y += bh + gap) {
+            const bool hov = isHovered(bx, y, bw, bh);
+            ui.drawRect(bx, y, bw, bh, hov ? theme.buttonBgHover : theme.buttonBg);
+            ui.drawBorder(bx, y, bw, bh, hov ? theme.accent : theme.buttonBorder, hov ? 2.0f : 1.0f);
+            ui.drawTextCentered(names[i], bx, y, bw, bh, hov ? theme.textHover : theme.text, 2);
+            if (!hov || !justClicked()) continue;
+            if (i == 0) { state = State::Characters; charPage = 0; scanCharacters(); }
+            else if (i == 1) { state = State::Main; scanCharacters(); scanSaves(); }
+            else res = ScreenResult::Quit;
         }
+        return res;
     }
 
-// Select Character: a character is kept apart from any world (game/Characters.h); playing one goes to
-// its own Starter fish island. Create New makes one (its look from the creator, its kit once)
+auto MainMenuScreen::goBack() -> bool {
+        switch (state) {
+        case State::Home:       return false;
+        case State::Characters:
+        case State::Main:       state = State::Home; break;
+        case State::NewWorld:   if (genOpen) { genOpen = false; genDrag = -1; } else state = State::Main; break;
+        default:                state = State::Main; cjListing = false; break;
+        }
+        mousePrevPressed = mousePressed = true;
+        return true;
+    }
+
+// Choose Character (Eddie, 2026-12-23: "The choose character screen should have your last played at the top, then new
+// character underneath, then the rest of the saved characters below"): a click on one plays it, on its own Starter
+// fish island. A character is kept apart from any world (game/Characters.h)
 auto MainMenuScreen::drawCharacterPanel(UIRenderer& ui, float px, float py, float pw, const UITheme& theme) -> ScreenResult {
-        const float pad = (float)theme.panelPad, bh = (float)theme.buttonH, rowH = 32.0f, gap = 4.0f;
-        const int fit = std::max(3, std::min(8, (int)(((float)ui.getHeight() - py - 300.0f) / (rowH + gap))));
-        const int shown = std::min((int)chars.size(), fit);
-        const float listH = (float)std::max(shown, 1) * (rowH + gap);
-        const float ph = pad * 2 + 34.0f + listH + 12.0f + bh + 26.0f + 24.0f + bh + 22.0f + bh;
+        const float pad = (float)theme.panelPad, bh = (float)theme.buttonH, lw = pw - pad * 2, big = 52.0f, rowH = 34.0f, gap = 5.0f, dw = 84.0f;
+        const int rest = std::max(0, (int)chars.size() - 1);
+        const float fixed = pad * 2 + 34.0f + (chars.empty() ? 0.0f : 20.0f + big + 12.0f) + bh + 12.0f + 18.0f + bh;
+        const int fit = std::max(2, (int)(((float)ui.getHeight() - py - 16.0f - fixed - 24.0f - 34.0f) / (rowH + gap)));
+        const int pages = std::max(1, (rest + fit - 1) / fit);
+        charPage = std::clamp(charPage, 0, pages - 1);
+        const int from = 1 + charPage * fit, shown = rest > 0 ? std::min(fit, (int)chars.size() - from) : 0;
+        const float ph = fixed + (rest > 0 ? 24.0f + (float)(pages > 1 ? fit : shown) * (rowH + gap) + (pages > 1 ? 34.0f : 0.0f) : 0.0f);
         drawPanel(ui, px, py, pw, ph);
-        ui.drawText("Characters", px + pad, py + pad, theme.title, 2);
-        {
-            const char* note = "your pack, bank and journal go with you";
-            ui.drawText(note, px + pw - pad - (float)ui.textWidth(note, 1), py + pad + 6.0f, theme.textDim, 1);
-        }
+        ui.drawText("Choose Character", px + pad, py + pad, theme.title, 2);
         float y = py + pad + 34.0f;
-        const float lw = pw - pad * 2;
-        if (chars.empty()) ui.drawText("No characters yet: make one below.", px + pad, y + 8, theme.textDim, 1);
-        for (int i = 0; i < shown; i++) {
-            const bool sel = i == charSel, hov = isHovered(px + pad, y, lw, rowH);
-            ui.drawRect(px + pad, y, lw, rowH, sel || hov ? theme.buttonBgHover : theme.buttonBg);
-            ui.drawBorder(px + pad, y, lw, rowH, sel ? theme.accent : theme.buttonBorder, sel ? 2.0f : 1.0f);
-            const std::string& n = chars[(size_t)i];
-            fitText(ui, n, px + pad + 10, y + (rowH - 16) * 0.5f, lw - 200, sel ? theme.accent : hov ? theme.textHover : theme.text);
-            const char* note = "home: own fish island";
-            ui.drawText(note, px + pad + lw - 10 - (float)ui.textWidth(note, 1), y + (rowH - 8) * 0.5f, theme.textDim, 1);
-            if (hov && justClicked()) { charSel = i; deleteArm = -1; charTyping = false; charMessage.clear(); }
-            y += rowH + gap;
-        }
-        y = py + pad + 34.0f + listH + 12.0f;
-        // Play / Delete the one picked
-        const float bw = (lw - 12.0f) * 0.5f;
-        const bool any = charSel >= 0 && charSel < (int)chars.size();
-        const bool hp = isHovered(px + pad, y, bw, bh), hd = isHovered(px + pad + bw + 12.0f, y, bw, bh);
-        drawButton(ui, "Play", px + pad, y, hp && any, 2, bw);
-        drawButton(ui, deleteArm == charSel && any ? "Delete? click again" : "Delete", px + pad + bw + 12.0f, y, hd && any, 2, bw);
         ScreenResult res = ScreenResult::Continue;
-        if (any && hp && justClicked()) {
-            charPicked = chars[(size_t)charSel]; charMade = false; res = ScreenResult::PlayCharacter;
+        std::string gone;
+        // one of them: a click plays it; Delete asks twice
+        auto row = [&](const std::string& n, float h, bool last) {
+            const float w = lw - dw - 8.0f, dx = px + pad + w + 8.0f;
+            const bool hov = isHovered(px + pad, y, w, h), hd = isHovered(dx, y, dw, h), armed = deleteArm == n;
+            ui.drawRect(px + pad, y, w, h, hov ? theme.buttonBgHover : theme.buttonBg);
+            ui.drawBorder(px + pad, y, w, h, last || hov ? theme.accent : theme.buttonBorder, last ? 2.0f : 1.0f);
+            const int d = characters::daysAgo(n);
+            const std::string note = d < 0 ? "" : d == 0 ? "today" : d == 1 ? "yesterday" : std::to_string(d) + " days ago";
+            fitText(ui, n, px + pad + 12, y + (h - 16) * 0.5f, w - 40.0f - (float)ui.textWidth(note, 1), hov ? theme.textHover : last ? theme.accent : theme.text);
+            ui.drawText(note, px + pad + w - 12 - (float)ui.textWidth(note, 1), y + (h - 8) * 0.5f, theme.textDim, 1);
+            ui.drawRect(dx, y, dw, h, hd ? theme.buttonBgHover : theme.buttonBg);
+            ui.drawBorder(dx, y, dw, h, armed ? theme.accent : theme.buttonBorder, armed ? 2.0f : 1.0f);
+            ui.drawTextCentered(armed ? "Sure?" : "Delete", dx, y, dw, h, armed ? theme.accent : hd ? theme.textHover : theme.textDim, 1);
+            if (hov && justClicked()) { charPicked = n; res = ScreenResult::PlayCharacter; }
+            if (hd && justClicked()) { if (armed) gone = n; else { deleteArm = n; charMessage = "Delete " + n + " for good, with everything they carry? Click again"; } }
+        };
+        if (!chars.empty()) {
+            ui.drawText("Last played", px + pad, y + 4, theme.textDim, 1);
+            y += 20.0f;
+            row(chars.front(), big, true);
+            y += big + 12.0f;
         }
-        if (any && hd && justClicked()) {
-            if (deleteArm != charSel) deleteArm = charSel;
-            else {
-                const std::string n = chars[(size_t)charSel];
-                charMessage = characters::remove(n) ? "deleted " + n + " (its home island is kept in saves/" + characters::homeWorld(n) + ")" : "couldn't delete " + n;
-                deleteArm = -1; charSel = -1; scanCharacters();
+        {
+            const bool hov = isHovered(px + pad, y, lw, bh);
+            ui.drawRect(px + pad, y, lw, bh, hov ? theme.buttonBgHover : theme.buttonBg);
+            ui.drawBorder(px + pad, y, lw, bh, hov ? theme.accent : theme.buttonBorder, 1.0f);
+            ui.drawTextCentered("+  New Character", px + pad, y, lw, bh, hov ? theme.textHover : theme.text, 2);
+            if (hov && justClicked()) res = ScreenResult::NewCharacter;
+            y += bh + 12.0f;
+        }
+        if (rest > 0) {
+            ui.drawText("Your characters", px + pad, y + 6, theme.textDim, 1);
+            y += 24.0f;
+            const float top = y;
+            for (int i = 0; i < shown; i++) { row(chars[(size_t)(from + i)], rowH, false); y += rowH + gap; }
+            if (pages > 1) {
+                y = top + (float)fit * (rowH + gap);
+                if (smallButton(ui, theme, "<", px + pad, y, 60.0f, 28.0f)) { charPage = (charPage + pages - 1) % pages; deleteArm.clear(); }
+                if (smallButton(ui, theme, ">", px + pw - pad - 60.0f, y, 60.0f, 28.0f)) { charPage = (charPage + 1) % pages; deleteArm.clear(); }
+                ui.drawTextCentered(std::to_string(charPage + 1) + " / " + std::to_string(pages), px + pad, y, lw, 28.0f, theme.textDim, 2);
+                y += 34.0f;
             }
         }
-        y += bh + 26.0f;
-        // Create New: a name, then the character creator once you're on your island
-        ui.drawText("Create New", px + pad, y, theme.text, 2);
-        y += 24.0f;
-        cursorTimer += 0.016f;
-        const bool cur = std::fmod(cursorTimer, 1.0f) < 0.5f;
-        const float iw = lw - 160.0f;
-        if (isHovered(px + pad, y, iw, bh) && justClicked()) { charTyping = true; deleteArm = -1; }
-        drawInput(ui, newCharName, "a name for them", px + pad, y, iw, charTyping, cur);
-        const bool hc = isHovered(px + pad + iw + 12.0f, y, 148.0f, bh);
-        drawButton(ui, "Create", px + pad + iw + 12.0f, y, hc, 2, 148.0f);
-        const bool make = (hc && justClicked()) || (charEnter && charTyping);
-        charEnter = false;
-        if (make) {
-            const std::string n = characters::clean(newCharName);
-            if (n.empty()) { charMessage = "type a name first"; charTyping = true; }
-            else if (characters::exists(n)) charMessage = n + " already exists: pick them above";
-            else { charPicked = n; charMade = true; newCharName.clear(); charTyping = false; res = ScreenResult::PlayCharacter; }
+        ui.drawText(charMessage, px + pad, y + 2, theme.accent, 1);
+        y += 18.0f;
+        const float qw = (float)theme.buttonW, qx = px + (pw - qw) * 0.5f;
+        const bool hb = isHovered(qx, y, qw, bh);
+        drawButton(ui, "Back", qx, y, hb);
+        if (hb && justClicked()) goBack();
+        if (!gone.empty()) {
+            const bool ok = characters::remove(gone);
+            scanCharacters();
+            charMessage = ok ? "deleted " + gone + " (their island is kept in saves/" + characters::homeWorld(gone) + ")" : "couldn't delete " + gone;
         }
-        y += bh + 6.0f;
-        ui.drawText(charMessage.empty() ? "a new character gets the starter kit and their own fish island" : charMessage,
-                    px + pad, y, charMessage.empty() ? theme.textDim : theme.accent, 1);
-        y += 16.0f;
-        // Join a Server as the one picked (its home worlds there too); Quit
-        const bool hj = isHovered(px + pad, y, bw, bh), hq = isHovered(px + pad + bw + 12.0f, y, bw, bh);
-        drawButton(ui, "Join a Server", px + pad, y, hj && any, 2, bw);
-        drawButton(ui, "Quit", px + pad + bw + 12.0f, y, hq, 2, bw);
-        if (any && hj && justClicked()) { charPicked = chars[(size_t)charSel]; enterCharJoin(); }
-        if (hq && justClicked()) return ScreenResult::Quit;
         return res;
+    }
+
+// Who plays (Eddie, 2026-12-23: "an option to use a selected character or world specific character")
+auto MainMenuScreen::playAsRow(UIRenderer& ui, const UITheme& theme, float x, float y, float w, const char* own) -> bool {
+        const float bh = (float)theme.buttonH, gap = 6.0f, hw = (w - gap) * 0.5f;
+        const bool was = playAsMine; const std::string name = playAsName;
+        const bool hov = isHovered(x, y, hw, bh);
+        ui.drawRect(x, y, hw, bh, !playAsMine || hov ? theme.buttonBgHover : theme.buttonBg);
+        ui.drawBorder(x, y, hw, bh, !playAsMine ? theme.accent : theme.buttonBorder, !playAsMine ? 2.0f : 1.0f);
+        ui.drawTextCentered(own, x, y, hw, bh, !playAsMine ? theme.textHover : theme.text, ui.textWidth(own, 2) <= hw - 8 ? 2 : 1);
+        if (hov && justClicked()) playAsMine = false;
+        const float mx = x + hw + gap;
+        if (chars.empty()) {
+            ui.drawRect(mx, y, hw, bh, theme.buttonBg);
+            ui.drawBorder(mx, y, hw, bh, theme.buttonBorder, 1.0f);
+            ui.drawTextCentered("no characters yet", mx, y, hw, bh, theme.textDim, 1);
+            return was != playAsMine;
+        }
+        // yours: the first click picks it, then < and > go through them
+        std::vector<int> idx; int cur = 0;
+        for (int i = 0; i < (int)chars.size(); i++) { idx.push_back(i); if (chars[(size_t)i] == playAsName) cur = i; }
+        const bool pick = !playAsMine && isHovered(mx, y, hw, bh) && justClicked();
+        const int k = cyclePicker(ui, theme, mx, y, hw, bh, idx, cur, [this](int i) { return chars[(size_t)i]; });
+        if (pick) playAsMine = true; else if (playAsMine) playAsName = chars[(size_t)k];
+        if (playAsMine) ui.drawBorder(mx, y, hw, bh, theme.accent, 2.0f);
+        return was != playAsMine || name != playAsName;
+    }
+
+auto MainMenuScreen::openJoin() -> void {
+        if (playAsMine) { enterCharJoin(); return; }
+        state = State::Join;
+        joinMessage.clear();
+        joinField = joinName.empty() ? 1 : 0;
+        if (joinAddress.empty() && joinName.empty()) {
+            std::ifstream f("saves/last_server.txt");
+            std::getline(f, joinAddress);
+            std::getline(f, joinName);
+            joinField = joinName.empty() ? 1 : 0;
+        }
+        mousePrevPressed = mousePressed = true;
     }
 
 // The character's Join page: the servers it's been to (and a new address), a server's worlds once asked
 // for, the busiest first, and its own home worlds (its Starter island, the instances its realm has open)
 auto MainMenuScreen::enterCharJoin() -> void {
         state = State::CharJoin;
+        charPicked = playAsName;
         cjKnown = serverworlds::known();
         if (cjAddress.empty() && !cjKnown.empty()) cjAddress = cjKnown.front();
         cjRows.clear(); cjListAddr.clear(); cjMessage.clear(); cjListing = false; cjTyping = true;
@@ -235,11 +289,14 @@ auto MainMenuScreen::drawCharJoinPanel(UIRenderer& ui, float px, float py, float
         const float pad = (float)theme.panelPad, bh = (float)theme.buttonH, rowH = 28.0f, gap = 4.0f, lw = pw - pad * 2;
         const int known = std::min((int)cjKnown.size(), 4), rows = std::min((int)cjRows.size(), 6), homes = std::min((int)cjHomes.size(), 5);
         auto block = [&](int n) { return n > 0 ? 22.0f + (float)n * (rowH + gap) + 8.0f : 0.0f; };
-        const float ph = pad * 2 + 34.0f + bh + 22.0f + block(known) + block(std::max(rows, cjListAddr.empty() ? 0 : 1)) + 22.0f + std::max(1, homes) * (rowH + gap) + 12.0f + bh;
+        const float ph = pad * 2 + 34.0f + bh + 10.0f + bh + 22.0f + block(known) + block(std::max(rows, cjListAddr.empty() ? 0 : 1)) + 22.0f + std::max(1, homes) * (rowH + gap) + 12.0f + bh;
         drawPanel(ui, px, py, pw, ph);
-        ui.drawText("Join as " + charPicked, px + pad, py + pad, theme.title, 2);
+        ui.drawText("Join Server", px + pad, py + pad, theme.title, 2);
         float y = py + pad + 34.0f;
         ScreenResult res = ScreenResult::Continue;
+        ui.drawText("Play as", px + pad, y + (bh - 16) * 0.5f, theme.text, 2);
+        if (playAsRow(ui, theme, px + pad + 130.0f, y, lw - 130.0f, "The server's own")) { cjListing = false; openJoin(); return res; }
+        y += bh + 10.0f;
         // a server by its address: its worlds asked for
         cursorTimer += 0.016f;
         const bool cur = std::fmod(cursorTimer, 1.0f) < 0.5f;
@@ -282,16 +339,16 @@ auto MainMenuScreen::drawCharJoinPanel(UIRenderer& ui, float px, float py, float
             y += 8.0f;
         }
         // its own worlds
-        ui.drawText("Its home worlds", px + pad, y + 4, theme.text, 1);
+        ui.drawText("Or one of " + charPicked + "'s own worlds", px + pad, y + 4, theme.text, 1);
         y += 22.0f;
-        if (homes == 0) { ui.drawText("none yet: Play makes its island", px + pad + 10, y + 8, theme.textDim, 1); y += rowH + gap; }
+        if (homes == 0) { ui.drawText("none yet: play them once to make their island", px + pad + 10, y + 8, theme.textDim, 1); y += rowH + gap; }
         for (int i = 0; i < homes; i++, y += rowH + gap)
             if (row(cjHomes[(size_t)i].second, "play here", y)) { cjHome = cjHomes[(size_t)i].first; res = ScreenResult::PlayCharacterAt; }
         y += 12.0f;
         const float qw = (float)theme.buttonW, qx = px + (pw - qw) * 0.5f;
         const bool hb = isHovered(qx, y, qw, bh);
         drawButton(ui, "Back", qx, y, hb);
-        if (hb && justClicked()) { state = State::Characters; cjListing = false; }
+        if (hb && justClicked()) goBack();
         return res;
     }
 
@@ -304,47 +361,38 @@ auto MainMenuScreen::drawMainButtons(UIRenderer& ui,
         float bx = px + (pw - bw) * 0.5f;
         float gap = 12.0f;
 
-        struct Btn { std::string label; float y; };
-        Btn buttons[] = {
-            { "New World",  py },
-            { "Load World", py + (bh + gap) },
-            { "Quit",       py + (bh + gap) * 3 },
-            { "Join Server", py + (bh + gap) * 2 },
-        };
-
-        for (int i = 0; i < 4; i++) {
-            bool hov = isHovered(bx, buttons[i].y, bw, bh);
-            drawButton(ui, buttons[i].label,
-                       bx, buttons[i].y, hov);
-            if (hov && justClicked()) {
-                if (i == 0) {
-                    state = State::NewWorld;
-                    scanSaves();
-                    newDev = false; copyFrom = false;
-                    worldName.clear();
-                    worldSeed.clear();
-                    worldMode  = GameMode::Survival;
-                    worldType  = WorldType::Island;
-                    islandSize = 96;
-                    nameActive = true;
-                }
-                else if (i == 1) {
-                    state = State::LoadWorld;
-                    scanSaves();
-                }
-                else if (i == 2) return ScreenResult::Quit;
-                else if (i == 3) {
-                    state = State::Join;
-                    joinMessage.clear();
-                    joinField = joinName.empty() ? 1 : 0;
-                    if (joinAddress.empty() && joinName.empty()) {
-                        std::ifstream f("saves/last_server.txt");
-                        std::getline(f, joinAddress);
-                        std::getline(f, joinName);
-                    }
-                }
-            }
+        const float pad = (float)theme.panelPad;
+        drawPanel(ui, px, py, pw, pad * 2 + 34.0f + (bh + gap) * 4 + 22.0f + 18.0f + bh);
+        ui.drawText("World Generator", px + pad, py + pad, theme.title, 2);
+        float y = py + pad + 34.0f;
+        for (int i = 0; i < 3; i++, y += bh + gap) {
+            const char* names[3] = { "New World", "Load World", "Join Server" };
+            const bool hov = isHovered(bx, y, bw, bh);
+            drawButton(ui, names[i], bx, y, hov);
+            if (!hov || !justClicked()) continue;
+            if (i == 0) {
+                state = State::NewWorld;
+                scanSaves();
+                newDev = false; copyFrom = false;
+                worldName.clear();
+                worldSeed.clear();
+                worldMode  = GameMode::Survival;
+                worldType  = WorldType::Island;
+                islandSize = 96;
+                nameActive = true;
+            } else if (i == 1) { state = State::LoadWorld; scanSaves(); }
+            else openJoin();
         }
+        y += 6.0f;
+        ui.drawText("Play as", px + pad, y + (bh - 16) * 0.5f, theme.text, 2);
+        playAsRow(ui, theme, px + pad + 130.0f, y, pw - pad * 2 - 130.0f, "The world's own");
+        y += bh + 8.0f;
+        ui.drawText(playAsMine ? "they bring their pack, and keep what they find"
+                               : "each world has a character of its own, kept with it", px + pad, y, theme.textDim, 1);
+        y += 28.0f;
+        const bool hb = isHovered(bx, y, bw, bh);
+        drawButton(ui, "Back", bx, y, hb);
+        if (hb && justClicked()) goBack();
         return ScreenResult::Continue;
     }
 

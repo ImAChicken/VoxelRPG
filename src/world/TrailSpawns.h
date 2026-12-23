@@ -43,6 +43,7 @@ struct Spawn {
     std::vector<std::pair<std::string, int>> npcs;  // npcs.toml type, how many. None: a trail kept quiet
     float spread = 9.0f;                            // how far apart they stand
     float respawn = 600.0f;                         // s after the last falls before they're back, out of sight (0: never)
+    bool night = false;                             // when = "night": out from dusk to dawn only (roaming.toml's hours)
     int line = 0, lines = 0;                        // where it is in the file (remove)
 };
 

@@ -6,6 +6,7 @@
 #include "TestWorld.h"
 #include "world/StructureManager.h"
 #include "world/WorldEditor.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -29,8 +30,8 @@ int main() {
     const StructureType* post = gStructures.get(POST);
     check(camp && post && gStructures.get(gStructures.find("grave")), "three spawners load");
     if (!camp || !post) return 1;
-    check(camp->kind == StructureKind::Spawner && camp->spawn.maxAlive == 3 && camp->spawn.npcs.size() == 1 &&
-          camp->spawn.npcs[0].first == "bandit" && camp->spawn.respawn == 45.0f, "the camp's spawn settings");
+    check(camp->kind == StructureKind::Spawner && camp->spawn.maxAlive == 3 && camp->spawn.npcs.size() == 3 &&
+          std::any_of(camp->spawn.npcs.begin(), camp->spawn.npcs.end(), [](auto& n) { return n.first == "bandit"; }) && camp->spawn.respawn == 45.0f, "the camp's spawn settings");
     const VoxelVolume& v = camp->shape(0, 0);
     check(v.size == glm::ivec3(7, 14, 7), "the camp's model is 7 x 14 x 7");
     check(v.at(3, 1, 3) == gRegistry.getIDByName("fire") && v.at(1, 0, 1) == BLOCK_COBBLESTONE &&

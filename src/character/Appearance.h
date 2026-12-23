@@ -356,6 +356,19 @@ struct Appearance {
         } else if (k == "bones")  { skeleton = std::atoi(v) != 0;
         } else if (k == "makeupoff") { makeupOn = std::atoi(v) == 0;
         } else if (k == "scale")  { scale = (float)std::atof(v);
+        // a part of a look by itself (NPCs' presets vary these: data/characters/presets.toml; a saved look has them in the lines above)
+        } else if (k == "height") { heightVoxels = std::atoi(v);
+        } else if (k == "frame")  {
+            // how thick an avatar's body is: shoulders, ribs, waist, hips, arms, legs (-1 .. 1, 0 as made), belly depth (-2 .. 2)
+            int belly = 0;
+            std::sscanf(v, "%f %f %f %f %f %f %d", &shoulders, &avChest, &avWaist, &hips, &limbs, &avThighs, &belly);
+            style.bellyDepth = std::clamp(belly, -2, 2);
+        } else if (k == "haircut") { std::sscanf(v, "%d %d", &avHair, &style.cut);      // (its library number, and Design > Hair's cut: 0 the library's)
+        } else if (k == "features") { std::sscanf(v, "%d %d %d %d", &avEyes, &avBrows, &avMouth, &style.nose);
+        } else if (k == "jaw")    { std::sscanf(v, "%d %d %d", &style.jawWidth, &style.chinShape, &style.cheekFill);
+        } else if (k == "beard")  { std::sscanf(v, "%d %d", &style.beard, &style.moustache);
+        } else if (k == "marks")  { std::sscanf(v, "%d %d", &style.marks, &style.ears);   // (freckles, stitches …; its ears: natural, pointed, long)
+        } else if (k == "back")   { style.wings = std::clamp(std::atoi(v), 0, 4);       // (0 nothing … 4 a quiver)
         } else if (k == "style") { style.read(value);
         } else if (k == "avshape") {
             std::sscanf(v, "%f %f %f %f %f %f %f %f %f", &avChest, &avWaist, &avThighs, &avArmLen, &avLegLen, &avTorsoLen, &avNeck, &avButt, &avBust);

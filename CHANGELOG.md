@@ -5,6 +5,42 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-23 (Claude) — Open to LAN (Eddie: "Yes let's do open to LAN"). The pause menu hosts the world you're playing: saved, run by the server in
+  the background, and you back in where you stood, with an address for friends. Close LAN, or quitting, saves and stops it; so does a crash.
+  server/LanHost, app/ChildProcess, net/LanAddress, `VoxelRPG-Server --lan`; docs/engine/multiplayer.md "Open to LAN". Test: `lan_test`.
+  Fixed on the way, for every server: gates to trip worlds (Slice 3, the Caribbean) never opened through; buildings' plans never reached the game, so
+  house roofs were drawn wrong and the Build tab couldn't see them; a friend's own character was swapped for the server's old copy when they came back
+  inside an instance; a stopping server's goodbye didn't arrive, so everyone waited for a time-out.
+- 2026-12-23 (Claude) — A simpler start menu (Eddie: "There should be 3 options on the menu, choose character, world generator, and quit"). Choose
+  Character has the last played at the top, New Character, then the rest; a click plays. New Character goes straight to the creator, where a Name tab
+  comes first (with Suggest, for a controller). World Generator has New World, Load World and Join Server, played by the world's own character or one
+  of yours. Esc goes back a page instead of closing the game. ui/MainMenuScreen, ui/CharacterScreen `beginNew`, game/Characters.h `byRecent`;
+  docs/engine/characters.md. Test: `character_test`.
+- 2026-12-22 (Claude) — Every enemy in the vertical slices drops coins (Eddie: "Let's do the coin for all the enemy types in the vertical slice"), priced
+  as fish: 2 to 4 the weakest, 6 to 10 most, 15 to 25 the toughest, 50 to 70 a boss. They jump out, glint and slide to you. npcs.toml `coins`,
+  drops.toml `coins`, `Simulation::prizes`; docs/engine/dropped-items.md "Coins". Tests: `trail_test`, `wisp_test`.
+- 2026-12-22 (Claude) — Will-o'-wisps (Eddie: "Will o wisps is good. Let's do that"). At night a green light hangs by the slices' trails; come near and
+  it leads you off into the woods, waiting when you fall behind. Follow it to its haunt and it turns pink and three echoes light up
+  round you: they dart through you, throw slow flames, go out and light up somewhere else. Put out the one that led you and the rest go
+  with it, leaving 6 to 10 coins (Eddie: "a similar value to selling a fish"). New: trail spawns that are only out at night (`when = "night"`). npc/Wisp.h, sim/SimulationWisp.cpp, render/WispView.h,
+  docs/engine/wisps.md (new). Tests: `wisp_test`, `trail_test`.
+- 2026-12-22 (Claude) — No enemies on the starter island and the Caribbean when you play a character (Eddie: "should have mobs turned off in our
+  character selected mode"), in characters already begun too. A World Generator world still goes by its Enemies row.
+  `GameSession::keepPeace`. Test: `trail_test`.
+- 2026-12-22 (Claude) — Bandits along Vertical Slice 3's trails (Eddie: "Put them on slice 3 along the trail"). It has its own list now instead of
+  Slice 2's: one bandit alone first, then twos and threes, then gangs with the hammer and the ice staff by the big and mystery lakes, wolves and
+  vipers on the stretches between. Every size and seed is covered: a trail can be named by pattern (`start-*`, `*-ring`).
+  trail_spawns.toml, world/TrailSpawns.cpp, docs/world/trail-spawns.md. Test: `trail_test`.
+- 2026-12-22 (Claude) — Seven kinds of bandit (Eddie: "sword, sword and shield, hammer, martial staff, ice staff, flame fists, and bow"), each
+  fighting as its weapon asks: the shieldbearer behind its shield, the hammer's few held-back blows, the staff's long strings, ice from
+  far off that slows you, fists that dash in and roll out. In the tower, the camps and the roaming groups. The captain killed, the
+  rest lose their nerve a while. How a type handles its weapon is npcs.toml `fight`; new style `caster`. Fixed: nobody was ever told
+  a friend had died beside them, so guards and bandits didn't react. docs/engine/combat.md "People who fight". Test: `bandit_test`.
+- 2026-12-22 (Claude) — The bandits have a new look (Eddie: "a version of the Archer preset on all of them"): every kind of bandit wears the Archer's
+  clothes, with one of the 3 heights, a thin, medium or stocky body, a green, orange or brown tunic, and its own hair, hair colour and
+  face ("varied haircuts, faces, and hair color"), all by chance. Only the
+  archers carry the arrows on their back. The armour they were drawn in is gone; it was only for show. presets.toml `bandit`,
+  `bandit_archer`; `look_height`, `look_frame` and `look_back` change one part of a creator look. docs/engine/avatars.md. Test: `npc_test`.
 - 2026-12-22 (Claude) — The viper swarm (Eddie: "each snake should be individual ... one snake taking the head position and the rest running
   after breadcrumbs it places and attacking a player in range. If the head is attacked another will become the head"). Twenty small vipers
   that slither as one stream: it circles you and pours over you, a few at a time springing at you to bite. Hit the head and the next one

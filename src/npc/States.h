@@ -116,7 +116,7 @@ public:
     void exit(Npc& n, NpcWorld& w) override {
         w.releaseAttack(n);
         if (onSidearm) { wield(n, n.mainWeapon); onSidearm = false; }   // the bow again, out of the fight
-        drawFor = 0.0f;
+        drawFor = 0.0f; shaken = 0.0f; n.shaken = false; rushing = slipping = finishing = false;
     }
     void tick(Npc& n, NpcWorld& w, float dt) override;
     bool onEvent(Npc& n, NpcWorld& w, const NpcEvent& e) override;
@@ -134,6 +134,8 @@ private:
     // ranged: the draw it holds (s left), the wait for the next shot,
     // how long it's been backing off without getting anywhere, on
     // its sidearm
+    float shaken = 0.0f;                // s its nerve's gone (its leader's just fallen): it backs off and doesn't attack
+    bool  rushing = false, finishing = false, slipping = false, hiding = true;   // running in; its combo ends in a heavy; rolls away after; behind its guard
     float drawFor = 0.0f, shotWait = 0.6f, backing = 0.0f, stuckFor = 0.0f;
     bool  onSidearm = false;
 
@@ -151,6 +153,9 @@ private:
     // at a range one of them suits, it casts it (the same spells the
     // player has: game/Spells.h). true: it's casting this tick
     bool castSpell(Npc& n, const Human& t, float dist, float dt);
+
+    // style "caster": its distance kept as an archer keeps it, a spell of its own when it may. false: caught close, its weapon
+    bool casterFight(Npc& n, NpcWorld& w, const Human& t, float dist, glm::vec2 dir, glm::vec2 left, float dt);
 
     // ── A flier (npcs.toml fly: the Hywirl) ────────────────
     // Circles over its target out of reach, turning now and then; on

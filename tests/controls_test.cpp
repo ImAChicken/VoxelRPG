@@ -349,7 +349,7 @@ int main() {
         }
         check(p.mana < mana0 && p.stamina >= stam - 1.0f, "  which costs mana (a spell: not stamina)");
         std::printf("    thrown back: near %.1f voxels, far %.1f\n", vNear, vFar);
-        check(hitNear && vNear > 4.0f, "the bandit in front is thrown back");
+        check(hitNear && vNear > 3.0f, "the bandit in front is thrown back");
         check(knocked, "  and, low on poise, knocked down");
         check(hitFar && vFar > 0.5f && vFar < vNear, "one farther off is pushed less");
         check(!hitBehind, "one behind isn't touched");

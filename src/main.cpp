@@ -78,6 +78,7 @@
 #include "render/ResourcePack.h"
 #include "ui/UIRenderer.h"
 #include "ui/MainMenuScreen.h"
+#include "server/LanHost.h"
 #include "ui/PauseMenuScreen.h"
 #include "ui/HudScreen.h"
 #include "ui/FishingView.h"
@@ -130,6 +131,7 @@
 #include "render/AtvModel.h"
 #include "render/RoofRenderer.h"
 #include "render/BoxRenderer.h"
+#include "render/WispView.h"
 #include "worldgen/WorldType.h"
 #include "render/Sky.h"
 #include "game/Impact.h"
@@ -472,6 +474,7 @@ int main() {
     if (!charRenderer.init()) std::cerr << "Character renderer failed to start\n";
     BoxRenderer blobs;                        // bodies with no skeleton (slimes): stacked boxes
     if (!blobs.init()) std::cerr << "Box renderer failed to start\n";
+    WispView wisps;                           // the will-o'-wisps' lights (render/WispView.h)
     // bolts from the sky where a ground effect went off (look.bolt: the lightning strike), for a moment
     struct GroundBolt { glm::vec3 at{ 0.0f }, color{ 1.0f }; float age = 0.0f, radius = 4.0f; uint32_t seed = 1; bool pillar = false; };   // (pillar: fire out of the ground instead)
     std::vector<GroundBolt> groundBolts;
@@ -680,10 +683,10 @@ int main() {
     bool  travelling = false;         // enterWorld: reopening for a trip (keep the player)
     std::string travelKeep;           // the player as it was, written out
     // The character playing (game/Characters.h): its file holds everything it carries, each world only
-    // where it is. Set by the main menu (Select Character, or World Generator's "Playing as"; "" there:
+    // where it is. Set by the main menu (Choose Character, or World Generator's "Playing as"; "" there:
     // the world type's default character, resolved in enterWorld)
     std::string playingAs;
-    bool firstLook = false;           // the creator opened on a new character's arrival: closed, straight into play
+    bool creating = false;            // the creator open from the start menu, on a new character: no world behind it
     bool carrying = false;            // on a server with our own character (Hello's character): saved from what it sends back
     int   fadePhase = 0;              // 0 none, 1 going dark, 2 coming back
     float fade = 0.0f, fadeHold = 0.0f;
@@ -1350,6 +1353,50 @@ int main() {
         farKept.clear();
     };
 
+    // A frame of a loading screen: a title, a line, a bar (under 0: none)
+    auto loadScreen = [&](const std::string& title, const std::string& line, float bar) {
+        glfwPollEvents();
+        gRenderer->beginFrame();
+        UIRenderer* ui = gRenderer->getUIRenderer();
+        const auto& theme = gResourcePacks.getTheme();
+        float sw = (float)ui->getWidth(), sh = (float)ui->getHeight();
+        ui->begin();
+        ui->drawRect(0, 0, sw, sh, theme.bg);
+        ui->drawTextCentered(title, 0, sh * 0.5f - 60, sw, 30, theme.title, 3);
+        ui->drawTextCentered(line, 0, sh * 0.5f - 18, sw, 20, theme.textDim, 2);
+        if (bar >= 0.0f) {
+            float bw = std::min(520.0f, sw - 80.0f), bx = (sw - bw) * 0.5f, by = sh * 0.5f + 20;
+            ui->drawRect(bx, by, bw, 14, theme.inputBg);
+            ui->drawRect(bx, by, bw * std::clamp(bar, 0.0f, 1.0f), 14, theme.accent);
+            ui->drawBorder(bx, by, bw, 14, theme.border, 1.0f);
+        }
+        ui->end();
+        gRenderer->endFrame();
+        glfwSwapBuffers(window);
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    };
+
+    // ── Our own world opened to LAN (server/LanHost.h) ────
+    // The server's told to stop, and waited for: it saves the world. Then where we were goes back into
+    // the files single player reads
+    LanHost lan;
+    std::string lanAt;                              // the address friends type
+    auto lanLine = [&]() {                          // the pause menu's line: the address, and who's come
+        if (!lan.on() || !remote) return std::string();
+        std::set<std::string> who;
+        for (const auto& b : remote->bodies) if (b.second.info.kind == 0) who.insert(b.second.info.name);
+        return "LAN: " + lanAt + (who.empty() ? std::string() : "   " + std::to_string(who.size()) + (who.size() == 1 ? " friend near" : " friends near"));
+    };
+    auto lanStop = [&]() {
+        lan.askStop();
+        const auto t0 = std::chrono::steady_clock::now();
+        while (!lan.gone() && std::chrono::steady_clock::now() - t0 < std::chrono::seconds(120)) loadScreen("Closing LAN", "saving the world", -1.0f);
+        if (!lan.gone()) { std::cerr << "LAN: the server didn't stop in two minutes; ended\n"; lan.process().kill(); lan.process().wait(5.0f); }
+        lan.finish();
+        pauseMenu.setLan("");
+        std::cout << "LAN closed: " << lan.world() << "\n";
+    };
+
     // Leave the world: save (unless told not to: a dev world
     // left without saving), then tear everything down.
     // Streamer first: it stops the worker threads and frees
@@ -1366,6 +1413,7 @@ int main() {
         trails.clear(); popups.clear(); gCamShake.clear();
         if (save) saveWorld();
         else if (remote) saveCharacter(false);      // (leaving a server: our character as it has it, saved or not)
+        if (remote && lan.on()) { std::ostringstream me; writePlayer(me); lan.left(me.str()); }   // (hosting: as the server had us)
         if (remote) remote->leave();
         dropFarStreamers();
         streamer.reset();
@@ -1398,6 +1446,7 @@ int main() {
         }
         here->close();
         worlds.closeAll(false);
+        if (lan.on()) lanStop();
     };
 
     // Switch the player to another game mode. The body is
@@ -1474,6 +1523,7 @@ int main() {
                           const WorldGenParams& genParams = WorldGenParams(),
                           const FlatOptions& flat = FlatOptions(),
                           bool devWorld = false) {     // in devworlds/
+        if (!isNew && LanHost::recover(name, devWorld)) say("This world was open to LAN when the game stopped: everything's back as the server saved it.");
         dropFarStreamers();
         streamer.reset();
         farView.reset();
@@ -1612,7 +1662,6 @@ int main() {
         float lookYaw = camera.yaw, lookPitch = camera.pitch;
         bool away = false;                   // saved inside an instance: out at the gate
         std::string kitPending;              // a new character's kit, given on its first arrival
-        bool freshCharacter = false;         // made in Select Character: the creator opens once it's there
         auto readPlayer = [&](const std::string& key, const std::string& value) {
             if (key == "look")
                 std::sscanf(value.c_str(), "%f %f", &lookYaw, &lookPitch);
@@ -1649,7 +1698,7 @@ int main() {
             }
             characters::readLines(characters::load(playingAs), [&](const std::string& k, const std::string& v) {
                 if (k == "kit_pending") kitPending = v;
-                else if (k == "new_character") freshCharacter = v == "1";
+                else if (k == "new_character") {}             // (from before 2026-12-23: made, its look chosen on arrival)
                 else readPlayer(k, v);
             });
             const std::string place = characters::loadPlace(portals.realm.folder(), playingAs);
@@ -1712,16 +1761,6 @@ int main() {
         gState = GameState::Playing;
         if (!kitPending.empty() && !playingAs.empty()) saveCharacter(false);    // (the kit's given: never twice, whatever happens next)
         portals.serverArmed = false;                      // (arrived, maybe in front of a gate onto a server: step out first)
-        if (freshCharacter) {
-            // just made in Select Character: its look first, on its own island
-            characterScreen.begin(player.appearance);
-            previewBody->resetAnimation();
-            gState = GameState::Character;
-            firstLook = true;
-            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-            return;
-        }
-
         // Capture the cursor first, then reset the mouse
         // delta, so the camera does not jump on the first frame
         glfwSetInputMode(window, GLFW_CURSOR,
@@ -1734,15 +1773,14 @@ int main() {
                   << " worker thread(s)\n";
     };
 
-    // Select Character's Play (and the script's `play`): the character to its own Starter fish island
+    // Choose Character's Play (and the script's `play`): the character to its own Starter fish island
     auto playCharacter = [&](const std::string& name, bool made) {
-        // Select Character: to its own Starter fish island (made the first time)
+        // Choose Character: to its own Starter fish island (made the first time)
         playingAs = name;
-        { std::filesystem::create_directories("saves"); std::ofstream f("saves/last_character.txt"); f << name << "\n"; }   // (picked again next time)
+        characters::remember(name);                    // (the last played: at the top of Choose Character)
         if (made && !characters::exists(playingAs)) {
             std::ostringstream look;
             loadDefaultCharacter().write(look);
-            look << "new_character=1\n";
             characters::create(playingAs, look.str(), gKits.nameFor(worldTypeKey(WorldType::Starter)));
         }
         const std::string home = characters::homeWorld(playingAs);
@@ -1752,9 +1790,9 @@ int main() {
             uint64_t seed = 1469598103934665603ull;
             for (char ch : playingAs) { seed ^= (uint8_t)ch; seed *= 1099511628211ull; }
             enterWorld(true, home, seed, GameMode::Survival, WorldType::Starter, worldSizeFor(WorldType::Starter, 0));
-            here->info.setRoamingSpawns(true);
+            here->info.setRoamingSpawns(false);        // a safe home (GameSession::keepPeace)
             here->info.setSpawnPortal(true);           // its gate: the way to everywhere else
-            here->sim.roaming.enabled = true;
+            here->sim.roaming.enabled = false;
         }
     };
 
@@ -2098,27 +2136,7 @@ int main() {
         if (world.empty()) remote->join(name, player.appearance, character);
         else remote->watch(name, world, glm::vec3(0.0f));          // (round its gate: ServerHost::gateAt)
         remoteHooks();
-        auto screen = [&](const std::string& title, const std::string& line, float bar) {
-            glfwPollEvents();
-            gRenderer->beginFrame();
-            UIRenderer* ui = gRenderer->getUIRenderer();
-            const auto& theme = gResourcePacks.getTheme();
-            float sw = (float)ui->getWidth(), sh = (float)ui->getHeight();
-            ui->begin();
-            ui->drawRect(0, 0, sw, sh, theme.bg);
-            ui->drawTextCentered(title, 0, sh * 0.5f - 60, sw, 30, theme.title, 3);
-            ui->drawTextCentered(line, 0, sh * 0.5f - 18, sw, 20, theme.textDim, 2);
-            if (bar >= 0.0f) {
-                float bw = std::min(520.0f, sw - 80.0f), bx = (sw - bw) * 0.5f, by = sh * 0.5f + 20;
-                ui->drawRect(bx, by, bw, 14, theme.inputBg);
-                ui->drawRect(bx, by, bw * std::clamp(bar, 0.0f, 1.0f), 14, theme.accent);
-                ui->drawBorder(bx, by, bw, 14, theme.border, 1.0f);
-            }
-            ui->end();
-            gRenderer->endFrame();
-            glfwSwapBuffers(window);
-            std::this_thread::sleep_for(std::chrono::milliseconds(30));
-        };
+        auto& screen = loadScreen;
         auto fail = [&](const std::string& why) { remote.reset(); player.uuid = localUuid; here->close(); return why; };
         // 1. the answer
         while (remote->state == ClientWorld::State::Connecting) {
@@ -2172,7 +2190,7 @@ int main() {
             }
             if (remote->myId == 0) return fail("no answer from " + address);
         }
-        serverworlds::remember(address);
+        if (!lan.on()) serverworlds::remember(address);          // (our own world opened to LAN: not one to go back to)
         std::cout << "Joined " << address << " as " << name << ": " << worldTypeName(here->info.getWorldType()) << " world, "
                   << here->world->sizeX() << " x " << here->world->sizeZ() << " chunks\n";
         hud.devWorld = false;
@@ -2215,13 +2233,64 @@ int main() {
         controller.reset(player);
         physicsTime = 0.0f;
         remoteTime = 0.0f;
-        say("joined " + address + " as " + name);
+        if (!lan.on()) say("joined " + address + " as " + name);
         gState = GameState::Playing;
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
         camera.firstMouse = true;
         gInput.resetMouseDelta(window);
         return "";
     };
+    // The world we were hosting, or tried to, opened again alone, where we were in it
+    auto backAlone = [&](const std::string& world, bool dev, const std::string& what) {
+        enterWorld(false, world, 0, GameMode::Survival, WorldType::Classic, 0, -1, TerrainStyle::GuidedRivers, WorldGenParams(), FlatOptions(), dev);
+        say(what);
+    };
+    // Open to LAN (Eddie, 2026-12-23: "Yes let's do open to LAN"): this world saved and closed, the server started on
+    // it in the background, and us joined to it as anyone else would be, where we stood (server/LanHost.h)
+    auto openLan = [&]() {
+        if (remote || !here->world || !portals.realm.loaded()) return;
+        if (here->info.isDevWorld()) { say("a dev world can't be opened to LAN"); return; }
+        if (here->corruption.pocket) { say("Finish what you've started here first, then open to LAN."); return; }
+        if (player.dead()) { say("not while you're down"); return; }
+        const std::string world = portals.realm.main, inWorld = here->name(), who = playingAs;
+        const bool dev = portals.realm.dev;
+        std::string name = who.empty() ? mainMenu.getJoinName() : who;
+        if (LanHost::serverName(name).empty()) name = "Host";
+        const float yaw = camera.yaw, pitch = camera.pitch;
+        const bool third = controller.thirdPersonWanted;
+        std::ostringstream me; player.write(me);
+        leaveWorld(true);
+        loadScreen("Opening to LAN", "starting the server", -1.0f);
+        std::string why = lan.begin(world, dev, who, name, me.str(), inWorld, ChildProcess::beside("VoxelRPG-Server"));
+        if (why.empty()) {
+            LanHost::State st = LanHost::State::Starting;
+            const auto t0 = std::chrono::steady_clock::now();
+            while ((st = lan.poll()) == LanHost::State::Starting) {
+                loadScreen("Opening to LAN", "your world is opening on the server   Esc: cancel", -1.0f);
+                if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS || glfwWindowShouldClose(window)) { why = "cancelled"; break; }
+                if (std::chrono::steady_clock::now() - t0 > std::chrono::seconds(180)) { why = "the server took too long"; break; }
+            }
+            if (st == LanHost::State::Failed) why = "the server stopped (logs/server.txt says why)";
+            if (why.empty()) {
+                carrying = !who.empty(); serverHome.clear();
+                why = joinServer(lan.joinAddress(), lan.hostName(), who.empty() ? std::string() : characters::load(who));
+                if (!why.empty()) carrying = false;
+            }
+        }
+        if (!why.empty()) {
+            loadScreen("Opening to LAN", "putting things back", -1.0f);
+            lan.giveUp();
+            backAlone(world, dev, "Couldn't open to LAN: " + why);
+            return;
+        }
+        camera.setLook(yaw, pitch);
+        controller.thirdPersonWanted = third;
+        lanAt = lan.shareAddress();
+        std::cout << "LAN open: " << world << " on port " << lan.port() << "\n";      // (not the address: logs/ is pushed)
+        pauseMenu.setLan(lanLine());
+        say("Open to LAN: the address is in the pause menu. Friends: World Generator, Join Server");
+    };
+
     // Back to the main menu's Join page, saying why
     auto dropToMenu = [&](const std::string& why) {
         leaveWorld(false);
@@ -2314,7 +2383,7 @@ int main() {
     // the address typed at the gate: ask the server for its worlds
     auto askServerWorlds = [&](const std::string& address) {
         endWalk("");
-        if (playingAs.empty()) { say("Only a character can walk into another server (Select Character)."); return; }
+        if (playingAs.empty()) { say("Only a character can walk into another server (Choose Character)."); return; }
         std::string h; int port;
         net::splitAddress(address, h, port);
         auto conn = net::enetConnect(h, port);
@@ -2618,6 +2687,10 @@ int main() {
                 for (const auto& np : here->sim.npcs().all())
                     if (np->chain && np->type && np->type->lights != glm::vec3(0.0f) && !np->dead())
                         for (size_t j = 1; j < np->chain->at.size(); j += 5) fl.pools.add(camera.position, np->chain->at[j], 34.0f, np->type->lights * (0.26f * gFrameLight.sky.night));
+            // the will-o'-wisps: their flames, and their light on what's round them
+            wisps.update(here->sim.npcs().all(), camera.position, frameDt, [&](const char* id, glm::vec3 at) { if (gSettings.particles > 0) gParticles.burst(id, at, { 0, 1, 0 }); });
+            if (gSettings.runeGlow == 1)
+                for (const auto& [id, l] : wisps.looks) fl.pools.add(camera.position, l.at, (30.0f + 14.0f * l.flare) * l.size, l.color * (l.lit * (0.55f + 0.5f * l.flare) * l.size));
             if (here->ground && gSettings.dropGlow)                   // (items waiting to be picked up: game/DropKinds.h)
                 for (const auto& d : here->ground->all()) {
                     const drops::Kind& k = drops::gDropKinds.at(d.kind);
@@ -3347,7 +3420,19 @@ int main() {
         // faces. Squashed on the ground (harder just after landing
         // and just before a hop), stretched in the air, flat when
         // dead; lit by the baked light where it is
+        // A will-o'-wisp: a small bright core, two crossed boxes turning, bigger as it flares (render/WispView.h)
+        auto drawWisp = [&](const Npc& n, glm::vec3 at, const glm::mat4& vp) {
+            auto it = wisps.looks.find(n.uuid);
+            if (n.dead() || it == wisps.looks.end() || it->second.lit < 0.04f) return;
+            const WispView::Look& l = it->second;
+            const float s = l.size * l.lit * (1.0f + 0.7f * l.flare) * (1.0f + 0.08f * std::sin((float)glfwGetTime() * 9.0f + (float)(n.uuid % 31)));
+            const float turn = std::fmod((float)glfwGetTime() * (70.0f + 260.0f * l.flare), 360.0f);
+            const glm::vec3 mid = at + glm::vec3(0.0f, n.standHeight * 0.5f, 0.0f), core = glm::mix(l.color, glm::vec3(1.0f), 0.45f) * 1.7f;
+            blobs.draw(vp, mid - glm::vec3(0, 1.25f * s, 0), glm::vec3(1.3f, 2.5f, 1.3f) * s, turn, core);
+            blobs.draw(vp, mid - glm::vec3(0, 0.8f * s, 0), glm::vec3(2.0f, 1.6f, 2.0f) * s, turn + 45.0f, l.color * 1.35f);
+        };
         auto drawBlob = [&](const Npc& n, glm::vec3 at, const glm::mat4& vp) {
+            if (n.type->wisp.on) { drawWisp(n, at, vp); return; }
             const NpcType& t = *n.type;
             float w = t.bodyWidth > 0.0f ? t.bodyWidth : n.hitRadius * 2.0f, h = n.standHeight;
             float sy = 1.0f;
@@ -3742,7 +3827,7 @@ int main() {
                 }
                 // (a ball of snakes has one bar, over it: how many are left)
                 const ViperBall* ball = np->chain && np->chain->clump ? here->sim.ballOf(np->uuid) : nullptr;
-                if (!isBoss && !np->dead() && !(np->chain && np->chain->def.ball && !ball && (np->ball || np->chain->clump)) && !(np->swarm && np->swarm != np->uuid) && (np->sinceHurt < 8.0f || dist < (ball ? 90.0f : 40.0f)) && dist < 120.0f) {
+                if (!isBoss && !np->dead() && !(np->wisp && np->crouching) && !(np->chain && np->chain->def.ball && !ball && (np->ball || np->chain->clump)) && !(np->swarm && np->swarm != np->uuid) && (np->sinceHurt < 8.0f || dist < (ball ? 90.0f : 40.0f)) && dist < 120.0f) {
                     const ViperSwarm* swarm = np->swarm == np->uuid && np->swarm ? here->sim.swarmOf(np->uuid) : nullptr;      // (a swarm's, over its head)
                     glm::vec4 c = proj * view * glm::vec4(ball ? ball->centre + glm::vec3(0.0f, ball->radius + 6.0f, 0.0f) : at + head + glm::vec3(0.0f, top + 2.5f, 0.0f), 1.0f);
                     if (c.w > 0.1f) {
@@ -5015,6 +5100,12 @@ int main() {
             saveWorld();
             if (from == GameState::Inventory) inventoryScreen.notice("world saved");
             else pauseMenu.notice("world saved");
+        } else if (r == ScreenResult::OpenLan) {
+            openLan();
+        } else if (r == ScreenResult::CloseLan) {
+            const std::string world = lan.world(); const bool dev = lan.isDev();
+            leaveWorld(true);
+            backAlone(world, dev, "LAN closed: playing alone again");
         } else if (r == ScreenResult::SaveAndQuit || r == ScreenResult::QuitNoSave) {
             leaveWorld(r == ScreenResult::SaveAndQuit);
             gState = GameState::MainMenu;
@@ -5088,7 +5179,7 @@ int main() {
             if (a[0] == "list") {
                 std::string s;
                 for (const std::string& n : characters::list()) s += (s.empty() ? "" : ", ") + n;
-                say(s.empty() ? "no characters yet (Select Character, Create New)" : "characters: " + s);
+                say(s.empty() ? "no characters yet (Choose Character, New Character)" : "characters: " + s);
                 return;
             }
             std::string to;
@@ -5382,9 +5473,14 @@ int main() {
             }
             else if (kind == "slice2glimmer") enterWorld(true, name, seed, GameMode::Survival, WorldType::Slice2Glimmer, worldSizeFor(WorldType::Slice2Glimmer, 0));
             else enterWorld(true, name, seed, GameMode::Survival, WorldType::Classic, 32);
-        } else if (w == "play") {                  // play <character> [new]: Select Character's Play (made first with "new")
+        } else if (w == "play") {                  // play <character> [new]: Choose Character's Play (made first with "new")
             std::string name, made; ls >> name >> made;
             playCharacter(name, made == "new");
+        } else if (w == "lan") {                   // lan open | close: the pause menu's buttons (testing)
+            std::string what; ls >> what;
+            pauseButton(what == "close" ? ScreenResult::CloseLan : ScreenResult::OpenLan, GameState::Paused);
+        } else if (w == "pause") {                 // pause: the pause menu open (testing)
+            pauseMenu.onEnter(); gState = GameState::Paused;
         } else if (w == "tomenu") {                // tomenu: Save and Quit to the main menu (testing)
             leaveWorld(true);
             gState = GameState::MainMenu;
@@ -5396,14 +5492,23 @@ int main() {
         } else if (w == "charjoinpick") {          // charjoinpick world|home <n>: that row, as a click (testing)
             std::string k; int n = 0; ls >> k >> n;
             if (!mainMenu.scriptPick(k, n)) say("no row " + std::to_string(n));
-        } else if (w == "menutab") {               // menutab 0|1: the main menu's Select Character / World Generator tab (testing)
+        } else if (w == "menutab") {               // menutab 0..4: the start menu's page: Choose Character, World Generator, the start, Load World, Join Server (testing)
             int t = 0; ls >> t;
             mainMenu.setTab(t);
         } else if (w == "newpage") {               // newpage <type> [size] [trails]: the New World page on that type (testing)
             std::string t, a, b; ls >> t >> a >> b;
             mainMenu.showNew(worldTypeFromKey(t), slice2::sizeFromKey3(a), slice2::windFromKey3(b));
+        } else if (w == "newchar") {               // newchar: Choose Character's New Character, as a click (testing)
+            characterScreen.beginNew(loadDefaultCharacter()); previewBody->resetAnimation();
+            creating = true; gState = GameState::Character;
+        } else if (w == "newcharname") {           // newcharname <name>: typed into its Name tab; newcharmake: Create pressed (testing)
+            std::string n; std::getline(ls >> std::ws, n); characterScreen.setName(n);
+        } else if (w == "newcharmake") {
+            characterScreen.pressCreate();
+        } else if (w == "playas") {                // playas [character]: World Generator's "Play as" (none: the world's own) (testing)
+            std::string n; std::getline(ls >> std::ws, n); mainMenu.setPlayAs(n);
         } else if (w == "charclose") {             // charclose: the creator closed as it is (testing)
-            if (gState == GameState::Character) { firstLook = false; gState = GameState::Playing; }
+            if (gState == GameState::Character) gState = GameState::Playing;
         } else if (w == "newvalley") {             // newvalley <name> <seed>: a new Headwater Valley world (survival)
             std::string name; uint64_t seed = 1; ls >> name >> seed;
             enterWorld(true, name, seed, GameMode::Survival, WorldType::Valley, worldSizeFor(WorldType::Valley, 0));
@@ -6173,9 +6278,7 @@ int main() {
                 glfwSetInputMode(window, GLFW_CURSOR,
                                  GLFW_CURSOR_NORMAL);
                 pauseMenu.onEnter();
-            } else if (gState == GameState::MainMenu) {
-                glfwSetWindowShouldClose(window, true);
-            }
+            }                                            // (the start menu's own: its page back, below)
         }
 
         if(streamer && here) streamer->updateLightMode(gSettings.architecturalLight!=0,here->sim.day.outdoorLights());
@@ -6522,9 +6625,20 @@ int main() {
                 }
             }
 
-            if (r == ScreenResult::NewWorld || r == ScreenResult::LoadWorld) playingAs.clear();   // (World Generator: the world's own player)
+            if (menuBack() && !mainMenu.goBack() && gInput.isPressed(InputAction::Pause)) glfwSetWindowShouldClose(window, true);   // (Esc: a page back; on the start menu, out)
+            if (r == ScreenResult::NewWorld || r == ScreenResult::LoadWorld) {
+                playingAs = mainMenu.getPlayAs();                     // (World Generator's "Play as": one of yours, or the world's own)
+                if (!playingAs.empty()) characters::remember(playingAs);
+            }
+            if (r == ScreenResult::NewCharacter) {
+                // the creator, before there's any world: nothing's made until Create
+                characterScreen.beginNew(loadDefaultCharacter());
+                previewBody->resetAnimation();
+                creating = true;
+                gState = GameState::Character;
+            }
             if (r == ScreenResult::PlayCharacter) {
-                playCharacter(mainMenu.getCharacter(), mainMenu.getCharacterNew());
+                playCharacter(mainMenu.getCharacter(), false);
             } else if (r == ScreenResult::PlayCharacterAt) {
                 // one of its home worlds: its island, then through the gate's trip to the instance (a loading fade)
                 playCharacter(mainMenu.getCharacter(), false);
@@ -6534,7 +6648,7 @@ int main() {
                 // a server's world, as the character (taken as it comes there), out of that world's gate
                 menuLister.reset();
                 playingAs = mainMenu.getCharacter();
-                { std::filesystem::create_directories("saves"); std::ofstream f("saves/last_character.txt"); f << playingAs << "\n"; }
+                characters::remember(playingAs);
                 std::string name = playingAs;
                 for (char& ch : name) if (ch == ' ') ch = '_';
                 const std::string home = characters::homeWorld(playingAs);
@@ -6984,6 +7098,7 @@ int main() {
                 }
                 // every other world open runs too (server/Worlds.h): the
                 // one you came from, the one past a gate you're near
+                if (!playingAs.empty()) for (GameSession* s : worlds.all()) s->keepPeace(portals.realm.main.rfind("home-", 0) == 0);    // no enemies on a character's safe islands (in a World Generator world, its Enemies row's say goes)
                 if (!remote || homeWalk.active()) worlds.tick(dt, stepsRun, PHYSICS_STEP);   // (on a server: only our own world behind its gate)
 
                 // 3. What happened, as it concerns this player
@@ -8142,7 +8257,7 @@ int main() {
                      player, controller, hands, dev);
             if (gInput.isPressed(InputAction::SwapWeapon)) player.activeInventory().swapWeapons();
             inventoryScreen.setPauseContext(pauseMenu.isRemote(), player.mode != GameMode::Survival,
-                                            here->info.isDevWorld());
+                                            here->info.isDevWorld(), lanLine());
             ScreenResult r = inventoryScreen.update(*gRenderer->getUIRenderer(), dt);
             bool justOpened = inventoryOpenedFrame;
             inventoryOpenedFrame = false;
@@ -8205,7 +8320,7 @@ int main() {
 
         } else if (gState == GameState::Character) {
 
-            drawWorld();
+            if (!creating) drawWorld();                  // (from the start menu there's no world to draw)
             UIRenderer* ui = gRenderer->getUIRenderer();
             // Esc while typing a favorite's name only leaves the box
             bool typing = characterScreen.escLeftTyping();
@@ -8262,6 +8377,17 @@ int main() {
             }
 
             if (r == ScreenResult::CloseMenu || esc) {
+                if (creating) {
+                    // made now, look and name together, then off to its island; Cancel: back to the list
+                    creating = false;
+                    if (characterScreen.wasAccepted()) {
+                        const std::string name = characterScreen.characterName();
+                        saveDefaultCharacter(characterScreen.look());
+                        std::ostringstream look; characterScreen.look().write(look);
+                        if (characters::create(name, look.str(), gKits.nameFor(worldTypeKey(WorldType::Starter)))) playCharacter(name, false);
+                        else { gState = GameState::MainMenu; mainMenu.showCharacters("couldn't save " + name); }
+                    } else { gState = GameState::MainMenu; mainMenu.showCharacters(); }
+                } else {
                 if (characterScreen.wasAccepted()) {
                     player.appearance = characterScreen.look();
                     saveDefaultCharacter(player.appearance);
@@ -8269,13 +8395,8 @@ int main() {
                     else saveCharacter(portals.inInstance());              // (the character's own file: game/Characters.h)
                     say("character saved");
                 }
-                if (firstLook) {
-                    firstLook = false;
-                    gState = GameState::Playing;
-                    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-                    camera.firstMouse = true;
-                    gInput.resetMouseDelta(window);
-                } else backToMenu();
+                backToMenu();
+                }
             }
 
         } else if (gState == GameState::DevMenu) {
@@ -8296,6 +8417,7 @@ int main() {
             UIRenderer* ui = gRenderer->getUIRenderer();
             pauseMenu.setDevMenuAllowed(player.mode != GameMode::Survival);
             pauseMenu.setDevWorld(here->info.isDevWorld());
+            pauseMenu.setLan(lanLine());
             ScreenResult r = pauseMenu.update(*ui, dt);
             pauseButton(r, GameState::Paused);
         }

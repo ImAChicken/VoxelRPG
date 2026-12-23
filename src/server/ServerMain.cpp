@@ -45,6 +45,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <mutex>
@@ -118,10 +119,12 @@ struct ServerConfig {
 struct ConsoleInput {
     std::mutex m;
     std::deque<std::string> lines;
+    std::atomic<bool> closed{ false };           // its input's ended (--lan: the game that started it is gone)
     void start() {
         std::thread([this] {
             std::string l;
             while (std::getline(std::cin, l)) { std::lock_guard<std::mutex> g(m); lines.push_back(l); }
+            closed = true;
         }).detach();
     }
     bool next(std::string& out) {
@@ -166,12 +169,19 @@ bool loadData() {
 int main(int argc, char** argv) {
     std::cout << "VoxelRPG server\n";
     ServerConfig cfg;
-    cfg.load("server.toml");
+    // --lan <file>: a game's own world opened to LAN (server/LanHost.h). No server.toml; its port written to the file once
+    // it's up; every checkpoint committed; it stops, saving, when its input closes
+    std::string lanFile;
+    for (int i = 1; i + 1 < argc; i++) if (std::string(argv[i]) == "--lan") lanFile = argv[i + 1];
+    const bool lan = !lanFile.empty();
+    if (!lan) cfg.load("server.toml"); else { cfg.newWorld = "none"; cfg.checkpointSeconds = 120.0f; }
     long maxTicks = -1;                       // --ticks N: run N ticks, then stop (tests)
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--dev") cfg.dev = true;
         else if (a == "--port" && i + 1 < argc) cfg.port = std::atoi(argv[++i]);
+        else if (a == "--lan" && i + 1 < argc) i++;
+        else if (a == "--admin" && i + 1 < argc) cfg.admins.push_back(argv[++i]);
         else if (a == "--ticks" && i + 1 < argc) maxTicks = std::atol(argv[++i]);
         else if (a.rfind("--", 0) != 0) cfg.world = a;
     }
@@ -226,11 +236,19 @@ int main(int argc, char** argv) {
         first.stop();
     }
     auto listener = net::enetListen(cfg.port, cfg.maxPlayers);
+    for (int k = 0; lan && !listener && k < 20; k++) listener = net::enetListen(++cfg.port, cfg.maxPlayers);   // (the usual one's taken: the next free)
     if (!listener) { std::cerr << "Couldn't listen on port " << cfg.port << " (is another server running?)\n"; return 1; }
     server.start(session, cfg.dev, *listener);
     server.setAdmins(std::set<std::string>(cfg.admins.begin(), cfg.admins.end()));
     std::cout << "Ready: port " << cfg.port << " (UDP), up to " << cfg.maxPlayers << " players\n"
               << "Type status, save, portal, op <name>, deop <name>, stop or quit-nosave\n";
+
+    if (lan) {
+        // every world of the realm open first (the host may be in one), then the word that it's up
+        for (int k = 0; k < 3; k++) server.tick(1.0f / 60.0f);
+        { std::ofstream rf(lanFile + ".new"); rf << cfg.port << "\n"; }
+        std::error_code ec; std::filesystem::rename(lanFile + ".new", lanFile, ec);
+    }
 
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
@@ -248,7 +266,8 @@ int main(int argc, char** argv) {
         Simulation& sim = session.sim;
 
         sinceCheckpoint += DT;
-        if (sinceCheckpoint >= cfg.checkpointSeconds) { server.save(false); sinceCheckpoint = 0.0f; }
+        if (sinceCheckpoint >= cfg.checkpointSeconds) { server.save(lan); sinceCheckpoint = 0.0f; }
+        if (lan && console.closed && !gStop) { std::cout << "The game that opened this world is gone\n"; gStop = true; }
 
         std::string cmd;
         while (console.next(cmd)) {
@@ -289,8 +308,8 @@ int main(int argc, char** argv) {
                 if (on) now.insert(name); else now.erase(name);
                 server.setAdmins(now);
                 cfg.admins.assign(now.begin(), now.end());
-                cfg.write("server.toml");
-                std::cout << name << (on ? " is an admin" : " isn't an admin") << " (saved in server.toml)\n";
+                if (!lan) cfg.write("server.toml");
+                std::cout << name << (on ? " is an admin" : " isn't an admin") << (lan ? "\n" : " (saved in server.toml)\n");
             }
             else if (cmd == "stop") gStop = true;
             else if (cmd == "quit-nosave") { save = false; gStop = true; }
@@ -304,9 +323,10 @@ int main(int argc, char** argv) {
         else if (now - next > std::chrono::milliseconds(250)) next = now;      // fell behind: don't spiral
     }
     server.shutdown("the server is stopping");   // their player files go into the save
-    listener->poll();
+    for (int k = 0; k < 25; k++) { listener->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }   // (the goodbyes out: gone at once, everyone waited for a time-out)
     if (save) { std::cout << "Saving...\n"; server.save(true); }
     server.closeAll(false);                      // (the hosts, then the worlds: RealmServer::closeAll)
+    if (lan) { std::error_code ec; std::filesystem::remove(lanFile, ec); }      // (saved: the world's free again)
     std::cout << "Server stopped\n";
     return 0;
 }

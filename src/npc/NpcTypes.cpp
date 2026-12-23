@@ -21,7 +21,12 @@ auto LookPreset::make(uint32_t seed) const -> Appearance {
         for (auto& [k, list] : choices) {
             if (list.empty()) continue;
             r = r * 1664525u + 1013904223u;
-            a.read(k, list[(r >> 8) % list.size()]);
+            uint32_t pick = r >> 8;
+            if (creatorLook) {                  // (many parts chosen: each well apart from the last. The rest keep the looks they've had)
+                uint32_t h = seed * 2654435761u; for (char c : k) h = (h ^ (uint8_t)c) * 16777619u;
+                h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; pick = h ^ (h >> 16);
+            }
+            a.read(k, list[pick % list.size()]);
         }
         return a;
     }
@@ -101,8 +106,12 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                     if (auto* pr = t["prize"].as_array())
                         for (auto& e : *pr)
                             if (auto* pt = e.as_table())
-                                if (auto item = (*pt)["item"].value<std::string>())
+                                if (auto item = (*pt)["item"].value<std::string>()) 
                                     d->prize.push_back({ *item, std::max(1, (int)(*pt)["count"].value_or((int64_t)1)) });
+                    if (auto* r = t["coins"].as_array(); r && r->size() == 2) {
+                        d->coinsLeast = std::max(0, (int)(*r)[0].value_or((int64_t)0));
+                        d->coinsMost = std::max(d->coinsLeast, (int)(*r)[1].value_or((int64_t)0));
+                    }
                     d->trader = t["trader"].value_or(std::string());
                     if (auto* w = t["wear"].as_array())
                         for (auto& x : *w) if (auto v = x.value<std::string>()) d->wear.push_back(*v);
@@ -137,11 +146,21 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                     else if (d->style == "horde") { d->attackers = 5; d->gapMin = 0.0f; d->gapMax = 0.0f; d->engageDist = 7.0f; d->holdDist = 10.0f; }
                     else if (d->style == "boss") {}
                     else if (d->style == "ranged") { d->attackers = 3; d->gapMin = 0.0f; d->gapMax = 0.0f; d->holdDist = 40.0f; }
+                    else if (d->style == "caster") { d->attackers = 3; d->gapMin = 0.0f; d->gapMax = 0.0f; d->holdDist = 36.0f; }
                     else if (d->style == "hunt")  { d->hunt = true; d->attackers = 1; d->gapMin = 0.5f; d->gapMax = 1.2f; d->engageDist = 9.0f; d->holdDist = 24.0f; }
                     else d->style = "duelist";
                     pair(t["range"], d->rangeMin, d->rangeMax);
                     pair(t["draw"], d->drawMin, d->drawMax);
                     pair(t["shot_gap"], d->shotGapMin, d->shotGapMax);
+                    if (auto* f = t["fight"].as_table()) {
+                        NpcType::Fight& g = d->fightWith;
+                        auto num = [&](const char* k, float& v) { v = (float)(*f)[k].value_or((double)v); };
+                        num("reach", g.reach); num("heavy", g.heavy); num("hold", g.hold); num("combo_chance", g.comboChance); num("finish", g.finish);
+                        num("roll", g.roll); num("guard", g.guard); num("slip", g.slip); num("rush", g.rush);
+                        g.combo = std::clamp((int)(*f)["combo"].value_or((int64_t)g.combo), 0, 6);
+                        pair((*f)["rush_from"], g.rushMin, g.rushMax);
+                    }
+                    d->leader = t["leader"].value_or(false);
                     d->sidearm = t["sidearm"].value_or(std::string());
                     d->boss = t["boss"].value_or(false);
                     d->phase = (float)t["phase"].value_or(0.5);
@@ -245,6 +264,15 @@ auto NpcTypeRegistry::load(const char* typesPath, const char* presetsPath) -> bo
                         k.step = std::max(1.0f, k.step);
                         k.calm = (*c)["manner"].value_or(std::string()) == "calm"; k.land = (*c)["manner"].value_or(std::string()) == "viper"; num("tall", k.tall); k.swarm = (int)(*c)["swarm"].value_or((int64_t)0); k.ball = (int)(*c)["ball"].value_or((int64_t)0);
                         k.jet = (*c)["jet"].value_or(std::string()); k.wave = (*c)["wave"].value_or(std::string()); k.whirl = (*c)["whirl"].value_or(std::string());
+                    }
+                    if (auto* wt = t["wisp"].as_table()) {
+                        WispDef& k = d->wisp; k.on = true;
+                        k.echoes = std::clamp((int)(*wt)["echoes"].value_or((int64_t)k.echoes), 0, 8);
+                        k.echoHealth = (float)(*wt)["echo_health"].value_or((double)k.echoHealth);
+                        k.notice = (float)(*wt)["notice"].value_or((double)k.notice);
+                        k.haunt = (float)(*wt)["haunt"].value_or((double)k.haunt);
+                        k.ring = (float)(*wt)["ring"].value_or((double)k.ring);
+                        if (auto* a = (*wt)["every"].as_array(); a && a->size() == 2) { k.every[0] = (float)(*a)[0].value_or(1.1); k.every[1] = std::max(k.every[0], (float)(*a)[1].value_or(2.0)); }
                     }
                     if (auto* h = t["hop"].as_table()) {
                         d->hops = true;

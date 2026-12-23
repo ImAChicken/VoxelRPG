@@ -18,9 +18,12 @@ enum class ScreenResult {
     OpenJournal,    // pause menu → the fish journal
     OpenMap,        // pause menu / the inventory → the map (ui/MapScreen.h)
     SaveGame,       // pause menu → save, and stay
+    OpenLan,        // pause menu → this world hosted for others on the network (server/LanHost.h)
+    CloseLan,       // … and back to playing it alone
     QuitNoSave,     // pause menu → leave without saving (dev worlds; disconnecting from a server)
     JoinServer,     // main menu → connect to a server (MainMenuScreen::getJoinAddress / getJoinName)
-    PlayCharacter,  // main menu, Select Character → that character's home island (MainMenuScreen::getCharacter)
+    NewCharacter,   // main menu, Choose Character → the creator, for a new one (CharacterScreen::beginNew)
+    PlayCharacter,  // main menu, Choose Character → that character's home island (MainMenuScreen::getCharacter)
     PlayCharacterAt,   // the character's Join page → one of its home worlds (getCharacter, getHomeKey)
     JoinCharacter,  // the character's Join page → a server's world, as that character (getJoinWorldAddress, getJoinWorld)
 };

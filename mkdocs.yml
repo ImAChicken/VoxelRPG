@@ -68,6 +68,7 @@ nav:
       - Fishing: engine/fishing.md
       - Cooking and meals: engine/cooking.md
       - Chain bodies: engine/chain-bodies.md
+      - Will-o'-wisps: engine/wisps.md
       - Settings and controls: engine/settings.md
   - World:
       - World generation: world/world-generation.md

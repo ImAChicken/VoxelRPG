@@ -134,6 +134,21 @@ public:
         };
     }
 
+    // The safe islands: the Starter fish island and the Caribbean. Played with a character, no enemies turn up on them
+    // (Eddie, 2026-12-22: "The starter Island and Caribbean island should have mobs turned off in our character selected
+    // mode"); a World Generator world keeps what its Enemies row says. Asked every frame, done once each time the world's
+    // opened, so the console's `roaming on` still works till then. chosen: over the world's own setting too (a character's
+    // island made before this has it on); a server keeps a setting its owner made
+    bool safeIsland() const { return info.getWorldType() == WorldType::Starter || info.getWorldType() == WorldType::Caribbean; }
+    void keepPeace(bool chosen) {
+        if (!peaceDue) return;
+        peaceDue = false;
+        if (!safeIsland() || (!chosen && info.roamingChosen())) return;
+        sim.roaming.enabled = false;
+        sim.roaming.clear(sim.npcs());                          // (and those that were about when it was saved)
+    }
+    bool peaceDue = false;                                      // attached, not settled yet
+
     // ── Running ───────────────────────────────────────────
     // The spawner structures placed in the world, for the
     // simulation to run (sim/Spawners.h). Every frame.

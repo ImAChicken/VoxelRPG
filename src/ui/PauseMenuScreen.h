@@ -10,7 +10,7 @@
 // of the inventory (Select + Start on the pad, which has no pause
 // button of its own). main.cpp acts on the results the same way.
 struct PauseButton { const char* label; ScreenResult result; };
-inline std::vector<PauseButton> pauseButtons(bool remote, bool devMenuAllowed, bool devWorld) {
+inline std::vector<PauseButton> pauseButtons(bool remote, bool devMenuAllowed, bool devWorld, bool lan = false) {   // lan: on a server that's our own world opened to LAN
     std::vector<PauseButton> list = { { "Resume", ScreenResult::ResumeGame } };
     if (remote) {                    // (the map, journal and look work on a server too: ServerHost's Msg::Look)
         list.push_back({ "Map",          ScreenResult::OpenMap });
@@ -18,7 +18,10 @@ inline std::vector<PauseButton> pauseButtons(bool remote, bool devMenuAllowed, b
         list.push_back({ "Character",    ScreenResult::OpenCharacter });
         list.push_back({ "Controls",   ScreenResult::OpenControls });
         list.push_back({ "Settings",   ScreenResult::OpenSettings });
-        list.push_back({ "Disconnect", ScreenResult::QuitNoSave });
+        if (lan) {
+            list.push_back({ "Close LAN",     ScreenResult::CloseLan });
+            list.push_back({ "Save and Quit", ScreenResult::SaveAndQuit });
+        } else list.push_back({ "Disconnect", ScreenResult::QuitNoSave });
         return list;
     }
     if (devMenuAllowed) list.push_back({ "Dev Menu", ScreenResult::OpenDevMenu });
@@ -27,6 +30,7 @@ inline std::vector<PauseButton> pauseButtons(bool remote, bool devMenuAllowed, b
     list.push_back({ "Character",     ScreenResult::OpenCharacter });
     list.push_back({ "Controls",      ScreenResult::OpenControls });
     list.push_back({ "Settings",      ScreenResult::OpenSettings });
+    if (!devWorld) list.push_back({ "Open to LAN", ScreenResult::OpenLan });     // (a dev world saves only when told to: a server always does)
     list.push_back({ "Save",          ScreenResult::SaveGame });
     list.push_back({ "Save and Quit", ScreenResult::SaveAndQuit });
     if (devWorld) list.push_back({ "Quit without saving", ScreenResult::QuitNoSave });
@@ -48,6 +52,9 @@ public:
     void setDevWorld(bool dev) { devWorld = dev; }
     // Playing on a server: nothing to save here, only to leave
     void setRemote(bool r) { remote = r; }
+    // Our own world opened to LAN: the line friends need ("": it isn't)
+    void setLan(const std::string& line) { lanLine = line; }
+    const std::string& lan() const { return lanLine; }
     bool isRemote() const { return remote; }
     bool devMenuIsAllowed() const { return devMenuAllowed; }
     bool isDevWorld() const { return devWorld; }
@@ -72,14 +79,15 @@ public:
         // Semi transparent overlay over game
         ui.drawRect(0, 0, (float)sw, (float)sh, theme.overlay);
 
-        std::vector<PauseButton> list = pauseButtons(remote, devMenuAllowed, devWorld);
+        std::vector<PauseButton> list = pauseButtons(remote, devMenuAllowed, devWorld, !lanLine.empty());
 
         float bw  = (float)theme.buttonW;
         for (const PauseButton& b : list) bw = std::max(bw, (float)ui.textWidth(b.label, 2) + 28.0f);   // the longest label fits
         float bh  = (float)theme.buttonH;
         float gap = 10.0f;
-        float pw  = std::max(300.0f, bw + 60.0f);
-        float ph  = 90.0f + list.size() * (bh + gap);
+        float pw  = std::max({ 300.0f, bw + 60.0f, lanLine.empty() ? 0.0f : (float)ui.textWidth(lanLine, 2) + 2.0f * (float)theme.panelPad });
+        const float top = lanLine.empty() ? 60.0f : 76.0f;
+        float ph  = top + 30.0f + list.size() * (bh + gap);
         float px  = (sw - pw) * 0.5f;
         float py  = (sh - ph) * 0.5f;
         drawPanel(ui, px, py, pw, ph);
@@ -88,13 +96,15 @@ public:
         ui.drawText("Paused", px + pad, py + pad, theme.title, 2);
         if (!noticeText.empty() && noticeAge < 2.5f)
             ui.drawText(noticeText, px + pad, py + pad + 24, theme.accent, 1);
+        else if (remote && !lanLine.empty())
+            ui.drawText(lanLine, px + pad, py + pad + 22, theme.accent, 2);
         else if (remote)
             ui.drawText("on a server - the world keeps running", px + pad, py + pad + 24, theme.textDim, 1);
         else if (devWorld)
             ui.drawText("dev world - saves only when you do", px + pad, py + pad + 24, theme.textDim, 1);
 
         float bx = px + (pw - bw) * 0.5f;
-        float by = py + 60.0f;
+        float by = py + top;
         ScreenResult result = ScreenResult::Continue;
         for (const PauseButton& b : list) {
             bool hov = isHovered(bx, by, bw, bh);
@@ -112,6 +122,7 @@ private:
     bool devMenuAllowed = false;
     bool devWorld = false;
     bool remote = false;
+    std::string lanLine;
     std::string noticeText;
     float noticeAge = 99.0f;
     double mouseX = 0, mouseY = 0;

@@ -3,7 +3,7 @@
 #   cmake -P tools/package.cmake          (from the repo root, after a Release build;
 #                                          package.bat does both)
 #
-# Client: the game, data/, shaders/ and a README. Unzip anywhere and run VoxelRPG.
+# Client: the game (with the server beside it, for Open to LAN), data/, shaders/ and a README. Unzip anywhere and run VoxelRPG.
 # Server: the server, data/ (no shaders), a README and a start script.
 # Neither holds your worlds, settings made while playing, or anything from build/.
 cmake_minimum_required(VERSION 3.20)
@@ -39,7 +39,7 @@ set(VERSION_TEXT "VoxelRPG build ${STAMP}\nnetwork version ${PROTO} (client and 
 
 # ── Client ──
 set(C "${DIST}/VoxelRPG-Client")
-file(COPY "${BIN}/VoxelRPG${EXE}" DESTINATION "${C}")
+file(COPY "${BIN}/VoxelRPG${EXE}" "${BIN}/VoxelRPG-Server${EXE}" DESTINATION "${C}")   # (the server too: Open to LAN runs it, server/LanHost.h)
 file(COPY "${ROOT}/data" "${ROOT}/shaders" DESTINATION "${C}")
 file(COPY "${ROOT}/tools/dist/README-Client.txt" DESTINATION "${C}")
 file(RENAME "${C}/README-Client.txt" "${C}/README.txt")

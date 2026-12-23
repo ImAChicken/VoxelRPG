@@ -1,5 +1,6 @@
 // NpcManager.h's function bodies (moved out of the header by tools/outline_header.py: compiled once, here,
 // rather than in everything that includes it). Declarations and the small inline ones are in the header.
+#include "Wisp.h"
 #include "NpcManager.h"
 #include "Serpent.h"
 #include "Viper.h"
@@ -122,6 +123,7 @@ auto NpcManager::applyBody(Npc& n, const NpcType& t) -> void {
             n.chain->lay(n.position, glm::length(n.facing) > 1e-3f ? n.facing : glm::vec3(0, 0, 1));
             if (t.chain.land) n.viper = std::make_shared<Viper>(); else n.serpent = std::make_shared<Serpent>();
         }
+        if (t.wisp.on && !n.wisp) n.wisp = std::make_shared<Wisp>();
         n.flier = t.flies; n.flySpeed = t.flySpeed; n.flyFast = t.flyFast;
         for (int i = 0; i < (int)spell::Element::COUNT; i++) n.resist[i] = t.resist[i];
         if (!t.person()) n.eyeHeight = std::max(1.0f, n.height - 1.0f);
@@ -166,6 +168,12 @@ auto NpcManager::tick(float dt, IPhysics& physics, NpcWorld& world, const std::v
                 n.inbox.clear();
                 if (!restingStill(n) || ((++n.restTicks + (uint32_t)n.uuid) % 30u) == 0u) physics.moveHuman(n, n.intent, dt);
                 physics.stepRagdoll(n, dt);
+                n.intent.clearOneShots();
+                continue;
+            }
+            if (n.wisp && !n.dead()) {                             // (a will-o'-wisp: Simulation::wispTick says where to)
+                n.inbox.clear();
+                physics.moveHuman(n, n.intent, dt);
                 n.intent.clearOneShots();
                 continue;
             }
@@ -241,7 +249,7 @@ auto NpcManager::save(const std::string& path) const -> void {
         std::ofstream f(path);
         f << "npcs 1\n";
         for (const auto& n : list) {
-            if (n->dead()) continue;
+            if (n->dead() || (n->wisp && !n->wisp->led())) continue;      // (a wisp's echoes light up anew)
             f << n->typeId << " " << n->position.x << " " << n->position.y << " " << n->position.z << " "
               << n->home.x << " " << n->home.y << " " << n->home.z << " " << n->homeFacing.x << " " << n->homeFacing.z << " "
               << n->health << " " << n->lookSeed << " " << n->patrol.size();
@@ -328,7 +336,7 @@ auto NpcManager::died(Npc& dead, NpcWorld& world) -> void {
         for (auto& o : list) {
             if (o.get() == &dead || o->dead()) continue;
             if (glm::length(o->position - dead.position) > ALLY_DEATH_RANGE) continue;
-            if (!world.friendly(*o, dead)) continue;
+            if (o->faction != dead.faction && !gFactions.friendly(gFactions.standing(o->faction, dead.faction))) continue;    // (not world.friendly: that's of the living)
             NpcEvent e; e.kind = NpcEvent::Kind::AllyDied; e.who = dead.uuid; e.at = dead.position;
             o->post(e);
         }

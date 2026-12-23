@@ -365,6 +365,22 @@ files = [ "viper/hiss_1.wav", "viper/hiss_2.wav", "viper/hiss_3.wav" ]
 [cue.viper_strike]   # its head drawing back
 gain = 0.75
 files = [ "viper/strike_1.wav", "viper/strike_2.wav" ]
+[cue.wisp_call]   # a will-o'-wisp, leading you on: the glassy ones, high and quiet
+gain = 0.4
+pitch = 1.55
+files = [ { file = "spells/heal_12.wav", from = 0.37 }, { file = "spells/heal_10.wav", from = 0.07 } ]
+[cue.wisp_turn]   # … turned on you, and each echo lighting up
+gain = 0.7
+pitch = 0.7
+files = [ "spells/beam_start.wav" ]
+[cue.wisp_dart]   # … about to dart or throw its flame
+gain = 0.6
+pitch = 1.35
+files = [ "spells/fire_3.wav", "spells/fire_4.wav" ]
+[cue.wisp_out]   # … put out
+gain = 0.6
+pitch = 0.7
+files = [ { file = "spells/heal_02.wav", from = 0.42 } ]
 [cue.revived]   # healed back up where you lay
 gain = 0.7
 files = [ "spells/heal_03.wav", "spells/heal_05.wav" ]

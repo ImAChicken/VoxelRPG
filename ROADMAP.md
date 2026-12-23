@@ -37,6 +37,8 @@ What runs where and what works on a server: docs/engine/multiplayer.md. Parts 1 
   page: docs/engine/characters.md; the server's main world in the list 2026-12-21). Still to come: others
   walking the same way (now only the connecting player); taking the old address-only gate path out (`Realm::servers`);
   a server setting to keep its own copy of characters (Eddie chose taking them as they come for now).
+- **Open to LAN on two machines** (Eddie): built 2026-12-23 and tried on one (docs/engine/multiplayer.md); a friend's game joining over a real network, and Windows'
+  question about it, aren't. Later: friends' games finding yours without typing an address.
 - **Characters on two machines** (Eddie): walk a new character through a gate onto a friend's server and back.
 
 ## Avatars (built 2026-12-14: CHANGELOG "Avatars"; docs/engine/avatars.md)
@@ -103,8 +105,8 @@ agreed then and what's in the repo now; nothing here is decided until Eddie says
 
 **The map:** Slice 2 was too big and too much open beach (Eddie, 2026-12-21), so Vertical Slice 3 is built: three
 sizes, four windings of the trails, little sand (docs/world/world-generation.md). Decided (Eddie,
-2026-12-21): Medium with Winding trails is the default; the other choices stay in the generator. Next: tune its
-trails' enemies to that map (it borrows Slice 2's now).
+2026-12-21): Medium with Winding trails is the default; the other choices stay in the generator. Its trails have
+their own enemies, bandits mostly (docs/world/trail-spawns.md); how hard they are waits on Eddie's playthrough.
 
 The run, start to finish: through the gate from the starter island -> the fishing shack (shop, first rod and bait)
 -> fish the starter lake -> the road out, the ATV -> the landmarks, any order -> the golden pole and its boss ->
@@ -177,10 +179,12 @@ Slice world")
 **Combat and enemies**
 - **built** Enemies (CHANGELOG, 2026-12-20): no roaming; groups placed per trail (trail_spawns.toml, the `trail`
   command), wolves the main enemy. Check: play each trail and tune it (numbers, where, how often they're back).
-- **part** More enemies (Eddie, 2026-12-22: "We need more enemy variety"): the moon serpent, the ground viper and the viper swarm are in (CHANGELOG); the
+- **part** More enemies (Eddie, 2026-12-22: "We need more enemy variety"): the moon serpent, the ground viper, the viper swarm and the will-o'-wisps are in (CHANGELOG); the
   viper ball is kept as an alternate, not placed. Suggested next, his
-  to pick: a bandit hexer who heals and shields the others, a shieldbearer, will-o'-wisps; then a mimic chest, a charging stag or bull,
+  to pick (the bandits' seven are in, 2026-12-22): a mimic chest, a charging stag or bull,
   a burrower (a chain body), a stone golem.
+- **later** The Archer clothes' trousers show through the tunic's hem on some bodies (Eddie, 2026-12-22: "We might have to fix the pants later ... Don't
+  worry about it for now").
 - **built** Field crafting at the bonfire: the Can Lure from an empty can, fitted to the rod, bites twice as often, worn out after 20 bites; Cut Bait from small fish, rarer fish bite more (CHANGELOG 2026-12-12). Later: fish-specific bait.
 - **built** The iron warhammer: two hands, guard-crushing blows, a ground slam; the Bandit Captain fights with it and drops it (CHANGELOG 2026-12-12). Later (Eddie): runes that put an effect on a weapon.
 - **built** The Flaming Fist: punches, knees and kicks in the sword's pattern, burning hits; in the Starter Island kit (CHANGELOG 2026-12-12).

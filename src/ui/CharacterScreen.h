@@ -4,6 +4,7 @@
 #include "../character/AnimPreview.h"
 #include "../character/Avatar.h"
 #include "../character/FaceCue.h"
+#include "../game/Characters.h"
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <chrono>
@@ -49,6 +50,13 @@ public:
 
     // Start editing a look
     void begin(const Appearance& current);
+    // Making a new character (the start menu's New Character; Eddie, 2026-12-23: "The character name should be selected in
+    // one of the tabs in this menu instead of before getting there"): a Name tab first, and Create, which wants a name
+    void beginNew(const Appearance& start) { begin(start); making = true; tab = NAME_TAB; newName.clear(); nameNote.clear(); charFocus = true; }
+    bool isNew() const { return making; }
+    std::string characterName() const { return characters::clean(newName); }
+    void setName(const std::string& n) { newName = n; }          // (scripts)
+    void pressCreate() { createNow = true; }                       // (scripts)
 
     Appearance&       look()       { return edit; }
     const Appearance& look() const { return edit; }
@@ -63,7 +71,7 @@ public:
     // so its mouth moves (CharacterScreen doesn't know the sound engine)
     std::function<void(const Voice&, const std::string&)> speakTest;
     // Typing in the test line or a favourite's name (keys go there)
-    bool typing() const { return lineFocus || nameFocus; }
+    bool typing() const { return lineFocus || nameFocus || (charFocus && making && tab == NAME_TAB); }
 
     struct Rect { int x = 0, y = 0, w = 0, h = 0; };
 
@@ -79,6 +87,11 @@ public:
 
     // Text for the favorite's name (GLFW callbacks via main)
     void onChar(unsigned int c) {
+        if (making && tab == NAME_TAB && charFocus) {
+            const bool ok = c < 128 && (std::isalnum((int)c) || c == '-' || c == '_' || (c == ' ' && !newName.empty() && newName.back() != ' '));
+            if (ok && newName.size() < 24) { newName += (char)c; nameNote.clear(); }
+            return;
+        }
         if (lineFocus && c >= 32 && c <= 126) { if (testLine.size() < 90) testLine += (char)c; return; }
         if (!nameFocus || c < 32 || c > 126 || c == '[' || c == ']') return;
         if (favName.size() < 24) favName += (char)c;
@@ -88,13 +101,17 @@ public:
     ScreenResult update(UIRenderer& ui, float dt) override;
 
     // Esc from main: same as Cancel
-    void cancel() { edit = original; accepted = false; nameFocus = lineFocus = false; }
+    void cancel() { edit = original; charFocus = false; accepted = false; nameFocus = lineFocus = false; }
 
 private:
     GLFWwindow* window;
     Appearance  edit, original;
     bool   accepted = false;
     int    tab = 0;
+    static constexpr int NAME_TAB = 9;
+    bool   making = false, charFocus = false, createNow = false;
+    std::string newName, nameNote;
+    void nameTab(UIRenderer& ui, float px, float pw);
 public:
     // (scripts: a tab, the look being edited)
     void setTab(int t) { tab = t; }
