@@ -1,51 +1,62 @@
-# Detailed blocks: hi-res hand-painted pictures, with depth (Claude, 2026-12-11; Eddie: the Sunichawa
-# "Free Handpainted Seamless Texture Pack" (sunichawa.itch.io/seamless-texture-pack) for the buildings
-# made with the hammer, "a separate category in the dev menu for these new blocks").
+# Detailed blocks: hi-res materials with depth, for the buildings made with the hammer (Claude, 2026-12-11).
 #
-# The pack's pictures are NOT in git (its terms: free in games, not to be re-distributed as files):
-# unzip SeamlessPack1.zip into data/textures/sunichawa/ (BUILDING.txt). The game reads them from there
-# when it starts (render/DetailTextures.h): each scaled to 256 px, its depth (Settings > Surface depth)
-# worked out from its painted outlines. A picture that isn't there: the block draws with its `like`
-# block's tile instead (and the icon, the far view, props always do).
+# Each is a pattern of our own, drawn in code (src/render/BuildingPatterns.h, CoastalPatterns.h), and colours put on
+# it (Eddie, 2026-12-23: "we want greyscale or rgb so we can assign color and reuse textures"): a new brick is a new
+# block with pattern = "brick" and three colours. No picture files, so nothing to unzip and nothing to license.
 #
 #   block    the block (blocks.toml), its item in the dev menu's Detailed Blocks tab
-#   image    the picture, in data/textures/sunichawa/SeamlessPack1/
-#   like     an existing block it stands in for without the picture (its tile)
-#   pattern  optional original grayscale material when image is absent, tinted by block color
-#   span     voxels the picture covers [across, up] (12 = 4 ft; the tall wall strips 12 x 36)
-#   depth    how deep its grooves (0..1; Surface depth)
+#   pattern  brick, ashlar (cut stone in uneven rows), blocks (big, even cut stone), rubble, fieldstone (flat stones),
+#            cobbles (round), setts (square pavers), herringbone, shingles (split wood);
+#            limewash, boards, pantiles, reed (thatch), paving (these five are one colour: no joint, no accent)
+#   color    [r, g, b] 0..1, its own colour; left out, the block's in blocks.toml
+#   joint    the mortar's, or the gaps'; left out, darker than color
+#   accent   what some of its stones, bricks or boards are more like than others; left out, the same as color
+#   like     an existing block whose tile stands in: Settings > Building textures off, the far view, props
+#   span     voxels the pattern covers [across, up] (12 = 4 ft)
+#   depth    how deep its grooves (0..1; Settings > Surface depth)
+#   image    instead of a pattern, a picture (a path from the game's folder; ours or CC0)
 
 [[detailed]]
 block = "grey_ashlar"
-image = "Brick_Pavement/Brick_1_5.png"
+pattern = "ashlar"
+joint = [0.36, 0.35, 0.34]
+accent = [0.47, 0.45, 0.41]
 like  = "stone_bricks"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "rubble_stone"
-image = "Brick_Pavement/Brick_2_1.png"
+pattern = "rubble"
+joint = [0.42, 0.38, 0.31]
+accent = [0.44, 0.43, 0.40]
 like  = "cobblestone"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "limestone_blocks"
-image = "Brick_Pavement/Brick_2_2.png"
+pattern = "blocks"
+joint = [0.62, 0.58, 0.46]
+accent = [0.74, 0.68, 0.50]
 like  = "stone_bricks"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "bluestone_blocks"
-image = "Brick_Pavement/Brick_2_3.png"
+pattern = "ashlar"
+joint = [0.33, 0.35, 0.35]
+accent = [0.36, 0.36, 0.42]
 like  = "stone_bricks"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "dark_fieldstone"
-image = "Brick_Pavement/Brick_6.png"
+pattern = "fieldstone"
+joint = [0.36, 0.34, 0.30]
+accent = [0.41, 0.36, 0.30]
 like  = "fieldstone"
 span  = [12, 12]
 depth = 1.0
@@ -53,65 +64,72 @@ depth = 1.0
 [[detailed]]
 block = "pale_flagstone"
 pattern = "paving"
-image = "Brick_Pavement/Brick_3_2.png"
 like  = "stone_bricks"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "red_brick"
-image = "Brick_Pavement/Brick_1_3.png"
+pattern = "brick"
+color = [0.50, 0.25, 0.18]
+joint = [0.84, 0.78, 0.70]
+accent = [0.58, 0.36, 0.24]
 like  = "bricks"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "brown_brick"
-image = "Brick_Pavement/Brick_1_4.png"
+pattern = "brick"
+color = [0.36, 0.27, 0.18]
+joint = [0.66, 0.60, 0.50]
+accent = [0.44, 0.32, 0.21]
 like  = "bricks"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "dark_brick"
-image = "Brick_Pavement/Brick_1_1.png"
+pattern = "brick"
+joint = [0.46, 0.43, 0.42]
+accent = [0.33, 0.25, 0.23]
 like  = "bricks"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "cream_brick"
-image = "ThinWall/BrickWall11.png"
+pattern = "brick"
+joint = [0.72, 0.66, 0.52]
+accent = [0.86, 0.77, 0.58]
 like  = "bricks"
-span  = [12, 36]
+span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "cream_plaster"
-image = "Wall01.png"
+pattern = "limewash"
 like  = "plaster"
 span  = [12, 12]
-depth = 0.45
+depth = 0.3
 
 [[detailed]]
 block = "ochre_plaster"
-image = "ThinWall/ConcreteWall02.png"
+pattern = "limewash"
 like  = "plaster"
-span  = [12, 36]
-depth = 0.45
+span  = [12, 12]
+depth = 0.3
 
 [[detailed]]
 block = "white_plaster"
 pattern = "limewash"
-image = "ThinWall/Wall_K02.png"
 like  = "plaster"
-span  = [12, 36]
-depth = 0.45
+span  = [12, 12]
+depth = 0.3
 
 [[detailed]]
 block = "weathered_boards"
 pattern = "boards"
-image = "WoodenPlank/WoodPlank04.png"
 like  = "planks"
 span  = [12, 12]
 depth = 0.8
@@ -119,29 +137,29 @@ depth = 0.8
 [[detailed]]
 block = "oak_boards"
 pattern = "boards"
-image = "WoodenPlank/WoodPlank06.png"
 like  = "planks"
 span  = [12, 12]
 depth = 0.8
 
 [[detailed]]
 block = "red_boards"
-image = "WoodenPlank/WoodPlank03.png"
+pattern = "boards"
 like  = "dark_planks"
 span  = [12, 12]
 depth = 0.8
 
 [[detailed]]
 block = "herringbone_floor"
-image = "WoodenPlank/WoodenFloor01.png"
+pattern = "herringbone"
+joint = [0.24, 0.14, 0.10]
+accent = [0.52, 0.33, 0.20]
 like  = "planks"
 span  = [12, 12]
-depth = 0.8
+depth = 0.6
 
 [[detailed]]
 block = "red_shingles"
 pattern = "pantiles"
-image = "Roof/Roof_1.png"
 like  = "roof_tiles"
 span  = [12, 12]
 depth = 1.0
@@ -149,14 +167,15 @@ depth = 1.0
 [[detailed]]
 block = "blue_shingles"
 pattern = "pantiles"
-image = "Roof/Roof_2.png"
 like  = "roof_tiles"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "wood_shingles"
-image = "Roof/Wooden_Roof_1.png"
+pattern = "shingles"
+joint = [0.22, 0.20, 0.21]
+accent = [0.42, 0.36, 0.31]
 like  = "roof_tiles"
 span  = [12, 12]
 depth = 1.0
@@ -164,14 +183,15 @@ depth = 1.0
 [[detailed]]
 block = "straw_thatch"
 pattern = "reed"
-image = "Roof/Thatch_2.png"
 like  = "thatch"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "grey_pavers"
-image = "Brick_Pavement/CobbleStoneSquare_1_1.png"
+pattern = "setts"
+joint = [0.27, 0.26, 0.24]
+accent = [0.39, 0.37, 0.34]
 like  = "stone_bricks"
 span  = [12, 12]
 depth = 1.0
@@ -179,19 +199,18 @@ depth = 1.0
 [[detailed]]
 block = "cobble_paving"
 pattern = "paving"
-image = "Brick_Pavement/Cobblestone_1_2.png"
 like  = "cobblestone"
 span  = [12, 12]
 depth = 1.0
 
 [[detailed]]
 block = "river_stone"
-image = "Stone_Cliff/Cliff11.png"
+pattern = "cobbles"
+joint = [0.20, 0.19, 0.18]
+accent = [0.36, 0.34, 0.31]
 like  = "cobblestone"
 span  = [12, 12]
 depth = 1.0
-
-# Original grayscale limewash. Color comes from blocks.toml.
 
 [[detailed]]
 block = "lagoon_paint"

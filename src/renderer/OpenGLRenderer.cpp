@@ -930,7 +930,7 @@ auto OpenGLRenderer::loadAtlas(const std::string& path,
         }
         atlasLoaded = true;
         // the detailed blocks' pictures (game/DetailedBlocks.h; the pack isn't in git: BUILDING.txt)
-        detail.load("data/textures/sunichawa");   // (the pack anywhere under it: detailPackDir)
+        detail.load();
         gDetailTex = &detail;
         return true;
     }

@@ -125,10 +125,7 @@ On a fresh CMake build, enable `-DVOXELRPG_TESTS=ON` before counting test execut
 - `logs/game.txt`: the last run's log; `crash-*.txt` after a crash. Pushed on
   purpose, so a bug report comes with its log.
 
-## The hand-painted building textures
+## The building textures
 
-The hammer's detailed materials use Sunichawa's free texture pack, which can't
-be re-shared as files, so it isn't in git. Once per computer, unzip
-`SeamlessPack1.zip` into `data/textures/sunichawa/` (any layout: the game looks up
-to 3 folders deep, so Windows' Extract All adding a folder is fine; BUILDING.txt has the
-steps). Without it those blocks draw with plain tiles; everything else works.
+Nothing to download: the hammer's detailed materials are drawn by the game itself. See
+[Building materials](../rendering/building-materials.md).

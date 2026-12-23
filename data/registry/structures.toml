@@ -87,7 +87,7 @@ costs = false
 # edges flush, or stacked). They sink into earth and stone to level
 # uneven ground.
 # Detailed materials (Claude, 2026-12-11; Eddie: "Let's put them in the hammer"): the detailed blocks
-# (data/registry/detailed.toml: the Sunichawa hand-painted pictures, with depth) added to the pieces'
+# (data/registry/detailed.toml: patterns and colours, with depth) added to the pieces'
 # materials, keyed by their block names ("grey_ashlar" shows as "Grey Ashlar"): walls, gables, timber,
 # plinth and inlay walls take the stones, bricks, plasters and boards; floors the boards, herringbone,
 # pavers and flagstones; roofs the shingles and thatch; foundations the river stone, rubble, fieldstone

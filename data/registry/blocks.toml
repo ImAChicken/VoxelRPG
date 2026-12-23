@@ -1957,9 +1957,9 @@ on_destroy = 4
 color = [0.62, 0.43, 0.27]   # (its tones average near the painted dirt's brown, so it meets the far land's)
 ground = "path"
 
-# ── Detailed blocks (Claude, 2026-12-11; Eddie: the Sunichawa hand-painted textures "for the buildings
+# ── Detailed blocks (Claude, 2026-12-11; Eddie: hand-painted looking textures, patterns of our own since 2026-12-23, "for the buildings
 # made with the hammer"). Their pictures: data/registry/detailed.toml (hi-res, with depth); the hammer's
-# materials in structures.toml; the dev menu's Detailed Blocks tab. Without the pack installed they draw
+# materials in structures.toml; the dev menu's Detailed Blocks tab. With Building textures off they draw
 # with the block named by detailed.toml `like` ──
 
 [[block]]

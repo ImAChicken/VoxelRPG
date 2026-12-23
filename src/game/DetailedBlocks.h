@@ -1,17 +1,17 @@
 #pragma once
 // ── Detailed blocks (data/registry/detailed.toml) ──────────────────────────
-// (Claude, 2026-12-11; Eddie: the Sunichawa hand-painted textures "for the
-// buildings made with the hammer", in "a separate category in the dev
-// menu".) Blocks drawn with a hi-res picture of their own and its depth,
-// instead of an atlas tile. This is the list only (the server reads it too,
-// for the items' category); render/DetailTextures.h loads the pictures, the
-// mesher (render/Mesher.h) and the roofs (render/RoofRenderer.h) draw with
-// them, shaders/chunk.frag and roof.frag sample them.
+// (Claude, 2026-12-11.) Materials for the buildings made with the hammer,
+// each drawn from a pattern of our own (render/BuildingPatterns.h) with this
+// file's colours on it, and depth, instead of an atlas tile. This is the list
+// only (the server reads it too, for the items' category);
+// render/DetailTextures.h makes the pictures, the mesher (render/Mesher.h) and
+// the roofs (render/RoofRenderer.h) draw with them, shaders/chunk.frag and
+// roof.frag sample them.
 //
-// A block's picture can be missing (the pack isn't in git: BUILDING.txt):
-// then it draws with its `like` block's atlas tile, as it does in icons,
-// the far view and props.
-#include <filesystem>
+// With Settings > Building textures off a block draws with its `like` block's
+// atlas tile, as it does in the far view and props.
+#include <algorithm>
+#include <array>
 #include <glm/glm.hpp>
 #include <iostream>
 #include <string>
@@ -21,9 +21,10 @@
 
 struct DetailedBlock {
     std::string block;          // blocks.toml name
-    std::string pattern;        // built-in grayscale pattern, tinted from blocks.toml
-    std::string image;          // in data/textures/sunichawa/SeamlessPack1/
-    std::string like;           // the block whose tile stands in without the picture
+    std::string pattern;        // a built-in mask (render/BuildingPatterns.h), these colours put on it:
+    std::array<float, 3> color{ -1.0f, 0, 0 }, joint{ -1.0f, 0, 0 }, accent{ -1.0f, 0, 0 };   // (under 0: not given)
+    std::string image;          // or a picture, a path from the game's folder
+    std::string like;           // the block whose tile stands in without it
     glm::vec2   span{ 12.0f };  // voxels the picture covers (across, up)
     float       depth = 1.0f;   // its grooves' depth (Surface depth), 0..1
     bool        loaded = false; // its picture is on the GPU (DetailTextures::load)
@@ -50,6 +51,9 @@ struct DetailedBlocks {
                     b.block = (*d)["block"].value_or(std::string());
                     b.pattern = (*d)["pattern"].value_or(std::string());
                     b.image = (*d)["image"].value_or(std::string());
+                    for (auto [key, to] : { std::pair<const char*, std::array<float, 3>*>{ "color", &b.color }, { "joint", &b.joint }, { "accent", &b.accent } })
+                        if (auto* c = (*d)[key].as_array(); c && c->size() == 3)
+                            for (size_t k = 0; k < 3; k++) (*to)[k] = std::clamp((float)(*c)[k].value_or(0.5), 0.0f, 1.0f);
                     b.like  = (*d)["like"].value_or(std::string());
                     if (auto* sp = (*d)["span"].as_array(); sp && sp->size() == 2)
                         b.span = glm::vec2((float)(*sp)[0].value_or(12.0), (float)(*sp)[1].value_or(12.0));
@@ -73,30 +77,6 @@ struct DetailedBlocks {
     }
 };
 inline DetailedBlocks gDetailed;
-
-// Where the Sunichawa pack really is under 'root' (data/textures/sunichawa): the folder holding the first listed
-// picture's path (e.g. Brick_Pavement/Brick_1_5.png), up to 3 folders down. Unzipping varies: Windows' "Extract All"
-// adds a folder named after the zip (sunichawa/SeamlessPack1/SeamlessPack1/...), some tools drop the top folder
-// (sunichawa/Brick_Pavement/...). "" when it isn't there (render/DetailTextures.h loads from it)
-inline std::string detailPackDir(const std::string& root) {
-    namespace fs = std::filesystem;
-    gDetailed.ensureLoaded();
-    if (gDetailed.list.empty()) return "";
-    const std::string probe = gDetailed.list.front().image;
-    std::error_code ec;
-    if (!fs::is_directory(root, ec)) return "";
-    if (fs::exists(fs::path(root) / probe, ec)) return root;
-    std::string best;
-    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end; it != end; it.increment(ec)) {
-        if (ec) break;
-        if (it.depth() >= 3) { it.disable_recursion_pending(); continue; }
-        if (it->is_directory(ec) && fs::exists(it->path() / probe, ec)) {
-            const std::string d = it->path().generic_string();
-            if (best.empty() || d.size() < best.size()) best = d;   // (the shallowest, if it's there twice)
-        }
-    }
-    return best;
-}
 
 // A detailed picture's code in a vertex's tile (x, y): x past the atlas's 16
 // columns says "detailed", layer (y * 240 + x - 16). chunk.frag / roof.frag

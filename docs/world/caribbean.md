@@ -148,7 +148,7 @@ Fish are daytime particle instances, independent of fishing and spawning. School
 
 ### Sharing coastal textures
 
-The five original grayscale patterns ship as source in src/render/CoastalPatterns.h. The pattern fields in data/registry/detailed.toml select them. src/render/DetailTextures.h generates the texture arrays at load time. A fresh checkout has all three files. No generated PNG export is required. Keep the optional Sunichawa image pack outside Git. To verify the built-in appearance, use a checkout without that pack, enable Detailed building textures and inspect painted walls, boards, tiled roofs, thatch and paving. Run flat_test to check pattern generation and tinting.
+The five original grayscale patterns ship as source in src/render/CoastalPatterns.h. The pattern fields in data/registry/detailed.toml select them. src/render/DetailTextures.h generates the texture arrays at load time. A fresh checkout has all three files. No generated PNG export is required. The other building materials have patterns of the same kind ([Building materials](../rendering/building-materials.md)). To check them, enable Detailed building textures and inspect painted walls, boards, tiled roofs, thatch and paving. Run flat_test to check pattern generation and tinting.
 
 ### Service entrances
 

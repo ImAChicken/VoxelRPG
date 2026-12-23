@@ -1,19 +1,17 @@
 #pragma once
 // ── The detailed blocks' pictures on the GPU (game/DetailedBlocks.h) ───────
-// (Claude, 2026-12-11.) Each picture in data/textures/sunichawa/ (the pack
-// isn't in git: BUILDING.txt) scaled to SIZE square, one layer of a
-// mipmapped texture array (unit 20, uDetail), and its depth worked out from
-// it, a second array (unit 21, uDetailH): the pack's pictures are painted
-// with a dark outline round every stone, board and shingle and lighter
-// tops, so its brightness, smoothed and stretched between its darkest and
-// lightest few percent, is a good height (the outlines the grooves). A
-// picture that's missing leaves its block drawn with its `like` tile.
+// (Claude, 2026-12-11; our own patterns since 2026-12-23.) Each material's
+// pattern (render/BuildingPatterns.h) with its colours on it, SIZE square, one
+// layer of a mipmapped texture array (unit 20, uDetail), and how high each
+// part stands, a second array (unit 21, uDetailH: Settings > Surface depth).
+// The patterns with heights of their own give them; for the plain ones, and a
+// picture (`image`), they're worked out from the brightness: smoothed and
+// stretched between its darkest and lightest few percent, dark the grooves.
 #include <glad/glad.h>
-#include "CoastalPatterns.h"
+#include "BuildingPatterns.h"
 #include "../voxel/VoxelRegistry.h"
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -83,49 +81,38 @@ struct DetailTextures {
         return out;
     }
 
-    // Load every listed picture from the pack found under 'root' (data/textures/sunichawa; game/DetailedBlocks.h detailPackDir); marks
-    // gDetailed's loaded
-    void load(const std::string& root) {
+    // Make every listed material's picture and heights; marks gDetailed's loaded
+    void load() {
         gDetailed.ensureLoaded();
-        std::string dir = detailPackDir(root);
-        if (dir.empty()) {
-            std::cout << "Detailed blocks: the Sunichawa pack isn't under " << root
-                      << " (looked 3 folders deep for " << (gDetailed.list.empty() ? std::string("its pictures") : gDetailed.list.front().image)
-                      << "); using built-in patterns and plain tiles. BUILDING.txt says where it goes\n";
-            dir = root + "/SeamlessPack1";
-        } else if (dir != root + "/SeamlessPack1") {
-            std::cout << "Detailed blocks: the pack found at " << dir << "\n";
-        }
         if (colorId) { glDeleteTextures(1, &colorId); colorId = 0; }
         if (heightId) { glDeleteTextures(1, &heightId); heightId = 0; }
         layers = std::max(1, (int)gDetailed.list.size());
         std::vector<unsigned char> color((size_t)SIZE * SIZE * 4 * layers, 128), height((size_t)SIZE * SIZE * layers, 128);
-        int got = 0, generated = 0, missing = 0;
+        int got = 0; std::string bad;
         for (size_t k = 0; k < gDetailed.list.size(); k++) {
             DetailedBlock& b = gDetailed.list[k];
             b.loaded = false;
-            const std::string path = dir + "/" + b.image;
-            int w = 0, h = 0, ch = 0;
-            unsigned char* px = !b.image.empty() && std::filesystem::exists(path) ? stbi_load(path.c_str(), &w, &h, &ch, 4) : nullptr;
-            auto c = px ? scale(px,w,h) : coastfinish::tile(b.pattern,SIZE);
-            const bool builtin = px==nullptr;
-            stbi_image_free(px);
-            if(c.empty()) { missing++; continue; }
-            // Derive relief from neutral values before applying the palette.
-            const std::vector<unsigned char> hh = heights(c);
-            if(builtin) {
-                ++generated;
-                const auto& block=gRegistry.get(gRegistry.getIDByName(b.block));
-                coastfinish::tint(c,block.color);
+            std::vector<unsigned char> c, hh;
+            if (!b.image.empty()) {
+                int w = 0, h = 0, ch = 0;
+                if (unsigned char* px = stbi_load(b.image.c_str(), &w, &h, &ch, 4)) { c = scale(px, w, h); stbi_image_free(px); hh = heights(c); }
             }
+            if (c.empty() && !(c = buildpattern::mask(b.pattern, SIZE)).empty()) {
+                if (buildpattern::hasHeights(b.pattern)) { hh.resize((size_t)SIZE * SIZE); for (size_t i = 0; i < hh.size(); i++) hh[i] = c[i * 4 + 3]; }
+                else { auto grey = c; for (size_t i = 0; i < grey.size(); i += 4) grey[i + 1] = grey[i + 2] = grey[i]; hh = heights(grey); }
+                const auto& block = gRegistry.get(gRegistry.getIDByName(b.block));
+                auto pick = [](const std::array<float, 3>& a, glm::vec3 other) { return a[0] < 0.0f ? other : glm::vec3(a[0], a[1], a[2]); };
+                const glm::vec3 color = pick(b.color, glm::vec3(block.color[0], block.color[1], block.color[2]));
+                buildpattern::paint(c, color, pick(b.joint, color * 0.85f), pick(b.accent, color));
+            }
+            if (c.empty()) { bad += " " + b.block; continue; }
             std::copy(c.begin(), c.end(), color.begin() + (ptrdiff_t)(k * SIZE * SIZE * 4));
             std::copy(hh.begin(), hh.end(), height.begin() + (ptrdiff_t)(k * SIZE * SIZE));
             b.loaded = true;
             got++;
         }
-        if (got) std::cout << "Detailed blocks: " << generated << " built-in, " << got-generated << " external pictures" << "\n";
-        if (missing) std::cout << "Detailed blocks: " << missing << " pictures not in " << dir
-                               << " (drawn with their 'like' tiles; BUILDING.txt says where the pack goes)\n";
+        std::cout << "Detailed blocks: " << got << " materials\n";
+        if (!bad.empty()) std::cout << "Detailed blocks: no such pattern or picture for" << bad << " (data/registry/detailed.toml): drawn with their 'like' tiles\n";
         auto upload = [&](GLuint& id, GLenum fmt, GLenum src, const std::vector<unsigned char>& data) {
             glGenTextures(1, &id);
             glBindTexture(GL_TEXTURE_2D_ARRAY, id);

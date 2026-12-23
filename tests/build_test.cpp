@@ -82,25 +82,6 @@ int main() {
     {
         gDetailed.ensureLoaded();
         check(gDetailed.list.size() == 27, "27 listed (" + std::to_string(gDetailed.list.size()) + ")");
-        {   // the pack found however it was unzipped (detailPackDir): as BUILDING.txt says, inside an extra
-            // folder (Windows' Extract All), without its top folder; and not at all
-            namespace fs = std::filesystem;
-            const std::string probe = gDetailed.list.empty() ? std::string("x.png") : gDetailed.list.front().image;
-            const fs::path t = fs::temp_directory_path() / "voxelrpg_packdir_test";
-            std::error_code ec;
-            fs::remove_all(t, ec);
-            auto lay = [&](const fs::path& at) { fs::create_directories((at / probe).parent_path()); std::ofstream(at / probe) << "x"; };
-            lay(t / "a" / "SeamlessPack1");
-            lay(t / "b" / "SeamlessPack1" / "SeamlessPack1");
-            lay(t / "c");
-            fs::create_directories(t / "d" / "SeamlessPack1");
-            auto ends = [](const std::string& s, const std::string& e) { return s.size() >= e.size() && s.compare(s.size() - e.size(), e.size(), e) == 0; };
-            check(ends(detailPackDir((t / "a").generic_string()), "a/SeamlessPack1"), "the pack found where BUILDING.txt says");
-            check(ends(detailPackDir((t / "b").generic_string()), "b/SeamlessPack1/SeamlessPack1"), "the pack found inside an extra folder (Windows' Extract All)");
-            check(detailPackDir((t / "c").generic_string()) == (t / "c").generic_string(), "the pack found without its top folder");
-            check(detailPackDir((t / "d").generic_string()).empty(), "no pack: none found");
-            fs::remove_all(t, ec);
-        }
         bool blocks = true, items = true, likes = true, names = true;
         for (const DetailedBlock& d : gDetailed.list) {
             const uint16_t id = gRegistry.getIDByName(d.block);

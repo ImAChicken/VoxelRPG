@@ -83,6 +83,7 @@ nav:
       - Water: rendering/water.md
       - Trees: rendering/trees.md
       - Grass and the painted ground: rendering/grass-and-ground.md
+      - Building materials: rendering/building-materials.md
       - Weapon effects: rendering/weapon-effects.md
       - Level of detail: rendering/lod.md
   - Data:

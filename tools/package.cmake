@@ -6,7 +6,8 @@
 # On Linux the zips are named VoxelRPG-Client-Linux.zip and VoxelRPG-Server-Linux.zip, so both can go on one release.
 # Client: the game (with the server beside it, for Open to LAN), data/, shaders/, its skies, licenses/ and a README. Unzip anywhere and run VoxelRPG.
 # Server: the server, data/ (no shaders), a README and a start script.
-# Left out of both: data/audio/packs (sound packs whose terms forbid passing the files on; the game uses none of them).
+# Left out of both: data/audio/packs and data/textures/sunichawa (packs whose terms forbid passing the files on; the
+# game uses neither, but an old copy may still be on somebody's machine).
 # Neither holds your worlds, settings made while playing, or anything from build/.
 cmake_minimum_required(VERSION 3.20)
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
@@ -60,7 +61,7 @@ set(VERSION_TEXT "VoxelRPG v${GAME}, built ${STAMP} (${COMMIT})\nnetwork version
 # ── Client ──
 set(C "${DIST}/VoxelRPG-Client")
 file(COPY "${BIN}/VoxelRPG${EXE}" "${BIN}/VoxelRPG-Server${EXE}" DESTINATION "${C}")   # (the server too: Open to LAN runs it, server/LanHost.h)
-file(COPY "${ROOT}/data" "${ROOT}/shaders" DESTINATION "${C}" PATTERN "data/audio/packs" EXCLUDE)
+file(COPY "${ROOT}/data" "${ROOT}/shaders" DESTINATION "${C}" PATTERN "data/audio/packs" EXCLUDE PATTERN "sunichawa" EXCLUDE)
 file(COPY "${ROOT}/art/skyboxes/skybox-day.png" "${ROOT}/art/skyboxes/skybox-morning.png" "${ROOT}/art/skyboxes/skybox-night.png"
           "${ROOT}/art/skyboxes/License.txt" DESTINATION "${C}/art/skyboxes")          # (render/SkyBox.h: without them the plain sky)
 file(COPY "${ROOT}/tools/dist/README-Client.txt" DESTINATION "${C}")

@@ -28,8 +28,8 @@ music/*
 # tools/import_eye_sheets.py --preview (made again any time)
 art/eye_sheets/preview.png
 
-# The Sunichawa hand-painted texture pack (data/registry/detailed.toml): free to use in the game, but its
-# terms forbid re-distributing the pictures as files, so they stay out of git. BUILDING.txt says where it goes.
+# A texture pack the game no longer uses (2026-12-23: its materials are drawn in code now). Its terms forbid
+# passing the pictures on, so an old copy still here stays out of git
 data/textures/sunichawa/
 
 # Sound packs that are free to use in the game but not to pass on as files (TomMusic's fantasy pack):

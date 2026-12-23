@@ -6812,6 +6812,7 @@ int main() {
             // F7 — hot reload the resource pack
             if (gInput.isPressed(InputAction::ReloadPack)) {
                 gResourcePacks.load("data/resourcepacks");
+                gDetailed.read = false;                       // (the building materials' patterns and colours too: detailed.toml)
                 gRenderer->loadAtlas(
                     gResourcePacks.getAtlasPath().string(),
                     gResourcePacks.getTileSize(),

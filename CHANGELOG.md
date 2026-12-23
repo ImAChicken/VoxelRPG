@@ -5,6 +5,12 @@ add an entry here when a piece of work is finished (date, what changed
 for the player, where it lives in the code, its test), and take it off
 the roadmap.
 
+- 2026-12-23 (Claude) — Every building material is our own (Eddie: "We need the textures. I thought we made new ones because of the sunichawa issue";
+  "we want greyscale or rgb so we can assign color and reuse textures"). 16 of the hammer's materials still needed Sunichawa's pack, which can't be in git,
+  so wherever it was missing they drew as plain tiles. New patterns drawn in code: brick, ashlar, blocks, rubble, fieldstone, cobbles,
+  setts, herringbone, shingles. Each is a colourless mask (light, joint, which piece, height) and detailed.toml gives its colours, so one brick is red,
+  brown, dark and cream; F7 reloads them. Real heights for Surface depth. The pack isn't read any more. render/BuildingPatterns.h,
+  docs/rendering/building-materials.md (new). Test: `flat_test` (`DETAIL_SHEET=<file.ppm>` draws them all).
 - 2026-12-23 (Claude) — The downloads made ready for v0.2 (Eddie: "Any last details before v0.2"). The client zip had no painted skies, both zips carried
   the sound pack we may not pass on, and version.txt gave the network version as 32 whatever it was. All fixed; the zips now hold the libraries' licences,
   version.txt has the game's version and commit, packaging warns about uncommitted changes, and Linux zips have names of their own. The testers' README

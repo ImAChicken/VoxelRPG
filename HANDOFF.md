@@ -198,10 +198,9 @@ Boardwalk and Wardrobe imports are included in the checkout at 28d0bd8. Preserve
   beds sit on the ground too (a lie-down clip later); the blueprints' look wants a walk through a village.
 
 - **Claude (2026-12-11): detailed building blocks** done (CHANGELOG): 24 hand-painted blocks from the Sunichawa
-  pack, in the hammer (437 new pieces) and the dev menu's Detailed Blocks tab. **Eddie: unzip the pack on each
-  computer** (BUILDING.txt "THE HAND-PAINTED BUILDING TEXTURES"). Open: the hammer menu's material cycling is long
-  now (walls: 20 materials); the tall ThinWall strips with brick bases (BrickWall05/06, ConcreteWall03, Wall_K01)
-  aren't used (a full-height wall material); props (furniture) and icons use the `like` tiles; the blueprints
+  pack, in the hammer (437 new pieces) and the dev menu's Detailed Blocks tab. (Since 2026-12-23 all of them are
+  patterns of our own, render/BuildingPatterns.h; the pack is gone.) Open: the hammer menu's material cycling is long
+  now (walls: 20 materials); props (furniture) and icons use the `like` tiles; the blueprints
   (shack, tower) still use the old materials.
 
 - **Claude (2026-12-11): walking any way; Surface depth** done (CHANGELOG). Open: the depth's cost on Eddie's

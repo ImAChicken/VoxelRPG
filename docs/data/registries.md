@@ -16,7 +16,7 @@ reference for the format. This page says what each file is for.
 | `blocks.toml` | every block: id, name, flags (solid, plant, grapple...), `floats` ([water plants](../rendering/water.md#water-plants)), light it gives and lets through, `smooth`, `material`, `color`, `bark`, `ground` pattern, sprites | `voxel/VoxelRegistry.h` |
 | `decorations.toml` | what dresses the ground: trees (`[[tree]]` recipes), plants, bushes, logs, ground patches, landmarks; which biomes they grow in | `world/Decorations.h` |
 | `biomes.toml` | each biome's two pairs of grass colours (the Glimmer meadow's teal and violet among them) | `render/BiomeColors.h` ([grass](../rendering/grass-and-ground.md)) |
-| `detailed.toml` | detailed blocks: hi-res hand-painted pictures with depth, for the hammer's buildings | `game/DetailedBlocks.h` |
+| `detailed.toml` | detailed blocks: a pattern, its colours and depth for each of the hammer's hi-res [building materials](../rendering/building-materials.md) (F7 reloads it) | `game/DetailedBlocks.h` |
 | `structures.toml` | multi-block structures that are one object in the world: building pieces, doors, stations | `game/StructureRegistry.h` |
 | `palettes.toml` | building palettes: a block for each role of a building (wall, roof, floor, trim) | `game/Palettes.h` |
 | `portals.toml` | portals and the dungeons behind them | `world/Realm.h` ([dungeons](../world/dungeons.md)) |

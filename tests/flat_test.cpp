@@ -3,7 +3,9 @@
 // each only when switched on. Run from the repo root.
 #include "TestWorld.h"
 #include "game/DetailedBlocks.h"
-#include "render/CoastalPatterns.h"
+#include "render/BuildingPatterns.h"
+#include <fstream>
+#include <cstdlib>
 #include "game/StructureRegistry.h"
 #include "worldgen/WorldType.h"
 #include "world/WorldSaveManager.h"
@@ -35,16 +37,54 @@ int main() {
         check(g->column(0,0).waterLevel == 160 && g->column(0,0).ground < 160, "open sea");
         bool ok = true;
         gDetailed.ensureLoaded();
-        bool patterns=true;
-        int generated=0;
-        for(const auto& block:gDetailed.list) if(!block.pattern.empty()) {
-            ++generated;
-            const auto px=coastfinish::tile(block.pattern,64);
-            if(px.size()!=64*64*4 || !gRegistry.getIDByName(block.block)) patterns=false;
-            for(size_t i=0;i<px.size();i+=4)
-                if(px[i]!=px[i+1] || px[i]!=px[i+2] || px[i+3]!=255) patterns=false;
+        // the building materials: every one a pattern of ours (render/BuildingPatterns.h), repeating without a seam, its
+        // colours apart from it, with heights for Surface depth
+        bool patterns = true, seams = true, deep = true; std::string bad;
+        for (const auto& block : gDetailed.list) {
+            constexpr int N = 256;
+            const auto px = buildpattern::mask(block.pattern, N);
+            if (px.size() != (size_t)N * N * 4 || !block.image.empty() || !gRegistry.getIDByName(block.block)) { patterns = false; bad += " " + block.block; continue; }
+            auto step = [&](int x0, int y0, int x1, int y1) { return std::abs((int)px[(size_t)(y0 * N + x0) * 4] - (int)px[(size_t)(y1 * N + x1) * 4]); };
+            // (from one line of it to the next, wrapped: the repeat's own line no rougher than its roughest)
+            double most[2] = { 0, 0 }, wrapped[2] = { 0, 0 };
+            for (int m = 0; m < N; m++) {
+                double a = 0, b = 0; const int n = (m + 1) % N;
+                for (int k = 0; k < N; k++) { a += step(m, k, n, k); b += step(k, m, k, n); }
+                if (m == N - 1) { wrapped[0] = a; wrapped[1] = b; } else { most[0] = std::max(most[0], a); most[1] = std::max(most[1], b); }
+            }
+            if (wrapped[0] > most[0] * 1.15 || wrapped[1] > most[1] * 1.15) { seams = false; bad += " " + block.block; }
+            if (buildpattern::hasHeights(block.pattern)) {
+                double joint = 0, top = 0; int nj = 0, nt = 0;
+                for (size_t i = 0; i < px.size(); i += 4) { if (px[i + 1] > 200) { joint += px[i + 3]; nj++; } else if (px[i + 1] < 20) { top += px[i + 3]; nt++; } }
+                if (nj < N || joint / nj > 40 || top / std::max(nt, 1) < joint / nj + 70) { deep = false; bad += " " + block.block; }
+            }
         }
-        check(patterns && generated>=11,"neutral building patterns independent of external art");
+        check(patterns && gDetailed.list.size() >= 27, "every building material is a pattern of our own, no picture files" + bad);
+        check(seams, "  each repeats without a seam" + (seams ? std::string() : bad));
+        check(deep, "  the joints sunk and the stones raised, for Surface depth" + (deep ? std::string() : bad));
+        {
+            auto a = buildpattern::mask("brick", 64), b = a;
+            buildpattern::paint(a, { 0.5f, 0.2f, 0.1f }, { 0.9f, 0.9f, 0.9f }, { 0.5f, 0.2f, 0.1f }); buildpattern::paint(b, { 0.1f, 0.2f, 0.5f }, { 0.9f, 0.9f, 0.9f }, { 0.1f, 0.2f, 0.5f });
+            bool swapped = true; for (size_t i = 0; i < a.size(); i += 4) swapped &= std::abs(a[i] - b[i + 2]) < 2 && std::abs(a[i + 2] - b[i]) < 2;
+            check(swapped, "  one pattern, any colours: a red brick and a blue one");
+        }
+        if (const char* sheet = std::getenv("DETAIL_SHEET")) {      // every material, two repeats each way, the heights beside it
+            constexpr int N = 256, C = 6; const int n = (int)gDetailed.list.size(), rows = (n + C - 1) / C, W = C * (N + N / 2), H = rows * N;
+            std::vector<unsigned char> im((size_t)W * H * 3, 0);
+            for (int k = 0; k < n; k++) {
+                const auto& m = gDetailed.list[(size_t)k]; auto px = buildpattern::mask(m.pattern, N); if (px.empty()) continue; const auto raw = px;
+                const auto& bc = gRegistry.get(gRegistry.getIDByName(m.block)).color;
+                auto pick = [](const std::array<float, 3>& a, glm::vec3 o) { return a[0] < 0 ? o : glm::vec3(a[0], a[1], a[2]); };
+                const glm::vec3 col = pick(m.color, glm::vec3(bc[0], bc[1], bc[2]));
+                buildpattern::paint(px, col, pick(m.joint, col * 0.85f), pick(m.accent, col));
+                for (int y = 0; y < N; y++) for (int x = 0; x < N + N / 2; x++) {
+                    unsigned char* o = &im[(size_t)(((k / C) * N + y) * W + (k % C) * (N + N / 2) + x) * 3];
+                    if (x < N) for (int c = 0; c < 3; c++) o[c] = px[(size_t)(((y * 3 / 2) % N) * N + (x * 3 / 2) % N) * 4 + c];
+                    else for (int c = 0; c < 3; c++) o[c] = raw[(size_t)(y * N + (x - N) * 2) * 4 + 3];
+                }
+            }
+            std::ofstream f(sheet, std::ios::binary); f << "P6\n" << W << " " << H << "\n255\n"; f.write((const char*)im.data(), (std::streamsize)im.size());
+        }
         std::vector<unsigned char> swatch={184,184,184,255,92,92,92,255};
         const float turquoise[3]={0.f,.8f,.6f};
         coastfinish::tint(swatch,turquoise);
